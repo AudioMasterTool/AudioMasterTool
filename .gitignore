@@ -1,0 +1,17 @@
+# Compilación
+build/
+out/
+cmake-build-*/
+CMakeSettings.json
+CMakeUserPresets.json
+
+# IDEs
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# Sistema
+Thumbs.db
+.DS_Store
