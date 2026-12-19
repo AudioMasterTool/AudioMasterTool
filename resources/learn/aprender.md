@@ -504,7 +504,19 @@ Mezclar canciones en directo enseña mucho sobre energía, estructura y sonorida
 ## Practica
 > dj | Carga dos canciones compatibles, pulsa MEZCLAR y fíjate en qué hace con los graves y el crossfader. Luego hazlo tú a mano.
 
-# 9.2 · Seguir aprendiendo
+# 9.2 · Componer con una IA
+Un asistente de IA puede hacer una canción entera con AudioMasterTool: tú pones la idea y el criterio, y la IA escribe las partes en un proyecto del Estudio que luego es tuyo.
+## Lo que tienes que saber
+- Junto al programa está **AudioMasterToolCLI**, un servidor **MCP** que se conecta a asistentes como Claude. Con él, la IA crea el proyecto, elige instrumentos, escribe acordes, bajo, batería y melodía, monta la estructura, mezcla, exporta y comprueba el resultado con el análisis.
+- Cuanto más concreto pidas, mejor: estilo, tempo, tonalidad, instrumentos, estructura (intro, estrofa, estribillo, puente) y cómo quieres que acabe. Por ejemplo: *«balada pop en Do mayor a 92 BPM, con piano y cuerdas, intro de 4 compases, estrofa, estribillo y final»*.
+- Abre el proyecto en el **Estudio** mientras trabaja: verás aparecer cada cambio. Después escúchalo con oído crítico (lección 3.5) y pide cambios concretos: *«el bajo en corcheas en el estribillo»*, *«la melodía una tercera más alta»*.
+- La IA es una herramienta, no un sustituto de tu gusto: úsala para probar ideas rápido y quédate con lo que te emocione. Las voces las grabas tú (lección 4.3) sobre la guía que deja.
+- Para sonidos realistas descarga **GeneralUser GS** en la **Biblioteca** antes de empezar.
+## Practica
+> ayuda:Usar con una IA | Lee cómo conectar el servidor a tu asistente y pídele una canción corta con la estructura que quieras.
+> studio | Abre en el Estudio el proyecto que haga la IA, cambia una parte a mano en el piano roll y exporta tu versión.
+
+# 9.3 · Seguir aprendiendo
 La producción se aprende produciendo. Algunas costumbres que aceleran el camino:
 ## Hábitos
 - **Termina** cada canción, aunque no te convenza. Publica o comparte, aprende y empieza la siguiente.

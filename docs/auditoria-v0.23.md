@@ -86,13 +86,27 @@ dispositivo de audio virtual. Lo que se ha corregido va primero; después, lo qu
 | Manual | Capítulos nuevos: «Qué puedes hacer» (recetas), «Pedales y presets» (los 21 pedales con mandos, rangos y valores iniciales reales, exportados con `--export-pedals`, y los 50 presets con su cadena) y el curso completo con enlaces a cada herramienta |
 | Folleto | 10 páginas: nueva de pedales y presets y nueva de Aprender; números de página automáticos |
 
+## v0.25.0: componer canciones con una IA
+
+| Área | Cambio |
+|---|---|
+| Servidor MCP | 19 herramientas nuevas para hacer una canción entera en un proyecto del Estudio (27 en total): `create_project`, `get_project`, `set_project`, `add_track`, `set_track`, `remove_track`, `write_chords`, `write_bass`, `write_drums`, `write_notes`, `read_notes`, `copy_bars`, `clear_bars`, `set_master`, `import_audio`, `render_mix`, `list_instruments`, `list_effects`, `list_styles`. Las instrucciones del servidor explican el flujo a la IA |
+| Motor sin tarjeta | El CLI usa el mismo `StudioEngine` que el programa, preparado a 48 kHz y sin dispositivo: mismo formato de proyecto, mismos instrumentos (incluidos y SoundFont/SFZ de la biblioteca, cargados de forma síncrona y solo si están en `library.xml`) y misma exportación. El proyecto queda abierto entre llamadas y se vuelve a leer si cambia en disco (huella del `project.xml`) |
+| Composición (`src/compose`, C++ puro con 8 pruebas) | Notas escritas (C4 = 60, español e inglés, alteraciones dobles), cifrados (23 tipos, sinónimos, barras, español), progresiones con barras de compás, pulsos, `%` y `N.C.`; acompañamiento en 8 estilos con enlace de voces (inversión más cercana a la anterior dentro de ±14 semitonos del centro), rasgueo con separación de 12 ms entre cuerdas, bajo en 7 estilos (el caminante mantiene el registro y se acerca por semitono), batería con los 42 ritmos de fábrica o patrones propios, redoble y platillo, humanizar con semilla |
+| Tempo | `set_project` con tempo nuevo mueve y estira las tomas MIDI para que sigan en sus compases; se niega si hay audio (se descolocaría) |
+| Estudio | Si otro programa cambia el proyecto abierto, se vuelve a cargar solo (cada segundo, nunca mientras suena, graba o exporta); con cambios sin guardar pregunta |
+| Exportar normalizado (error corregido) | Con platillos sintetizados el pico real quedaba por encima del techo (-0,4 dBTP con techo -1): el pico estaba donde el limitador no actúa y bajar el techo no lo arreglaba. Ahora, tras un primer ajuste del techo, se baja la ganancia, que siempre lo arregla |
+| Pruebas | `tests/cli/compose_e2e.py` compone, mezcla, exporta y comprueba con `analyze_audio` que el tempo y la tonalidad son los escritos; GitHub Actions la pasa en Windows. Con GeneralUser GS, una canción de 37 compases (5 pistas) se compone en 21 s y el análisis da 92 BPM, Do mayor y los acordes escritos |
+| Documentación | Ayuda «Usar con una IA» ampliada, README, lección 9.2 «Componer con una IA» (40 lecciones), receta en el manual y folleto |
+
 ## Pendiente (recomendado, de mayor a menor importancia)
 
 1. **Repositorio público.** Las actualizaciones consultan GitHub sin cuenta: con `ccorderodev/AudioMasterTool`
    privado, el programa dirá que no hay versiones. Hay que hacerlo público (o, si no, montar un repositorio
    público solo para las versiones y apuntar `AMT_UPDATE_REPOSITORY` a él).
-2. **Licencia.** `LICENSE` es GPLv3, pero JUCE se usa bajo AGPLv3: el programa completo queda sujeto a la AGPLv3.
-   Conviene cambiar `LICENSE` a AGPLv3 para que no haya dudas.
+2. **Voces para la IA.** Las herramientas de composición no generan voces cantadas: la melodía queda como guía y la
+   letra en `cancion.json`. Opciones a estudiar: grabar la voz encima (ya posible con `import_audio`), un sintetizador
+   de voz libre que funcione en el equipo, o un servicio externo (con su licencia y privacidad).
 3. **Probar en Windows** lo que aquí no se puede: ASIO con interfaz real y salidas 3-4 en la mesa de DJ,
    controladores MIDI físicos, VST3, el separador con el modelo real y DirectML, y la actualización completa
    publicando una versión de prueba.
@@ -105,7 +119,10 @@ dispositivo de audio virtual. Lo que se ha corregido va primero; después, lo qu
 6. **Mesa de DJ**: luces de los controladores, resolución del jog por controlador (ahora 256 pasos por vuelta),
    SYNC continuo (ahora es de una vez), 4 canales y sampler. La mezcla automática se ha probado con el reloj real
    en Linux; falta oírla en Windows con música de verdad.
-7. **Caja de ritmos**: «humanizar» (pequeñas variaciones de tiempo y fuerza para que no suene a máquina).
+7. **Caja de ritmos**: «humanizar» (pequeñas variaciones de tiempo y fuerza para que no suene a máquina; las
+   herramientas de la IA ya lo tienen). **Composición con IA**: un solo tempo por canción (sin cambios de tempo ni de
+   compás a mitad), los plugins VST3 solo desde el programa y la cola de reverb de la exportación llega hasta -90 dBFS
+   (hasta 20 s de casi silencio al final).
 8. **Avisos del análisis de código de Visual Studio** (C26820 «auto hace una copia», C26494 «variable sin
    inicializar»): son sugerencias del analizador, no errores; se han revisado con clang-tidy (mismas reglas) y se
    han corregido los casos que encontró.

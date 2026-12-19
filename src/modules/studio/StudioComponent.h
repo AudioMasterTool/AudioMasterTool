@@ -113,6 +113,9 @@ namespace amt::modules
         void toggleRecord();
         void showWarnings (const juce::StringArray& warnings);
         bool confirmDiscard();
+        /** Si otro programa (una IA, otra copia) ha cambiado el proyecto, se carga de nuevo (o se pregunta si hay cambios sin guardar). */
+        void checkProjectOnDisk();
+        void reloadProjectFromDisk();
 
         AudioEngine& engine;
         studio::StudioEngine& studio;
@@ -169,6 +172,8 @@ namespace amt::modules
         bool exporting = false;
         std::unique_ptr<juce::FileChooser> chooser;
         std::shared_ptr<bool> alive = std::make_shared<bool> (true);
+        int diskCheckTicks = 0;
+        bool askingReload = false;
 
         static constexpr int headerWidth = 290;
         static constexpr int rowHeight = 92;

@@ -1736,8 +1736,26 @@ namespace amt::studio
             return u ("No se pudo guardar el proyecto en ") + file.getFullPathName();
 
         dirty = false;
+        rememberProjectFile();
         sendChangeMessage();
         return {};
+    }
+
+    void StudioEngine::rememberProjectFile()
+    {
+        const auto file = projectFolder.getChildFile ("project.xml");
+        projectFileTime = file.getLastModificationTime();
+        projectFileSize = file.existsAsFile() ? file.getSize() : -1;
+    }
+
+    bool StudioEngine::projectChangedOnDisk() const
+    {
+        if (! hasProject())
+            return false;
+        const auto file = projectFolder.getChildFile ("project.xml");
+        if (! file.existsAsFile())
+            return false;      // borrado o moviéndose: no hay nada que cargar
+        return file.getLastModificationTime() != projectFileTime || file.getSize() != projectFileSize;
     }
 
     juce::String StudioEngine::openProject (const juce::File& folder)
@@ -1753,6 +1771,7 @@ namespace amt::studio
         projectFolder = folder;
         auto error = restoreFromXml (*xml);
         dirty = false;
+        rememberProjectFile();
         sendChangeMessage();
         return error;
     }
@@ -2103,11 +2122,13 @@ namespace amt::studio
         }
 
         // Pasada final: escribir (con ganancia y limitador si se normaliza). El limitador mira las
-        // muestras; si el pico real (entre muestras) pasa del techo, se repite con el techo más bajo.
+        // muestras; si el pico real (entre muestras) pasa del techo, se repite con el techo más bajo. Si aun así
+        // pasa, el pico está donde el limitador no actúa (sonidos con mucho agudo, como platillos sintetizados):
+        // entonces se baja la ganancia, que siempre lo arregla.
         std::unique_ptr<juce::AudioFormatWriter> writer;
         const double ceilingTarget = std::clamp (options.ceilingDb, -12.0, 0.0);
         double ceiling = ceilingTarget;
-        for (int attempt = 0; attempt < (options.normalize ? 3 : 1) && error.isEmpty(); ++attempt)
+        for (int attempt = 0; attempt < (options.normalize ? 4 : 1) && error.isEmpty(); ++attempt)
         {
             writer = createWavWriter (wavFile, sr, 2);
             if (writer == nullptr)
@@ -2162,7 +2183,16 @@ namespace amt::studio
                 info.integratedBefore = info.integrated;
             if (! options.normalize || info.truePeak <= ceilingTarget + 0.05)
                 break;
-            ceiling -= (info.truePeak - ceilingTarget) + 0.1;
+            const double excess = info.truePeak - ceilingTarget + 0.1;
+            if (attempt == 0)
+            {
+                ceiling -= excess;
+            }
+            else
+            {
+                info.appliedGainDb -= excess;
+                gain = static_cast<float> (std::pow (10.0, info.appliedGainDb / 20.0));
+            }
             writer.reset();
         }
 

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.24.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.25.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -77,6 +77,7 @@ add_library(amt_core_logic STATIC
     src/studio/Timeline.cpp
     src/studio/MidiSequence.cpp
     src/theory/MusicTheory.cpp
+    src/compose/Composer.cpp
     src/update/Version.cpp
     src/score/Score.cpp
     src/score/MidiFile.cpp
@@ -128,6 +129,7 @@ if (AMT_BUILD_TESTS)
         tests/TestMidiSequence.cpp
         tests/TestMusicTheory.cpp
         tests/TestDjEq.cpp
+        tests/TestComposer.cpp
     )
     target_compile_definitions(amt_tests PRIVATE AMT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(amt_tests PRIVATE amt_dsp amt_convert amt_core_logic)
@@ -557,7 +559,17 @@ if (AMT_BUILD_APP)
     target_sources(AudioMasterToolCLI PRIVATE
         src/cli/CliMain.cpp
         src/ai/AudioTools.cpp
+        src/ai/ComposeTools.cpp
         src/ai/McpServer.cpp
+        src/ai/ToolSupport.cpp
+        src/fx/EffectChain.cpp
+        src/instruments/BuiltinInstrument.cpp
+        src/instruments/InstrumentHost.cpp
+        src/instruments/Sf2Instrument.cpp
+        src/instruments/SfzInstrument.cpp
+        src/studio/AudioClip.cpp
+        src/studio/StudioEngine.cpp
+        src/ui/EffectHelp.cpp
         src/core/ErrorText.cpp
         src/media/AudioFileWriter.cpp
         src/modules/converter/FfmpegTools.cpp
@@ -566,13 +578,18 @@ if (AMT_BUILD_APP)
         src/tags/AudioTags.cpp)
 
     target_include_directories(AudioMasterToolCLI PRIVATE src)
-    target_include_directories(AudioMasterToolCLI SYSTEM PRIVATE ${AMT_TAGLIB_INCLUDES}
+    target_include_directories(AudioMasterToolCLI SYSTEM PRIVATE ${AMT_TAGLIB_INCLUDES} "${tinysoundfont_SOURCE_DIR}"
         "${signalsmith_stretch_SOURCE_DIR}/include" "${signalsmith_linear_SOURCE_DIR}/include")
     # (PracticePlayer.cpp ya lleva /bigobj en MSVC: la propiedad es del archivo en este directorio)
 
     target_compile_definitions(AudioMasterToolCLI PRIVATE
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
+        # Sin plugins: el CLI compone con los instrumentos incluidos y los SFZ/SoundFont de la biblioteca
+        JUCE_PLUGINHOST_VST3=0
+        JUCE_PLUGINHOST_AU=0
+        JUCE_PLUGINHOST_LADSPA=0
+        JUCE_PLUGINHOST_LV2=0
         JUCE_USE_MP3AUDIOFORMAT=1
         JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:AudioMasterToolCLI,JUCE_PRODUCT_NAME>"
         JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:AudioMasterToolCLI,JUCE_VERSION>")
@@ -581,8 +598,11 @@ if (AMT_BUILD_APP)
         PRIVATE
             amt_dsp
             amt_convert
+            amt_core_logic
             tag
+            sfizz::sfizz
             juce::juce_audio_formats
+            juce::juce_audio_processors
             juce::juce_data_structures
             $<$<PLATFORM_ID:Windows>:shell32>
         PUBLIC

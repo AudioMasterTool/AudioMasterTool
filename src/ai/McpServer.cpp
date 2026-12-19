@@ -115,10 +115,14 @@ namespace amt::ai
 
     juce::String McpServer::instructions() const
     {
-        juce::String s = u ("Herramientas de AudioMasterTool para analizar, medir, masterizar, convertir y etiquetar archivos de audio locales. "
-                            "Usa siempre rutas completas. ");
+        juce::String s = u ("Herramientas de AudioMasterTool para analizar, medir, masterizar, convertir y etiquetar archivos de audio locales, "
+                            "y para componer canciones enteras en un proyecto del Estudio. Usa siempre rutas completas. "
+                            "Para componer: create_project (tempo y compás primero) → list_instruments y add_track → write_chords, write_bass, "
+                            "write_drums y write_notes (tiempos en pulsos desde el compás indicado) → copy_bars para montar la estructura → "
+                            "set_track y set_master para mezclar (list_effects) → render_mix → analyze_audio para comprobar y master_audio para el máster. "
+                            "get_project y read_notes enseñan lo que hay. El proyecto se puede abrir en el programa (Estudio → Abrir) para escucharlo y seguir a mano. ");
         if (context.allowedFolders.isEmpty())
-            s << u ("Este servidor es de solo lectura: master_audio, convert_audio y write_tags están desactivadas.");
+            s << u ("Este servidor es de solo lectura: las herramientas que escriben (master_audio, convert_audio, write_tags y las de composición) están desactivadas.");
         else
         {
             juce::StringArray names;

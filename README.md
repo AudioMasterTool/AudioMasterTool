@@ -14,9 +14,9 @@ un curso de autoproducción integrado y una interfaz de estudio inspirada en el 
 
 1. [Qué hace](#qué-hace)
 2. [Descargar e instalar](#descargar-e-instalar)
-3. [Estado de cada módulo](#estado-actual--v0240)
+3. [Estado de cada módulo](#estado-actual--v0250)
 4. [Detalles de cada herramienta](#interfaz)
-5. [Compilar](#compilar-en-windows) · [Actualizaciones](#actualizaciones) · [GitHub Actions](#compilación-automática-github-actions)
+5. [Componer con una IA](#uso-con-ia-audiomastertoolcli-y-servidor-mcp) · [Compilar](#compilar-en-windows) · [Actualizaciones](#actualizaciones) · [GitHub Actions](#compilación-automática-github-actions)
 6. [Estructura del código](#estructura) · [Datos guardados](#datos-guardados) · [Licencia y créditos](#licencia)
 
 ## Qué hace
@@ -27,8 +27,9 @@ un curso de autoproducción integrado y una interfaz de estudio inspirada en el 
 | **Practicar y analizar** | **Práctica** (tempo y tono por separado, bucle A-B), **Analizar** (tempo, compás, tonalidad, acordes y sonoridad), **Separar pistas** con IA (voz, batería, bajo y resto), audio a partitura con IA, **Afinador** y **Metrónomo**. |
 | **Editar y publicar** | **Editor de audio** (cortar, fundidos, efectos, quitar ruido), **Masterizar** (estilos, sonoridad LUFS, igualar a una referencia, multibanda, limitador de pico real, A/B a igual volumen), **Conversor** por lotes, **Etiquetas** y carátulas, **Descargas**. |
 | **Pinchar** | **Mesa de DJ** con platos giratorios y scratch, SYNC, bucles, efectos y florituras al tempo, mezcla automática en compás, Auto DJ, grabación de la sesión y controladores MIDI. |
-| **Aprender** | **Curso de autoproducción** de 39 lecciones, de los fundamentos del sonido a publicar, con prácticas que abren cada herramienta. **Ayuda** con buscador y explicación de lo que hay bajo el ratón (Alt). |
-| **El programa** | Se **actualiza solo** desde las versiones publicadas aquí (comprobadas con SHA-256), protege los altavoces de saturaciones, y trae una herramienta de consola y un **servidor MCP** para usarlo desde un asistente de IA. |
+| **Aprender** | **Curso de autoproducción** de 40 lecciones, de los fundamentos del sonido a publicar, con prácticas que abren cada herramienta. **Ayuda** con buscador y explicación de lo que hay bajo el ratón (Alt). |
+| **Componer con IA** | Un asistente de IA (Claude, por ejemplo) puede **hacer una canción de principio a fin** con el **servidor MCP**: crea el proyecto, elige instrumentos, escribe acordes, bajo, batería y melodía, monta la estructura, mezcla con los pedales, exporta, comprueba el resultado con el análisis y lo masteriza. El proyecto se abre en el Estudio y se ve cambiar en directo mientras la IA trabaja. |
+| **El programa** | Se **actualiza solo** desde las versiones publicadas aquí (comprobadas con SHA-256), protege los altavoces de saturaciones, y trae una herramienta de consola (`AudioMasterToolCLI`) con 27 herramientas en JSON. |
 
 ## Descargar e instalar
 
@@ -46,7 +47,7 @@ Usa el trabajo de muchas personas y proyectos libres: JUCE, sfizz, TinySoundFont
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, las tipografías Chakra Petch, Cinzel Decorative, Share Tech Mono y Bravura,
 y los autores de los instrumentos de la biblioteca. La lista completa, con autores y licencias, está en [`CREDITOS.md`](CREDITOS.md).
 
-## Estado actual — v0.24.0
+## Estado actual — v0.25.0
 
 | Módulo | Estado |
 |---|---|
@@ -74,9 +75,10 @@ y los autores de los instrumentos de la biblioteca. La lista completa, con autor
 | Pedalera por pista y de máster: 21 efectos (puerta, compresor, limitador, overdrive, distorsión, fuzz, amplificador con pantalla, ecualizador, wah, chorus, flanger, phaser, trémolo, delay, reverb, afinador automático, armonizador, de-esser, doblador, modulador en anillo y lo-fi), plugins VST3 de efecto, presets | ✅ |
 | Voz: afinación automática (de natural a efecto Cher / robot) y a mano nota a nota, armonizador, de-esser y doblador; 35 presets de voz en cinco apartados y asistente «Voz fácil» en tres pasos con detección de la tonalidad de la toma | ✅ |
 | Reproductor pequeño en la barra de estado: dice qué herramienta sigue sonando al cambiar de página, con pausa / seguir, parar e ir a ella | ✅ |
-| Uso con IA: AudioMasterToolCLI con 8 herramientas en JSON y servidor MCP por stdio (versiones antiguas y 2026-07-28), con carpetas permitidas y sin sobrescribir nunca | ✅ |
+| Uso con IA: AudioMasterToolCLI con 27 herramientas en JSON y servidor MCP por stdio (versiones antiguas y 2026-07-28), con carpetas permitidas y sin sobrescribir nunca: 8 de audio (analizar, medir, masterizar, convertir, etiquetas) y 19 para componer una canción entera en un proyecto del Estudio (pistas e instrumentos, acordes con enlace de voces en 8 estilos, bajo en 7 estilos, batería con 42 ritmos o patrones propios, melodías nota a nota, copiar y borrar compases, cambiar el tempo sin descolocar las notas, mezcla con pedales y presets, exportación normalizada, importar audio) | ✅ |
+| Estudio en directo: si otro programa (una IA con el servidor MCP) cambia el proyecto abierto, el Estudio lo vuelve a cargar solo; si hay cambios sin guardar, pregunta | ✅ |
 | Ayuda: guía detallada con buscador y ayuda de lo que hay bajo el ratón manteniendo Alt (F1 la deja fija) | ✅ |
-| Aprender: curso de autoproducción de 39 lecciones en 10 bloques (fundamentos, estudio en casa, componer, grabar, editar, mezclar, masterizar, publicar...), buscador, progreso guardado y prácticas con un botón que abre la herramienta o el tema de la ayuda | ✅ |
+| Aprender: curso de autoproducción de 40 lecciones en 10 bloques (fundamentos, estudio en casa, componer, grabar, editar, mezclar, masterizar, publicar...), buscador, progreso guardado y prácticas con un botón que abre la herramienta o el tema de la ayuda | ✅ |
 | Biblioteca descargable: 43 instrumentos y plugins gratuitos verificados, con su licencia marcada, y buscador de bibliotecas SFZ y SoundFont en GitHub | ✅ |
 | Actualizaciones desde las versiones publicadas en GitHub, comprobadas con SHA-256, descargadas en segundo plano e instaladas solas al cerrar el programa, con vuelta atrás si fallan | ✅ |
 | Protección de salida: nada pasa de 0 dBFS ni sale un valor roto (NaN) hacia los altavoces; aviso de saturación y de cortes de audio en la barra de estado | ✅ |
@@ -510,32 +512,78 @@ el conversor lo avisa y deja indicar otra carpeta con `ffmpeg.exe` y `ffprobe.ex
 
 ## Uso con IA: AudioMasterToolCLI y servidor MCP
 
-`AudioMasterToolCLI` (se compila con la aplicación y se copia a su carpeta) expone sin interfaz ocho herramientas
-con argumentos y resultados en JSON: `audio_info`, `analyze_audio`, `measure_loudness`, `list_mastering_presets`,
-`master_audio`, `convert_audio`, `read_tags` y `write_tags` (`src/ai/AudioTools`).
+`AudioMasterToolCLI` (se compila con la aplicación y se copia a su carpeta) expone sin interfaz **27 herramientas** con
+argumentos y resultados en JSON, desde la línea de órdenes o como **servidor MCP** para un asistente de IA.
+
+### Conectarlo a un asistente (Claude Desktop, Claude Code...)
+
+En Claude Desktop, *Configuración → Desarrollador → Editar configuración* (`claude_desktop_config.json`):
+
+```json
+{ "mcpServers": { "audiomastertool": {
+    "command": "C:\\Program Files\\AudioMasterTool\\AudioMasterToolCLI.exe",
+    "args": ["--mcp", "--allow", "C:\\Users\\yo\\Music\\IA"] } } }
+```
+
+Cambia las rutas por las tuyas: `command` es donde está `AudioMasterToolCLI.exe` (junto a `AudioMasterTool.exe`) y
+`--allow` la carpeta donde la IA puede leer y escribir (se puede repetir). Reinicia el asistente y pídele, por ejemplo:
+*«Hazme una balada pop en Do mayor a 92 BPM con piano, bajo, cuerdas y batería, con intro, estrofa y estribillo, y
+exporta la mezcla masterizada»*.
+
+### Herramientas
+
+| Grupo | Herramientas |
+|---|---|
+| Audio | `audio_info`, `analyze_audio` (tempo, compás, tonalidad, acordes, sonoridad), `measure_loudness`, `list_mastering_presets`, `master_audio`, `convert_audio`, `read_tags`, `write_tags` |
+| Catálogos | `list_instruments` (incluidos, SoundFont/SFZ de la biblioteca y lista General MIDI), `list_effects` (21 pedales con sus mandos y 50 presets), `list_styles` (estilos de acordes y bajo, 42 ritmos de batería, nombres de la batería) |
+| Proyecto | `create_project`, `get_project`, `set_project` (tempo, compás, volumen general, título, tonalidad, notas y letra), `render_mix` |
+| Pistas | `add_track` (midi, drums o audio, con instrumento), `set_track` (nombre, volumen, panorama, silencio, solo, instrumento, efectos), `remove_track`, `set_master` |
+| Escribir | `write_chords` (progresión → notas en 8 estilos: bloque, colchón, corcheas, contratiempo, arpegios, rasgueo, balada), `write_bass` (7 estilos: mantenido, negras, corcheas, fundamental-quinta, octavas, caminante, sincopado), `write_drums` (ritmo de fábrica o patrón propio `x...x...`, redoble y platillo), `write_notes` (melodías nota a nota), `read_notes` |
+| Estructura | `copy_bars` (repetir estrofas y estribillos), `clear_bars`, `import_audio` (por ejemplo una voz grabada) |
+
+Cómo trabaja:
+
+- Los tiempos van en **compases y pulsos**: `bar` (desde 1) dice dónde empieza lo que se escribe y las notas llevan
+  `start` y `length` en pulsos desde ahí. Las notas se escriben `"C4"` (Do central), `"F#3"`, `"Sib2"` o con su número MIDI.
+- Las progresiones se escriben como en un cancionero: `"Am F C G"` (un acorde por compás), `"Am | F G | C"` (barras de
+  compás), `"Am:2 F:2"` (pulsos); cifrado inglés o español (`Lam`, `Sol7`, `Do/Mi`). Los acordes se enlazan (cada uno en
+  la inversión más cercana al anterior) y, si la canción tiene tonalidad, la respuesta da sus grados (`Am (vi)`).
+- Escribir en un tramo **sustituye** lo que hubiera en él (o lo conserva con `mode: "merge"`); `humanize` añade
+  pequeñas variaciones de fuerza y tiempo para que no suene a máquina.
+- Cambiar el tempo con `set_project` mueve y estira las notas para que sigan en sus compases.
+- El proyecto es un proyecto normal del Estudio: se abre en el programa (*Estudio → Abrir*) para escucharlo y seguir
+  a mano. **Si está abierto mientras la IA trabaja, el Estudio carga cada cambio solo** (si tú tienes cambios sin
+  guardar, pregunta antes). Los datos de la canción (título, artista, tonalidad, notas y letra) quedan en
+  `cancion.json`, dentro de la carpeta del proyecto.
+- Para comprobar su trabajo, la IA puede exportar con `render_mix` y pasarle `analyze_audio` (tempo, tonalidad y
+  acordes de lo que suena de verdad) y `measure_loudness`; después, `master_audio`.
+
+Sonidos: sin nada instalado hay un sintetizador sencillo y una batería sintetizada. Para piano, bajo, cuerdas, vientos y
+batería realistas, descarga **GeneralUser GS** en *Biblioteca* (dentro del programa): la IA lo usa con
+`{"source":"library","name":"GeneralUser GS","gm_program":N}` (los 128 programas General MIDI). El servidor solo lee
+los SoundFont y SFZ que están en la biblioteca del programa (`library.xml`); los plugins VST3 se usan desde el programa.
+Las voces cantadas todavía no se generan: la IA puede dejar la melodía de la voz como guía y la letra en el proyecto,
+para grabarla en una pista de audio.
+
+### Línea de órdenes
 
 - `AudioMasterToolCLI analyze <archivo>` (también `info`, `loudness`, `tags`, `presets`), `call <herramienta> '<json>'`
-  y `--list-tools` (definiciones con JSON Schema).
+  y `--list-tools` (definiciones con JSON Schema). `--library <archivo>` usa otro `library.xml`.
 - `AudioMasterToolCLI --mcp [--allow <carpeta>]...`: servidor MCP por stdio (`src/ai/McpServer`), JSON-RPC 2.0 de una
   línea por mensaje. Sirve a clientes antiguos (saludo `initialize`, versiones 2025-11-25, 2025-06-18, 2025-03-26 y
   2024-11-05) y a los de la revisión 2026-07-28 (sin saludo, versión en `_meta` de cada petición, `server/discover`,
   `resultType`, error -32022 con las versiones admitidas). Las herramientas se ejecutan en un hilo propio, de una en
   una (cola de 8): admite `notifications/cancelled` y manda `notifications/progress` si la petición trae
-  `progressToken`.
+  `progressToken`. Las instrucciones del servidor explican a la IA el flujo para componer.
 - Seguridad: rutas completas; con `--allow` solo se lee y escribe dentro de esas carpetas (se resuelven enlaces y
   `..`); sin `--allow` no se escribe nada. Nunca se sobrescribe ni se toca el original (si el destino existe se usa un
-  nombre libre y se devuelve). `write_tags` es la única que modifica un archivo, y lo hace sobre una copia que se
-  comprueba. Se rechazan argumentos desconocidos y valores fuera de rango.
-- Prueba: `python tests/cli/mcp_smoke.py <ruta de AudioMasterToolCLI>` (23 comprobaciones: saludo, descubrimiento,
-  versiones, errores, progreso, cancelación, carpetas permitidas, no sobrescribir, etiquetas y conversión).
-
-Ejemplo para Claude Desktop (`claude_desktop_config.json`):
-
-```json
-{ "mcpServers": { "audiomastertool": {
-    "command": "C:\\Program Files\\AudioMasterTool\\AudioMasterToolCLI.exe",
-    "args": ["--mcp", "--allow", "C:\\Users\\yo\\Music"] } } }
-```
+  nombre libre y se devuelve). `write_tags` es la única que modifica un archivo de audio, y lo hace sobre una copia que
+  se comprueba. Los proyectos solo se crean en carpetas nuevas y solo aceptan tomas de dentro de su carpeta. Se
+  rechazan argumentos desconocidos y valores fuera de rango.
+- Pruebas: `python tests/cli/mcp_smoke.py <AudioMasterToolCLI>` (saludo, versiones, errores, progreso, cancelación,
+  carpetas permitidas, no sobrescribir, etiquetas y conversión) y `python tests/cli/compose_e2e.py <AudioMasterToolCLI>`
+  (compone una canción entera, la mezcla, la exporta y comprueba con el análisis que el tempo y la tonalidad son los
+  escritos). GitHub Actions las pasa en Windows en cada compilación.
 
 ## Compilar en Windows
 
@@ -626,8 +674,10 @@ El repositorio y el nombre del paquete se pueden cambiar al configurar CMake (`A
 
 El archivo `.github/workflows/build-windows.yml` le dice a GitHub qué hacer. Cada `push` a `main` y cada *pull request*
 arranca una máquina Windows en los servidores de GitHub que descarga el código, lo compila, pasa todas las pruebas
-(`amt_tests` y `amt_dj_tests`) y deja el paquete completo (`.zip` + `SHA256SUMS.txt`) en la pestaña **Actions** del
-repositorio (sección *Artifacts* de la ejecución, 30 días). Si algo no compila o una prueba falla, la ejecución sale en
+(`amt_tests`, `amt_dj_tests` y las del servidor MCP) y deja el paquete completo (`.zip` + `SHA256SUMS.txt`) en la pestaña **Actions** del
+repositorio (sección *Artifacts* de la ejecución, 30 días). También prueba el servidor MCP:
+`tests/cli/compose_e2e.py` compone una canción con sus herramientas, como lo haría una IA, la exporta y comprueba su
+tempo y su tonalidad con el análisis. Si algo no compila o una prueba falla, la ejecución sale en
 rojo y GitHub avisa por correo. Al subir una etiqueta `vX.Y.Z` se publica además la *Release* que usan las
 actualizaciones automáticas.
 
@@ -664,7 +714,8 @@ src/media/      Descargas de webs con yt-dlp y extracción del audio de vídeos
 src/ml/         Carga de ONNX Runtime (compartida por el separador y el transcriptor)
 src/transcription/ Transcripción con Basic Pitch: ventanas, decodificación a notas, tonalidad, partitura y MIDI
 src/help/       Lectura y búsqueda del documento de ayuda (C++ puro, con tests)
-src/ai/         Herramientas de audio sin interfaz (JSON) y servidor MCP
+src/ai/         Herramientas sin interfaz (JSON): audio, composición en proyectos del Estudio y servidor MCP
+src/compose/    Composición en C++ puro (con tests): notas y cifrados escritos, progresiones, acompañamientos, bajo y batería
 src/cli/        AudioMasterToolCLI (línea de órdenes y servidor MCP por stdio)
 src/dj/         Mesa de DJ: motor de dos platos y mapas MIDI de controladores
 src/score/      Partituras: modelo, MIDI (C++ puro, con tests), MusicXML, dibujo, PDF y reproductor

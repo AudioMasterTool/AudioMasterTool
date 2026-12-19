@@ -37,6 +37,17 @@ jobs:
       - name: Tests unitarios
         run: ctest --test-dir build -C Release --output-on-failure
 
+      - name: Pruebas del servidor MCP (audio y composición de principio a fin)
+        shell: pwsh
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          $cli = "build/AudioMasterToolCLI_artefacts/Release/AudioMasterToolCLI.exe"
+          python tests/cli/mcp_smoke.py $cli
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python tests/cli/compose_e2e.py $cli
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       - name: Empaquetar (programa, DLL, FFmpeg, licencias, manual y SHA256SUMS.txt)
         shell: pwsh
         run: ./packaging/empaquetar.ps1 -BuildDir build -Config Release -OutDir dist

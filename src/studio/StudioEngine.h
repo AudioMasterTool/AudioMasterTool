@@ -174,6 +174,14 @@ namespace amt::studio
         juce::String getProjectName() const { return projectFolder.getFileName(); }
         bool isDirty() const noexcept { return dirty; }
 
+        /**
+            true si project.xml ha cambiado en disco desde que este motor lo abrió o lo guardó: otro
+            programa (por ejemplo una IA con el servidor MCP de AudioMasterToolCLI) está editando el proyecto.
+        */
+        bool projectChangedOnDisk() const;
+        /** Da por vistos los cambios del disco (el usuario prefiere seguir con lo suyo). */
+        void acknowledgeDiskChange() { rememberProjectFile(); }
+
         /** El dispositivo cambió de frecuencia: hay que recargar las tomas. */
         bool needsSampleRateReload() const noexcept;
         juce::String reloadForSampleRate();
@@ -486,6 +494,9 @@ namespace amt::studio
         Clipboard clipboard;
         std::map<int, std::shared_ptr<ClipData>> clips;
         juce::File projectFolder;
+        juce::Time projectFileTime;            // project.xml tal como lo dejó este motor (para ver cambios de fuera)
+        juce::int64 projectFileSize = -1;
+        void rememberProjectFile();
         bool dirty = false;
         int lastTrackId = 0, lastClipId = 0;
         double clipsSampleRate = 0.0;
