@@ -173,6 +173,7 @@ namespace amt::separation
             {
                 // La tarjeta no sirve (o no tiene memoria): se usa el procesador
                 DBG ("DirectML no disponible: " << errorText (e));
+                juce::ignoreUnused (e);   // DBG no existe en Release
                 impl->session.reset();
                 fellBack = true;
             }
