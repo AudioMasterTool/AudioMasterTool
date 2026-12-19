@@ -60,6 +60,8 @@ if (Test-Path -LiteralPath $ffmpeg -PathType Container) {
 foreach ($name in @("README.md", "LICENSE", "CREDITOS.md")) {
     Copy-Item -LiteralPath (Join-Path $root $name) -Destination $stage
 }
+# Script para conectar el programa a Claude Desktop (busca AudioMasterToolCLI.exe junto a él)
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot "conectar-con-claude.ps1") -Destination $stage
 # Manuales (HTML interactivo y folleto PDF), si están
 $docs = Join-Path $root "docs"
 foreach ($name in @("Manual-AudioMasterTool.html", "Folleto-AudioMasterTool.pdf")) {

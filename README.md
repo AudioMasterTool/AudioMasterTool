@@ -525,6 +525,11 @@ En Claude Desktop, *Configuración → Desarrollador → Editar configuración* 
     "args": ["--mcp", "--allow", "C:\\Users\\yo\\Music\\IA"] } } }
 ```
 
+En Windows lo hace solo `conectar-con-claude.ps1` (en `packaging/` y en el paquete, junto al programa): con Claude
+cerrado, `powershell -ExecutionPolicy Bypass -File conectar-con-claude.ps1` añade la entrada sin tocar el resto de la
+configuración (guarda una copia), usa `Música\IA` como carpeta permitida (`-Carpeta` para otra) y comprueba que el
+programa es de una versión con las herramientas para componer. A mano:
+
 Cambia las rutas por las tuyas: `command` es donde está `AudioMasterToolCLI.exe` (junto a `AudioMasterTool.exe`) y
 `--allow` la carpeta donde la IA puede leer y escribir (se puede repetir). Reinicia el asistente y pídele, por ejemplo:
 *«Hazme una balada pop en Do mayor a 92 BPM con piano, bajo, cuerdas y batería, con intro, estrofa y estribillo, y
