@@ -3,6 +3,7 @@
 #include <juce_core/juce_core.h>
 
 #include <functional>
+#include <memory>
 
 namespace amt::ai
 {
@@ -20,10 +21,15 @@ namespace amt::ai
           etiquetas con write_tags, que es lo que pide esa herramienta (y se escriben sobre una
           copia que se comprueba antes de sustituir al original).
     */
+    class ComposeSession;
+
     struct ToolContext
     {
         juce::Array<juce::File> allowedFolders;
         juce::File ffmpegFolder;                 // vacía: se busca como en el conversor
+        juce::File libraryFile;                  // library.xml del programa (instrumentos SFZ y SoundFont instalados)
+        /** Proyecto abierto entre llamadas (servidor MCP). Sin él, cada llamada abre el proyecto otra vez. */
+        std::shared_ptr<ComposeSession> compose;
     };
 
     struct ToolOutcome

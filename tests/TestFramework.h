@@ -54,6 +54,10 @@ namespace amt::test
 #define CHECK(cond)                                                                  \
     do { if (! (cond)) amt::test::reportFailure (__FILE__, __LINE__, "CHECK(" #cond ")"); } while (false)
 
+// Como CHECK, pero si falla termina la prueba (para no seguir con datos que no existen)
+#define REQUIRE(cond)                                                                \
+    do { if (! (cond)) { amt::test::reportFailure (__FILE__, __LINE__, "REQUIRE(" #cond ")"); return; } } while (false)
+
 #define CHECK_NEAR(actual, expected, tolerance)                                      \
     do {                                                                             \
         const double amtA = static_cast<double> (actual);                            \

@@ -1683,6 +1683,12 @@ namespace amt::modules
         if (! warnings.isEmpty())
             showWarnings (warnings);
 
+        if (++diskCheckTicks >= 30)    // una vez por segundo
+        {
+            diskCheckTicks = 0;
+            checkProjectOnDisk();
+        }
+
         for (auto& r : trackList->rows)
             r->updateMeter();
 
@@ -2516,6 +2522,58 @@ namespace amt::modules
         selectedTrack = 0;
         rebuildRows();
         updateControls();
+        if (error.isNotEmpty())
+            showWarnings (juce::StringArray::fromLines (error));
+    }
+
+    void StudioComponent::checkProjectOnDisk()
+    {
+        if (askingReload || exporting || studio.isRecording() || studio.isPlaying() || ! studio.projectChangedOnDisk())
+            return;
+        if (! studio.isDirty())
+        {
+            reloadProjectFromDisk();
+            return;
+        }
+        askingReload = true;
+        auto* dialog = new juce::AlertWindow (u ("El proyecto ha cambiado"),
+                                              u ("Otro programa (por ejemplo una IA que compone con el servidor MCP) ha cambiado este proyecto "
+                                                 "mientras lo tenías abierto, y aquí hay cambios sin guardar.\n\n"
+                                                 "¿Cargar la versión del disco? Se perderá lo que no hayas guardado aquí."),
+                                              juce::MessageBoxIconType::QuestionIcon, this);
+        dialog->addButton (u ("Cargar la del disco"), 1);
+        dialog->addButton (u ("Seguir con la mía"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        std::weak_ptr<bool> weak = alive;
+        dialog->enterModalState (true, juce::ModalCallbackFunction::create ([this, weak] (int result)
+        {
+            if (weak.lock() == nullptr)
+                return;
+            askingReload = false;
+            if (result == 1)
+                reloadProjectFromDisk();
+            else
+                studio.acknowledgeDiskChange();   // al guardar, la versión de aquí sustituirá a la del disco
+        }), true);
+    }
+
+    void StudioComponent::reloadProjectFromDisk()
+    {
+        if (! studio.hasProject() || studio.isRecording() || exporting)
+            return;
+        const auto folder = studio.getProjectFolder();
+        const auto keepView = viewStart;
+        const auto keepTrack = selectedTrack;
+        if (studio.isPlaying())
+            studio.stop();
+        pedalboard.detach();
+        trackList->rows.clear();
+        trackList->removeAllChildren();
+        const auto error = studio.openProject (folder);
+        viewStart = keepView;
+        selectedTrack = keepTrack < 0 ? -1 : std::min (keepTrack, studio.getNumTracks() - 1);
+        rebuildRows();
+        updateControls();
+        updateScrollRange();
         if (error.isNotEmpty())
             showWarnings (juce::StringArray::fromLines (error));
     }

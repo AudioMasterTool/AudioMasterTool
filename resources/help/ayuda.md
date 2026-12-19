@@ -507,24 +507,36 @@ Para poner o corregir el título, el artista, el álbum, el año, el número de 
 - En los MP3 se guarda ID3v2.3, que leen el Explorador de Windows, los coches y los móviles antiguos.
 
 # Usar con una IA
-Junto al programa está **AudioMasterToolCLI.exe**: las mismas herramientas sin ventanas, para que un asistente de IA (o un script) analice, mida, masterice, convierta y etiquete tus archivos. Responde en JSON.
+Junto al programa está **AudioMasterToolCLI.exe**: herramientas sin ventanas para que un asistente de IA (o un script) analice, mida, masterice, convierta y etiquete tus archivos, y para que **componga una canción entera** en un proyecto del Estudio. Responde en JSON.
+## Componer una canción con una IA
+Conecta el servidor a tu asistente (abajo) y pídele lo que quieras, por ejemplo: *«Hazme una balada pop en Do mayor a 92 BPM con piano, bajo, cuerdas y batería, con intro, estrofa y estribillo, y exporta la mezcla masterizada»*. La IA trabaja como lo harías tú en el Estudio:
+- **Crea el proyecto** con su tempo y compás, y **añade pistas** (MIDI, batería o audio) con su instrumento.
+- **Escribe las partes**: acordes en ocho estilos (bloque, colchón, corcheas, contratiempo, arpegios, rasgueo de guitarra, piano de balada) con las voces enlazadas, bajo en siete estilos (mantenido, negras, corcheas, fundamental y quinta, octavas, caminante, sincopado), batería con los 42 ritmos de la caja de ritmos o un patrón propio, con redobles y platillos, y melodías nota a nota.
+- **Monta la estructura** copiando compases (la estrofa dos veces, el estribillo al final) y borrando lo que sobra.
+- **Mezcla**: volumen, panorama, pedales y presets de cada pista y del máster.
+- **Exporta y lo comprueba**: escucha la mezcla con **Analizar** (tempo, tonalidad y acordes de lo que suena de verdad) y la masteriza.
+Si tienes el proyecto abierto en el **Estudio** mientras la IA trabaja, verás aparecer cada cambio: el Estudio lo vuelve a cargar solo. Si tú tienes cambios sin guardar, pregunta antes de cargar los suyos. Cuando acabe, el proyecto es tuyo: escúchalo, cambia notas en el piano roll, cambia instrumentos o graba tu voz encima.
+Para que suene a instrumentos de verdad, descarga **GeneralUser GS** en **Biblioteca** (piano, bajo, cuerdas, vientos, guitarras, batería...). Sin él, la IA solo tiene el sintetizador y la batería incluidos. Los plugins VST3 no los puede cargar la IA: cámbialos tú después en el Estudio.
+Las voces cantadas aún no se generan: la IA puede dejar la melodía de la voz como guía en una pista y la letra guardada con el proyecto (*cancion.json*), para que la grabes tú.
 ## Herramientas
-**audio_info** (formato y duración) · **analyze_audio** (tempo, compás, tonalidad, afinación, acordes y sonoridad) · **measure_loudness** (LUFS, LRA y pico real) · **list_mastering_presets** · **master_audio** · **convert_audio** (WAV, FLAC o MP3) · **read_tags** · **write_tags**.
+- **Audio**: **audio_info** · **analyze_audio** (tempo, compás, tonalidad, afinación, acordes y sonoridad) · **measure_loudness** (LUFS, LRA y pico real) · **list_mastering_presets** · **master_audio** · **convert_audio** (WAV, FLAC o MP3) · **read_tags** · **write_tags**.
+- **Componer**: **list_instruments** · **list_effects** · **list_styles** · **create_project** · **get_project** · **set_project** (tempo, compás, título, tonalidad, notas y letra) · **add_track** · **set_track** · **remove_track** · **write_chords** · **write_bass** · **write_drums** · **write_notes** · **read_notes** · **copy_bars** · **clear_bars** · **set_master** · **import_audio** · **render_mix**.
 ## Conectarlo a un asistente (MCP)
-El programa habla el protocolo **MCP** (Model Context Protocol) por la entrada y salida estándar, en sus versiones antiguas (con saludo *initialize*) y en la de 2026-07-28. En la configuración de servidores MCP de tu asistente (en Claude Desktop, el archivo *claude_desktop_config.json*) añade algo así, con tus rutas:
+El programa habla el protocolo **MCP** (Model Context Protocol) por la entrada y salida estándar, en sus versiones antiguas (con saludo *initialize*) y en la de 2026-07-28. En la configuración de servidores MCP de tu asistente (en Claude Desktop: *Configuración → Desarrollador → Editar configuración*, el archivo *claude_desktop_config.json*) añade algo así, con tus rutas, y reinicia el asistente:
 ```
 { "mcpServers": { "audiomastertool": {
     "command": "C:\\Program Files\\AudioMasterTool\\AudioMasterToolCLI.exe",
-    "args": ["--mcp", "--allow", "C:\\Users\\Tu nombre\\Music"] } } }
+    "args": ["--mcp", "--allow", "C:\\Users\\Tu nombre\\Music\\IA"] } } }
 ```
 ## Seguridad
-- Con **--allow** (se puede repetir) el asistente solo lee y escribe dentro de esas carpetas. **Sin --allow** puede leer en cualquier sitio, pero no escribe nada: masterizar, convertir y cambiar etiquetas quedan desactivados.
-- Nunca se sobrescribe un archivo ni se toca el original: si el destino existe, se guarda con otro nombre (*canción (2).wav*) y la respuesta dice cuál. La única herramienta que cambia un archivo es **write_tags** (solo sus etiquetas, y sobre una copia que se comprueba antes de sustituir al original).
-- No se conecta a Internet ni guarda nada entre peticiones.
+- Con **--allow** (se puede repetir) el asistente solo lee y escribe dentro de esas carpetas. **Sin --allow** puede leer en cualquier sitio, pero no escribe nada: masterizar, convertir, cambiar etiquetas y componer quedan desactivados.
+- Nunca se sobrescribe un archivo ni se toca el original: si el destino existe, se guarda con otro nombre (*canción (2).wav*) y la respuesta dice cuál. La única herramienta que cambia un archivo de audio es **write_tags** (solo sus etiquetas, y sobre una copia que se comprueba antes de sustituir al original). Los proyectos nuevos solo se crean en carpetas que no existen.
+- Solo usa los instrumentos SoundFont y SFZ que tienes en la **Biblioteca** del programa.
+- No se conecta a Internet. Entre peticiones solo recuerda el proyecto que está componiendo (y lo vuelve a leer si cambia en disco).
 ## Desde la línea de órdenes
 - `AudioMasterToolCLI analyze "C:\Música\canción.mp3"` (también **info**, **loudness**, **tags** y **presets**).
 - `AudioMasterToolCLI --allow "C:\Música" call master_audio "{\"input\": \"...\", \"output\": \"...\", \"preset\": \"pop-rock\"}"`
-- `--list-tools` muestra todas las herramientas con sus argumentos; `--help`, la ayuda. FFmpeg se busca como en el **Conversor** (o con **--ffmpeg** *carpeta*).
+- `--list-tools` muestra todas las herramientas con sus argumentos; `--help`, la ayuda. FFmpeg se busca como en el **Conversor** (o con **--ffmpeg** *carpeta*), y la biblioteca de instrumentos es la del programa (o **--library** *archivo*).
 
 # Actualizaciones
 En **Acerca de** se comprueba si hay una versión nueva (y, si lo dejas marcado, una vez al día al abrir el programa).

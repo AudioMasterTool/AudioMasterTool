@@ -1,6 +1,7 @@
 // AudioMasterToolCLI: las herramientas de audio sin interfaz, para scripts y para IAs (servidor MCP).
 
 #include "ai/AudioTools.h"
+#include "ai/ComposeTools.h"
 #include "ai/McpServer.h"
 #include "core/Paths.h"
 
@@ -67,14 +68,26 @@ namespace
         std::fflush (stderr);
     }
 
-    /** Carpeta de FFmpeg elegida en el conversor del programa (si hay ajustes guardados). */
-    juce::File ffmpegFromSettings()
+    juce::PropertiesFile::Options settingsOptions()
     {
         juce::PropertiesFile::Options options;
         options.applicationName = "AudioMasterTool";
         options.filenameSuffix = ".settings";
         options.folderName = "AudioMasterTool";
         options.osxLibrarySubFolder = "Application Support";
+        return options;
+    }
+
+    /** Catálogo de la biblioteca del programa (instrumentos SFZ y SoundFont): junto a sus ajustes. */
+    juce::File libraryFromSettings()
+    {
+        return settingsOptions().getDefaultFile().getParentDirectory().getChildFile ("library.xml");
+    }
+
+    /** Carpeta de FFmpeg elegida en el conversor del programa (si hay ajustes guardados). */
+    juce::File ffmpegFromSettings()
+    {
+        auto options = settingsOptions();
         const auto file = options.getDefaultFile();
         if (! file.existsAsFile())
             return {};
@@ -98,10 +111,14 @@ namespace
             "  AudioMasterToolCLI --list-tools                  Herramientas y sus argumentos (JSON Schema)\n"
             "  AudioMasterToolCLI --mcp                         Servidor MCP por stdio (para asistentes de IA)\n"
             "\n"
+            "Para componer (create_project, add_track, write_chords, write_bass, write_drums, write_notes, copy_bars,\n"
+            "set_track, set_master, render_mix...) usa \"call\" o el servidor MCP; --list-tools da sus argumentos.\n"
+            "\n"
             "Opciones:\n"
             "  --allow <carpeta>   Permite leer y escribir solo dentro de esa carpeta (se puede repetir).\n"
             "                      Sin --allow se puede leer en cualquier sitio pero no se escribe nada.\n"
             "  --ffmpeg <carpeta>  Carpeta de ffmpeg y ffprobe (por defecto, la del conversor del programa).\n"
+            "  --library <archivo> library.xml con los instrumentos SFZ/SoundFont (por defecto, el del programa).\n"
             "\n"
             "Nunca se sobrescribe un archivo ni se toca el original (salvo las etiquetas con write_tags).\n"
             "Código de salida: 0 si va bien, 1 si la herramienta falla, 2 si los argumentos no son válidos."));
@@ -147,7 +164,16 @@ int main (int argc, char* argv[])
     for (int i = 0; i < args.size(); ++i)
     {
         const auto& a = args[i];
-        if (a == "--allow" || a == "--ffmpeg")
+        if (a == "--library")
+        {
+            if (i + 1 >= args.size() || ! fileFromPath (args[i + 1]).existsAsFile())
+            {
+                writeError (u ("Falta el archivo library.xml después de --library (usa una ruta completa)."));
+                return 2;
+            }
+            ctx.libraryFile = fileFromPath (args[++i]);
+        }
+        else if (a == "--allow" || a == "--ffmpeg")
         {
             if (i + 1 >= args.size())
             {
@@ -172,6 +198,10 @@ int main (int argc, char* argv[])
         else                                            rest.add (a);
     }
     ctx.ffmpegFolder = ffmpeg != juce::File() ? ffmpeg : ffmpegFromSettings();
+    if (ctx.libraryFile == juce::File())
+        ctx.libraryFile = libraryFromSettings();
+    // El proyecto que se compone queda abierto entre llamadas (y se cierra antes de salir)
+    ctx.compose = std::make_shared<ai::ComposeSession>();
 
     if (mcp)
     {
