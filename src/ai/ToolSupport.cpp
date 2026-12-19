@@ -107,7 +107,15 @@ namespace amt::ai::support
     // --- Rutas --------------------------------------------------------------------------
     juce::File resolved (const juce::File& f)
     {
-        return f.exists() ? f.getLinkedTarget() : f;
+        if (f.exists())
+            return f.getLinkedTarget();
+        // Lo que aún no existe (una carpeta de proyecto nueva): se resuelve la carpeta existente más cercana
+        // y se le añade el resto, para compararlo igual que las carpetas permitidas (enlaces, nombres cortos
+        // de Windows como RUNNER~1...).
+        const auto parent = f.getParentDirectory();
+        if (parent == f)
+            return f;
+        return resolved (parent).getChildFile (f.getFileName());
     }
 
     juce::String checkInput (const ToolContext& ctx, const juce::String& path, juce::File& out)
