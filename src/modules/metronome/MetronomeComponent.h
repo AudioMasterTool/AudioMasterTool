@@ -4,6 +4,7 @@
 #include "dsp/TapTempo.h"
 #include "modules/metronome/BeatStrip.h"
 #include "ui/AmtLookAndFeel.h"
+#include "ui/Widgets.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -45,13 +46,14 @@ namespace amt::modules
         juce::PropertiesFile& settings;
         dsp::TapTempo tapTempo;
 
-        juce::Label bpmLabel, bpmCaption, tempoNameLabel;
+        juce::String bpmText, tempoName;
+        juce::Rectangle<int> displayBounds, stripBounds, settingsBounds;
         juce::Slider tempoSlider;
         juce::TextButton minus5 { ui::utf8 ("−5") },
                          minus1 { ui::utf8 ("−1") },
                          plus1 { "+1" }, plus5 { "+5" };
-        juce::TextButton tapButton { "Tap" };
-        juce::TextButton transportButton { "Iniciar" };
+        ui::IconTextButton tapButton { "Tap", ui::Icon::tap };
+        ui::IconTextButton transportButton { "Iniciar", ui::Icon::play };
 
         juce::Label beatsCaption, unitCaption, subdivisionCaption, soundCaption, volumeCaption;
         juce::ComboBox beatsBox, unitBox, subdivisionBox, soundBox;

@@ -1,0 +1,152 @@
+#include "ui/EffectHelp.h"
+
+#include <map>
+#include <string>
+
+namespace amt::ui
+{
+    namespace
+    {
+        struct Entry
+        {
+            const char* text;
+            std::map<std::string, const char*> params;
+        };
+
+        const std::map<std::string, Entry>& table()
+        {
+            static const std::map<std::string, Entry> entries {
+                { "gate", { "Puerta de ruido: deja pasar el sonido solo cuando supera el umbral. Quita el ruido de fondo, el zumbido del amplificador o la respiración entre frase y frase.",
+                    { { "threshold", "Umbral: por debajo de este nivel se silencia. Súbelo hasta que desaparezca el ruido sin cortar el final de las notas." },
+                      { "release", "Cierre: cuánto tarda en cerrarse cuando dejas de tocar. Más tiempo = colas de nota más naturales." } } } },
+                { "compressor", { "Compresor: baja los golpes más fuertes para que el volumen sea más parejo y el sonido más presente.",
+                    { { "threshold", "Umbral: a partir de este nivel empieza a bajar el volumen. Más bajo = comprime más a menudo." },
+                      { "ratio", "Ratio: cuánto baja lo que pasa del umbral. 2-4:1 suave, 8:1 o más muy fuerte." },
+                      { "attack", "Ataque: lo que tarda en reaccionar. Corto controla los golpes; largo deja pasar el ataque de la nota." },
+                      { "release", "Suelta: lo que tarda en volver al volumen normal." },
+                      { "makeup", "Ganancia: sube el volumen de salida para compensar lo que el compresor ha bajado." } } } },
+                { "limiter", { "Limitador: no deja que el sonido pase del techo, por fuerte que llegue. Va al final del máster para subir el volumen de la mezcla sin que sature.",
+                    { { "gain", "Ganancia: sube la señal antes de limitarla. Más ganancia = más volumen y menos diferencia entre lo suave y lo fuerte." },
+                      { "ceiling", "Techo: el máximo que puede salir. -1 dB deja margen para MP3 y plataformas de música." },
+                      { "release", "Suelta: lo que tarda en volver a la normalidad tras un pico. Corta = más volumen pero puede bombear." } } } },
+                { "overdrive", { "Overdrive: saturación suave, como un amplificador de válvulas al límite.",
+                    { { "drive", "Drive: cantidad de saturación." },
+                      { "tone", "Tono: hacia la izquierda más oscuro, hacia la derecha más brillante." },
+                      { "level", "Nivel: volumen de salida del pedal." } } } },
+                { "distortion", { "Distorsión: saturación más dura, para rock y metal.",
+                    { { "gain", "Ganancia: cantidad de distorsión." },
+                      { "tone", "Tono: hacia la izquierda más oscuro, hacia la derecha más brillante." },
+                      { "level", "Nivel: volumen de salida del pedal." } } } },
+                { "fuzz", { "Fuzz: saturación extrema y áspera, de los sesenta.",
+                    { { "fuzz", "Fuzz: cantidad de saturación." },
+                      { "tone", "Tono: hacia la izquierda más oscuro, hacia la derecha más brillante." },
+                      { "level", "Nivel: volumen de salida del pedal." } } } },
+                { "amp", { "Amplificador: simula un amplificador de guitarra con su ecualización y, si quieres, su pantalla (altavoz).",
+                    { { "gain", "Ganancia: cuánto satura el previo. Bajo = limpio, alto = distorsionado." },
+                      { "bass", "Graves del amplificador." },
+                      { "mid", "Medios del amplificador." },
+                      { "treble", "Agudos del amplificador." },
+                      { "master", "Master: volumen de salida." },
+                      { "cabinet", "Pantalla: simula el altavoz. Déjala encendida si conectas la guitarra directa a la interfaz; apágala si después usas otro simulador de pantalla." } } } },
+                { "eq", { "Ecualizador: sube o baja graves, medios y agudos.",
+                    { { "low", "Graves: cuerpo del sonido. Bájalos en voces y guitarras para quitar retumbe." },
+                      { "midFreq", "Frec. medios: dónde actúa el mando de medios." },
+                      { "mid", "Medios: sube o baja la zona elegida en Frec. medios." },
+                      { "high", "Agudos: brillo y aire." },
+                      { "output", "Salida: volumen después de ecualizar." } } } },
+                { "wah", { "Wah: filtro que barre de grave a agudo, el «gua-gua» del funk.",
+                    { { "mode", "Auto: encendido, el filtro se abre solo según la fuerza con que tocas. Apagado, lo mueves tú con Pedal." },
+                      { "position", "Pedal: posición del pedal en modo manual (talón = grave, punta = agudo)." },
+                      { "sensitivity", "Sensibilidad: en modo automático, cuánto se abre con cada nota." },
+                      { "resonance", "Resonancia: lo marcado que suena el filtro." },
+                      { "mix", "Mezcla: proporción de sonido con efecto." } } } },
+                { "chorus", { "Chorus: duplica el sonido con pequeñas variaciones, como si tocaran varios a la vez.",
+                    { { "rate", "Velocidad de la ondulación." },
+                      { "depth", "Profundidad: cuánto varía." },
+                      { "mix", "Mezcla: proporción de sonido con efecto." } } } },
+                { "flanger", { "Flanger: barrido metálico tipo «avión».",
+                    { { "rate", "Velocidad del barrido." },
+                      { "depth", "Profundidad del barrido." },
+                      { "feedback", "Realimentación: más intensa y metálica (positiva o negativa cambia el color)." },
+                      { "mix", "Mezcla: proporción de sonido con efecto." } } } },
+                { "phaser", { "Phaser: barrido suave y giratorio.",
+                    { { "rate", "Velocidad del barrido." },
+                      { "depth", "Profundidad del barrido." },
+                      { "feedback", "Realimentación: más intensa y marcada." },
+                      { "mix", "Mezcla: proporción de sonido con efecto." } } } },
+                { "tremolo", { "Trémolo: sube y baja el volumen rítmicamente.",
+                    { { "rate", "Velocidad de las subidas y bajadas." },
+                      { "depth", "Profundidad: cuánto baja el volumen." },
+                      { "shape", "Forma: a la izquierda ondulado suave, a la derecha cortes secos." } } } },
+                { "delay", { "Delay: repite lo que tocas, como un eco.",
+                    { { "time", "Tiempo entre repeticiones." },
+                      { "feedback", "Repeticiones: cuántas veces se repite (más = eco más largo)." },
+                      { "tone", "Tono de las repeticiones: a la izquierda más oscuras, a la derecha más brillantes." },
+                      { "mix", "Mezcla: volumen de las repeticiones." },
+                      { "pingpong", "Ping-pong: las repeticiones saltan de un altavoz al otro." } } } },
+                { "reverb", { "Reverb: ambiente de sala, de una habitación a una catedral.",
+                    { { "size", "Sala: tamaño del espacio (duración de la cola)." },
+                      { "damping", "Brillo: a la izquierda una sala apagada, a la derecha más brillante." },
+                      { "width", "Anchura: lo abierta que suena entre los dos altavoces." },
+                      { "mix", "Mezcla: cantidad de reverb." } } } },
+                { "autotune", { "Afinador automático: lleva la voz a la nota correcta más cercana. Desde una corrección natural que no se nota hasta el efecto robótico (Cher). Funciona con una sola voz o un instrumento que toque nota a nota.",
+                    { { "key", "Tonalidad de la canción. Con la escala Cromática da igual." },
+                      { "scale", "Escala: las notas permitidas. Cromática = cualquier nota (si no sabes la tonalidad)." },
+                      { "speed", "Velocidad: lo que tarda en llevar la voz a la nota. 0 ms = efecto Cher; 10-30 ms pop; 50-150 ms natural, deja pasar el vibrato." },
+                      { "amount", "Intensidad: cuánta corrección se aplica (100 % = toda)." },
+                      { "transpose", "Transponer: sube o baja la voz en semitonos (12 = una octava)." },
+                      { "formant", "Formante: cambia el timbre sin cambiar la nota. Arriba más infantil, abajo más grave y oscura." },
+                      { "voice", "Tipo de voz: grave, media o aguda. Ayuda a detectar bien la nota; con voz aguda hay menos retraso." } } } },
+                { "harmonizer", { "Armonizador: añade una segunda voz que canta contigo a un intervalo de la escala (por ejemplo una tercera por encima).",
+                    { { "key", "Tonalidad de la canción, para que la armonía siga sus notas." },
+                      { "scale", "Escala de la canción." },
+                      { "interval", "Intervalo de la segunda voz respecto a la tuya." },
+                      { "level", "Armonía: volumen de la segunda voz." },
+                      { "dry", "Voz original: volumen de tu voz." },
+                      { "width", "Anchura: separa la armonía hacia un lado." },
+                      { "voice", "Tipo de voz: grave, media o aguda." } } } },
+                { "deesser", { "De-esser: suaviza las eses y ches demasiado fuertes sin tocar el resto de la voz.",
+                    { { "frequency", "Frecuencia: desde dónde actúa (5-8 kHz suele ir bien)." },
+                      { "threshold", "Umbral: a partir de qué fuerza actúa. Más bajo = actúa más." },
+                      { "range", "Reducción: cuánto puede bajarlas como máximo." },
+                      { "listen", "Solo eses: escucha solo lo que se está rebajando, para ajustar Frecuencia. Apágalo al terminar." } } } },
+                { "doubler", { "Doblador: simula que la frase se grabó dos veces, una a cada lado. Voz más ancha y gruesa.",
+                    { { "spread", "Separación: pequeño retraso entre las copias." },
+                      { "variation", "Variación: cuánto varían de tono y tiempo, como dos tomas reales." },
+                      { "mix", "Mezcla: volumen de las copias." },
+                      { "width", "Anchura: lo separadas que suenan a izquierda y derecha." } } } },
+                { "ringmod", { "Modulador en anillo: multiplica el sonido por un tono. Con frecuencias graves (30-80 Hz) da la voz metálica de robot; con agudas, sonidos de campana o de otro mundo.",
+                    { { "frequency", "Frecuencia del tono que modula. Grave = zumbido de robot; aguda = metálico y extraño." },
+                      { "motion", "Movimiento: hace subir y bajar la frecuencia despacio (hasta una octava), para un sonido que ondula." },
+                      { "mix", "Mezcla: proporción de sonido modulado." } } } },
+                { "lofi", { "Lo-fi: reduce la calidad a propósito (menos bits y menos muestras por segundo). Sonido de juguete, de walkie-talkie o de videojuego antiguo.",
+                    { { "bits", "Bits: menos bits = más ruido y aspereza (16 = sin cambios, 4 = muy sucio)." },
+                      { "rate", "Muestreo: menos muestras por segundo = sonido más apagado y metálico (8000 Hz = teléfono)." },
+                      { "mix", "Mezcla: proporción de sonido degradado." } } } },
+            };
+            return entries;
+        }
+    }
+
+    juce::String effectHelp (const juce::String& effectId)
+    {
+        const auto& t = table();
+        const auto it = t.find (effectId.toStdString());
+        if (it == t.end())
+            return {};
+        return juce::String::fromUTF8 (it->second.text)
+             + juce::String::fromUTF8 ("\nConmutador de abajo: encender o apagar. Flechas: mover el pedal en la cadena. X: quitarlo.");
+    }
+
+    juce::String paramHelp (const juce::String& effectId, const juce::String& paramId)
+    {
+        const auto& t = table();
+        const auto it = t.find (effectId.toStdString());
+        if (it == t.end())
+            return {};
+        const auto p = it->second.params.find (paramId.toStdString());
+        if (p == it->second.params.end())
+            return {};
+        return juce::String::fromUTF8 (p->second);
+    }
+}

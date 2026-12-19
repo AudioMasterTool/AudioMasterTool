@@ -1,0 +1,112 @@
+#pragma once
+
+#include "studio/StudioEngine.h"
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <functional>
+#include <memory>
+#include <vector>
+
+namespace amt::modules
+{
+    /**
+        Piano roll de una toma MIDI del estudio: notas sobre una rejilla de compases y
+        semitonos, con teclado a la izquierda (o nombres de batería) y la fuerza de cada
+        nota abajo. Cada gesto (añadir, mover, alargar, borrar, cuantizar...) se guarda en la
+        toma al soltar y se puede deshacer en el estudio (Ctrl+Z también aquí).
+    */
+    class PianoRoll final : public juce::Component,
+                            private juce::ChangeListener,
+                            private juce::Timer
+    {
+    public:
+        PianoRoll (studio::StudioEngine& studio, int trackIndex, int clipIndex);
+        ~PianoRoll() override;
+
+        void paint (juce::Graphics&) override;
+        void resized() override;
+        bool keyPressed (const juce::KeyPress&) override;
+
+        std::function<void()> onClose;
+
+        // --- Para el anfitrión y las pruebas -------------------------------------------------
+        juce::String getError() const { return error; }
+        int getTrackIndex() const noexcept { return track; }
+        int getClipId() const noexcept { return clipId; }
+        int getNumNotes() const noexcept { return static_cast<int> (notes.size()); }
+        const studio::MidiNote& getNote (int i) const { return notes[static_cast<size_t> (i)].note; }
+        bool isSelected (int i) const { return notes[static_cast<size_t> (i)].selected; }
+        void selectNote (int index, bool add);
+        void selectAll();
+        void clearSelection();
+        int numSelected() const;
+
+        /** Añade una nota (segundos del proyecto) y la deja seleccionada. */
+        bool addNote (double projectSeconds, int pitch, double lengthSeconds, int velocity = 100);
+        bool deleteSelected();
+        bool moveSelected (double deltaSeconds, int deltaPitch);
+        bool resizeSelected (double deltaSeconds);
+        bool quantizeSelected (double strength, bool ends);
+        bool transposeSelected (int semitones);
+        bool setVelocitySelected (int velocity);
+        bool copySelected();
+        bool pasteAt (double projectSeconds);
+        bool duplicateSelected();
+        /** Rejilla en segundos (0 = libre). */
+        double gridSeconds() const;
+        void setGridIndex (int index);
+        /** Ajusta la vista a la toma entera (tecla 0). */
+        void fitToClip();
+
+        static juce::String noteName (int pitch);
+        /** Nombre del sonido General MIDI de batería (o vacío). */
+        static juce::String drumName (int pitch);
+
+    private:
+        class Canvas;
+
+        struct EditNote
+        {
+            studio::MidiNote note;
+            bool selected = false;
+        };
+
+        void changeListenerCallback (juce::ChangeBroadcaster*) override;
+        void timerCallback() override;
+
+        /** Vuelve a leer la toma (tras un cambio en el estudio: deshacer, mover...). */
+        bool resync (bool keepSelection);
+        /** Guarda las notas en la toma (un paso de deshacer). */
+        bool commit (const juce::String& description);
+        const studio::TrackClip* placement() const;
+        double clipShift() const;                // segundos del proyecto = segundos de la toma + esto
+        double sourceSeconds (double projectSeconds) const { return projectSeconds - clipShift(); }
+        double projectSeconds (double sourceSeconds) const { return sourceSeconds + clipShift(); }
+        double snapProject (double projectSeconds, bool free) const;
+        std::vector<std::size_t> selectedIndices() const;
+        void updateControls();
+        void showQuantizeMenu();
+        void showTransposeMenu();
+
+        studio::StudioEngine& studio;
+        int track = 0;
+        int clipIndex = 0;
+        int clipId = 0;
+        double sourceLength = 0.0;               // segundos de la toma
+        double sampleRate = 48000.0;
+        std::vector<EditNote> notes;
+        std::vector<studio::MidiNote> clipboard;    // tiempos relativos a la primera
+        juce::String error;
+        bool committing = false;
+
+        std::unique_ptr<Canvas> canvas;
+        juce::Label title, gridCaption, velocityCaption, hint;
+        juce::ComboBox gridBox;
+        juce::ToggleButton pencil;
+        juce::TextButton quantizeButton, transposeButton, playButton, closeButton, undoButton, redoButton;
+        juce::Slider velocitySlider { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
+
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PianoRoll)
+    };
+}

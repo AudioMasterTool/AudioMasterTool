@@ -1,0 +1,592 @@
+# Primeros pasos
+AudioMasterTool reúne en un solo programa las herramientas para tocar, practicar, grabar y escribir música. Cada herramienta tiene su página: se abre desde **Inicio** (una tarjeta por herramienta) o desde la **barra lateral** de la izquierda. El botón de abajo de la barra la pliega para dejar solo los iconos.
+## Lo primero: elegir el sonido
+- Entra en **Ajustes de audio** y elige tu tarjeta o interfaz de audio. Si tiene controlador **ASIO**, elígelo: es el que menos retraso tiene al tocar y grabar.
+- Si no oyes nada, comprueba en esa página la salida y el volumen de Windows.
+## Lo segundo: conectar tus instrumentos
+- **Teclados MIDI**: enchúfalos por USB y ya funcionan. Por Bluetooth, empareja antes el teclado en la configuración de Bluetooth de Windows.
+- **Guitarras, bajos y micrófonos**: conéctalos a la interfaz de audio. En **Dispositivos**, la entrada cuyo medidor se mueve al tocar es la de tu instrumento.
+## Para aprender a usarlo
+- Mantén pulsada la tecla **Alt** y pasa el ratón por encima de cualquier botón, mando o zona: aparece un cuadro que explica qué hace. Con **F1** el cuadro se queda fijo sin tener que mantener Alt (otra vez F1 para quitarlo).
+- Esta página de **Ayuda** tiene un tema por herramienta y un buscador arriba.
+- Muchos controles muestran además una pista corta si dejas el ratón quieto encima.
+- Para aprender a **producir** (grabar, mezclar, masterizar y publicar tus canciones), abre **Aprender**: un curso por lecciones con prácticas en cada herramienta.
+## Si algo sigue sonando al cambiar de página
+Lo que suena en una herramienta (práctica, editor, estudio, mesa de DJ...) sigue sonando al pasar a otra. Abajo, en la barra de estado, aparece entonces un **reproductor pequeño** que dice de dónde viene el sonido, con **pausa / seguir**, **parar** e **Ir**, que vuelve a esa herramienta. Si se está grabando, también lo avisa.
+
+# Aprender
+Un curso para producir tus canciones en casa, de la idea a publicarlas: fundamentos del sonido, tu estudio, componer y arreglar, grabar, editar, mezclar, masterizar y publicar.
+- A la izquierda, los **bloques** y sus **lecciones**. Ve en orden la primera vez; luego vuelve a la que necesites. El buscador encuentra las lecciones que hablan de algo (por ejemplo «compresor» o «LUFS»).
+- Cada lección termina con una **práctica**: su botón abre la herramienta donde hacerla, o el tema de la ayuda que lo explica.
+- **Marcar como aprendida** guarda tu progreso (arriba ves cuántas llevas). **Anterior** y **Siguiente** pasan de lección.
+- El curso explica el oficio; esta ayuda explica los botones. Se complementan.
+
+# Ayuda con Alt y F1
+En cualquier página puedes preguntar qué hace algo sin salir de ella.
+- Mantén pulsada **Alt** y mueve el ratón: el cuadro de ayuda sigue al ratón y explica lo que hay debajo (un botón, un mando, un pedal, una zona de la página).
+- Suelta Alt y el cuadro desaparece.
+- **F1** activa la ayuda fija: el cuadro aparece sin mantener Alt. Vuelve a pulsar F1 para desactivarla.
+- Si un control no tiene una explicación propia, el cuadro explica la zona o la página en la que está.
+
+# Ajustes de audio
+Aquí se elige por dónde entra y sale el sonido. Los ajustes se guardan solos y se recuperan al abrir el programa.
+## Tipo de dispositivo
+- **ASIO**: el de menor latencia (retraso). Lo traen las interfaces de audio para músicos; si tu tarjeta no lo tiene, existen controladores genéricos como ASIO4ALL o FlexASIO.
+- **Windows Audio (WASAPI)** y **DirectSound**: funcionan con cualquier tarjeta, pero con algo más de retraso.
+## Tamaño del búfer
+- Más pequeño = menos retraso al tocar con efectos o grabar, pero más trabajo para el ordenador. Si oyes chasquidos o cortes, súbelo.
+- Para tocar la guitarra con efectos en directo, intenta quedarte por debajo de unos 10 ms de latencia.
+## Si desconectas la interfaz
+El programa sigue con la tarjeta de Windows y, al volver a conectarla, la recupera sola.
+
+# Dispositivos
+Muestra todo lo que tienes conectado.
+- **Teclados y controladores MIDI**: se detectan al enchufarlos (USB o Bluetooth) y se activan solos; puedes desactivar los que no quieras usar. Lo que toques suena en el instrumento elegido en **Instrumentos**, estés en la página que estés.
+- **Entradas de audio**: cada entrada activa tiene su medidor. Toca o canta y mira cuál se mueve: esa es la de tu instrumento o micrófono.
+- Al conectar o desconectar algo aparece un aviso.
+
+# Instrumentos
+El instrumento virtual que suena al tocar un teclado MIDI, el teclado de la pantalla o el del ordenador.
+- **Biblioteca**: lista de instrumentos disponibles: el piano eléctrico incluido, bibliotecas SFZ, SoundFont (.sf2) y plugins VST3. Se puede buscar y marcar favoritos (estrella).
+- **Carpetas…**: indica dónde guardas tus bibliotecas SFZ o SoundFont y pulsa **Escanear**. Los plugins VST3 de las carpetas habituales de Windows se encuentran con *Escanear → muestras y plugins*.
+- Si un plugin se cuelga al escanearse, la próxima vez se salta; se puede volver a probar desde *Carpetas…*.
+- **Programas**: los SoundFont y algunos plugins traen varios sonidos; elige el que quieras.
+- **Ventana del plugin**: abre la interfaz propia del plugin VST3 para ajustarlo.
+- Los plugins CLAP todavía no se pueden cargar.
+
+# Biblioteca descargable
+Instrumentos y plugins gratuitos listos para descargar: pianos, guitarras, bajos, baterías, cuerdas, vientos, un SoundFont General MIDI completo (GeneralUser GS) y los plugins Dexed, Dragonfly Reverb y Surge XT.
+- Al instalar se comprueba que el archivo es exactamente el esperado; si no coincide, no se instala nada.
+- Cada contenido lleva su licencia. Etiquetas: **Uso libre** (puedes publicar y vender lo que hagas), **Libre citando al autor** (cita al autor; botón *Atribución*), **Con condiciones** (lee sus condiciones) y **Licencia desconocida** (úsalo solo en privado hasta comprobarla).
+- **Buscar en Internet** busca en GitHub más bibliotecas SFZ y SoundFont (por ejemplo *piano*, *guitar*, *drums*). Su licencia es la que declara el repositorio y nadie la ha revisado: compruébala en su página.
+- Lo instalado aparece solo en **Instrumentos** y en la pedalera del estudio.
+
+# Afinador
+Afinador cromático para cualquier instrumento.
+- Elige la **entrada** donde está tu instrumento (la que se mueve en *Dispositivos*).
+- **Afinaciones**: cromático (cualquier nota) o una de las preparadas: guitarra estándar y otras, bajo de 4 y 5 cuerdas, ukelele, violín, viola, violonchelo…
+- **La4 de referencia**: normalmente 440 Hz; se puede ajustar de 415 a 466 Hz para tocar con grabaciones o instrumentos afinados de otra forma.
+- **Notación**: C D E… o Do Re Mi…
+- La aguja indica cuántos cents (centésimas de semitono) estás desafinado: en el centro, afinado.
+
+# Metrónomo
+Marca el pulso para practicar a tempo.
+- Tempo de **20 a 300 BPM**, de **1 a 16 tiempos** por compás y la figura que lleva el pulso.
+- **Subdivisiones**: corcheas (2), tresillos (3) o semicorcheas (4).
+- Cada tiempo puede ser **acento**, **normal** o **silencio**: haz clic en él para cambiarlo.
+- Tres sonidos de clic y volumen.
+- **Tap tempo**: pulsa el botón (o la tecla T) al ritmo de la música y el metrónomo toma ese tempo.
+## Teclas
+- **Espacio**: iniciar o parar.
+- **↑ / ↓**: un BPM más o menos. **Re Pág / Av Pág**: cinco BPM.
+- **T**: tap tempo.
+
+# Estudio
+Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos…) y mezcla.
+## Proyectos
+- **Nuevo** crea una carpeta en *Documentos\AudioMasterTool\Proyectos* con el nombre que pongas. **Abrir** abre uno existente.
+- Las tomas se guardan solas al terminar de grabar. El resto de cambios, con **Guardar** (y también al cambiar de proyecto o cerrar el programa).
+## Pistas
+- Cada pista graba una **entrada de audio** (micrófono, guitarra…; mono o un par estéreo), el **instrumento virtual** (como audio), la **caja de ritmos** o **MIDI** (notas que se editan en el piano roll).
+- Botones de cada pista: **punto rojo** = armar para grabar; **auriculares** = escuchar lo que entra (con los efectos); **M** = silencio; **S** = solo; **FX** = abrir su pedalera.
+- Volumen y panorama con sus mandos.
+## Grabar
+- Arma las pistas que quieras grabar y pulsa el botón redondo (o la tecla **R**). Graba encima de lo que ya hay: la toma nueva tapa a la anterior solo en el tramo grabado.
+- **Cuenta previa**: suenan 1 o 2 compases de metrónomo antes de empezar.
+- El **metrónomo** se oye al reproducir y al grabar, pero nunca entra en las tomas ni en la exportación. Usa auriculares para que no se cuele en el micrófono.
+- **Siempre se graba en seco** (sin efectos): los efectos se pueden cambiar después todas las veces que quieras.
+## Latencia
+- El retraso de la tarjeta se compensa solo. Si una toma queda adelantada o retrasada respecto a lo demás, ajústala en **Latencia**.
+- Algunos efectos necesitan un poco de tiempo para trabajar (el afinador automático, el armonizador y algunos plugins). Al reproducir lo grabado, el estudio lo compensa solo y todo suena en su sitio. Al escuchar en directo mientras grabas se nota ese pequeño retraso (unos 30-40 ms con el afinador); si molesta, quita el pedal mientras grabas y ponlo después.
+## Tomas
+- Arrástralas para moverlas (se ajustan al tiempo; con **Mayús** se mueven libres). **Supr** borra la seleccionada.
+- Arrastra un archivo de audio a una pista para importarlo.
+## Editar tomas
+- **Recortar**: arrastra el borde izquierdo o derecho de una toma. Lo recortado no se borra: vuelve a arrastrar el borde para recuperarlo.
+- **Dividir**: tecla **S** (divide la toma seleccionada donde está el cursor) o botón derecho → *Dividir aquí*.
+- **Fundidos**: selecciona la toma y arrastra los cuadraditos ámbar de sus esquinas de arriba. Con el botón derecho → *Fundidos* hay fundidos ya hechos, también unos muy cortos para quitar chasquidos en los cortes.
+- **Volumen de la toma**: botón derecho → *Volumen de la toma* (de +6 a -12 dB).
+## Elegir la mejor toma (comping)
+Graba la misma frase varias veces encima: la última es la que suena, pero las anteriores se guardan debajo. Donde hay varias aparece «N tomas».
+- Botón derecho sobre el trozo → *Elegir toma para este trozo* → elige la pasada que mejor te salió: *Que suene en este trozo*, *en todo el bucle* o *entera*.
+- Así puedes quedarte con el principio de una pasada y el final de otra. Los cortes llevan un fundido muy corto para que no se oigan.
+## Bucle
+- Arrastra sobre la regla de compases (encima de las pistas) para marcar el tramo que se repite. **L** o el botón **Bucle** lo activa y desactiva; botón derecho en la regla para quitarlo o poner el bucle en la toma seleccionada.
+- El bucle se usa al reproducir; al grabar se graba de corrido.
+## Copiar, cortar y pegar
+- **Seleccionar un tramo**: arrastra en un hueco de una pista (o con **Alt** encima de una toma). Arrastrando hacia arriba o hacia abajo coges varias pistas a la vez. **Ctrl+A** selecciona todo; **Ctrl+Mayús+A**, toda la pista; **Esc** quita la selección.
+- **Copiar** (Ctrl+C), **Cortar** (Ctrl+X), **Pegar** (Ctrl+V), **Duplicar** (Ctrl+D) y **Borrar** (Supr) están en la barra **Edición**, en el botón derecho y con el teclado. Sin tramo seleccionado, actúan sobre la toma seleccionada.
+- **Pegar** pone lo copiado en el cursor (la línea blanca), en la pista seleccionada, y sustituye lo que hubiera. Después el cursor salta al final de lo pegado: pulsa Ctrl+V otra vez para repetirlo detrás (un ritmo, un estribillo…).
+- **Más...**: quitar el tiempo seleccionado en todas las pistas (y cerrar el hueco), insertar silencio (del tamaño de la selección o un compás), poner el bucle en la selección, seleccionar el bucle.
+- Los cortes llevan un fundido de 2 ms para que no chasqueen.
+- **Rejilla**: a qué se ajustan las tomas y los tramos al arrastrar (compás, tiempo, medio o cuarto de tiempo, o libre). Con **Mayús** se mueven libremente.
+- Arrastra una toma a **otra pista** para moverla allí. En su menú (botón derecho) también: mover a una pista, **normalizar** (pico a −1 dB) y **dar la vuelta** (al revés, para efectos).
+
+## Pistas MIDI y piano roll
+Una pista **MIDI** graba las **notas** que tocas en el teclado MIDI, no el sonido: luego se pueden corregir una a una y cambiar de instrumento sin volver a tocar.
+- **Pista → Pista MIDI**, o elige *MIDI (notas)* en la entrada de una pista vacía. Cada pista MIDI tiene **su propio sonido**: en el engranaje → *Sonido* elige el sintetizador incluido, la batería incluida o cualquier SFZ, SoundFont o plugin de la biblioteca (y su programa o preset). *Abrir la ventana del plugin* muestra sus mandos.
+- **Grabar**: arma la pista y graba como siempre. Al parar, lo tocado se convierte en notas (el pedal de sostenido alarga las que sueltas mientras está pisado). Se descuenta el retraso de la salida, porque reaccionas a lo que oyes.
+- **Escribir sin teclado**: doble clic en un hueco de la pista MIDI crea una toma vacía de 4 compases y abre el **piano roll**. También en el engranaje → *Nueva toma MIDI vacía*.
+- **Importar un .mid**: arrástralo a la pista o engranaje → *Importar MIDI*. Si es una batería (canal 10) y la pista está vacía, pasa sola a la batería incluida.
+- Las tomas MIDI se mueven, recortan, dividen, copian y pegan como las de audio (solo entre pistas MIDI). *Fuerza de las notas* sube o baja la fuerza de toda la toma. *Exportar a MIDI* la guarda como .mid para otros programas.
+- **Tocar por el canal 10**: para baterías General MIDI (SoundFont con kit de batería).
+## El piano roll
+Doble clic en una toma MIDI (o botón derecho → *Editar notas*). A la izquierda, el teclado (haz clic para oír la nota) o, en baterías, el nombre de cada sonido.
+- **Añadir**: doble clic en un hueco, o activa el **Lápiz** (tecla **P**) y haz clic; arrastrando se alarga.
+- **Borrar**: doble clic en la nota o **Supr** con las seleccionadas.
+- **Mover**: arrastra la nota (arriba y abajo cambia de nota). **Alargar**: arrastra su borde derecho. Con **Mayús**, sin rejilla.
+- **Seleccionar**: clic; **Mayús+clic** para añadir; arrastra en un hueco para seleccionar con un recuadro; **Ctrl+A** todo.
+- **Fuerza**: en la franja de abajo, arrastra el palito de cada nota (si está seleccionada, cambian todas las seleccionadas). El deslizador *Fuerza* de arriba también.
+- **Cuantizar** (tecla **Q**): lleva las notas a la **Rejilla** (1/4, 1/8, 1/16, tresillos…). Al 50 % las acerca a medias, para que no suene robótico.
+- **Transponer**: **↑ / ↓** un semitono, con **Mayús** una octava. **← / →** mueven una casilla de la rejilla.
+- **Ctrl+C / Ctrl+V / Ctrl+D**: copiar, pegar en el cursor y duplicar detrás. **Ctrl+Z / Ctrl+Y** deshacen en el estudio. **Espacio**: escuchar desde el principio de la toma.
+- **Ctrl+rueda** acerca y aleja; **Alt+rueda** cambia el alto de las filas; **0** muestra toda la toma. Lo sombreado queda fuera del trozo que suena (recorta la toma en el estudio para que suene).
+- Cada cambio se guarda en la toma al soltar el ratón; el archivo .mid se escribe al guardar el proyecto.
+
+## Deshacer
+- **Ctrl+Z** deshace y **Ctrl+Y** (o Ctrl+Mayús+Z) rehace, también con los botones de flechas. Si pasas el ratón por encima te dice qué se va a deshacer.
+- Se puede deshacer lo que cambia pistas y tomas: grabar, importar, mover, borrar, dividir, recortar, fundidos, volumen de una toma, elegir toma, añadir, quitar o mover pistas. Los mandos (volumen, panorama, pedales) no.
+- Hasta 100 pasos; al cerrar o abrir otro proyecto el historial empieza de cero.
+## Máster y volumen final
+- **Máster** abre la pedalera de toda la mezcla. Elige un preset de *Máster* (suave, con pegada, podcast o solo limitador): todos terminan con un **limitador**, que sube el volumen sin que pase de -1 dB.
+- Al reproducir, la pantalla muestra la **sonoridad** en LUFS (la de los últimos 3 segundos y la media desde que diste a reproducir) y el pico. Las plataformas de música bajan las canciones más fuertes que unos -14 LUFS.
+## Exportar
+- Mezcla todo a **WAV** de 24 bits, **FLAC** o **MP3** de 320 kbps en *Documentos\AudioMasterTool\Exportaciones*.
+- En el menú de exportar, **Volumen del archivo**: *Tal cual*, o ajustado a **-14 LUFS** (Spotify, YouTube), **-16 LUFS** (Apple Music, podcasts) o **-23 LUFS** (televisión y radio). El programa mide la mezcla, ajusta el volumen y limita los picos a -1 dB; al terminar te dice la sonoridad conseguida.
+## Teclas
+- **Espacio**: reproducir o parar. **R**: grabar o parar. **Inicio**: ir al principio. **Supr**: borrar la toma seleccionada. **S**: dividir. **L**: bucle. **Ctrl+Z / Ctrl+Y**: deshacer y rehacer.
+
+# Pedalera y efectos
+Cada pista del estudio tiene su pedalera: una fila de pedales por los que pasa el sonido, de izquierda a derecha.
+## Manejo
+- **Pedal**: añade un efecto al final. **Presets**: carga una pedalera completa (guitarra, bajo, voz, teclados) o guarda la tuya en *Mis presets*. **Voz fácil**: el asistente para voces (ver el tema *Voz: afinación y efectos*).
+- El **conmutador** de abajo de cada pedal lo enciende o apaga (el piloto rojo indica que está encendido).
+- Las flechas mueven el pedal a la izquierda o a la derecha; la X lo quita.
+- **Doble clic** en un mando lo devuelve a su valor inicial. Los desplegables (tonalidad, escala…) se eligen de la lista.
+- También se pueden poner plugins VST3 de efecto de la biblioteca; **Interfaz** abre su ventana.
+## Los efectos incluidos
+- **Puerta de ruido**: silencia lo que está por debajo del umbral (ruido de fondo entre frase y frase).
+- **Compresor**: iguala el volumen bajando los picos. Umbral (desde dónde actúa), ratio (cuánto baja), ataque, suelta y ganancia de compensación.
+- **Limitador**: no deja pasar nada por encima del techo (por ejemplo -1 dB). Va al final del máster.
+- **Overdrive, Distorsión y Fuzz**: saturación de menos a más. Drive o ganancia, tono y nivel.
+- **Amplificador**: simula un amplificador de guitarra con su pantalla (graves, medios, agudos y master).
+- **Ecualizador**: graves, medios (con su frecuencia), agudos y salida.
+- **Wah**: automático (sigue la fuerza con que tocas) o manual (posición del pedal).
+- **Chorus, Flanger y Phaser**: efectos de modulación que dan amplitud y movimiento.
+- **Trémolo**: sube y baja el volumen rítmicamente.
+- **Delay**: repeticiones (tiempo, cantidad, tono, mezcla y ping-pong entre altavoces).
+- **Reverb**: ambiente de sala (tamaño, brillo, anchura y mezcla).
+- **Afinador automático**, **Armonizador**, **De-esser** y **Doblador**: para voces, explicados en el tema siguiente.
+- **Modulador en anillo**: multiplica el sonido por un tono; con frecuencias graves da la voz de robot y con agudas sonidos metálicos o de otro mundo. **Movimiento** hace que la frecuencia suba y baje despacio.
+- **Lo-fi**: baja la calidad a propósito (**Bits** y **Muestreo**): teléfono, walkie-talkie o videojuego antiguo.
+
+# Voz: afinación y efectos
+Después de grabar la voz puedes afinarla, darle un efecto robótico, añadir coros o dejarla lista para un podcast. Como se graba en seco, todo se puede cambiar después sin volver a cantar.
+## Modo fácil: el asistente «Voz fácil»
+Selecciona la pista de la voz y pulsa **Voz fácil** en su pedalera:
+- **1. Estilo**: más de 30, por apartados. **Afinación** (de natural a efecto Cher y trap), **Armonías** (coros a terceras o quintas, octava grave, coro celestial, voz doblada), **Ambiente** (habitación, balada, eco, slapback, eco de cañón, estadio, catedral), **Carácter** (radio antigua, teléfono, megáfono, walkie-talkie, voz rasgada, podcast, locutor, susurro) y **Especiales** (ardilla, niño, gigante, monstruo, robot, alienígena, fantasma, bajo el agua, 8 bits). Pasa el ratón con Alt por una tarjeta para leer qué hace.
+- **2. Tonalidad**: si sabes en qué tonalidad está la canción, elígela; si no, pulsa **Detectarla en mi toma** (escucha lo que grabaste y propone la más probable) o deja **No lo sé**, que corrige a la nota más cercana sin tener en cuenta la escala.
+- **3. Cuánto se nota**: cada estilo trae su punto de partida; si mueves el deslizador, hacia *Suave* la voz se corrige despacio y no del todo (suena natural) y hacia *Robótica* salta de nota en nota (el efecto Cher). Elige también si tu voz es grave, media o aguda: con una voz muy grave, elige *Grave* o la corrección fallará en algunas notas.
+- **Para que el efecto Cher se note más**, indica la tonalidad (o detéctala): con *No lo sé* la voz salta entre semitonos; con la escala de la canción los saltos son más grandes y más marcados.
+- Los cambios suenan al momento: dale a reproducir. **Volver a lo de antes** deshace. Después puedes retocar cada pedal en la pedalera.
+## Afinador automático (modo avanzado)
+- **Tonalidad** y **Escala**: las notas a las que se lleva la voz. Con *Cromática* vale cualquier nota (útil si no sabes la tonalidad). Con la escala correcta la voz nunca cae en una nota que no pega.
+- **Velocidad**: cuánto tarda en llevar la voz a la nota. **0 ms** = salto instantáneo (efecto Cher / robot). 10-30 ms = afinación pop marcada. 50-150 ms = natural: deja pasar el vibrato y los adornos.
+- **Intensidad**: cuánta corrección se aplica (100 % = toda).
+- **Transponer**: sube o baja la voz en semitonos (12 = una octava).
+- **Formante**: cambia el timbre sin cambiar la nota: hacia arriba suena más infantil, hacia abajo más grave y oscura.
+- **Tipo de voz**: grave, media o aguda. Ayuda a detectar bien la nota y reduce el retraso con voces agudas.
+- Funciona con una sola voz (o un instrumento que toque nota a nota). Con acordes o varias voces a la vez no puede saber qué nota corregir.
+## Afinar a mano
+Para corregir solo lo que quieras, nota a nota: botón derecho sobre la toma → **Afinar a mano...**
+- Cada nota cantada aparece como una barra sobre los semitonos (a la izquierda, el nombre de cada nota). **Verde**: afinada; **ámbar**: un poco fuera; **naranja**: desafinada. La línea blanca es el tono tal como se cantó (con los cambios).
+- **Arrastra** una nota arriba o abajo: se coloca en un semitono exacto (con **Mayús**, libre). **Doble clic**: al semitono más cercano. **Ctrl+clic**: elegir varias; **Ctrl+A**: todas. **Flechas**: un semitono (con Mayús, 10 cents).
+- **Afinar todas** lleva cada nota (o las elegidas) a su semitono. **Aplanar vibrato** quita el vibrato y la deriva (0 % como se cantó, 100 % recta). **Como se cantó** quita los cambios. **Ctrl+Z** deshace el último cambio en el editor.
+- **Aplicar** crea una toma nueva afinada y la pone en la pista; el audio original no se toca y en el estudio se puede deshacer. **Aplicar y escuchar** además la reproduce. Si vuelves a abrir la toma afinada, aparecen las notas con los cambios que hiciste.
+- Conserva el timbre y la duración. Como el afinador automático, funciona con una sola voz o un instrumento que toque nota a nota.
+## Armonizador
+Añade una segunda voz que canta a la vez que tú a un intervalo dentro de la escala (por ejemplo una tercera por encima).
+- **Tonalidad** y **Escala**: para que la segunda voz siga las notas de la canción.
+- **Intervalo**: 3ª, 4ª, 5ª, 6ª u octava, arriba o abajo.
+- **Armonía**: volumen de la segunda voz. **Voz original**: volumen de la tuya. **Anchura**: separa un poco la armonía a un lado.
+## De-esser
+Suaviza las «eses» y «ches» que suenan demasiado fuerte, sin tocar el resto de la voz.
+- **Frecuencia**: desde dónde actúa (5-8 kHz suele ir bien). **Umbral**: a partir de qué fuerza actúa. **Reducción**: cuánto puede bajarlas como máximo.
+- **Solo eses**: deja oír solo lo que se está rebajando, para ajustarlo; apágalo al terminar.
+## Doblador
+Simula que la misma frase se ha grabado dos veces, una a cada lado: voz más ancha y gruesa.
+- **Separación**: el pequeño retraso entre las copias. **Variación**: cuánto varían de tono y tiempo. **Mezcla** y **Anchura**.
+## Consejos
+- Orden recomendado: puerta → afinador → ecualizador → de-esser → compresor → doblador o armonizador → delay → reverb.
+- Si la voz suena metálica con el afinador, sube la velocidad (más natural), baja la intensidad o comprueba la tonalidad.
+- Graba con auriculares y sin efectos de reverb en la sala: la corrección funciona mejor con la voz limpia.
+
+# Caja de ritmos
+Programa ritmos de batería y úsalos para practicar o en el estudio.
+## Rejilla
+- Clic en un paso = golpe normal; más clics = acento, suave, nada. Clic derecho (o Ctrl) lo borra. Arrastrando se pintan o borran varios.
+- En cada carril: ▶ lo prueba, **M** lo silencia, **S** lo deja solo, la barra ajusta su volumen. Clic en el nombre para cambiar el sonido, la nota MIDI, el panorama o el nombre.
+## Patrones y ritmos
+- 16 patrones (A–P), cada uno con su compás (por ejemplo 7/8 o 5/4), pasos por pulso, número de compases y **swing** (50 % recto, 66 % es el shuffle).
+- **Ritmos** carga uno de los 42 de fábrica con su tempo: rock, pop, funk, blues, swing, hip hop, trap, reguetón, house, bossa nova, cumbia, rumba flamenca, vals y muchos más.
+- Si cambias de patrón mientras suena, el cambio se hace al terminar el patrón en curso.
+## Canción
+En modo **Canción** suena una secuencia de fichas (patrón × repeticiones). Clic en una ficha para cambiarla.
+## Sonido
+Kit sintetizado incluido (acústico, 808 o 909) o cualquier instrumento de la biblioteca (SFZ, SoundFont o VST3). Si un kit usa otras notas, cámbialas en el menú de cada carril.
+## Con el estudio
+- **Seguir al estudio**: la caja toca cuando el estudio reproduce o graba, con su tempo.
+- Para grabarla, crea una pista *Caja de ritmos* en el estudio y ármala. O usa **Al estudio**, que añade el ritmo como pista nueva.
+## Archivos
+**Archivo** guarda y abre ritmos. **Exportar** genera WAV o MIDI. **Espacio** reproduce o para.
+
+# Partituras
+Escribe, escucha e imprime partituras con pentagrama, tablatura, batería y cifrado.
+## Partes
+Cada parte tiene su notación (pentagrama, tablatura o percusión), clave, afinación, transposición e instrumento (el sonido incluido o cualquiera de la biblioteca). Volumen, **M** (silencio) y **S** (solo).
+## Escribir
+- Botón **Escribir** (o tecla **N**) y clic en el pentagrama para poner la nota con la figura elegida.
+- Teclado: **A–G** notas (Mayús+letra la añade al acorde), **1–7** figuras (5 = negra, 7 = redonda), **.** puntillo, **Ctrl+3** tresillo, **0** silencio, **↑↓** semitono, **Ctrl+↑↓** octava, **J** enarmonía, **+** ligadura, **V** cambia de voz, **Supr** borra, **←→** moverse, **Ctrl+Z / Ctrl+Y** deshacer y rehacer, **Espacio** reproducir.
+- **Tablatura**: las cifras son trastes (1 y 2 seguidos = traste 12), **Mayús+↑↓** elige la cuerda, **Alt+↑↓** pasa la nota a otra cuerda.
+- **Batería**: B bombo, S caja, H charles, O charles abierto, C crash, R ride, T/M/L toms, F timbal base (Mayús = a la vez).
+## Con un teclado MIDI
+**MIDI paso a paso** escribe cada nota o acorde que tocas. **Grabar** graba lo que tocas en la parte del cursor con un compás de cuenta previa y lo ajusta a la rejilla.
+## Archivos
+Guarda en MusicXML (lo abre MuseScore); abre MusicXML, .mxl y MIDI. **Exportar** a PDF, MusicXML, MIDI, WAV o **Al estudio**.
+## Transcribir una grabación con IA
+- *Importar → Transcribir una grabación con IA*: elige un audio o un vídeo. También desde el separador, con *A partitura...* en la pista de bajo, voz u otros.
+- Se detecta el **tempo**, dónde cae el **primer tiempo** y la **tonalidad** probable. En el panel eliges el instrumento (piano a dos manos, guitarra, bajo, voz o melodía), la sensibilidad, el tempo (con /2 y x2 si sale al doble o a la mitad), el compás y la armadura.
+- Luego: **partitura nueva**, **añadir las partes a la actual** o **guardar un MIDI sin cuantizar** para otro programa.
+- Funciona mejor con un solo instrumento: si la canción tiene varios, sepárala antes en **Separar pistas**. Si salen notas de más (una octava o una quinta por encima, más débiles), baja la sensibilidad.
+
+# Práctica
+Para tocar encima de una canción: más lenta, en otro tono o repitiendo un trozo.
+- Abre una canción con el botón o arrastrándola a la página (WAV, MP3, FLAC, OGG, M4A y el audio de vídeos). Hasta 20 minutos.
+- **Tempo** de 25 a 200 % sin que cambie el tono. **Tono** de −12 a +12 semitonos (y ±50 cents para afinar con una grabación desafinada) sin que cambie el tempo.
+- **Bucle A-B**: arrastra sobre la onda, o pulsa **[** y **]** mientras suena. **Subir el tempo en cada vuelta** empieza lento y acelera solo hasta el 100 %.
+- Clic en la onda para ir a ese punto.
+- **Guardar**: WAV con el tempo y el tono elegidos (toda o solo el tramo A-B) o como pista nueva del estudio.
+## Teclas
+**Espacio** reproducir, **←→** 5 segundos, **↑↓** tempo ±5 %, **+ / -** semitono, **L** bucle, **Inicio** al principio (o a A).
+
+# Analizar
+Saca de una canción el **tempo**, el **compás**, la **tonalidad**, la **afinación**, los **acordes** y la **sonoridad**, y la reproduce con los acordes en pantalla para tocar encima.
+- Abre una canción con el botón o arrastrándola a la página (WAV, MP3, FLAC, OGG, M4A y el audio de vídeos). El análisis tarda unos segundos y se hace en tu equipo.
+- **Línea de tiempo**: compases numerados, los acordes y la forma de onda. Clic para ir a ese punto; **Ctrl + rueda** o los botones **− +** acercan y alejan.
+- **Suena ahora**: el acorde de este momento, el siguiente (y cuánto falta) y en qué compás y tiempo estás.
+- **Hoja de acordes**: los acordes por compases, como texto que se puede seleccionar y copiar. El punto (**.**) significa que sigue el mismo acorde.
+## Tempo y compás
+- Si el análisis cuenta el doble de pulsos de los que tú sientes, pulsa **×½**; si cuenta la mitad, **×2**. Los acordes se recolocan.
+- El compás (4/4 o 3/4) se deduce de dónde cambian los acordes y dónde caen los golpes fuertes. Si el «1» cae desplazado, muévelo con **◀ ▶**; el botón **3/4 / 4/4** cambia el compás.
+## Acordes
+- **Básicos**: solo mayores y menores; es lo más fiable. **Con séptimas**: además 7, maj7, m7, sus4, disminuidos e inversiones (C/E: Do con Mi en el bajo).
+- **Notación**: C D E o Do Re Mi. Los bemoles o sostenidos siguen a la tonalidad (en Fa mayor sale Sib, no La#).
+- Los acordes se calculan escuchando las notas que suenan en cada pulso; con mucha distorsión, voces muy fuertes o armonías poco habituales puede equivocarse. Úsalos como punto de partida y comprueba de oído.
+## Transportar, velocidad y afinación
+- **Transportar − +** sube o baja los acordes de semitono en semitono. Con **También el audio** marcado, la canción cambia de tono a la vez (para cantarla en otra tonalidad).
+- **Velocidad**: más despacio sin cambiar el tono, para sacar los cambios.
+- **Afinación**: a cuántos hercios está el La de la grabación. Si no está a 440, afina tu instrumento a ese valor en el **Afinador** o marca **Afinar a La 440** para corregir la grabación.
+- **Cejilla**: si los acordes son incómodos en la guitarra, se propone la cejilla (hasta el traste 5) que deja más posturas fáciles, y cómo se tocan con ella.
+## Sonoridad
+- **LUFS**: sonoridad integrada, la medida que usan Spotify o YouTube (las plataformas suelen ajustar a unos −14 LUFS). **Pico real** (dBTP): el pico entre muestras; por encima de −1 puede distorsionar al pasar a MP3 o AAC. **LRA**: cuánto varía entre las partes suaves y las fuertes.
+## Exportar
+- **Hoja de acordes (.txt)** con la tonalidad, el tempo, el compás y la cejilla, **acordes con tiempos (.lab)** para otros programas, o **copiar** la hoja.
+- **Llevar los acordes a Partituras**: crea una partitura con el cifrado y los acordes tocados por un piano y un bajo, para oírla, imprimirla o seguir escribiendo encima.
+- **Abrir la canción en Práctica** para repetir un tramo en bucle.
+## Teclas
+**Espacio** reproducir, **←→** 5 segundos, **+ / −** transportar, **T** hoja de acordes / línea de tiempo, **Inicio** al principio, **Ctrl+O** abrir.
+
+# Masterizar
+Deja una mezcla lista para publicar: volumen final, tono, dinámica e imagen estéreo, comparando siempre con el original.
+- Abre la mezcla (WAV, FLAC, MP3, M4A…) con el botón o arrastrándola. Mejor una mezcla sin limitador en el bus y con picos por debajo de 0 dB.
+- **Estilo**: ajustes de partida (Transparente, Pop / rock, Electrónica, Hip hop, Acústico, Clásica, Voz / pódcast). Después puedes mover cualquier mando; los cambios se aplican solos en unos segundos.
+- **Volumen final**: la sonoridad integrada a la que llegará (LUFS). Las plataformas de streaming suelen bajar lo que pase de unos −14 LUFS, así que subir más no la hace sonar más fuerte allí, solo más aplastada.
+- **Techo**: el pico real máximo, medido entre muestras como en BS.1770. −1 dBTP es lo recomendado para que no distorsione al convertirla a MP3 o AAC.
+## La cadena, en orden
+- **Paso alto**: quita subgraves que no se oyen pero gastan volumen.
+- **Graves, Barro, Presencia y Aire**: ecualización suave (±6 dB) en 90 Hz, 300 Hz, 3 kHz y 12 kHz.
+- **Igualar a una referencia**: elige una canción que suene como quieres; se compara el espectro medio de las dos y se corrige el tono de la tuya (hasta ±6 dB, sin cambiar el volumen). **Igualar** dice cuánto.
+- **Multibanda**: un compresor para graves, otro para medios y otro para agudos. Solo actúan sobre lo que sobresale en cada zona.
+- **Pegamento**: compresor lento de toda la mezcla; la une y le da pegada.
+- **Calidez**: saturación suave tipo cinta.
+- **Anchura** y **Graves mono**: imagen estéreo, y graves al centro por debajo de la frecuencia elegida.
+- **Limitador** (siempre al final): sube el volumen hasta la sonoridad pedida sin pasar el techo, mirando también los picos entre muestras.
+## Modo avanzado
+Para quien sabe de masterización. El botón **Avanzado** cambia los mandos sencillos por el panel completo:
+- **Paso alto** con pendiente de 12 o 24 dB/oct y **ecualizador paramétrico** de 4 bandas (campana o estanterías; frecuencia, ganancia y Q).
+- **Multibanda**: los dos cruces (Linkwitz-Riley de 4.º orden) y, por banda, umbral (fijo o automático), ratio, ataque, liberación, rodilla, ganancia y **anchura estéreo**.
+- **Compresor de bus**: los mismos parámetros y un **filtro en la detección** para que el bombo no lo haga bombear.
+- **Saturación** (empuje y mezcla), **anchura** y **graves en mono**.
+- **Limitador**: anticipación, liberación (0 = automática), sonoridad y techo exactos.
+- **Partir del modo sencillo** copia lo que hace el modo sencillo, con los umbrales que calculó para esta canción. Debajo de cada compresor se ve cuánto ha reducido y el umbral automático.
+- **Guardar / Cargar preset**: tus ajustes en archivos *.amtmaster* (en *Documentos\AudioMasterTool\Presets de máster*), también para los lotes.
+
+## Comparar
+- **Original / Masterizada** (o la tecla **A**) cambia al instante sin perder el sitio.
+- Con **Igualar volumen al comparar**, las dos suenan igual de fuertes: así comparas el sonido y no el volumen (lo más fuerte siempre parece mejor).
+- **Antes y después**: sonoridad, pico real, rango de sonoridad (LRA) y PLR (pico menos sonoridad: cuánto espacio les queda a los golpes). Debajo, cuánto trabaja el limitador. Si trabaja mucho, aparece un aviso: baja el volumen final.
+## Exportar y lotes
+- **Exportar**: WAV de 24 bits, WAV de 16 bits con tramado (para CD), FLAC de 24 bits o MP3 a 320 kbps (con FFmpeg). Se guarda en *Documentos\AudioMasterTool\Masterizados*.
+- **Lote...**: elige varias canciones y se masterizan todas con los mismos ajustes, cada una hasta la misma sonoridad (y, si hay referencia, cada una igualada a ella). Van a una carpeta nueva dentro de *Masterizados*; al terminar ves la sonoridad y el pico de cada una.
+## Teclas
+**Espacio** reproducir, **A** original / masterizada, **←→** 5 segundos, **Inicio** al principio, **Ctrl+O** abrir.
+
+# Editor de audio
+Para editar un archivo suelto (una toma, un pódcast, un audio de móvil…) sin abrir el estudio: cortar y pegar, volumen, tempo, tono, velocidad y efectos.
+- Ábrelo con el botón o arrastrándolo (WAV, FLAC, MP3, M4A, vídeos…). Si no es WAV, FLAC o MP3, se guarda con **Guardar como...**.
+- **Seleccionar**: arrastra sobre la onda. **Mayús+clic** amplía la selección, **doble clic** la hace de todo y un clic solo mueve el **cursor** (desde donde suena y donde se pega).
+- **Ver de cerca**: **Ctrl+rueda** (o **+ / -**) acerca y aleja donde está el ratón, la rueda sola se desplaza, **Todo** ve el archivo entero y **Sel.** ajusta la vista a la selección. De muy cerca se ven las muestras una a una.
+## Editar
+- **Cortar, Copiar y Pegar**: lo pegado sustituye a la selección o entra en el cursor, y queda seleccionado. Se puede pegar entre archivos distintos (si la frecuencia de muestreo no coincide, se convierte).
+- **Borrar** quita la selección y junta lo de los lados. **Recortar** deja solo la selección. **Silencio** la pone en silencio sin cambiar la duración.
+- **Fundido entrada / salida**: a lo largo de la selección. En **Más... → Curva de los fundidos** eliges lineal, igual potencia (la más natural) o logarítmica.
+- **Normalizar...**: **pico** (el punto más alto llega al valor, por ejemplo −1 dBFS) o **sonoridad** (lo que se oye llega a los LUFS pedidos, con un limitador de pico real a −1 dBTP). Sin selección, se aplica a todo.
+- **Más...**: volumen en dB, dar la vuelta, invertir la polaridad, quitar la continua, pasar a mono o a estéreo e insertar silencio en el cursor.
+- **Deshacer y rehacer** (Ctrl+Z / Ctrl+Y) todos los pasos que quepan en memoria (unos 1,5 GB de audio; con canciones normales, cientos de pasos).
+## Procesar: volumen, tempo, tono y efectos
+El panel de abajo cambia el sonido sin tocar el archivo hasta que pulsas **Aplicar**.
+- **Volumen** (dB), **Panorama** (solo en estéreo), **Tempo** (más rápido o más lento sin cambiar el tono), **Tono** (semitonos) y **Ajuste fino** (cents), sin cambiar el tempo, y **Velocidad** (como una cinta: cambian el tempo y el tono a la vez). Doble clic en un mando lo devuelve a su valor neutro.
+- **Pedalera...** abre una ventana con los mismos pedales y presets que el estudio (reverb, eco, compresor, ecualizador, afinación de voz, limitador...) y los plugins VST3 de efecto. En el panel ves qué efectos están activos.
+- Con **Escuchar con los cambios** marcado, al reproducir oyes el archivo con los mandos y los efectos. Desmárcalo para comparar con el original.
+- **Aplicar a la selección** (o **a todo** si no hay selección) escribe los cambios en el archivo. Se deshace con Ctrl+Z. Después se apaga la escucha previa para no oír los cambios dos veces; los mandos y los pedales se quedan como estaban por si quieres aplicarlos a otro trozo.
+- Si cambias el tempo o la velocidad de un trozo, cambia su duración y el resto se desplaza. Para el tempo y el tono hace falta seleccionar al menos 50 ms.
+- Si aplicas efectos hasta el final del archivo, se añade su cola (la reverb o el eco se apagan solos en vez de cortarse). En un trozo del medio, la cola se corta donde acaba la selección.
+- En un archivo mono, los efectos estéreo (chorus, eco ping-pong...) se vuelven a mezclar en mono. Pasa el archivo a estéreo con **Más...** antes si quieres conservarlos.
+- **Restablecer** devuelve los mandos a su valor neutro y quita los pedales.
+- **Escucha**, arriba, solo cambia lo fuerte que se oye al reproducir; el archivo no cambia.
+## Quitar ruido
+1. Selecciona un tramo donde **solo** se oiga el ruido (zumbido, aire acondicionado, ventilador): medio segundo o más.
+2. **Quitar ruido... → Aprender el ruido de la selección**.
+3. Selecciona lo que quieras limpiar (o nada, para todo) y **Quitar ruido...**. **Reducción** es cuánto se baja el ruido como mucho; **Sensibilidad**, cuánto se fía del perfil.
+Mejor poco que mucho: si te pasas, la voz suena «a agua». Funciona bien con ruido constante; con ruidos que cambian (tráfico, gente hablando) hace poco.
+## Guardar y lotes
+- **Guardar** (Ctrl+S) escribe encima del archivo abierto, en su formato. Se escribe primero en un archivo temporal y se sustituye al final, así que si algo falla no se estropea el original. Ojo: guardar encima de un MP3 lo vuelve a comprimir y pierde algo de calidad cada vez.
+- **Guardar como...**: WAV 24 bits, WAV 16 bits con tramado, FLAC 24 bits o MP3 320 kbps (con FFmpeg).
+- **Lote...**: a muchos archivos a la vez: canales, quitar la continua, quitar el silencio del principio y del final, normalizar (pico o sonoridad) y fundidos. Los originales no se tocan: los resultados van a *Documentos\AudioMasterTool\Editados*.
+- Si cierras el programa con cambios sin guardar, te lo pregunta.
+## Teclas
+**Espacio** reproducir desde el cursor, **Mayús+Espacio** solo la selección, **Ctrl+X/C/V** cortar, copiar y pegar, **Supr** borrar, **Ctrl+T** recortar, **Ctrl+L** silencio, **Ctrl+A** todo, **Esc** quitar la selección, **Ctrl+Z / Ctrl+Y** deshacer y rehacer, **←→** un segundo (con **Mayús**, un píxel), **Inicio / Fin**, **+ / - / 0** zoom, **Ctrl+S** guardar, **Ctrl+Mayús+S** guardar como, **Ctrl+O** abrir.
+
+# Composición
+Ideas para componer: progresiones de acordes que funcionan, el círculo de quintas y un diccionario de acordes y escalas para guitarra y piano. Arriba a la derecha eliges si las notas se escriben **C D E** o **Do Re Mi**.
+## Progresiones
+- Elige la **tonalidad** (nota y mayor o menor), el **estilo** y cuántos **acordes**. **Nueva (reglas de armonía)** inventa una distinta cada vez con las reglas clásicas: empieza en el acorde de reposo y termina en uno que pide volver a él. Los **estilos** son progresiones conocidas (pop, años 50, cadencia andaluza, blues de 12 compases, ii–V–I de jazz…).
+- **Otra** da otra nueva (o la siguiente del estilo). **Con séptimas** añade la séptima a cada acorde.
+- Cada tarjeta muestra el acorde, su **grado** (I, IV, V…) y la forma más fácil en la guitarra. El color dice lo que hace: **verde** tónica (reposo), **ámbar** subdominante (se aleja), **rojo** dominante (pide volver).
+- **Clic** en una tarjeta: suena. **Botón derecho**: cambiarlo por otro de la tonalidad (también con séptima, suspendidos o prestados del modo contrario), un compás más o menos, duplicarlo o quitarlo. La tarjeta **+** añade otro al final.
+- Si cambias la tonalidad después de retocar una progresión, se **transporta** entera.
+- **Escuchar** la toca en bucle con el **toque** elegido (acordes enteros, pulso en cada tiempo o arpegio), con o sin bajo, al **tempo** que marques.
+- **Al estudio**: crea una pista MIDI con la progresión al tempo del proyecto, empezando en el compás donde está el cursor. Allí puedes cambiarle el instrumento o editarla en el piano roll.
+- **A partitura**: abre una partitura con piano, bajo y el cifrado encima. **Exportar MIDI...**: la guarda como archivo .mid.
+## Círculo de quintas
+- Fuera están las tonalidades mayores y dentro sus **relativas menores** (las mismas notas). Cada paso en el sentido del reloj añade un sostenido; al revés, un bemol. Las vecinas comparten casi todas las notas, por eso pasar de una a otra suena natural.
+- **Clic** en una tonalidad: ves su armadura, su escala y sus siete acordes (con y sin séptima). Clic en un acorde para oírlo.
+- **Usar en progresiones** lleva la tonalidad a la pestaña de progresiones; **Ver su escala**, a la de escalas.
+## Acordes
+- Elige la **nota**, el **tipo** (mayor, menor, séptimas, sus, sextas, novenas, disminuidos…) y el **bajo** (para acordes como C/E). Ves sus notas e intervalos en el piano y hasta 8 formas en el mástil, de la más fácil a la más difícil. **Clic** en una forma para oírla rasgueada.
+- **Afinación**: guitarra estándar, Drop D, Open G, DADGAD, bajo, ukelele… Las formas se calculan para esa afinación.
+- En los diagramas, **O** es cuerda al aire, **X** cuerda que no suena y los números, el dedo (1 índice … 4 meñique). «Cejilla 3» es cejilla en el traste 3; «sin 5.ª» quiere decir que esa forma no lleva la quinta (es normal y suena bien).
+- **¿Qué acorde es?**: marca notas en el piano y te dice qué acorde forman (la más grave cuenta como bajo).
+## Escalas
+- Elige la **nota** y la **escala** (mayor, menor natural, armónica y melódica, modos griegos, pentatónicas, blues, cromática…). Ves sus notas bien escritas, los **grados**, el piano y el mástil entero hasta el traste 15. La **tónica** va en un color más fuerte.
+- **Clic** en una tecla o en un punto del mástil para oír esa nota, y en los acordes de la escala para oírlos.
+## Teclas
+**Espacio** escuchar o parar.
+
+# Separar pistas
+Separa una canción en **batería**, **bajo**, **otros** (guitarras, teclados…) y **voz** con inteligencia artificial, en tu propio equipo.
+- La primera vez pulsa **Descargar modelo** (se descarga una vez y se comprueba que es el correcto).
+- Abre una canción o un vídeo (o arrástralo) y pulsa **Separar**. Las cuatro pistas se guardan solas en *Documentos\AudioMasterTool\Separaciones*.
+- Marca las pistas que quieras oír o elige una mezcla: **Sin voz (karaoke)**, **Solo la voz**, **Sin batería** (para tocarla tú)…
+- Llévalas a **Práctica**, al **estudio** (una pista por cada una), a un WAV, o a una partitura con **A partitura...**
+- **Calidad**: *Normal* o *Alta calidad*, que separa la canción tres veces (cada vez un poco desplazada) y promedia los resultados; tarda unas tres veces más. Es el «shift trick» que proponen los autores de Demucs, que en su artículo mejoró algo la separación. Conviene con la tarjeta gráfica.
+- **Usar la tarjeta gráfica** es mucho más rápido. Si la tarjeta no puede (por ejemplo, por falta de memoria), el programa sigue solo con el procesador desde donde iba y te avisa; el resultado es igual de bueno, solo más lento.
+- Respeta los derechos de autor de lo que separes.
+
+# Descargas
+## Desde una página web
+- Pega la dirección (YouTube, Vimeo, SoundCloud, Bandcamp y muchas más) y elige **audio MP3**, **audio WAV** o **vídeo MP4**.
+- La primera vez hay que instalar **yt-dlp** con su botón (se descarga de su página oficial y se comprueba). Si una web deja de funcionar, pulsa **Actualizar yt-dlp**: las webs cambian a menudo.
+- Lo descargado va a *Documentos\AudioMasterTool\Descargas* y aparece en la lista, desde donde se abre en **Práctica** o en **Separar pistas**.
+## Desde un vídeo de tu equipo
+Elige o arrastra un vídeo y se saca su audio a MP3 o WAV sin tocar el original.
+## Aviso legal
+Descarga solo contenido tuyo, con licencia libre o con permiso de su autor. Las condiciones de YouTube y de otras webs prohíben descargar sin un botón de descarga autorizado; el uso que hagas es responsabilidad tuya.
+
+# Conversor
+Convierte muchos archivos de audio o vídeo a la vez.
+- Arrastra archivos o carpetas a la lista (o usa *Añadir archivos…* / *Añadir carpeta…*).
+- Elige formato (WAV, AIFF, FLAC, ALAC, MP3, AAC, Ogg Vorbis, Opus o RAW), calidad, frecuencia y canales, y pulsa **Convertir**.
+- El original nunca se sobrescribe, y una conversión cancelada no deja archivos a medias.
+- Doble clic en un archivo terminado lo muestra en su carpeta.
+- Los **.raw / .pcm** no dicen su formato: indícalo en *Entrada RAW*.
+- **Etiquetas y carátula**: el título, el artista, el álbum, el número de pista y la carátula del original pasan al archivo convertido. También puedes poner otra imagen a todos los archivos del lote o quitar la carátula. En RAW no hay etiquetas.
+
+# Mesa de DJ
+Dos platos y un mezclador para pinchar canciones seguidas sin cortes, con efectos y florituras, mezcla automática de un plato a otro (o un Auto DJ que mezcla toda la lista) y grabación de la sesión con su lista de temas.
+## Cargar canciones
+- Abajo, **Carpeta...** elige dónde están tus canciones (con sus subcarpetas). **Buscar** filtra por nombre y **Orden** las ordena por nombre, BPM o tonalidad.
+- Doble clic carga la canción en el plato que no está sonando; **→ A** y **→ B** eligen el plato; también se pueden arrastrar a un plato. No se puede cargar encima de un plato que suena.
+- Al cargarla se analizan su tempo (BPM), su tonalidad y su sonoridad. Mientras tanto ya se puede escuchar. Lo analizado **se guarda**: la próxima vez carga al instante, con su CUE y sus puntos de memoria.
+- **Analizar todo** analiza en segundo plano todas las canciones de la lista que falten (para prepararte la sesión).
+- En la lista, junto a cada canción: tonalidad, **BPM** y su código de la **rueda Camelot** (8A, 9B...). En **verde**, lo que encaja con la canción que suena: tempo a menos de un 6 % y tonalidad compatible (mismo número, uno arriba o abajo con la misma letra, o la relativa). Entre **[A]** y **[B]**, las que ya están en un plato.
+## Los platos
+- El **plato giratorio** gira con la canción (33 1/3 vueltas por minuto a tempo original; una vuelta son 1,8 segundos de canción). El aro de fuera marca lo que lleva sonado, con rayitas en el CUE y en los puntos de memoria, y **parpadea en rojo en los últimos 30 segundos**.
+- **Scratch**: pon el ratón sobre el disco, mantén pulsado y muévelo en círculo. La canción sigue a la mano: adelante, atrás o quieta (con la mano quieta, el disco se para). Al soltar sigue sonando desde ahí. Con el plato parado sirve para **buscar** un punto a oído.
+- **Borde del plato**: gíralo para acelerar o frenar un poco mientras suena (para cuadrar los golpes a oído, como el borde de un jog).
+- En ventanas estrechas el plato giratorio no cabe y se oculta; todo lo demás sigue igual.
+- Arriba, la forma de onda **ampliada** (8 segundos alrededor de lo que suena) con la **rejilla de pulsos**: las rayas fuertes son el primer pulso de cada compás. Debajo, la canción **entera**: haz clic para ir a otro punto.
+- **CUE** como en los reproductores de club: parado, marca ese punto (si estás cerca de un pulso, se pega a él); parado **en** el punto CUE, suena mientras lo mantienes pulsado y vuelve al soltar (si pulsas reproducir mientras lo mantienes, sigue sonando); sonando, vuelve al punto y para.
+- **Fader de tempo** (a la derecha): arriba más lento, abajo más rápido, como en los platos. Alcance ±8, ±16 o ±50 %. Doble clic: tempo original.
+- **KEY** (bloqueo de tono): encendido, al cambiar el tempo el tono no cambia; apagado, suena como un vinilo (más rápido = más agudo).
+- **SYNC**: pone el tempo del otro plato y alinea los pulsos. Si no cuadra del todo a oído, mantén pulsados **-** o **+** para frenar o empujar un momento.
+- **1 2 3 4**: puntos de memoria. Vacío, guarda dónde estás (pegado al pulso si está cerca); lleno, salta allí (parado, además pasa a ser el CUE). Clic derecho o Mayús+clic lo borra.
+- **Bucle 1 2 4 8**: repite ese número de pulsos desde el pulso actual. **½** y **×2** lo acortan o alargan desde el mismo inicio (de 1/16 a 64 pulsos). Otra vez el mismo botón o **Sin bucle** para salir.
+- **Clic derecho en las formas de onda**: corregir el tempo y la rejilla si el análisis se ha equivocado (**Pulso 1 aquí**, doble, mitad, ×3/2, ×2/3, volver a analizar) y cambiar el **tono** del plato en semitonos sin cambiar el tempo. **Igualar la tonalidad con el otro plato** busca el cambio más pequeño para que las dos canciones encajen en la rueda Camelot (el código que se ve en el plato ya lleva el cambio).
+- **FX**: efecto del plato. **Eco** y **Eco ping-pong** van al tempo de la canción (elige 1/4, 1/2, 3/4, 1 o 2 pulsos); **Reverb**; **Flanger**, **Phaser** y **Lo-fi**. La barra es la cantidad. El eco y la reverb siguen sonando cuando bajas la cantidad o cierras el canal: así se sale de un tema «con eco».
+## Florituras
+Efectos preparados para quedar bien sin tener que mover cinco mandos a la vez. Se hacen con el plato sonando, van al tempo de la canción y caen en el compás. Mientras dura una, su botón se ilumina; **pulsarlo otra vez la cancela** y todo vuelve a como estaba.
+- **Freno**: el disco se para como un tocadiscos al que le cortan la corriente (en 2 pulsos) y el plato queda en pausa.
+- **Rebobinar**: el disco gira deprisa hacia atrás y se para: el clásico *rewind* antes de soltar la siguiente canción.
+- **Eco salida**: sube el eco a 3/4 de pulso, en el siguiente pulso corta el plato y deja que el eco se apague solo. El plato queda en pausa y, cuando termina la cola, el efecto vuelve a como lo tenías.
+- **Redoble**: repite trocitos cada vez más cortos durante un compás (dos pulsos a 1/2, uno a 1/4 y uno a 1/8) y la canción sigue **donde habría ido**, como si no se hubiera parado.
+- **Barrido**: abre el filtro (quita graves) poco a poco hasta el final del compás y vuelve de golpe en el pulso 1: para preparar la entrada de algo.
+- **Subida**: durante 3 o 4 compases el filtro se abre, el eco crece y al final hay un redoble; en el golpe del compás todo vuelve a su sitio (el eco se apaga solo).
+- El **Redoble** y la **Subida** necesitan el tempo analizado. Si el análisis se equivocó con el pulso 1, corrígelo con el clic derecho (**Pulso 1 aquí**) para que las florituras caigan en el compás.
+## Mezcla automática y Auto DJ
+- **MEZCLAR** (o la tecla **T**) pasa del plato que suena al otro: iguala el tempo, arranca el otro plato **en fase y en el siguiente compás** (en su punto CUE o, si no tiene, en su primer pulso de compás con sonido) y hace la transición. El botón dice la dirección (**A → B**) y, mientras mezcla, el porcentaje. Pulsarlo durante la mezcla la **termina en el acto**.
+- **Estilos** (el número son pulsos): **Graves (16)**, **Larga (32)** y **Corta (8)**: entra el otro sin graves, a mitad se cambian los graves de una canción a otra y el que sale se va bajando. **Filtro (16)**: el que entra se abre desde apagado y el que sale se queda sin graves. **Eco de salida**: en el compás entra el otro de golpe y el que sale se va con eco. **Corte seco**: cambio de golpe en el compás.
+- Si los tempos están a más de un 12 % (también contando el doble o la mitad), igualarlos sonaría forzado: entonces hace un **fundido** de hasta 8 segundos sin tocar el tempo. Si queda poca canción, la mezcla se acorta a los compases que queden.
+- Al terminar, el plato que sale queda en pausa y sus mandos vuelven a como estaban; el crossfader queda del lado del que suena.
+- **Auto DJ**: va mezclando sola las canciones de la lista, **en el orden en que se ven** (usa la búsqueda y el orden para elegir), con el estilo elegido. Carga la siguiente en el plato libre, mezcla al llegar al final de la que suena y, después de cada mezcla, devuelve poco a poco el tempo al original de la canción (en 32 pulsos). No repite canciones y se para al terminar la lista. Si no suena nada al encenderlo, empieza con lo que haya cargado o con la canción elegida.
+- Puedes seguir tocando mientras tanto (efectos, florituras, ecualizador). Si paras a mano el plato que suena, el Auto DJ espera.
+## El mezclador
+- Por canal: **Ganancia** (iguala el volumen de canciones distintas), **Agudos / Medios / Graves** (del todo a la izquierda se quitan por completo: típico para cambiar el bombo de una canción por el de la otra), **Filtro** (izquierda: apagado; derecha: fino) y el **fader**.
+- **Crossfader**: de A a B.
+- **Opciones** (debajo de MEZCLAR) guarda lo que se ajusta una vez: el corte rápido del crossfader, el limitador, la ganancia automática y la salida de los auriculares.
+- **Crossfader de corte rápido**: cada lado suena entero hasta casi el otro extremo (para scratch); sin él, la mezcla es suave y a volumen constante.
+- **Limitador**: impide que el máster pase de -0,3 dB. Si ves el aviso de que pasa de 0 dB, baja la ganancia o el máster.
+- **Ganancia automática**: al cargar una canción pone su ganancia para que suene igual de fuerte que las demás (según su sonoridad medida, a -14 LUFS). Puedes retocarla después.
+## Auriculares (escucha previa)
+- **CUE** en un canal lo manda a los auriculares. **CUE / MÁSTER** mezcla lo previo con lo que suena en la sala.
+- Con una interfaz de **4 salidas**, los auriculares van por la 3-4: actívalas en **Ajustes de audio** (si no lo están, la mesa te avisa).
+- Con una sola salida estéreo, elige **Dividido** en **Opciones**: la sala sale en mono por la izquierda y los auriculares por la derecha; hace falta un cable divisor (un jack estéreo a dos mono).
+## Grabar la sesión
+- **● GRABAR** guarda lo que sale por el máster en WAV de 24 bits en *Documentos\AudioMasterTool\Sesiones DJ*. **■ PARAR** lo cierra.
+- Junto a la grabación se guarda la **lista de temas** con la hora de entrada de cada canción: un *.txt* para leer o pegar en la descripción de tu mezcla y un *.cue* (los reproductores y editores lo usan para saltar de tema en tema).
+- **Grabaciones** abre la carpeta o **pule** la última grabación (o la que elijas) para publicarla: **-14 LUFS** (lo que piden las plataformas) o **-9 LUFS** (más fuerte, estilo club), con el pico real por debajo de -1 dB. Se guarda aparte; la grabación original no se toca. Funciona con sesiones de horas sin cargarlas en memoria.
+- Para pasarla a MP3, usa el **Conversor**.
+## Teclas
+**Z** reproducir A · **X** CUE de A · **M** reproducir B · **N** CUE de B · **T** mezcla automática.
+## Controladores MIDI
+Se pueden usar controladores de DJ y cualquier teclado o superficie MIDI con botones, ruedas y faders.
+- Conéctalo y actívalo en **Dispositivos** (como un teclado MIDI). Después, en la mesa de DJ, pulsa **MIDI...**.
+- Marca **Es un controlador de DJ** para que sus botones no suenen como notas en el instrumento ni en el estudio.
+- **Aprender**: elige un mando de la lista (por ejemplo *Fader del canal · A*), pulsa **Aprender** (o haz doble clic) y muévelo o púlsalo en el controlador. El primer movimiento solo asigna; a partir del segundo, ya lo controla.
+- **Importar de Mixxx...**: Mixxx (programa libre de DJ) tiene mapeos de cientos de controladores (archivos *.midi.xml* en su carpeta *controllers*). Se importan las asignaciones directas: reproducir, CUE, SYNC, KEY, auriculares, cargar, faders, ganancia, ecualizador, filtro, tempo, puntos de memoria, bucles (también ½ y ×2), crossfader, máster y navegador. Lo que en Mixxx va por guiones (platos de jog, funciones con SHIFT, luces) no se importa; asígnalo con **Aprender** si tu controlador lo manda como un botón o un mando normal.
+- También se pueden asignar la **cantidad de efecto** y **Cambiar de efecto** de cada plato, las **seis florituras**, la **mezcla automática** y el **plato (jog)**: *girar* (rueda sin fin; vale tanto la que manda 64 ± pasos como la de complemento a dos) y *tocar el disco* (el sensor de tacto). Con el disco tocado, girar hace scratch; sin tocarlo, acelera o frena un poco.
+- Si un fader o una rueda van al revés (por ejemplo, el fader de tempo acelera hacia arriba y lo quieres como en la pantalla), elígelo en la lista y pulsa **Invertir**.
+- Las asignaciones se guardan por controlador y se recuperan al abrir el programa.
+- Aún no: luces de los botones del controlador. Cada marca de controlador manda un número distinto de pasos por vuelta de jog; se toman 256 pasos por vuelta, así que con un jog de mucha resolución el scratch va más lento de lo que mueves la mano.
+
+# Etiquetas
+Para poner o corregir el título, el artista, el álbum, el año, el número de pista, el género, la letra y la carátula de tus canciones (MP3, FLAC, Ogg, Opus, M4A, WAV, AIFF, WMA...). Es lo que ven el reproductor del móvil, el coche o el Explorador de Windows.
+- Añade **Archivos** o una **Carpeta** entera (con sus subcarpetas), o arrástralos a la lista. Los de una carpeta salen en orden de nombre.
+- Elige uno o varios (Ctrl+clic, Mayús+clic, Ctrl+A). Lo que escribas a la derecha se pone en **todos los seleccionados**; si tienen valores distintos verás *(varios valores)*, y no cambian hasta que escribas algo.
+- Para poner varios artistas o géneros, sepáralos con punto y coma: *Rock; Pop*.
+- **Cambiar carátula...**: una imagen JPEG o PNG para todos los seleccionados (mejor cuadrada y de unos 500-1000 píxeles). **Quitar carátula** y **Guardar imagen...** para sacarla a un archivo.
+- El punto ámbar marca los archivos con cambios. Nada se escribe hasta pulsar **Guardar** (Ctrl+S). **Deshacer cambios** vuelve a lo que hay guardado.
+## Herramientas
+- **Numerar pistas**: 1, 2, 3... en el orden de la lista, y el total.
+- **Rellenar desde el nombre del archivo**: si tus archivos se llaman, por ejemplo, *03 - Mi canción*, el patrón *{pista} - {titulo}* rellena la pista y el título.
+- **Renombrar archivos desde las etiquetas**: el patrón *{pista} - {artista} - {titulo}* da *03 - Artista - Mi canción.mp3*. Esto sí cambia el nombre en el disco al momento.
+- Claves de los patrones: {titulo} {artista} {album} {artistaalbum} {año} {pista} {disco} {genero} {compositor}.
+## Seguridad
+- Cada archivo se guarda primero en una copia, se comprueba leyéndola y solo entonces sustituye al original: si algo falla (disco lleno, archivo abierto en otro programa), el original queda como estaba.
+- Solo se tocan los campos que cambias: el resto de etiquetas (las de MusicBrainz, ReplayGain...) se conservan.
+- En los MP3 se guarda ID3v2.3, que leen el Explorador de Windows, los coches y los móviles antiguos.
+
+# Usar con una IA
+Junto al programa está **AudioMasterToolCLI.exe**: las mismas herramientas sin ventanas, para que un asistente de IA (o un script) analice, mida, masterice, convierta y etiquete tus archivos. Responde en JSON.
+## Herramientas
+**audio_info** (formato y duración) · **analyze_audio** (tempo, compás, tonalidad, afinación, acordes y sonoridad) · **measure_loudness** (LUFS, LRA y pico real) · **list_mastering_presets** · **master_audio** · **convert_audio** (WAV, FLAC o MP3) · **read_tags** · **write_tags**.
+## Conectarlo a un asistente (MCP)
+El programa habla el protocolo **MCP** (Model Context Protocol) por la entrada y salida estándar, en sus versiones antiguas (con saludo *initialize*) y en la de 2026-07-28. En la configuración de servidores MCP de tu asistente (en Claude Desktop, el archivo *claude_desktop_config.json*) añade algo así, con tus rutas:
+```
+{ "mcpServers": { "audiomastertool": {
+    "command": "C:\\Program Files\\AudioMasterTool\\AudioMasterToolCLI.exe",
+    "args": ["--mcp", "--allow", "C:\\Users\\Tu nombre\\Music"] } } }
+```
+## Seguridad
+- Con **--allow** (se puede repetir) el asistente solo lee y escribe dentro de esas carpetas. **Sin --allow** puede leer en cualquier sitio, pero no escribe nada: masterizar, convertir y cambiar etiquetas quedan desactivados.
+- Nunca se sobrescribe un archivo ni se toca el original: si el destino existe, se guarda con otro nombre (*canción (2).wav*) y la respuesta dice cuál. La única herramienta que cambia un archivo es **write_tags** (solo sus etiquetas, y sobre una copia que se comprueba antes de sustituir al original).
+- No se conecta a Internet ni guarda nada entre peticiones.
+## Desde la línea de órdenes
+- `AudioMasterToolCLI analyze "C:\Música\canción.mp3"` (también **info**, **loudness**, **tags** y **presets**).
+- `AudioMasterToolCLI --allow "C:\Música" call master_audio "{\"input\": \"...\", \"output\": \"...\", \"preset\": \"pop-rock\"}"`
+- `--list-tools` muestra todas las herramientas con sus argumentos; `--help`, la ayuda. FFmpeg se busca como en el **Conversor** (o con **--ffmpeg** *carpeta*).
+
+# Actualizaciones
+En **Acerca de** se comprueba si hay una versión nueva (y, si lo dejas marcado, una vez al día al abrir el programa).
+- Con **Descargar las versiones nuevas e instalarlas solas** (marcado de serie), cuando la comprobación diaria encuentra una versión nueva la descarga en segundo plano, comprueba su huella SHA-256 y la instala **al cerrar el programa**. La próxima vez que lo abras ya estará al día.
+- **Descargar e instalar** (o **Instalar ya**, si ya está descargada) la instala en el momento: el programa se cierra, se actualiza y se vuelve a abrir.
+- Si algo falla durante la instalación, se restauran los archivos anteriores y queda todo como estaba (el registro está en *%APPDATA%\AudioMasterTool\Actualizaciones\actualizacion.log*).
+- Tus proyectos, ajustes, ritmos, presets y bibliotecas no se tocan.
+- Si el programa está en una carpeta protegida (por ejemplo *Archivos de programa*), no puede actualizarse solo: ponlo en una carpeta tuya.
+
+# Atajos de teclado
+Las teclas de cada herramienta funcionan cuando su página está abierta y no estás escribiendo en un cuadro de texto.
+## En todo el programa
+- **Alt** (mantener) + ratón: ayuda de lo que hay debajo. **F1**: ayuda fija.
+## Estudio
+- **Espacio** reproducir o parar · **R** grabar · **Inicio** al principio · **Supr** borrar la toma · **S** dividir · **L** bucle · **Ctrl+Z / Ctrl+Y** deshacer y rehacer.
+## Metrónomo
+- **Espacio** iniciar o parar · **↑↓** ±1 BPM · **Re Pág / Av Pág** ±5 BPM · **T** tap tempo.
+## Práctica
+- **Espacio** reproducir · **←→** 5 s · **↑↓** tempo · **+ / -** semitono · **[ ]** puntos A y B · **L** bucle · **Inicio** al principio.
+## Piano roll
+- Doble clic: añadir o borrar nota · **P** lápiz · **Supr** borrar · **Q** cuantizar · **↑↓** semitono (**Mayús**: octava) · **←→** una casilla · **Ctrl+C/V/D** copiar, pegar, duplicar · **Ctrl+A** todo · **Espacio** escuchar · **0** toda la toma.
+## Editor de audio
+- **Espacio** reproducir · **Mayús+Espacio** la selección · **Ctrl+X/C/V** cortar, copiar, pegar · **Supr** borrar · **Ctrl+T** recortar · **Ctrl+Z / Ctrl+Y** deshacer y rehacer · **Ctrl+S** guardar.
+## Composición
+- **Espacio** escuchar o parar.
+## Mesa de DJ
+- **Z** / **M** reproducir A / B · **X** / **N** CUE de A / B · **T** mezcla automática.
+## Etiquetas
+- **Ctrl+S** guardar · **Ctrl+A** seleccionar todo · **Supr** quitar de la lista.
+## Caja de ritmos
+- **Espacio** reproducir o parar.
+## Partituras
+- **N** escribir · **A–G** notas · **1–7** figuras · **.** puntillo · **0** silencio · **↑↓** semitono · **Ctrl+Z / Ctrl+Y** deshacer y rehacer · **Espacio** reproducir.
+
+# Problemas frecuentes
+Las soluciones a lo que más suele fallar. Si no se arregla, mira también el tema de la herramienta que falla.
+## No se oye nada
+- Comprueba en **Ajustes de audio** que la salida es la correcta y que el volumen de Windows no está a cero.
+- En el estudio, mira que la pista no esté en silencio (**M**) ni haya otra en solo (**S**).
+## Se oye con retraso al tocar
+- Elige **ASIO** en *Ajustes de audio* y baja el tamaño del búfer.
+- El afinador automático y el armonizador añaden unos 30-40 ms en directo. Al reproducir lo grabado se compensa solo.
+## Chasquidos o cortes
+- Sube el tamaño del búfer en *Ajustes de audio*. Cierra otros programas que usen el audio.
+## La voz afinada suena rara
+- Comprueba la tonalidad (o usa *No lo sé*), sube la velocidad del afinador y elige bien el tipo de voz. Con varias voces a la vez no puede funcionar bien.
+## El separador va muy lento o avisa de la tarjeta gráfica
+- Sin tarjeta gráfica compatible separa con el procesador: tarda varios minutos por canción, pero el resultado es el mismo.
+## Una descarga de una web falla
+- Pulsa **Actualizar yt-dlp** y vuelve a probar. Comprueba que la dirección está completa y empieza por https://.
+## El conversor o la práctica no abren un archivo
+- Algunos formatos (M4A, vídeos…) necesitan FFmpeg, que va junto al programa en la carpeta *ffmpeg*. Si falta, el conversor permite indicar dónde está.
+
+# Dónde se guarda todo
+Tus archivos y los del programa van en dos carpetas distintas, así que actualizar o reinstalar no borra tu trabajo.
+- **Documentos\AudioMasterTool**: proyectos del estudio, partituras, ritmos, presets de pedalera, exportaciones, separaciones, descargas, biblioteca y plugins descargados.
+- **%APPDATA%\AudioMasterTool**: los ajustes del programa, el modelo del separador, yt-dlp y las actualizaciones descargadas.
+- Para volver a la configuración inicial basta con borrar el archivo de ajustes *AudioMasterTool.settings* de esa carpeta.
+
+# Licencias
+AudioMasterTool es software libre bajo la licencia **GNU AGPL v3** (archivo *LICENSE*): puedes usarlo, estudiarlo, modificarlo y compartirlo, y quien lo reciba tiene derecho a su código fuente. La música que hagas con él es tuya: la licencia afecta al programa, no a tus grabaciones.
+- Los autores de todo lo que usa (bibliotecas, modelos de IA, tipografías e instrumentos) están en *CREDITOS.md*, junto al programa.
+- Junto al programa van los textos de las licencias de todo lo que incluye: *LICENCIAS-TERCEROS.txt*, *ONNXRUNTIME-TERCEROS.txt* y *DIRECTML-LICENCIA.txt*.
+- El modelo de transcripción Basic Pitch (Spotify, Apache-2.0) va incluido. El modelo del separador (HT-Demucs, MIT) y yt-dlp se descargan aparte desde el programa.
+- FFmpeg va como programa aparte bajo LGPLv3.

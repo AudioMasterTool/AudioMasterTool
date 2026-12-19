@@ -1,0 +1,100 @@
+#pragma once
+
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <string_view>
+#include <vector>
+
+namespace amt::dsp::fx
+{
+    /** Parámetro de un efecto (los textos son UTF-8, para la interfaz). */
+    struct ParamInfo
+    {
+        const char* id;
+        const char* name;
+        float min;
+        float max;
+        float defaultValue;
+        const char* unit;          // "dB", "ms", "Hz", "%"... o "" (los "%" se guardan como 0..1)
+        bool  toggle = false;      // interruptor de dos posiciones (0 / 1)
+        std::vector<const char*> choices {};   // opciones (UTF-8): el valor es el índice 0..n-1
+    };
+
+    enum class EffectType
+    {
+        gate,
+        compressor,
+        overdrive,
+        distortion,
+        fuzz,
+        amp,
+        eq,
+        wah,
+        chorus,
+        flanger,
+        phaser,
+        tremolo,
+        delay,
+        reverb,
+        autotune,
+        harmonizer,
+        deesser,
+        doubler,
+        ringmod,
+        lofi,
+        limiter
+    };
+
+    struct EffectDescriptor
+    {
+        EffectType type;
+        const char* id;            // clave estable para guardar proyectos y presets
+        const char* name;          // nombre del pedal
+        const char* category;      // "Dinámica", "Saturación", "Modulación", "Tiempo", "Filtro", "Voz", "Especial"
+        std::uint32_t colour;      // color de la carcasa (ARGB)
+        std::vector<ParamInfo> params;
+    };
+
+    /** Todos los efectos incluidos, en el orden en que se ofrecen. */
+    const std::vector<EffectDescriptor>& effectCatalog();
+    const EffectDescriptor* findEffect (std::string_view id);
+    const EffectDescriptor& descriptorFor (EffectType type);
+
+    /**
+        Efecto estéreo. Los parámetros se pueden cambiar desde cualquier hilo
+        (atómicos); prepare() y process() los llama un único hilo (el de audio
+        o el de exportación). process() no reserva memoria ni bloquea.
+    */
+    class Effect
+    {
+    public:
+        explicit Effect (const EffectDescriptor& d);
+        virtual ~Effect() = default;
+
+        const EffectDescriptor& descriptor() const noexcept { return desc; }
+        int   numParams() const noexcept { return static_cast<int> (desc.params.size()); }
+        void  setParam (int index, float value) noexcept;
+        float getParam (int index) const noexcept;
+        int   paramIndex (std::string_view id) const noexcept;
+
+        virtual void prepare (double sampleRate, int maxBlockSize) = 0;
+        virtual void reset() noexcept = 0;
+
+        /** Procesa en el sitio. left y right pueden apuntar al mismo búfer (mono). */
+        virtual void process (float* left, float* right, int numSamples) noexcept = 0;
+
+        /** Retardo que añade (muestras). El estudio lo compensa al reproducir lo grabado. */
+        virtual int latencySamples() const noexcept { return 0; }
+
+    protected:
+        float param (int index) const noexcept { return values[static_cast<std::size_t> (index)].load (std::memory_order_relaxed); }
+
+    private:
+        const EffectDescriptor& desc;
+        std::vector<std::atomic<float>> values;
+    };
+
+    std::unique_ptr<Effect> createEffect (EffectType type);
+    std::unique_ptr<Effect> createEffect (std::string_view id);
+}

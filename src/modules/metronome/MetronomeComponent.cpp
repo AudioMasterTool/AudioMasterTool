@@ -1,5 +1,6 @@
 #include "modules/metronome/MetronomeComponent.h"
 #include "ui/AmtLookAndFeel.h"
+#include "ui/Drawing.h"
 
 namespace amt::modules
 {
@@ -16,15 +17,8 @@ namespace amt::modules
             constexpr const char* accents     = "metronome.accents";
         }
 
-        constexpr int settingsPanelHeight = 100;
-
-        void styleCaption (juce::Label& label, const juce::String& text)
-        {
-            label.setText (text, juce::dontSendNotification);
-            label.setFont (ui::makeFont (13.0f));
-            label.setColour (juce::Label::textColourId, ui::Colours::textDim);
-            label.setJustificationType (juce::Justification::centredLeft);
-        }
+        constexpr int settingsPanelHeight = 104;
+        constexpr int displayHeight = 176;
 
         char accentToChar (dsp::BeatAccent a)
         {
@@ -44,22 +38,6 @@ namespace amt::modules
         setWantsKeyboardFocus (true);
 
         // --- Tempo ----------------------------------------------------------
-        bpmLabel.setFont (ui::makeFont (96.0f, true));
-        bpmLabel.setJustificationType (juce::Justification::centred);
-        bpmLabel.setColour (juce::Label::textColourId, ui::Colours::text);
-        addAndMakeVisible (bpmLabel);
-
-        bpmCaption.setText ("BPM", juce::dontSendNotification);
-        bpmCaption.setFont (ui::makeFont (18.0f));
-        bpmCaption.setColour (juce::Label::textColourId, ui::Colours::textDim);
-        bpmCaption.setJustificationType (juce::Justification::centred);
-        addAndMakeVisible (bpmCaption);
-
-        tempoNameLabel.setFont (ui::makeFont (18.0f));
-        tempoNameLabel.setColour (juce::Label::textColourId, ui::Colours::accent);
-        tempoNameLabel.setJustificationType (juce::Justification::centred);
-        addAndMakeVisible (tempoNameLabel);
-
         tempoSlider.setSliderStyle (juce::Slider::LinearHorizontal);
         tempoSlider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         tempoSlider.setRange (dsp::MetronomeEngine::minBpm, dsp::MetronomeEngine::maxBpm, 1.0);
@@ -77,22 +55,24 @@ namespace amt::modules
         }
 
         tapButton.setTooltip ("Pulsa al ritmo para fijar el tempo (tecla T)");
+        tapButton.setButtonText ("Tap tempo");
         tapButton.onClick = [this] { tap(); };
         tapButton.setWantsKeyboardFocus (false);
         addAndMakeVisible (tapButton);
 
         transportButton.setClickingTogglesState (false);
+        ui::setPrimary (transportButton);
         transportButton.setTooltip ("Iniciar o parar (barra espaciadora)");
         transportButton.onClick = [this] { toggleRunning(); };
         transportButton.setWantsKeyboardFocus (false);
         addAndMakeVisible (transportButton);
 
         // --- Compás y sonido -----------------------------------------------
-        styleCaption (beatsCaption, ui::utf8 ("Tiempos por compás"));
-        styleCaption (unitCaption, "Figura del pulso");
-        styleCaption (subdivisionCaption, ui::utf8 ("Subdivisión"));
-        styleCaption (soundCaption, "Sonido");
-        styleCaption (volumeCaption, "Volumen");
+        ui::styleCaption (beatsCaption, ui::utf8 ("Tiempos por compás"));
+        ui::styleCaption (unitCaption, "Figura del pulso");
+        ui::styleCaption (subdivisionCaption, ui::utf8 ("Subdivisión"));
+        ui::styleCaption (soundCaption, "Sonido");
+        ui::styleCaption (volumeCaption, "Volumen");
         for (auto* l : { &beatsCaption, &unitCaption, &subdivisionCaption, &soundCaption, &volumeCaption })
             addAndMakeVisible (l);
 
@@ -135,7 +115,7 @@ namespace amt::modules
         volumeSlider.setSliderStyle (juce::Slider::LinearHorizontal);
         volumeSlider.setRange (0.0, 100.0, 1.0);
         volumeSlider.setTextValueSuffix (" %");
-        volumeSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 24);
+        volumeSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 26);
         volumeSlider.setWantsKeyboardFocus (false);
         volumeSlider.onValueChange = [this]
         {
@@ -210,8 +190,9 @@ namespace amt::modules
         metronome.setTempo (bpm);
         settings.setValue (Keys::bpm, bpm);
 
-        bpmLabel.setText (juce::String (static_cast<int> (bpm)), juce::dontSendNotification);
-        tempoNameLabel.setText (tempoMarking (bpm), juce::dontSendNotification);
+        bpmText = juce::String (static_cast<int> (bpm));
+        tempoName = tempoMarking (bpm);
+        repaint (displayBounds);
         tempoSlider.setValue (bpm, juce::dontSendNotification);
     }
 
@@ -245,7 +226,9 @@ namespace amt::modules
     {
         const bool running = metronome.isRunning();
         transportButton.setButtonText (running ? "Parar" : "Iniciar");
+        transportButton.setIcon (running ? ui::Icon::stop : ui::Icon::play);
         transportButton.setToggleState (running, juce::dontSendNotification);
+        repaint (displayBounds);
     }
 
     juce::String MetronomeComponent::tempoMarking (double bpm)
@@ -296,55 +279,75 @@ namespace amt::modules
     // -------------------------------------------------------------------------
     void MetronomeComponent::paint (juce::Graphics& g)
     {
-        g.fillAll (ui::Colours::background);
+        // --- Pantalla del tempo -------------------------------------------
+        const auto display = displayBounds.toFloat();
+        ui::drawDisplayWindow (g, display, 14.0f);
 
-        auto area = getLocalBounds().reduced (24);
-        g.setColour (ui::Colours::panel);
-        g.fillRoundedRectangle (area.removeFromBottom (settingsPanelHeight).toFloat(), 10.0f);
+        auto inner = display.reduced (26.0f, 14.0f);
+        auto right = inner.removeFromRight (juce::jmin (230.0f, inner.getWidth() * 0.38f));
+
+        const bool running = metronome.isRunning();
+        const auto glowColour = ui::Colours::amber;
+        ui::drawGlowText (g, bpmText, inner, ui::displayFont (inner.getHeight() * 1.05f), glowColour,
+                          juce::Justification::centredRight, running ? 18.0f : 12.0f, running ? 0.8f : 0.55f);
+
+        right.removeFromLeft (18.0f);
+        auto bpmRow = right.removeFromTop (right.getHeight() * 0.5f);
+        ui::drawGlowText (g, "BPM", bpmRow.withTrimmedBottom (4.0f), ui::displayFont (34.0f),
+                          ui::Colours::amber.withAlpha (0.8f), juce::Justification::bottomLeft, 8.0f, 0.4f);
+        g.setColour (ui::Colours::brassLight.withAlpha (0.85f));
+        g.setFont (ui::titleFont (22.0f));
+        g.drawFittedText (tempoName, right.withTrimmedTop (6.0f).toNearestInt(), juce::Justification::topLeft, 1, 0.7f);
+
+        // --- Pilotos de los tiempos ---------------------------------------
+        ui::drawRecess (g, stripBounds.toFloat(), 12.0f);
+
+        // --- Panel de ajustes ---------------------------------------------
+        ui::drawPlate (g, settingsBounds.toFloat(), true, 12.0f);
     }
 
     void MetronomeComponent::resized()
     {
-        auto area = getLocalBounds().reduced (24);
+        auto area = getLocalBounds().reduced (32, 18);
 
-        auto settingsArea = area.removeFromBottom (settingsPanelHeight).reduced (20, 16);
-        area.removeFromBottom (8);
+        settingsBounds = area.removeFromBottom (settingsPanelHeight);
+        auto settingsArea = settingsBounds.reduced (28, 18);
+        area.removeFromBottom (6);
 
-        // --- Parte superior: tempo y transporte ----------------------------
         hintLabel.setBounds (area.removeFromBottom (22));
         area.removeFromBottom (6);
 
-        auto stripArea = area.removeFromBottom (juce::jmin (110, area.getHeight() / 4));
-        beatStrip.setBounds (stripArea.reduced (stripArea.getWidth() / 10, 4));
-        area.removeFromBottom (8);
+        // Pantalla arriba, centrada
+        const int displayWidth = juce::jmin (640, area.getWidth());
+        const int dispH = juce::jmin (displayHeight, juce::jmax (110, area.getHeight() / 3));
+        displayBounds = area.removeFromTop (dispH).withSizeKeepingCentre (displayWidth, dispH);
+        area.removeFromTop (16);
 
-        auto transportRow = area.removeFromBottom (54);
-        const int transportWidth = juce::jmin (420, transportRow.getWidth());
-        auto transport = transportRow.withSizeKeepingCentre (transportWidth, 54);
-        tapButton.setBounds (transport.removeFromLeft (transportWidth / 3).reduced (4));
-        transportButton.setBounds (transport.reduced (4));
-        area.removeFromBottom (10);
+        auto sliderRow = area.removeFromTop (42);
+        const int rowWidth = juce::jmin (760, sliderRow.getWidth());
+        auto row = sliderRow.withSizeKeepingCentre (rowWidth, 42);
+        minus5.setBounds (row.removeFromLeft (58).reduced (3));
+        minus1.setBounds (row.removeFromLeft (58).reduced (3));
+        plus5.setBounds (row.removeFromRight (58).reduced (3));
+        plus1.setBounds (row.removeFromRight (58).reduced (3));
+        tempoSlider.setBounds (row.reduced (12, 0));
+        area.removeFromTop (12);
 
-        auto sliderRow = area.removeFromBottom (40);
-        const int rowWidth = juce::jmin (720, sliderRow.getWidth());
-        auto row = sliderRow.withSizeKeepingCentre (rowWidth, 40);
-        minus5.setBounds (row.removeFromLeft (56).reduced (3));
-        minus1.setBounds (row.removeFromLeft (56).reduced (3));
-        plus5.setBounds (row.removeFromRight (56).reduced (3));
-        plus1.setBounds (row.removeFromRight (56).reduced (3));
-        tempoSlider.setBounds (row.reduced (10, 0));
+        auto transportRow = area.removeFromTop (58);
+        const int transportWidth = juce::jmin (460, transportRow.getWidth());
+        auto transport = transportRow.withSizeKeepingCentre (transportWidth, 58);
+        tapButton.setBounds (transport.removeFromLeft (transportWidth * 2 / 5).reduced (5));
+        transportButton.setBounds (transport.reduced (5));
+        area.removeFromTop (14);
 
-        tempoNameLabel.setBounds (area.removeFromBottom (26));
-        bpmCaption.setBounds (area.removeFromBottom (24));
-        const int bpmHeight = juce::jmin (130, area.getHeight());
-        bpmLabel.setFont (ui::makeFont (static_cast<float> (bpmHeight) * 0.8f, true));
-        bpmLabel.setBounds (area.removeFromBottom (bpmHeight));
+        stripBounds = area.withSizeKeepingCentre (juce::jmin (area.getWidth(), 900), juce::jmin (area.getHeight(), 120));
+        beatStrip.setBounds (stripBounds.reduced (16, 8));
 
-        // --- Parte inferior: ajustes en rejilla -----------------------------
+        // --- Ajustes en rejilla ---------------------------------------------
         const int columns = 5;
         const int columnWidth = settingsArea.getWidth() / columns;
         auto captionRow = settingsArea.removeFromTop (22);
-        settingsArea.removeFromTop (4);
+        settingsArea.removeFromTop (6);
         auto controlRow = settingsArea.removeFromTop (34);
 
         juce::Label* captions[] = { &beatsCaption, &unitCaption, &subdivisionCaption, &soundCaption, &volumeCaption };
@@ -352,8 +355,8 @@ namespace amt::modules
 
         for (int i = 0; i < columns; ++i)
         {
-            captions[i]->setBounds (captionRow.removeFromLeft (columnWidth).reduced (6, 0));
-            controls[i]->setBounds (controlRow.removeFromLeft (columnWidth).reduced (6, 0));
+            captions[i]->setBounds (captionRow.removeFromLeft (columnWidth).reduced (8, 0));
+            controls[i]->setBounds (controlRow.removeFromLeft (columnWidth).reduced (8, 0));
         }
     }
 }

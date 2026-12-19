@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.1.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.24.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,6 +12,13 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 option(AMT_BUILD_APP   "Compilar la aplicación (requiere JUCE)" ON)
 option(AMT_BUILD_TESTS "Compilar los tests unitarios"           ON)
+option(AMT_ASIO "Dispositivos ASIO en Windows (latencia mínima; cabeceras del SDK de Steinberg incluidas en JUCE, licencia GPLv3)" ON)
+option(AMT_BLUETOOTH_MIDI "Teclados MIDI por Bluetooth en Windows 10/11 (API WinRT de JUCE, experimental)" ON)
+# Actualizaciones: repositorio de GitHub cuyas versiones publicadas (Releases) se consultan,
+# y nombre del paquete .zip que se descarga de cada versión.
+set(AMT_UPDATE_REPOSITORY "ccorderodev/AudioMasterTool" CACHE STRING "Repositorio de GitHub (propietario/nombre) para las actualizaciones")
+set(AMT_UPDATE_PACKAGE "AudioMasterTool-windows-x64.zip" CACHE STRING "Nombre del paquete de cada versión publicada")
+option(AMT_BUNDLE_FFMPEG "Incluir FFmpeg (LGPL) junto al ejecutable (solo Windows)" ON)
 
 # MSVC: los fuentes están en UTF-8 (textos con tildes). Afecta a todos los targets.
 add_compile_options("$<$<CXX_COMPILER_ID:MSVC>:/utf-8>")
@@ -27,14 +34,68 @@ add_library(amt_dsp STATIC
     src/dsp/TapTempo.cpp
     src/dsp/NoteUtils.cpp
     src/dsp/TunerPresets.cpp
+    src/dsp/TestSynth.cpp
+    src/dsp/fx/Effects.cpp
+    src/dsp/fx/Presets.cpp
+    src/dsp/DrumSynth.cpp
+    src/dsp/DrumSampler.cpp
+    src/dsp/Fft.cpp
+    src/dsp/TempoEstimator.cpp
+    src/dsp/PitchCorrector.cpp
+    src/dsp/Loudness.cpp
+    src/dsp/PitchEdit.cpp
+    src/dsp/Chroma.cpp
+    src/dsp/BeatTracker.cpp
+    src/dsp/Harmony.cpp
+    src/dsp/SongAnalysis.cpp
+    src/dsp/Mastering.cpp
+    src/dsp/AudioEdit.cpp
+    src/dsp/DjEq.cpp
+    src/drums/DrumPattern.cpp
 )
 target_include_directories(amt_dsp PUBLIC src)
 set_target_properties(amt_dsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
-if (MSVC)
-    target_compile_options(amt_dsp PRIVATE /W4 /permissive-)
-else()
-    target_compile_options(amt_dsp PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
-endif()
+
+# -----------------------------------------------------------------------------
+# Lógica del conversor (argumentos de FFmpeg, progreso, nombres). Sin JUCE.
+# -----------------------------------------------------------------------------
+add_library(amt_convert STATIC
+    src/convert/ConversionSpec.cpp
+    src/convert/FfmpegOutput.cpp
+    src/convert/OutputNaming.cpp
+)
+target_include_directories(amt_convert PUBLIC src)
+set_target_properties(amt_convert PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# -----------------------------------------------------------------------------
+# MIDI (cola hacia el hilo de audio) y catálogo de la biblioteca. Sin JUCE.
+# -----------------------------------------------------------------------------
+add_library(amt_core_logic STATIC
+    src/midi/MidiEventQueue.cpp
+    src/library/LibraryIndex.cpp
+    src/library/ContentCatalog.cpp
+    src/studio/Timeline.cpp
+    src/studio/MidiSequence.cpp
+    src/theory/MusicTheory.cpp
+    src/update/Version.cpp
+    src/score/Score.cpp
+    src/score/MidiFile.cpp
+    src/score/LeadSheet.cpp
+    src/transcription/Transcription.cpp
+    src/help/HelpDoc.cpp
+)
+target_include_directories(amt_core_logic PUBLIC src)
+set_target_properties(amt_core_logic PROPERTIES POSITION_INDEPENDENT_CODE ON)
+find_package(Threads REQUIRED)
+target_link_libraries(amt_core_logic PUBLIC Threads::Threads amt_dsp)
+
+foreach (lib amt_dsp amt_convert amt_core_logic)
+    if (MSVC)
+        target_compile_options(${lib} PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(${lib} PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+    endif()
+endforeach()
 
 # -----------------------------------------------------------------------------
 # Tests
@@ -47,8 +108,29 @@ if (AMT_BUILD_TESTS)
         tests/TestPitchDetector.cpp
         tests/TestMetronome.cpp
         tests/TestTapTempo.cpp
+        tests/TestConversion.cpp
+        tests/TestMidiAndLibrary.cpp
+        tests/TestTestSynth.cpp
+        tests/TestEffects.cpp
+        tests/TestStudio.cpp
+        tests/TestDrums.cpp
+        tests/TestUpdate.cpp
+        tests/TestScore.cpp
+        tests/TestTranscription.cpp
+        tests/TestPitchCorrector.cpp
+        tests/TestHelp.cpp
+        tests/TestLoudness.cpp
+        tests/TestPitchEdit.cpp
+        tests/TestAnalysis.cpp
+        tests/TestMastering.cpp
+        tests/TestEditing.cpp
+        tests/TestAudioEdit.cpp
+        tests/TestMidiSequence.cpp
+        tests/TestMusicTheory.cpp
+        tests/TestDjEq.cpp
     )
-    target_link_libraries(amt_tests PRIVATE amt_dsp)
+    target_compile_definitions(amt_tests PRIVATE AMT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(amt_tests PRIVATE amt_dsp amt_convert amt_core_logic)
     add_test(NAME amt_tests COMMAND amt_tests)
 endif()
 
@@ -64,6 +146,166 @@ if (AMT_BUILD_APP)
         GIT_SHALLOW    TRUE)
     FetchContent_MakeAvailable(JUCE)
 
+    # --- Motores de instrumentos de muestras ---------------------------------
+    # sfizz (BSD-2): reproductor SFZ completo. Solo la biblioteca estática.
+    set(SFIZZ_JACK OFF CACHE BOOL "" FORCE)
+    set(SFIZZ_RENDER OFF CACHE BOOL "" FORCE)
+    set(SFIZZ_SHARED OFF CACHE BOOL "" FORCE)
+    set(SFIZZ_TESTS OFF CACHE BOOL "" FORCE)
+    set(SFIZZ_BENCHMARKS OFF CACHE BOOL "" FORCE)
+    set(SFIZZ_DEMOS OFF CACHE BOOL "" FORCE)
+    set(SFIZZ_DEVTOOLS OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(sfizz
+        GIT_REPOSITORY https://github.com/sfztools/sfizz.git
+        GIT_TAG        1.2.3
+        GIT_SHALLOW    TRUE
+        GIT_SUBMODULES_RECURSE TRUE)
+    # sfizz y sus dependencias se escriben para C++17 (con C++20 los literales u8 no compilan).
+    # Se fija aquí para que no herede el C++20 del proyecto al volver a configurar.
+    set(AMT_SAVED_CXX_STANDARD ${CMAKE_CXX_STANDARD})
+    set(CMAKE_CXX_STANDARD 17)
+    FetchContent_MakeAvailable(sfizz)
+    set(CMAKE_CXX_STANDARD ${AMT_SAVED_CXX_STANDARD})
+    # Algunos targets de sfizz piden C++14 y usan literales flotantes hexadecimales (C++17):
+    # MSVC los acepta igual, GCC y Clang no. Se suben a C++17.
+    foreach (sfizz_target sfizz_internal sfizz_static sfizz_parser sfizz_messaging)
+        if (TARGET ${sfizz_target})
+            set_target_properties(${sfizz_target} PROPERTIES CXX_STANDARD 17)
+        endif()
+    endforeach()
+
+    # TinySoundFont (MIT): reproductor SoundFont 2 de un solo archivo de cabecera.
+    FetchContent_Declare(tinysoundfont
+        GIT_REPOSITORY https://github.com/schellingb/TinySoundFont.git
+        GIT_TAG        a3621a19c6504885cd9583e6e26c35bc954fc8ec
+        SOURCE_SUBDIR  no-cmake)   # solo se descarga; no tiene proyecto propio que compilar
+    FetchContent_MakeAvailable(tinysoundfont)
+
+    # Signalsmith Stretch (MIT): cambio de tempo y de tono del reproductor de práctica.
+    # Solo cabeceras; se fijan los dos repositorios por commit (1.4.0 y linear 0.6.6).
+    FetchContent_Declare(signalsmith_stretch
+        GIT_REPOSITORY https://github.com/Signalsmith-Audio/signalsmith-stretch.git
+        GIT_TAG        a670068d9aeb64913331d5cc29337b19a457a7df
+        SOURCE_SUBDIR  no-cmake)
+    FetchContent_Declare(signalsmith_linear
+        GIT_REPOSITORY https://github.com/Signalsmith-Audio/linear.git
+        GIT_TAG        7bb1c8f36794d6980080ce817c91f8da8fe56a66
+        SOURCE_SUBDIR  no-cmake)
+    FetchContent_MakeAvailable(signalsmith_stretch signalsmith_linear)
+
+    # TagLib 2.3.2 (LGPL-2.1 o MPL-1.1, se usa bajo LGPL-2.1): etiquetas y carátulas de MP3, FLAC,
+    # Ogg/Opus, M4A, WAV, AIFF... y utfcpp 4.2.0 (BSL-1.0), que TagLib necesita. Biblioteca estática.
+    FetchContent_Declare(utfcpp
+        GIT_REPOSITORY https://github.com/nemtrif/utfcpp.git
+        GIT_TAG        v4.2.0
+        GIT_SHALLOW    TRUE
+        SOURCE_SUBDIR  no-cmake)
+    FetchContent_MakeAvailable(utfcpp)
+    set(utf8cpp_INCLUDE_DIR "${utfcpp_SOURCE_DIR}/source" CACHE PATH "Cabeceras de utfcpp para TagLib" FORCE)
+    FetchContent_Declare(taglib
+        GIT_REPOSITORY https://github.com/taglib/taglib.git
+        GIT_TAG        v2.3.2
+        GIT_SHALLOW    TRUE
+        GIT_SUBMODULES "")
+    set(AMT_SAVED_BUILD_SHARED_LIBS ${BUILD_SHARED_LIBS})
+    set(BUILD_SHARED_LIBS OFF)
+    set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+    set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(BUILD_BINDINGS OFF CACHE BOOL "" FORCE)
+    set(WITH_ZLIB OFF CACHE BOOL "" FORCE)        # solo para marcos ID3v2 comprimidos (rarísimos)
+    FetchContent_MakeAvailable(taglib)
+    set(BUILD_SHARED_LIBS ${AMT_SAVED_BUILD_SHARED_LIBS})
+    set(AMT_TAGLIB_INCLUDES "${taglib_SOURCE_DIR}/taglib" "${taglib_SOURCE_DIR}/taglib/toolkit" "${taglib_SOURCE_DIR}/taglib/mpeg"
+        "${taglib_SOURCE_DIR}/taglib/mpeg/id3v2" "${taglib_BINARY_DIR}")
+
+    # ONNX Runtime 1.22.0 (Microsoft, MIT) para el separador y el transcriptor. Se carga al usarlo:
+    # si faltara la DLL, el resto del programa funciona. En Windows es la versión con DirectML
+    # (tarjeta gráfica), que necesita DirectML 1.15.4: se incluye el redistribuible oficial porque
+    # el DirectML.dll que trae Windows en System32 es más antiguo.
+    option(AMT_ONNXRUNTIME "Incluir ONNX Runtime (separador de pistas)" ON)
+    set(AMT_ORT_INCLUDE "")
+    set(AMT_ORT_FILES "")
+    set(AMT_DML_LICENSE "")
+    if (AMT_ONNXRUNTIME AND WIN32)
+        FetchContent_Declare(onnxruntime_bin
+            URL      https://github.com/microsoft/onnxruntime/releases/download/v1.22.0/Microsoft.ML.OnnxRuntime.DirectML.1.22.0.nupkg
+            URL_HASH SHA256=b38d92c31d202d1dc772af9416fe30b6abae8527651e742c380c2d131e5f1817
+            DOWNLOAD_NAME onnxruntime-directml-1.22.0.zip
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+        FetchContent_MakeAvailable(onnxruntime_bin)
+        set(AMT_ORT_INCLUDE "${onnxruntime_bin_SOURCE_DIR}/build/native/include")
+        set(AMT_ORT_FILES "${onnxruntime_bin_SOURCE_DIR}/runtimes/win-x64/native/onnxruntime.dll"
+                          "${onnxruntime_bin_SOURCE_DIR}/runtimes/win-x64/native/onnxruntime_providers_shared.dll")
+        set(AMT_ORT_LICENSE "${onnxruntime_bin_SOURCE_DIR}/LICENSE")
+        set(AMT_ORT_NOTICES "${onnxruntime_bin_SOURCE_DIR}/ThirdPartyNotices.txt")
+
+        # DirectML 1.15.4 (Microsoft.AI.DirectML, firmado por Microsoft; unos 200 MB de descarga,
+        # de los que solo se usa DirectML.dll de x64). Su licencia permite redistribuirlo dentro de
+        # aplicaciones que usan frameworks de aprendizaje automático, solo en Windows y Xbox.
+        FetchContent_Declare(directml_bin
+            URL      https://www.nuget.org/api/v2/package/Microsoft.AI.DirectML/1.15.4
+            URL_HASH SHA256=4e7cb7ddce8cf837a7a75dc029209b520ca0101470fcdf275c1f49736a3615b9
+            DOWNLOAD_NAME microsoft.ai.directml.1.15.4.zip
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+        FetchContent_MakeAvailable(directml_bin)
+        list(APPEND AMT_ORT_FILES "${directml_bin_SOURCE_DIR}/bin/x64-win/DirectML.dll")
+        set(AMT_DML_LICENSE "${directml_bin_SOURCE_DIR}/LICENSE.txt")
+    elseif (AMT_ONNXRUNTIME AND UNIX AND NOT APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+        FetchContent_Declare(onnxruntime_bin
+            URL      https://github.com/microsoft/onnxruntime/releases/download/v1.22.0/onnxruntime-linux-x64-1.22.0.tgz
+            URL_HASH SHA256=8344d55f93d5bc5021ce342db50f62079daf39aaafb5d311a451846228be49b3
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+        FetchContent_MakeAvailable(onnxruntime_bin)
+        set(AMT_ORT_INCLUDE "${onnxruntime_bin_SOURCE_DIR}/include")
+        file(GLOB AMT_ORT_FILES "${onnxruntime_bin_SOURCE_DIR}/lib/libonnxruntime*.so*")
+        set(AMT_ORT_LICENSE "${onnxruntime_bin_SOURCE_DIR}/LICENSE")
+        set(AMT_ORT_NOTICES "${onnxruntime_bin_SOURCE_DIR}/ThirdPartyNotices.txt")
+    endif()
+
+    # --- Avisos de licencia de las bibliotecas incluidas en el ejecutable ---------
+    set(AMT_NOTICES "${CMAKE_CURRENT_BINARY_DIR}/LICENCIAS-TERCEROS.txt")
+    file(WRITE "${AMT_NOTICES}"
+"AudioMasterTool se distribuye bajo la GNU Affero General Public License v3 (archivo LICENSE).\n"
+"Incluye software de terceros. Sus licencias y avisos de copyright (créditos completos en CREDITOS.md):\n\n")
+    set(AMT_LICENSE_FILES
+        "JUCE (usado bajo AGPLv3)|${juce_SOURCE_DIR}/LICENSE.md"
+        "SDK de ASIO de Steinberg (usado bajo GPLv3)|${juce_SOURCE_DIR}/modules/juce_audio_devices/native/asio/LICENSE.txt"
+        "sfizz|${sfizz_SOURCE_DIR}/LICENSE"
+        "TinySoundFont|${tinysoundfont_SOURCE_DIR}/LICENSE"
+        "Signalsmith Stretch|${signalsmith_stretch_SOURCE_DIR}/LICENSE.txt"
+        "ONNX Runtime (sus componentes de terceros están en ONNXRUNTIME-TERCEROS.txt)|${AMT_ORT_LICENSE}"
+        "Signalsmith Linear (parte de Signalsmith Stretch)|${signalsmith_linear_SOURCE_DIR}/LICENSE.txt"
+        "TagLib (se usa bajo la LGPL 2.1; el código fuente está en https://github.com/taglib/taglib)|${taglib_SOURCE_DIR}/COPYING.LGPL"
+        "utfcpp (parte de TagLib)|${utfcpp_SOURCE_DIR}/LICENSE"
+        "Abseil (parte de sfizz)|${sfizz_SOURCE_DIR}/external/abseil-cpp/LICENSE"
+        "ghc::filesystem (parte de sfizz)|${sfizz_SOURCE_DIR}/external/filesystem/LICENSE"
+        "SIMDe (parte de sfizz)|${sfizz_SOURCE_DIR}/external/simde/COPYING"
+        "atomic_queue (parte de sfizz)|${sfizz_SOURCE_DIR}/external/atomic_queue/LICENSE"
+        "cephes (parte de sfizz)|${sfizz_SOURCE_DIR}/external/cephes/LICENSE.txt"
+        "jsl (parte de sfizz)|${sfizz_SOURCE_DIR}/external/jsl/LICENSE.md"
+        "st_audiofile (parte de sfizz)|${sfizz_SOURCE_DIR}/external/st_audiofile/LICENSE.md"
+        "dr_libs (parte de sfizz)|${sfizz_SOURCE_DIR}/external/st_audiofile/thirdparty/dr_libs/LICENSE"
+        "stb_vorbis (parte de sfizz)|${sfizz_SOURCE_DIR}/external/st_audiofile/thirdparty/stb_vorbis/LICENSE"
+        "WavPack (parte de sfizz)|${sfizz_SOURCE_DIR}/external/st_audiofile/thirdparty/wavpack/COPYING"
+        "libaiff (parte de sfizz)|${sfizz_SOURCE_DIR}/external/st_audiofile/thirdparty/libaiff/LICENSE"
+        "Chakra Petch|${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/OFL-ChakraPetch.txt"
+        "Cinzel Decorative|${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/OFL-CinzelDecorative.txt"
+        "Share Tech Mono|${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/OFL-ShareTechMono.txt"
+        "Bravura (tipografía musical SMuFL)|${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/OFL-Bravura.txt"
+        "Basic Pitch (modelo de transcripción de Spotify)|${CMAKE_CURRENT_SOURCE_DIR}/resources/models/BASIC-PITCH-LICENSE.txt")
+    foreach (entry IN LISTS AMT_LICENSE_FILES)
+        string(FIND "${entry}" "|" bar)
+        string(SUBSTRING "${entry}" 0 ${bar} licenseName)
+        math(EXPR pathStart "${bar} + 1")
+        string(SUBSTRING "${entry}" ${pathStart} -1 licensePath)
+        if (EXISTS "${licensePath}")
+            file(READ "${licensePath}" licenseText)
+            file(APPEND "${AMT_NOTICES}" "==============================================================================\n${licenseName}\n==============================================================================\n\n${licenseText}\n\n")
+        endif()
+    endforeach()
+    file(APPEND "${AMT_NOTICES}" "FFmpeg se incluye en la carpeta 'ffmpeg' con su propia licencia (LGPLv3) y su aviso FFMPEG-LEEME.txt.\n"
+                                 "El SDK de VST3 que usa JUCE para cargar plugins se distribuye bajo licencia MIT (Steinberg Media Technologies).\n")
+
     juce_add_gui_app(AudioMasterTool
         PRODUCT_NAME  "AudioMasterTool"
         COMPANY_NAME  "AudioMasterTool"
@@ -75,30 +317,308 @@ if (AMT_BUILD_APP)
         src/Main.cpp
         src/MainComponent.cpp
         src/core/AudioEngine.cpp
+        src/core/ErrorText.cpp
         src/core/InputTap.cpp
+        src/core/DeviceHub.cpp
+        src/instruments/BuiltinInstrument.cpp
+        src/instruments/SfzInstrument.cpp
+        src/instruments/Sf2Instrument.cpp
+        src/instruments/PluginInstrument.cpp
+        src/instruments/InstrumentHost.cpp
+        src/library/LibraryManager.cpp
+        src/library/DownloadManager.cpp
+        src/library/OnlineSearch.cpp
+        src/fx/EffectChain.cpp
+        src/studio/AudioClip.cpp
+        src/studio/StudioEngine.cpp
+        src/drums/DrumEngine.cpp
         src/ui/AmtLookAndFeel.cpp
+        src/ui/Drawing.cpp
+        src/ui/Icons.cpp
+        src/ui/NavButton.cpp
+        src/ui/Widgets.cpp
+        src/ui/Help.cpp
+        src/ui/EffectHelp.cpp
+        src/modules/help/HelpComponent.cpp
+        src/modules/learn/LearnComponent.cpp
+        src/ui/Translations.cpp
+        src/modules/home/HomeComponent.cpp
+        src/modules/devices/DevicesComponent.cpp
+        src/modules/instruments/InstrumentsComponent.cpp
         src/modules/metronome/MetronomeComponent.cpp
         src/modules/metronome/BeatStrip.cpp
         src/modules/tuner/TunerAnalyzer.cpp
         src/modules/tuner/TunerComponent.cpp
         src/modules/tuner/TunerMeter.cpp
         src/modules/settings/AudioSettingsComponent.cpp
+        src/modules/converter/FfmpegTools.cpp
+        src/modules/converter/ConverterComponent.cpp
+        src/modules/studio/PedalboardComponent.cpp
+        src/modules/studio/VoiceAssistant.cpp
+        src/modules/studio/PitchEditor.cpp
+        src/modules/studio/PianoRoll.cpp
+        src/modules/analysis/AnalysisComponent.cpp
+        src/modules/mastering/MasteringComponent.cpp
+        src/modules/editor/EditorComponent.cpp
+        src/modules/editor/EditorProcessing.cpp
+        src/modules/editor/EditorProcessPanel.cpp
+        src/tags/AudioTags.cpp
+        src/modules/tags/TagsComponent.cpp
+        src/dj/DjEngine.cpp
+        src/dj/DjMidiMap.cpp
+        src/ui/MiniPlayer.cpp
+        src/modules/dj/DjComponent.cpp
+        src/modules/compose/ComposeComponent.cpp
+        src/modules/compose/TheoryViews.cpp
+        src/modules/mastering/MasteringAdvancedPanel.cpp
+        src/modules/studio/StudioComponent.cpp
+        src/modules/content/ContentComponent.cpp
+        src/modules/drums/DrumMachineComponent.cpp
+        src/modules/about/AboutComponent.cpp
+        src/modules/score/ScoreComponent.cpp
+        src/score/ScoreRenderer.cpp
+        src/score/ScorePlayer.cpp
+        src/score/ScoreFiles.cpp
+        src/score/PdfWriter.cpp
+        src/practice/PracticePlayer.cpp
+        src/practice/ABPlayer.cpp
+        src/core/SequencePlayer.cpp
+        src/practice/TrackLoader.cpp
+        src/modules/practice/PracticeComponent.cpp
+        src/ml/OrtRuntime.cpp
+        src/separation/StemSeparator.cpp
+        src/transcription/Transcriber.cpp
+        src/modules/score/TranscribePanel.cpp
+        src/separation/ModelStore.cpp
+        src/media/WebDownloader.cpp
+        src/media/AudioFileWriter.cpp
+        src/modules/separator/SeparatorComponent.cpp
+        src/modules/internet/InternetComponent.cpp
+        src/update/Updater.cpp
     )
+
+    # Tipografías (SIL Open Font License 1.1, ver resources/fonts/OFL-*.txt)
+    juce_add_binary_data(amt_resources
+        HEADER_NAME AmtBinaryData.h
+        NAMESPACE   AmtBinary
+        SOURCES
+            resources/fonts/ChakraPetch-Regular.ttf
+            resources/fonts/ChakraPetch-SemiBold.ttf
+            resources/fonts/ChakraPetch-Bold.ttf
+            resources/fonts/CinzelDecorative-Bold.ttf
+            resources/fonts/ShareTechMono-Regular.ttf
+            resources/fonts/Bravura.otf
+            # Modelo Basic Pitch (Apache-2.0, ver resources/models/BASIC-PITCH-LICENSE.txt)
+            resources/models/basic-pitch-nmp.onnx
+            # Ayuda del programa y curso de autoproducción
+            resources/help/ayuda.md
+            resources/learn/aprender.md)
+
+    if (AMT_ORT_INCLUDE)
+        target_include_directories(AudioMasterTool SYSTEM PRIVATE "${AMT_ORT_INCLUDE}")
+        target_compile_definitions(AudioMasterTool PRIVATE AMT_HAS_ONNXRUNTIME=1)
+        foreach (ortFile IN LISTS AMT_ORT_FILES)
+            add_custom_command(TARGET AudioMasterTool POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ortFile}" "$<TARGET_FILE_DIR:AudioMasterTool>"
+                VERBATIM)
+        endforeach()
+        if (EXISTS "${AMT_ORT_NOTICES}")
+            add_custom_command(TARGET AudioMasterTool POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different "${AMT_ORT_NOTICES}" "$<TARGET_FILE_DIR:AudioMasterTool>/ONNXRUNTIME-TERCEROS.txt"
+                VERBATIM)
+        endif()
+        if (AMT_DML_LICENSE AND EXISTS "${AMT_DML_LICENSE}")
+            add_custom_command(TARGET AudioMasterTool POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different "${AMT_DML_LICENSE}" "$<TARGET_FILE_DIR:AudioMasterTool>/DIRECTML-LICENCIA.txt"
+                VERBATIM)
+        endif()
+    endif()
+    # onnxruntime.dll usa el runtime de C++ de Visual Studio en DLL: se copia junto al programa
+    # para que funcione en equipos sin el «Visual C++ Redistributable» (despliegue local permitido).
+    if (MSVC AND AMT_ORT_INCLUDE)
+        set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+        set(CMAKE_INSTALL_UCRT_LIBRARIES FALSE)
+        include(InstallRequiredSystemLibraries)
+        foreach (runtimeDll IN LISTS CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+            add_custom_command(TARGET AudioMasterTool POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different "${runtimeDll}" "$<TARGET_FILE_DIR:AudioMasterTool>"
+                VERBATIM)
+        endforeach()
+    endif()
+
+    # SYSTEM: los avisos de las cabeceras de terceros no se mezclan con los del programa
+    target_include_directories(AudioMasterTool SYSTEM PRIVATE ${AMT_TAGLIB_INCLUDES} "${tinysoundfont_SOURCE_DIR}"
+        "${signalsmith_stretch_SOURCE_DIR}/include" "${signalsmith_linear_SOURCE_DIR}/include")
+    if (MSVC)
+        set_source_files_properties(src/practice/PracticePlayer.cpp PROPERTIES COMPILE_OPTIONS "/bigobj")
+    endif()
 
     target_compile_definitions(AudioMasterTool PRIVATE
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
+        JUCE_USE_MP3AUDIOFORMAT=1
+        JUCE_PLUGINHOST_VST3=1
+        JUCE_PLUGINHOST_AU=0
+        JUCE_PLUGINHOST_LADSPA=0
+        JUCE_PLUGINHOST_LV2=0
+        $<$<AND:$<BOOL:${AMT_BLUETOOTH_MIDI}>,$<PLATFORM_ID:Windows>>:JUCE_USE_WINRT_MIDI=1>
+        $<$<AND:$<BOOL:${AMT_ASIO}>,$<PLATFORM_ID:Windows>>:JUCE_ASIO=1>
         JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:AudioMasterTool,JUCE_PRODUCT_NAME>"
-        JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:AudioMasterTool,JUCE_VERSION>")
+        JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:AudioMasterTool,JUCE_VERSION>"
+        AMT_UPDATE_REPOSITORY="${AMT_UPDATE_REPOSITORY}"
+        AMT_UPDATE_PACKAGE="${AMT_UPDATE_PACKAGE}")
 
     target_link_libraries(AudioMasterTool
         PRIVATE
             amt_dsp
+            amt_convert
+            amt_core_logic
+            amt_resources
+            tag
+            sfizz::sfizz
             juce::juce_audio_utils
+            juce::juce_audio_processors
             juce::juce_audio_devices
+            juce::juce_cryptography
             juce::juce_gui_extra
         PUBLIC
             juce::juce_recommended_config_flags
-            juce::juce_recommended_lto_flags
+            # LTO solo con MSVC: con GCC (Linux) estropea el dibujo del texto de JUCE 8
+            $<$<CXX_COMPILER_ID:MSVC>:juce::juce_recommended_lto_flags>
             juce::juce_recommended_warning_flags)
+
+    # -------------------------------------------------------------------------
+    # FFmpeg para el conversor. Se usa como programa aparte (ffmpeg.exe /
+    # ffprobe.exe), no se enlaza con la aplicación. Compilación LGPLv3 de
+    # FFmpeg 9.1 de FFmpeg-Builds. Se fija una compilación de fin de mes
+    # porque esas se conservan (las diarias se borran a los pocos días).
+    # El hash garantiza que el archivo descargado es exactamente este.
+    # -------------------------------------------------------------------------
+    add_custom_command(TARGET AudioMasterTool POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${AMT_NOTICES}" "$<TARGET_FILE_DIR:AudioMasterTool>"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_SOURCE_DIR}/CREDITOS.md" "$<TARGET_FILE_DIR:AudioMasterTool>"
+        VERBATIM)
+
+    if (WIN32 AND AMT_BUNDLE_FFMPEG)
+        set(AMT_FFMPEG_BUILD   "ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-shared-9.1")
+        set(AMT_FFMPEG_URL     "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/${AMT_FFMPEG_BUILD}.zip")
+        set(AMT_FFMPEG_SHA256  "6a8af335105d39a89a4314b03d913e5e2d37a54301ba3c88e9d4a02b04fdced7")
+
+        FetchContent_Declare(ffmpeg_bin
+            URL      ${AMT_FFMPEG_URL}
+            URL_HASH SHA256=${AMT_FFMPEG_SHA256}
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+        FetchContent_MakeAvailable(ffmpeg_bin)
+
+        set(AMT_FFMPEG_BIN "${ffmpeg_bin_SOURCE_DIR}/bin")
+        foreach (required ffmpeg.exe ffprobe.exe)
+            if (NOT EXISTS "${AMT_FFMPEG_BIN}/${required}")
+                message(FATAL_ERROR "Falta ${required} en la descarga de FFmpeg (${AMT_FFMPEG_BIN}).")
+            endif()
+        endforeach()
+        file(GLOB AMT_FFMPEG_DLLS "${AMT_FFMPEG_BIN}/*.dll")
+
+        # Aviso de licencia que acompaña a los binarios (LGPL: indicar versión y dónde está el código).
+        set(AMT_FFMPEG_NOTICE "${CMAKE_CURRENT_BINARY_DIR}/FFMPEG-LEEME.txt")
+        file(WRITE "${AMT_FFMPEG_NOTICE}"
+"Esta carpeta contiene FFmpeg, que AudioMasterTool usa para el conversor.\n"
+"\n"
+"Compilación: ${AMT_FFMPEG_BUILD}\n"
+"Origen de los binarios: ${AMT_FFMPEG_URL}\n"
+"Scripts de compilación: https://github.com/FFmpeg-Builds/FFmpeg-Builds\n"
+"Código fuente de FFmpeg (rama release/9.1, commit b19b76de55): https://git.ffmpeg.org/ffmpeg.git\n"
+"\n"
+"FFmpeg se distribuye bajo la licencia GNU LGPL versión 3 (ver LICENSE.txt).\n"
+"FFmpeg es una marca registrada de Fabrice Bellard, creador del proyecto FFmpeg.\n")
+
+        add_custom_command(TARGET AudioMasterTool POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:AudioMasterTool>/ffmpeg"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${AMT_FFMPEG_BIN}/ffmpeg.exe"
+                    "${AMT_FFMPEG_BIN}/ffprobe.exe"
+                    ${AMT_FFMPEG_DLLS}
+                    "${ffmpeg_bin_SOURCE_DIR}/LICENSE.txt"
+                    "${AMT_FFMPEG_NOTICE}"
+                    "$<TARGET_FILE_DIR:AudioMasterTool>/ffmpeg"
+            COMMENT "Copiando FFmpeg junto al ejecutable"
+            VERBATIM)
+    endif()
+
+    # -------------------------------------------------------------------------
+    # AudioMasterToolCLI: las herramientas de audio sin interfaz (JSON) y servidor
+    # MCP por stdio para asistentes de IA. Se compila con la aplicación y se copia
+    # a su carpeta, así encuentra el mismo FFmpeg.
+    # -------------------------------------------------------------------------
+    juce_add_console_app(AudioMasterToolCLI
+        PRODUCT_NAME "AudioMasterToolCLI"
+        COMPANY_NAME "AudioMasterTool"
+        VERSION      ${PROJECT_VERSION})
+
+    target_sources(AudioMasterToolCLI PRIVATE
+        src/cli/CliMain.cpp
+        src/ai/AudioTools.cpp
+        src/ai/McpServer.cpp
+        src/core/ErrorText.cpp
+        src/media/AudioFileWriter.cpp
+        src/modules/converter/FfmpegTools.cpp
+        src/practice/PracticePlayer.cpp
+        src/practice/TrackLoader.cpp
+        src/tags/AudioTags.cpp)
+
+    target_include_directories(AudioMasterToolCLI PRIVATE src)
+    target_include_directories(AudioMasterToolCLI SYSTEM PRIVATE ${AMT_TAGLIB_INCLUDES}
+        "${signalsmith_stretch_SOURCE_DIR}/include" "${signalsmith_linear_SOURCE_DIR}/include")
+    # (PracticePlayer.cpp ya lleva /bigobj en MSVC: la propiedad es del archivo en este directorio)
+
+    target_compile_definitions(AudioMasterToolCLI PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_USE_MP3AUDIOFORMAT=1
+        JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:AudioMasterToolCLI,JUCE_PRODUCT_NAME>"
+        JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:AudioMasterToolCLI,JUCE_VERSION>")
+
+    target_link_libraries(AudioMasterToolCLI
+        PRIVATE
+            amt_dsp
+            amt_convert
+            tag
+            juce::juce_audio_formats
+            juce::juce_data_structures
+            $<$<PLATFORM_ID:Windows>:shell32>
+        PUBLIC
+            juce::juce_recommended_config_flags
+            # LTO solo con MSVC: con GCC (Linux) estropea el dibujo del texto de JUCE 8
+            $<$<CXX_COMPILER_ID:MSVC>:juce::juce_recommended_lto_flags>
+            juce::juce_recommended_warning_flags)
+
+    # -------------------------------------------------------------------------
+    # amt_dj_tests: pruebas del motor de la mesa de DJ (necesitan JUCE y Signalsmith,
+    # por eso van aparte de amt_tests)
+    # -------------------------------------------------------------------------
+    if (AMT_BUILD_TESTS)
+        juce_add_console_app(amt_dj_tests PRODUCT_NAME "amt_dj_tests")
+        target_sources(amt_dj_tests PRIVATE
+            tests/TestMain.cpp
+            tests/TestDjEngine.cpp
+            src/dj/DjEngine.cpp
+            src/practice/PracticePlayer.cpp)
+        target_include_directories(amt_dj_tests PRIVATE src)
+        target_include_directories(amt_dj_tests SYSTEM PRIVATE
+            "${signalsmith_stretch_SOURCE_DIR}/include" "${signalsmith_linear_SOURCE_DIR}/include")
+        target_compile_definitions(amt_dj_tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+        target_link_libraries(amt_dj_tests
+            PRIVATE
+                amt_dsp
+                juce::juce_audio_formats
+            PUBLIC
+                juce::juce_recommended_config_flags
+                juce::juce_recommended_warning_flags)
+        add_test(NAME amt_dj_tests COMMAND amt_dj_tests)
+    endif()
+
+    add_dependencies(AudioMasterTool AudioMasterToolCLI)
+    add_custom_command(TARGET AudioMasterTool POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:AudioMasterToolCLI>" "$<TARGET_FILE_DIR:AudioMasterTool>"
+        COMMENT "Copiando AudioMasterToolCLI junto a la aplicación"
+        VERBATIM)
 endif()

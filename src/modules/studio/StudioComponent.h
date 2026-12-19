@@ -1,0 +1,178 @@
+#pragma once
+
+#include "core/AudioEngine.h"
+#include "library/LibraryManager.h"
+#include "modules/studio/PedalboardComponent.h"
+#include "ui/Widgets.h"
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <memory>
+#include <vector>
+
+namespace amt::modules
+{
+    /**
+        Estudio de grabación multipista: graba la guitarra, la voz, el teclado
+        o cualquier entrada encima de lo ya grabado, con metrónomo que solo se
+        oye, pedalera por pista, importación de audio y exportación de la mezcla.
+    */
+    class StudioComponent final : public juce::Component,
+                                  private juce::Timer,
+                                  private juce::ChangeListener,
+                                  private juce::ScrollBar::Listener
+    {
+    public:
+        StudioComponent (AudioEngine& engine, library::LibraryManager& library, juce::PropertiesFile& settings);
+        ~StudioComponent() override;
+
+        void paint (juce::Graphics&) override;
+        void resized() override;
+        bool keyPressed (const juce::KeyPress&) override;
+        void visibilityChanged() override;
+
+        /** Al cerrar el programa: guarda el proyecto si hay cambios. */
+        void saveOnExit();
+
+    private:
+        class TrackRow;
+        class Ruler;
+        class Playhead;
+        class TrackList;
+
+        // Vista de tiempo compartida
+        double pxPerSecond = 40.0;
+        double viewStart = 0.0;     // segundos
+        double secondsToX (double s) const noexcept { return (s - viewStart) * pxPerSecond; }
+        double xToSeconds (double x) const noexcept { return viewStart + x / pxPerSecond; }
+        std::int64_t secondsToSamples (double s) const noexcept;
+        double samplesToSeconds (std::int64_t s) const noexcept;
+        double sampleRate() const noexcept;
+
+        void timerCallback() override;
+        void changeListenerCallback (juce::ChangeBroadcaster*) override;
+        void scrollBarMoved (juce::ScrollBar*, double newRangeStart) override;
+
+        void rebuildRows();
+        void updateControls();
+        void updateScrollRange();
+        void selectTrack (int index);
+        void selectClip (int track, int clip);
+
+        void newProject();
+        void openProject();
+        void openProjectFolder (const juce::File& folder);
+        void saveProject();
+        void exportMix();
+        void importAudio (int trackIndex, const juce::File& file, std::int64_t position);
+        void addTrack();
+        void showTrackMenu (int trackIndex);
+        void showLatencyMenu();
+        void togglePlay();
+        void toggleLoop();
+        void repaintOverlay();
+        void splitAtPlayhead();
+
+        // --- Edición: selección de tramos, portapapeles y rejilla ------------------------------
+        struct Selection
+        {
+            bool active = false;
+            int firstTrack = 0, lastTrack = 0;
+            std::int64_t from = 0, to = 0;
+        };
+        void setSelection (int firstTrack, int lastTrack, std::int64_t from, std::int64_t to);
+        void clearSelection();
+        bool copySelection();
+        bool cutSelection();
+        bool pasteAtCursor();
+        bool duplicateSelection();
+        bool deleteSelection();
+        void selectAll (bool onlySelectedTrack);
+        void showEditMenu (std::int64_t clickPosition);
+        void updateEditButtons();
+        /** Segundos de la rejilla (0 = libre). */
+        double gridSeconds() const;
+        /** Ajusta a la rejilla (salvo 'free', con Mayús). */
+        std::int64_t snapSamples (double seconds, bool free) const;
+        /** Pista bajo un punto de la pantalla (-1 si ninguna). */
+        int trackIndexAtScreen (juce::Point<int> screenPoint) const;
+        void openPitchEditor (int trackIndex, int clipIndex);
+        juce::Component::SafePointer<juce::Component> pitchEditor;
+        // --- Pistas MIDI ---------------------------------------------------------------------
+        class PluginWindow;
+        void openPianoRoll (int trackIndex, int clipIndex);
+        void showSoundMenu (int trackIndex, juce::Component* target);
+        void loadTrackInstrument (int trackIndex, const library::LibraryEntry& entry);
+        void openTrackPluginWindow (int trackIndex);
+        void newMidiClip (int trackIndex, std::int64_t position);
+        void exportClipMidi (int trackIndex, int clipIndex);
+        juce::Component::SafePointer<juce::Component> pianoRoll;
+        std::unique_ptr<PluginWindow> pluginWindow;
+        int pluginWindowTrack = -1;
+        const instruments::Instrument* pluginWindowInstrument = nullptr;
+        void toggleRecord();
+        void showWarnings (const juce::StringArray& warnings);
+        bool confirmDiscard();
+
+        AudioEngine& engine;
+        studio::StudioEngine& studio;
+        library::LibraryManager& libraryManager;
+        juce::PropertiesFile& settings;
+
+        // Barra de proyecto y transporte
+        ui::IconTextButton newButton    { "Nuevo", ui::Icon::plus };
+        ui::IconTextButton openButton   { "Abrir", ui::Icon::open };
+        ui::IconTextButton saveButton   { "Guardar", ui::Icon::save };
+        ui::IconTextButton exportButton { "Exportar", ui::Icon::upload };
+        ui::IconTextButton rewindButton { {}, ui::Icon::chevronLeft };
+        ui::IconTextButton playButton   { {}, ui::Icon::play };
+        ui::IconTextButton stopButton   { {}, ui::Icon::stop };
+        ui::IconTextButton recordButton { {}, ui::Icon::record };
+        ui::IconTextButton addTrackButton { "Pista", ui::Icon::plus };
+        ui::IconTextButton latencyButton { "Latencia", ui::Icon::sliders };
+        ui::IconTextButton undoButton { {}, ui::Icon::undo };
+        ui::IconTextButton redoButton { {}, ui::Icon::redo };
+        ui::IconTextButton loopButton { "Bucle", ui::Icon::loop };
+        ui::IconTextButton masterButton { "Master", ui::Icon::master };
+        juce::TextButton cutButton, copyButton, pasteButton, duplicateButton, deleteButton, editMenuButton;
+        juce::ComboBox gridBox;
+        juce::Label editCaption, gridCaption;
+        Selection selection;
+
+        juce::Slider tempoSlider { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
+        juce::ComboBox meterBox, countInBox;
+        juce::ToggleButton clickToggle;
+        juce::Slider clickVolume { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
+        juce::Slider masterVolume { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
+        juce::Label tempoCaption, meterCaption, countCaption, clickCaption, masterCaption, zoomCaption;
+        juce::Slider zoomSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
+
+        // Pistas
+        std::unique_ptr<Ruler> ruler;
+        std::unique_ptr<TrackList> trackList;
+        juce::Viewport viewport;
+        std::unique_ptr<Playhead> playhead;
+        juce::ScrollBar hScroll { false };
+
+        PedalboardComponent pedalboard;
+
+        // Sin proyecto
+        juce::Label emptyTitle, emptyText;
+        ui::IconTextButton emptyNew { "Nuevo proyecto", ui::Icon::plus };
+        ui::IconTextButton emptyOpen { "Abrir proyecto", ui::Icon::open };
+        ui::IconTextButton emptyLast { {}, ui::Icon::refresh };
+
+        juce::Rectangle<int> displayBounds, masterMeterBounds;
+        int selectedTrack = -1;
+        int selectedClip = -1;
+        float masterPeak[2] {};
+        bool exporting = false;
+        std::unique_ptr<juce::FileChooser> chooser;
+        std::shared_ptr<bool> alive = std::make_shared<bool> (true);
+
+        static constexpr int headerWidth = 290;
+        static constexpr int rowHeight = 92;
+
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioComponent)
+    };
+}

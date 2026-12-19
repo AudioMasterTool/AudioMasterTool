@@ -16,7 +16,8 @@ namespace amt::modules
         void resized() override;
 
     private:
-        juce::Label title, help;
+        juce::Label help;
+        juce::Rectangle<int> plateBounds, helpBounds;
         juce::AudioDeviceSelectorComponent selector;
         juce::Viewport viewport;
 

@@ -13,6 +13,16 @@ namespace amt
     AudioEngine::AudioEngine()
         : monoScratch (static_cast<size_t> (scratchSize), 0.0f)
     {
+        midiBlock.ensureSize (4096 * 3);
+        for (auto& p : channelPeaks)
+            p.store (0.0f);
+    }
+
+    float AudioEngine::consumeChannelPeak (int index) noexcept
+    {
+        if (index < 0 || index >= maxMeteredInputs)
+            return 0.0f;
+        return channelPeaks[static_cast<size_t> (index)].exchange (0.0f);
     }
 
     AudioEngine::~AudioEngine()
@@ -43,14 +53,65 @@ namespace amt
     void AudioEngine::audioDeviceAboutToStart (juce::AudioIODevice* device)
     {
         const double sampleRate = device != nullptr ? device->getCurrentSampleRate() : 44100.0;
+        const int blockSize = device != nullptr ? device->getCurrentBufferSizeSamples() : 512;
         metronome.prepare (sampleRate);
         inputTap.setSampleRate (sampleRate);
         inputPeak.store (0.0f);
+        activeInputs.store (device != nullptr ? device->getActiveInputChannels().countNumberOfSetBits() : 0);
+        instrumentHost.prepare (sampleRate, blockSize);
+        studio.prepare (sampleRate, blockSize,
+                        device != nullptr ? device->getInputLatencyInSamples() : 0,
+                        device != nullptr ? device->getOutputLatencyInSamples() : 0);
+        drumMachine.prepare (sampleRate, blockSize);
+        scorePlayer.prepare (sampleRate, blockSize);
+        practicePlayer.prepare (sampleRate, blockSize);
+        analysisPlayer.prepare (sampleRate, blockSize);
+        masteringPlayer.prepare (sampleRate, blockSize);
+        editorPlayer.prepare (sampleRate, blockSize);
+        editorPlayer.setDirectWhenNeutral (true);
+        {
+            const juce::ScopedLock sl (editorChainLock);
+            editorChain.prepare (sampleRate, std::min (blockSize, studio::StudioEngine::maxChunk));
+        }
+        deviceSampleRate.store (sampleRate);
+        deviceBlockSize.store (blockSize);
+        sequencePlayer.prepare (sampleRate, blockSize);
+        djEngine.prepare (sampleRate, blockSize);
+        midiQueue.clear();
     }
 
     void AudioEngine::audioDeviceStopped()
     {
         inputTap.setSampleRate (0.0);
+        activeInputs.store (0);
+        studio.deviceStopped();
+        drumMachine.deviceStopped();
+        scorePlayer.deviceStopped();
+        practicePlayer.deviceStopped();
+        analysisPlayer.deviceStopped();
+        masteringPlayer.deviceStopped();
+        editorPlayer.deviceStopped();
+        sequencePlayer.deviceStopped();
+        djEngine.deviceStopped();
+        deviceSampleRate.store (0.0);
+    }
+
+    AudioEngine::EditorChainLease::EditorChainLease (AudioEngine& e)
+        : engine (e), lock (e.editorChainLock)
+    {
+        // El hilo de audio deja de usar la cadena (y se espera a que termine el bloque en curso)
+        engine.editorChainOffline.store (true, std::memory_order_seq_cst);
+        while (engine.editorChainBusy.load (std::memory_order_seq_cst))
+            juce::Thread::yield();
+    }
+
+    AudioEngine::EditorChainLease::~EditorChainLease()
+    {
+        const double sr = engine.deviceSampleRate.load();
+        if (sr > 0.0)
+            engine.editorChain.prepare (sr, std::min (std::max (32, engine.deviceBlockSize.load()), studio::StudioEngine::maxChunk));
+        engine.editorChain.reset();
+        engine.editorChainOffline.store (false, std::memory_order_seq_cst);
     }
 
     void AudioEngine::audioDeviceError (const juce::String& errorMessage)
@@ -75,11 +136,139 @@ namespace amt
         if (numInputs > 0 && inputs != nullptr)
             processInput (inputs, numInputs, numSamples);
 
+        // MIDI pendiente (dispositivos y teclado en pantalla) hacia el instrumento.
+        midiBlock.clear();
+        midiQueue.popAll ([this] (const midi::MidiEvent& e)
+        {
+            midiBlock.addEvent (e.data, e.size, 0);
+        });
+
+        // Por trozos: el instrumento y la caja de ritmos se renderizan aparte para que el estudio
+        // pueda pasarlos por una pista (efectos y grabación); si ninguna los usa, suenan directos.
+        static_assert (studio::StudioEngine::maxChunk <= drums::DrumEngine::maxChunk);
+        static_assert (studio::StudioEngine::maxChunk <= score::ScorePlayer::maxChunk);
+        static_assert (studio::StudioEngine::maxChunk <= practice::PracticePlayer::maxChunk);
+        constexpr int maxChannels = 64;
+        float* outputChunk[maxChannels] {};
+        const float* inputChunk[maxChannels] {};
+        const int usableOutputs = std::min (numOutputs, maxChannels);
+        const int usableInputs = inputs != nullptr ? std::min (numInputs, maxChannels) : 0;
+
+        auto addDirect = [&] (const float* left, const float* right, int n)
+        {
+            if (usableOutputs == 1 && outputChunk[0] != nullptr)
+            {
+                juce::FloatVectorOperations::addWithMultiply (outputChunk[0], left, 0.5f, n);
+                juce::FloatVectorOperations::addWithMultiply (outputChunk[0], right, 0.5f, n);
+                return;
+            }
+            if (usableOutputs > 0 && outputChunk[0] != nullptr) juce::FloatVectorOperations::add (outputChunk[0], left, n);
+            if (usableOutputs > 1 && outputChunk[1] != nullptr) juce::FloatVectorOperations::add (outputChunk[1], right, n);
+        };
+
+        for (int offset = 0; offset < numSamples; offset += studio::StudioEngine::maxChunk)
+        {
+            const int n = std::min (studio::StudioEngine::maxChunk, numSamples - offset);
+
+            for (int ch = 0; ch < usableOutputs; ++ch)
+                outputChunk[ch] = outputs[ch] != nullptr ? outputs[ch] + offset : nullptr;
+            for (int ch = 0; ch < usableInputs; ++ch)
+                inputChunk[ch] = inputs[ch] != nullptr ? inputs[ch] + offset : nullptr;
+
+            // Transporte del estudio para este trozo (la caja de ritmos lo sigue)
+            const auto transport = studio.beginBlock();
+
+            instrumentScratch.clear (0, n);
+            float* instrumentChannels[2] = { instrumentScratch.getWritePointer (0), instrumentScratch.getWritePointer (1) };
+            instrumentHost.process (instrumentChannels, 2, n, offset == 0 ? midiBlock : emptyMidi);
+
+            float* drumChannels[2] = { drumScratch.getWritePointer (0), drumScratch.getWritePointer (1) };
+            drumMachine.process (drumChannels[0], drumChannels[1], n,
+                                 { transport.playing, transport.position, transport.tempo });
+
+            const studio::StudioEngine::LiveSources live { instrumentChannels[0], instrumentChannels[1],
+                                                          drumChannels[0], drumChannels[1],
+                                                          offset == 0 ? &midiBlock : nullptr };
+            const int used = studio.process (inputChunk, usableInputs, live, outputChunk, usableOutputs, n);
+
+            if ((used & studio::StudioEngine::usedInstrument) == 0)
+                addDirect (instrumentChannels[0], instrumentChannels[1], n);
+            if ((used & studio::StudioEngine::usedDrums) == 0)
+                addDirect (drumChannels[0], drumChannels[1], n);
+
+            // Partituras: suenan directas (para grabarlas en el estudio se usa "Al estudio")
+            float* scoreChannels[2] = { scoreScratch.getWritePointer (0), scoreScratch.getWritePointer (1) };
+            scorePlayer.process (scoreChannels[0], scoreChannels[1], n, offset == 0 ? midiBlock : emptyMidi);
+            addDirect (scoreChannels[0], scoreChannels[1], n);
+
+            // Reproductor de práctica (se reutiliza el búfer de la partitura)
+            practicePlayer.process (scoreChannels[0], scoreChannels[1], n);
+            addDirect (scoreChannels[0], scoreChannels[1], n);
+            analysisPlayer.process (scoreChannels[0], scoreChannels[1], n);
+            addDirect (scoreChannels[0], scoreChannels[1], n);
+            masteringPlayer.process (scoreChannels[0], scoreChannels[1], n);
+            addDirect (scoreChannels[0], scoreChannels[1], n);
+            editorPlayer.process (scoreChannels[0], scoreChannels[1], n);
+            if (editorPreview.load())
+            {
+                editorChainBusy.store (true, std::memory_order_seq_cst);
+                if (! editorChainOffline.load (std::memory_order_seq_cst))
+                    editorChain.process (scoreChannels[0], scoreChannels[1], n);
+                editorChainBusy.store (false, std::memory_order_seq_cst);
+                const float gain = editorPreviewGain.load(), pan = editorPreviewPan.load();
+                juce::FloatVectorOperations::multiply (scoreChannels[0], gain * (pan > 0.0f ? 1.0f - pan : 1.0f), n);
+                juce::FloatVectorOperations::multiply (scoreChannels[1], gain * (pan < 0.0f ? 1.0f + pan : 1.0f), n);
+            }
+            addDirect (scoreChannels[0], scoreChannels[1], n);
+            sequencePlayer.process (scoreChannels[0], scoreChannels[1], n);
+            addDirect (scoreChannels[0], scoreChannels[1], n);
+            // Mesa de DJ: máster a 1-2 y auriculares a 3-4 (o dividido)
+            djEngine.process (outputChunk, usableOutputs, n);
+        }
+
         metronome.process (outputs, numOutputs, numSamples);
+
+        // Protección de altavoces y oídos: un NaN o un infinito (un plugin roto, por ejemplo)
+        // sale como silencio, y nada pasa de 0 dBFS (los conversores recortarían igual, pero
+        // algunos controladores ASIO dan la vuelta al valor y suena un estallido).
+        bool clipped = false;
+        for (int ch = 0; ch < numOutputs; ++ch)
+        {
+            float* o = outputs[ch];
+            if (o == nullptr)
+                continue;
+            for (int i = 0; i < numSamples; ++i)
+            {
+                const float v = o[i];
+                if (! std::isfinite (v) || std::abs (v) > 1.0e6f)
+                    o[i] = 0.0f;
+                else if (v > 1.0f)  { o[i] = 1.0f;  clipped = true; }
+                else if (v < -1.0f) { o[i] = -1.0f; clipped = true; }
+            }
+        }
+        if (clipped)
+            outputClips.fetch_add (1, std::memory_order_relaxed);
     }
 
     void AudioEngine::processInput (const float* const* inputs, int numInputs, int numSamples) noexcept
     {
+        // Picos por canal (para la página de dispositivos)
+        for (int ch = 0; ch < numInputs && ch < maxMeteredInputs; ++ch)
+        {
+            if (inputs[ch] == nullptr)
+                continue;
+
+            const auto range = juce::FloatVectorOperations::findMinAndMax (inputs[ch], numSamples);
+            const float channelPeak = std::max (std::abs (range.getStart()), std::abs (range.getEnd()));
+
+            auto& slot = channelPeaks[static_cast<size_t> (ch)];
+            float previousPeak = slot.load();
+            while (channelPeak > previousPeak && ! slot.compare_exchange_weak (previousPeak, channelPeak))
+            {
+            }
+        }
+
+        const int selected = analysisInput.load();
         float peak = 0.0f;
         int offset = 0;
 
@@ -91,17 +280,17 @@ namespace amt
             float* mono = monoScratch.data();
             juce::FloatVectorOperations::clear (mono, chunk);
 
-            int activeInputs = 0;
+            int used = 0;
             for (int ch = 0; ch < numInputs; ++ch)
             {
-                if (inputs[ch] == nullptr)
+                if (inputs[ch] == nullptr || (selected >= 0 && selected < numInputs && ch != selected))
                     continue;
                 juce::FloatVectorOperations::add (mono, inputs[ch] + offset, chunk);
-                ++activeInputs;
+                ++used;
             }
 
-            if (activeInputs > 1)
-                juce::FloatVectorOperations::multiply (mono, 1.0f / static_cast<float> (activeInputs), chunk);
+            if (used > 1)
+                juce::FloatVectorOperations::multiply (mono, 1.0f / static_cast<float> (used), chunk);
 
             const auto range = juce::FloatVectorOperations::findMinAndMax (mono, chunk);
             peak = std::max ({ peak, std::abs (range.getStart()), std::abs (range.getEnd()) });

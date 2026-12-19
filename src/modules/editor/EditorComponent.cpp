@@ -1,0 +1,2097 @@
+#include "modules/editor/EditorComponent.h"
+
+#include "core/Paths.h"
+#include "practice/TrackLoader.h"
+#include "ui/AmtLookAndFeel.h"
+#include "ui/Drawing.h"
+#include "ui/Help.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace amt::modules
+{
+    namespace edit = dsp::edit;
+
+    namespace
+    {
+        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+
+        namespace Keys
+        {
+            constexpr const char* folder = "editor.folder";
+            constexpr const char* gain = "editor.gainDb";
+            constexpr const char* peak = "editor.peakDb";
+            constexpr const char* lufs = "editor.lufs";
+            constexpr const char* silence = "editor.silenceSeconds";
+            constexpr const char* reduction = "editor.denoiseReduction";
+            constexpr const char* sensitivity = "editor.denoiseSensitivity";
+            constexpr const char* fadeCurve = "editor.fadeCurve";
+            constexpr const char* monitorDb = "editor.monitorDb";
+            constexpr const char* processOpen = "editor.processOpen";
+        }
+
+        juce::String number (double v, int decimals)
+        {
+            if (decimals <= 0)
+                return juce::String (juce::roundToInt (v));
+            return juce::String (v, decimals).replaceCharacter ('.', ',');
+        }
+
+        double parseNumber (const juce::String& text, double fallback)
+        {
+            const auto t = text.trim().replaceCharacter (',', '.');
+            if (t.isEmpty() || ! t.containsAnyOf ("0123456789"))
+                return fallback;
+            const double v = t.getDoubleValue();
+            return std::isfinite (v) ? v : fallback;
+        }
+
+        juce::File editedFolder()
+        {
+            auto f = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("AudioMasterTool").getChildFile ("Editados");
+            f.createDirectory();
+            return f;
+        }
+
+        juce::File uniqueFile (const juce::File& folder, const juce::String& base, const juce::String& extension)
+        {
+            auto f = folder.getChildFile (juce::File::createLegalFileName (base + extension));
+            for (int i = 2; f.exists() && i < 1000; ++i)
+                f = folder.getChildFile (juce::File::createLegalFileName (base + " " + juce::String (i) + extension));
+            return f;
+        }
+
+        juce::int64 bytesOf (const juce::AudioBuffer<float>& b)
+        {
+            return static_cast<juce::int64> (b.getNumSamples()) * b.getNumChannels() * static_cast<juce::int64> (sizeof (float));
+        }
+
+        /** Cambia la frecuencia de muestreo para pegar entre archivos distintos. */
+        edit::Channels resample (const edit::Channels& in, double fromRate, double toRate)
+        {
+            if (in.empty() || fromRate <= 0.0 || toRate <= 0.0 || std::abs (fromRate - toRate) < 0.5)
+                return in;
+            return editorfx::resample (in, fromRate / toRate);
+        }
+    }
+
+    // =====================================================================================
+    /** Forma de onda con zoom, regla de tiempo, selección, cursor y posición de reproducción. */
+    class EditorComponent::Waveform final : public juce::Component
+    {
+    public:
+        explicit Waveform (EditorComponent& o) : owner (o) {}
+
+        double viewStart = 0.0;            // primera muestra visible
+        double samplesPerPixel = 1.0;
+
+        double sampleAt (float x) const { return viewStart + static_cast<double> (x) * samplesPerPixel; }
+        float xOf (double sample) const { return static_cast<float> ((sample - viewStart) / samplesPerPixel); }
+        double visibleSamples() const { return samplesPerPixel * std::max (1, getWidth()); }
+
+        void clampView()
+        {
+            const double length = static_cast<double> (owner.getLength());
+            const double minSpp = 1.0 / 32.0;                 // hasta 32 píxeles por muestra
+            const double maxSpp = std::max (minSpp, length / std::max (1, getWidth()));
+            samplesPerPixel = juce::jlimit (minSpp, std::max (minSpp, maxSpp), samplesPerPixel);
+            viewStart = juce::jlimit (0.0, std::max (0.0, length - visibleSamples()), viewStart);
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto area = getLocalBounds().toFloat();
+            g.setColour (ui::Colours::recess);
+            g.fillRoundedRectangle (area, 6.0f);
+            if (owner.audio == nullptr)
+            {
+                g.setColour (ui::Colours::textDim);
+                g.setFont (ui::makeFont (15.0f));
+                g.drawFittedText (owner.busy ? u ("Abriendo...") : u ("Abre un archivo o arrástralo aquí (WAV, FLAC, MP3, M4A, vídeo...)"),
+                                  getLocalBounds().reduced (12), juce::Justification::centred, 2);
+                return;
+            }
+            const auto& a = *owner.audio;
+            const int w = getWidth();
+            const float rulerH = 20.0f;
+            paintRuler (g, area.removeFromTop (rulerH));
+
+            const int channels = a.getNumChannels();
+            const float laneH = area.getHeight() / static_cast<float> (std::max (1, channels));
+
+            // Selección (debajo de la onda)
+            if (! owner.selection.isEmpty())
+            {
+                const float x0 = juce::jlimit (0.0f, static_cast<float> (w), xOf (static_cast<double> (owner.selection.start)));
+                const float x1 = juce::jlimit (0.0f, static_cast<float> (w), xOf (static_cast<double> (owner.selection.end)));
+                g.setColour (ui::Colours::verdigris.withAlpha (0.22f));
+                g.fillRect (x0, area.getY(), std::max (1.0f, x1 - x0), area.getHeight());
+            }
+
+            for (int c = 0; c < channels; ++c)
+            {
+                const auto lane = juce::Rectangle<float> (area.getX(), area.getY() + laneH * static_cast<float> (c), area.getWidth(), laneH);
+                const float mid = lane.getCentreY(), half = lane.getHeight() * 0.45f;
+                g.setColour (ui::Colours::outline);
+                g.drawHorizontalLine (static_cast<int> (mid), 0.0f, static_cast<float> (w));
+                if (c > 0)
+                {
+                    g.setColour (ui::Colours::outline.withAlpha (0.7f));
+                    g.drawHorizontalLine (static_cast<int> (lane.getY()), 0.0f, static_cast<float> (w));
+                }
+                const auto* data = a.getReadPointer (c);
+                const auto n = static_cast<double> (a.getNumSamples());
+                if (samplesPerPixel < 1.0)
+                {
+                    // Muy de cerca: línea que une las muestras (y puntos si caben)
+                    juce::Path p;
+                    const auto first = static_cast<int> (std::floor (viewStart));
+                    const auto last = std::min (a.getNumSamples() - 1, static_cast<int> (std::ceil (viewStart + visibleSamples())) + 1);
+                    for (int i = std::max (0, first); i <= last; ++i)
+                    {
+                        const float x = xOf (i), y = mid - data[i] * half;
+                        if (i == std::max (0, first)) p.startNewSubPath (x, y);
+                        else p.lineTo (x, y);
+                        if (samplesPerPixel < 0.2)
+                        {
+                            g.setColour (ui::Colours::amber);
+                            g.fillEllipse (x - 2.0f, y - 2.0f, 4.0f, 4.0f);
+                        }
+                    }
+                    g.setColour (ui::Colours::amber);
+                    g.strokePath (p, juce::PathStrokeType (1.3f));
+                    continue;
+                }
+                g.setColour (ui::Colours::amber.withAlpha (0.9f));
+                const auto& mins = owner.peakMin[static_cast<size_t> (c)];
+                const auto& maxs = owner.peakMax[static_cast<size_t> (c)];
+                for (int x = 0; x < w; ++x)
+                {
+                    const double s0 = viewStart + x * samplesPerPixel;
+                    const double s1 = std::min (n, s0 + samplesPerPixel);
+                    if (s0 >= n)
+                        break;
+                    float lo = 1.0f, hi = -1.0f;
+                    if (samplesPerPixel < peakBin * 2.0)
+                    {
+                        for (auto i = static_cast<int> (s0); i < static_cast<int> (std::ceil (s1)); ++i)
+                        {
+                            lo = std::min (lo, data[i]);
+                            hi = std::max (hi, data[i]);
+                        }
+                    }
+                    else
+                    {
+                        const auto b0 = static_cast<size_t> (s0 / peakBin);
+                        const auto b1 = std::min (mins.size(), static_cast<size_t> (std::ceil (s1 / peakBin)));
+                        for (size_t b = b0; b < b1; ++b)
+                        {
+                            lo = std::min (lo, mins[b]);
+                            hi = std::max (hi, maxs[b]);
+                        }
+                    }
+                    if (hi < lo)
+                        continue;
+                    const float y0 = mid - juce::jlimit (-1.0f, 1.0f, hi) * half;
+                    const float y1 = mid - juce::jlimit (-1.0f, 1.0f, lo) * half;
+                    g.fillRect (static_cast<float> (x), y0, 1.0f, std::max (1.0f, y1 - y0));
+                }
+            }
+
+            // Bordes de la selección, cursor y reproducción
+            if (! owner.selection.isEmpty())
+            {
+                g.setColour (ui::Colours::verdigris);
+                g.fillRect (xOf (static_cast<double> (owner.selection.start)) - 0.5f, area.getY(), 1.0f, area.getHeight());
+                g.fillRect (xOf (static_cast<double> (owner.selection.end)) - 0.5f, area.getY(), 1.0f, area.getHeight());
+            }
+            g.setColour (ui::Colours::brassLight);
+            g.fillRect (xOf (static_cast<double> (owner.cursor)) - 0.5f, 0.0f, 1.0f, area.getBottom());
+            if (owner.player.isPlaying())
+            {
+                const float x = xOf (owner.player.getPosition() * owner.sampleRate);
+                g.setColour (ui::Colours::text);
+                g.fillRect (x - 1.0f, 0.0f, 2.0f, area.getBottom());
+            }
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            if (owner.audio == nullptr || owner.busy)
+                return;
+            const auto s = clampSample (sampleAt (e.position.x));
+            if (e.mods.isShiftDown())
+            {
+                anchor = owner.selection.isEmpty() ? owner.cursor
+                                                   : (std::abs (s - owner.selection.start) < std::abs (s - owner.selection.end) ? owner.selection.end
+                                                                                                                              : owner.selection.start);
+                owner.setSelection (std::min (anchor, s), std::max (anchor, s));
+            }
+            else
+            {
+                anchor = s;
+                dragged = false;
+            }
+        }
+
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            if (owner.audio == nullptr || owner.busy)
+                return;
+            if (e.getDistanceFromDragStart() < 3 && ! dragged)
+                return;
+            dragged = true;
+            // Al arrastrar fuera de la vista, se desplaza
+            if (e.position.x < 0.0f) viewStart -= samplesPerPixel * 12.0;
+            if (e.position.x > static_cast<float> (getWidth())) viewStart += samplesPerPixel * 12.0;
+            clampView();
+            const auto s = clampSample (sampleAt (juce::jlimit (0.0f, static_cast<float> (getWidth()), e.position.x)));
+            owner.setSelection (std::min (anchor, s), std::max (anchor, s));
+        }
+
+        void mouseUp (const juce::MouseEvent& e) override
+        {
+            if (owner.audio == nullptr || owner.busy || e.mods.isShiftDown())
+                return;
+            if (! dragged)
+            {
+                owner.clearSelection();
+                owner.setCursor (anchor);
+            }
+            dragged = false;
+        }
+
+        void mouseDoubleClick (const juce::MouseEvent&) override
+        {
+            if (owner.audio != nullptr && ! owner.busy)
+                owner.setSelection (0, owner.getLength());
+        }
+
+        void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
+        {
+            if (owner.audio == nullptr)
+                return;
+            const float delta = std::abs (wheel.deltaX) > std::abs (wheel.deltaY) ? wheel.deltaX : wheel.deltaY;
+            if (e.mods.isCommandDown() || e.mods.isAltDown())
+                owner.zoom (delta > 0.0f ? 0.7 : 1.0 / 0.7, sampleAt (e.position.x));
+            else
+            {
+                viewStart -= static_cast<double> (delta) * visibleSamples() * 0.5;
+                clampView();
+                owner.refreshAll();
+            }
+        }
+
+    private:
+        juce::int64 clampSample (double s) const
+        {
+            return juce::jlimit (juce::int64 (0), owner.getLength(), static_cast<juce::int64> (std::llround (s)));
+        }
+
+        void paintRuler (juce::Graphics& g, juce::Rectangle<float> r)
+        {
+            g.setColour (ui::Colours::panel);
+            g.fillRect (r);
+            const double secondsPerPixel = samplesPerPixel / owner.sampleRate;
+            static const double steps[] = { 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600 };
+            double step = steps[std::size (steps) - 1];
+            for (double s : steps)
+                if (s / secondsPerPixel >= 80.0) { step = s; break; }
+            const double t0 = viewStart / owner.sampleRate, t1 = (viewStart + visibleSamples()) / owner.sampleRate;
+            g.setFont (ui::makeFont (11.0f));
+            for (double t = std::floor (t0 / step) * step; t <= t1; t += step)
+            {
+                const float x = xOf (t * owner.sampleRate);
+                if (x < 0.0f) continue;
+                g.setColour (ui::Colours::outline);
+                g.fillRect (x, r.getBottom() - 6.0f, 1.0f, 6.0f);
+                g.setColour (ui::Colours::textDim);
+                const int decimals = step < 0.01 ? 3 : step < 0.1 ? 2 : step < 1.0 ? 1 : 0;
+                const int minutes = static_cast<int> (t / 60.0);
+                const double secs = t - minutes * 60.0;
+                juce::String text = juce::String (minutes) + ":" + (decimals == 0 ? juce::String (juce::roundToInt (secs)).paddedLeft ('0', 2)
+                                                                               : number (secs, decimals).paddedLeft ('0', 3 + decimals));
+                g.drawText (text, juce::Rectangle<float> (x + 3.0f, r.getY(), 70.0f, r.getHeight() - 2.0f), juce::Justification::centredLeft);
+            }
+        }
+
+        EditorComponent& owner;
+        juce::int64 anchor = 0;
+        bool dragged = false;
+    };
+
+    // =====================================================================================
+    /** Trabajo con ventana de progreso (abrir, guardar, quitar ruido, lotes). */
+    class EditorComponent::Job final : public juce::ThreadWithProgressWindow
+    {
+    public:
+        Job (const juce::String& title, std::function<juce::String (Job&)> w, std::function<void (juce::String, bool)> d)
+            : juce::ThreadWithProgressWindow (title, true, true), work (std::move (w)), done (std::move (d)) {}
+
+        void run() override { result = work (*this); }
+        void threadComplete (bool cancelled) override
+        {
+            if (done)
+                done (result, cancelled);
+            delete this;
+        }
+        bool keepGoing (double p)
+        {
+            setProgress (p);
+            return ! threadShouldExit();
+        }
+        void status (const juce::String& s) { setStatusMessage (s); }
+
+    private:
+        std::function<juce::String (Job&)> work;
+        std::function<void (juce::String, bool)> done;
+        juce::String result;
+    };
+
+    // =====================================================================================
+    EditorComponent::EditorComponent (AudioEngine& e, library::LibraryManager& lib, juce::PropertiesFile& s)
+        : engine (e), library (lib), player (e.getEditorPlayer()), settings (s)
+    {
+        setWantsKeyboardFocus (true);
+        waveform = std::make_unique<Waveform> (*this);
+        addAndMakeVisible (*waveform);
+        scrollBar.setAutoHide (false);
+        scrollBar.setColour (juce::ScrollBar::thumbColourId, ui::Colours::brassDark);
+        addAndMakeVisible (scrollBar);
+        struct ScrollListener final : juce::ScrollBar::Listener
+        {
+            explicit ScrollListener (EditorComponent& o) : owner (o) {}
+            void scrollBarMoved (juce::ScrollBar*, double start) override
+            {
+                if (std::abs (owner.waveform->viewStart - start) > 0.5)
+                {
+                    owner.waveform->viewStart = start;
+                    owner.waveform->clampView();
+                    owner.waveform->repaint();
+                }
+            }
+            EditorComponent& owner;
+        };
+        scrollListener = std::make_unique<ScrollListener> (*this);
+        scrollBar.addListener (scrollListener.get());
+
+        titleLabel.setFont (ui::makeFont (18.0f, true));
+        titleLabel.setColour (juce::Label::textColourId, ui::Colours::brassLight);
+        infoLabel.setFont (ui::makeFont (13.0f));
+        infoLabel.setColour (juce::Label::textColourId, ui::Colours::textDim);
+        timeLabel.setFont (ui::displayFont (22.0f));
+        timeLabel.setColour (juce::Label::textColourId, ui::Colours::amber);
+        timeLabel.setJustificationType (juce::Justification::centredRight);
+        selectionLabel.setFont (ui::makeFont (13.0f));
+        selectionLabel.setColour (juce::Label::textColourId, ui::Colours::verdigris);
+        selectionLabel.setJustificationType (juce::Justification::centredRight);
+        statusLabel.setFont (ui::makeFont (13.0f));
+        statusLabel.setColour (juce::Label::textColourId, ui::Colours::verdigris);
+        hintLabel.setFont (ui::makeFont (12.5f));
+        hintLabel.setColour (juce::Label::textColourId, ui::Colours::textDim);
+        hintLabel.setText (u ("Arrastra para seleccionar · Mayús+clic amplía · doble clic: todo · Ctrl+rueda: zoom · "
+                              "Espacio: reproducir · Ctrl+Z/Y: deshacer/rehacer"),
+                           juce::dontSendNotification);
+        for (auto* l : { &titleLabel, &infoLabel, &timeLabel, &selectionLabel, &statusLabel, &hintLabel })
+            addAndMakeVisible (*l);
+
+        struct Tool { juce::Button* b; const char* text; const char* tip; std::function<void()> action; };
+        const std::vector<Tool> tools = {
+            { &openButton, nullptr, "Abrir un archivo (Ctrl+O)", [this] { openDialog(); } },
+            { &saveButton, nullptr, "Guardar (Ctrl+S)", [this] { save(); } },
+            { &saveAsButton, "Guardar como...", "Guardar en otro archivo o formato (Ctrl+Mayús+S)", [this] { showSaveAsMenu(); } },
+            { &batchButton, "Lote...", "Procesar muchos archivos a la vez: normalizar, quitar continua y silencios, fundidos, mono o estéreo", [this] { askBatch(); } },
+            { &playButton, nullptr, "Reproducir desde el cursor / pausa (Espacio)", [this] { togglePlay(); } },
+            { &playSelectionButton, "Selección", "Reproducir solo la selección (Mayús+Espacio)", [this] { playSelection(); } },
+            { &backButton, nullptr, "Al principio (Inicio)", [this] { setCursor (0); } },
+            { &undoButton, nullptr, "Deshacer (Ctrl+Z)", [this] { undo(); } },
+            { &redoButton, nullptr, "Rehacer (Ctrl+Y)", [this] { redo(); } },
+            { &cutButton, "Cortar", "Cortar la selección (Ctrl+X)", [this] { cut(); } },
+            { &copyButton, "Copiar", "Copiar la selección (Ctrl+C)", [this] { copy(); } },
+            { &pasteButton, "Pegar", "Pegar en el cursor; si hay selección, la sustituye (Ctrl+V)", [this] { paste(); } },
+            { &deleteButton, "Borrar", "Quitar la selección y juntar lo de los lados (Supr)", [this] { deleteSelection(); } },
+            { &cropButton, "Recortar", "Dejar solo la selección (Ctrl+T)", [this] { cropToSelection(); } },
+            { &silenceButton, "Silencio", "Poner en silencio la selección sin cambiar la duración (Ctrl+L)", [this] { silenceSelection(); } },
+            { &fadeInButton, "Fundido entrada", "Subir de 0 a todo el volumen a lo largo de la selección", [this] {
+                  fade (true, static_cast<edit::FadeCurve> (juce::jlimit (0, 2, settings.getIntValue (Keys::fadeCurve, 1)))); } },
+            { &fadeOutButton, "Fundido salida", "Bajar a 0 a lo largo de la selección", [this] {
+                  fade (false, static_cast<edit::FadeCurve> (juce::jlimit (0, 2, settings.getIntValue (Keys::fadeCurve, 1)))); } },
+            { &normalizeButton, "Normalizar...", "Llevar el pico o la sonoridad a un valor (la selección o todo)", [this] { askNormalize(); } },
+            { &noiseButton, "Quitar ruido...", "Aprende el ruido de un tramo donde solo haya ruido y quítalo del resto", [this] { askDenoise(); } },
+            { &effectsButton, "Más...", "Volumen, dar la vuelta, polaridad, continua, mono/estéreo, insertar silencio y curva de los fundidos", [this] { showEffectsMenu(); } },
+            { &zoomInButton, "+", "Acercar (+ o Ctrl+rueda)", [this] { zoom (0.5, waveform->viewStart + waveform->visibleSamples() * 0.5); } },
+            { &zoomOutButton, "-", "Alejar (- o Ctrl+rueda)", [this] { zoom (2.0, waveform->viewStart + waveform->visibleSamples() * 0.5); } },
+            { &zoomFitButton, "Todo", "Ver el archivo entero (0)", [this] { zoomToFit(); } },
+            { &zoomSelButton, "Sel.", "Ajustar la vista a la selección", [this] { zoomToSelection(); } },
+        };
+        for (const auto& t : tools)
+        {
+            if (t.text != nullptr)
+                t.b->setButtonText (juce::String::fromUTF8 (t.text));
+            t.b->setTooltip (juce::String::fromUTF8 (t.tip));
+            t.b->onClick = t.action;
+            t.b->setWantsKeyboardFocus (false);
+            addAndMakeVisible (*t.b);
+        }
+        ui::setPrimary (playButton);
+        ui::setHelp (*waveform, u ("Forma de onda\nArrastra para seleccionar un tramo, Mayús+clic para ampliarlo y doble clic para todo. "
+                                   "Clic: mueve el cursor (donde se pega y desde donde suena). Ctrl+rueda acerca y aleja; la rueda sola se desplaza."));
+        ui::setHelp (noiseButton, u ("Quitar ruido\n1. Selecciona un tramo donde solo se oiga el ruido (un segundo basta) y pulsa «Aprender el ruido».\n"
+                                     "2. Selecciona lo que quieras limpiar (o nada, para todo) y pulsa «Quitar ruido». "
+                                     "Mejor poco que mucho: de más, la voz suena a agua."));
+        ui::setHelp (normalizeButton, u ("Normalizar\nPico: el punto más alto llega al valor pedido. Sonoridad: lo que se oye (LUFS) llega al valor "
+                                         "pedido, con un limitador de pico real para no pasar del techo."));
+
+        // Volumen de escucha (no cambia el archivo)
+        monitorLabel.setText (u ("Escucha"), juce::dontSendNotification);
+        monitorLabel.setFont (ui::makeFont (12.5f));
+        monitorLabel.setColour (juce::Label::textColourId, ui::Colours::textDim);
+        monitorLabel.setJustificationType (juce::Justification::centredRight);
+        monitorSlider.setRange (-40.0, 6.0, 0.5);
+        monitorSlider.setTextValueSuffix (" dB");
+        monitorSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 20);
+        monitorSlider.setDoubleClickReturnValue (true, 0.0);
+        monitorSlider.setValue (juce::jlimit (-40.0, 6.0, settings.getDoubleValue (Keys::monitorDb, 0.0)), juce::dontSendNotification);
+        monitorSlider.onValueChange = [this] { setMonitorDb (monitorSlider.getValue()); };
+        monitorSlider.setWantsKeyboardFocus (false);
+        ui::setHelp (monitorSlider, u ("Volumen de escucha\nSolo cambia lo fuerte que se oye al reproducir; el archivo no cambia. "
+                                       "Para cambiar el volumen del archivo, usa el mando «Volumen» del panel Procesar y «Aplicar»."));
+        addAndMakeVisible (monitorLabel);
+        addAndMakeVisible (monitorSlider);
+        setMonitorDb (monitorSlider.getValue());
+
+        // Panel «Procesar» con la pedalera del editor
+        processPanel = std::make_unique<EditorProcessPanel> (engine.getStudio(), library);
+        chainHost.chain = &engine.getEditorChain();
+        chainHost.description = u ("Se oyen al reproducir (con «Escuchar con los cambios») y se escriben con «Aplicar»");
+        chainHost.sampleRate = [this] { return engine.getDeviceSampleRate() > 0.0 ? engine.getDeviceSampleRate() : sampleRate; };
+        chainHost.changed = [this] { refreshProcessPanel(); };
+        chainHost.loadPreset = [this] (const juce::XmlElement& xml) { loadChainPreset (xml); };
+        processPanel->getPedalboard().setExternal (chainHost);
+        processPanel->onChange = [this] { updatePreview(); refreshProcessPanel(); };
+        processPanel->onPreviewToggled = [this] { updatePreview(); refreshProcessPanel(); };
+        processPanel->onApply = [this] { applyProcessing(); };
+        processPanel->onReset = [this] { resetProcessing(); };
+        processPanel->onCollapseChanged = [this]
+        {
+            settings.setValue (Keys::processOpen, ! processPanel->isCollapsed());
+            resized();
+        };
+        processPanel->setCollapsed (! settings.getBoolValue (Keys::processOpen, true));
+        addAndMakeVisible (*processPanel);
+
+        updatePreview();
+        refreshAll();
+        startTimerHz (30);
+    }
+
+    EditorComponent::~EditorComponent()
+    {
+        *alive = false;
+        stopTimer();
+        scrollBar.removeListener (scrollListener.get());
+        player.pause();
+        player.setTrack (nullptr).reset();
+        player.setTempo (1.0);
+        player.setPitch (0.0);
+        player.setSpeed (1.0);
+        engine.setEditorPreview (false);
+        processPanel->getPedalboard().detach();
+        engine.getEditorChain().clear();
+    }
+
+    void EditorComponent::saveOnExit() {}
+
+    void EditorComponent::showMessage (const juce::String& title, const juce::String& text, bool warning)
+    {
+        juce::AlertWindow::showMessageBoxAsync (warning ? juce::MessageBoxIconType::WarningIcon : juce::MessageBoxIconType::InfoIcon,
+                                                title, text);
+    }
+
+    // =====================================================================================
+    edit::Channels EditorComponent::toChannels (const juce::AudioBuffer<float>& b)
+    {
+        edit::Channels out (static_cast<size_t> (b.getNumChannels()));
+        for (int c = 0; c < b.getNumChannels(); ++c)
+            out[static_cast<size_t> (c)].assign (b.getReadPointer (c), b.getReadPointer (c) + b.getNumSamples());
+        return out;
+    }
+
+    void EditorComponent::setAudio (std::shared_ptr<const juce::AudioBuffer<float>> newAudio, double newSampleRate)
+    {
+        audio = std::move (newAudio);
+        sampleRate = newSampleRate;
+        const auto length = getLength();
+        selection.start = std::min (selection.start, length);
+        selection.end = std::min (selection.end, length);
+        cursor = std::min (cursor, length);
+        computePeaks();
+        publishMaterial();
+        waveform->clampView();
+    }
+
+    void EditorComponent::computePeaks()
+    {
+        peakMin.clear();
+        peakMax.clear();
+        if (audio == nullptr)
+            return;
+        const int n = audio->getNumSamples();
+        for (int c = 0; c < audio->getNumChannels(); ++c)
+        {
+            const auto* d = audio->getReadPointer (c);
+            std::vector<float> lo, hi;
+            lo.reserve (static_cast<size_t> (n / peakBin + 1));
+            hi.reserve (static_cast<size_t> (n / peakBin + 1));
+            for (int start = 0; start < n; start += peakBin)
+            {
+                const auto range = juce::FloatVectorOperations::findMinAndMax (d + start, std::min (peakBin, n - start));
+                lo.push_back (range.getStart());
+                hi.push_back (range.getEnd());
+            }
+            peakMin.push_back (std::move (lo));
+            peakMax.push_back (std::move (hi));
+        }
+    }
+
+    void EditorComponent::publishMaterial()
+    {
+        if (audio == nullptr)
+        {
+            player.replaceTrack (nullptr).reset();
+            return;
+        }
+        auto t = std::make_unique<practice::Track>();
+        t->shared = audio;
+        t->sampleRate = sampleRate;
+        t->originalChannels = audio->getNumChannels();
+        player.replaceTrack (std::move (t)).reset();
+    }
+
+    void EditorComponent::setDocument (juce::AudioBuffer<float> newAudio, double newSampleRate, const juce::String& newName, const juce::File& file)
+    {
+        stopPlayback();
+        undoStack.clear();
+        redoStack.clear();
+        selection = {};
+        cursor = 0;
+        currentFile = file;
+        name = newName.isNotEmpty() ? newName : u ("Sin título");
+        dirty = false;
+        setAudio (std::make_shared<const juce::AudioBuffer<float>> (std::move (newAudio)), newSampleRate);
+        player.seek (0.0);
+        zoomToFit();
+        refreshAll();
+    }
+
+    // =====================================================================================
+    void EditorComponent::setSelection (juce::int64 start, juce::int64 end)
+    {
+        const auto length = getLength();
+        selection.start = juce::jlimit (juce::int64 (0), length, std::min (start, end));
+        selection.end = juce::jlimit (juce::int64 (0), length, std::max (start, end));
+        if (! selection.isEmpty())
+            cursor = selection.start;
+        refreshAll();
+    }
+
+    void EditorComponent::clearSelection()
+    {
+        selection = {};
+        refreshAll();
+    }
+
+    void EditorComponent::setCursor (juce::int64 sample)
+    {
+        cursor = juce::jlimit (juce::int64 (0), getLength(), sample);
+        playStop = -1;
+        player.seek (static_cast<double> (cursor) / sampleRate);
+        // Que el cursor se vea
+        const double x = static_cast<double> (cursor);
+        if (x < waveform->viewStart || x > waveform->viewStart + waveform->visibleSamples())
+        {
+            waveform->viewStart = x - waveform->visibleSamples() * 0.1;
+            waveform->clampView();
+        }
+        refreshAll();
+    }
+
+    std::pair<std::size_t, std::size_t> EditorComponent::rangeOrAll() const
+    {
+        if (selection.isEmpty())
+            return { 0, static_cast<std::size_t> (getLength()) };
+        return { static_cast<std::size_t> (selection.start), static_cast<std::size_t> (selection.end) };
+    }
+
+    bool EditorComponent::needsSelection()
+    {
+        if (audio == nullptr || busy)
+            return false;
+        if (selection.isEmpty())
+        {
+            statusLabel.setText (u ("Primero selecciona un tramo: arrastra sobre la onda."), juce::dontSendNotification);
+            return false;
+        }
+        return true;
+    }
+
+    // =====================================================================================
+    void EditorComponent::pushUndo (const juce::String& actionName)
+    {
+        UndoState st;
+        st.audio = audio;
+        st.sampleRate = sampleRate;
+        st.selection = selection;
+        st.cursor = cursor;
+        st.dirty = dirty;
+        st.name = actionName;
+        undoStack.push_back (std::move (st));
+        redoStack.clear();
+        trimUndo();
+    }
+
+    void EditorComponent::trimUndo()
+    {
+        // Límite de memoria (el documento actual no cuenta) y, como mucho, 200 pasos
+        juce::int64 total = 0;
+        for (const auto& st : undoStack)
+            total += bytesOf (*st.audio);
+        for (const auto& st : redoStack)
+            total += bytesOf (*st.audio);
+        while ((total > undoMemoryLimit || undoStack.size() > 200) && ! undoStack.empty())
+        {
+            total -= bytesOf (*undoStack.front().audio);
+            undoStack.pop_front();
+        }
+    }
+
+    void EditorComponent::commit (const juce::String& actionName, edit::Channels&& channels, Selection newSelection, juce::int64 newCursor)
+    {
+        pushUndo (actionName);
+        const auto length = static_cast<int> (edit::length (channels));
+        auto buffer = std::make_shared<juce::AudioBuffer<float>> (static_cast<int> (channels.size()), length);
+        for (size_t c = 0; c < channels.size(); ++c)
+            buffer->copyFrom (static_cast<int> (c), 0, channels[c].data(), length);
+        channels.clear();
+        const bool wasPlaying = player.isPlaying();
+        selection = newSelection;
+        cursor = newCursor;
+        dirty = true;
+        setAudio (std::move (buffer), sampleRate);
+        if (! wasPlaying)
+            player.seek (static_cast<double> (cursor) / sampleRate);
+        statusLabel.setText (actionName, juce::dontSendNotification);
+        refreshAll();
+    }
+
+    bool EditorComponent::applyEdit (const juce::String& actionName, const EditFn& fn)
+    {
+        if (audio == nullptr || busy)
+            return false;
+        auto channels = toChannels (*audio);
+        auto newSelection = selection;
+        auto newCursor = cursor;
+        if (! fn (channels, newSelection, newCursor))
+            return false;
+        if (edit::length (channels) > static_cast<std::size_t> (std::numeric_limits<int>::max() - 1))
+        {
+            showMessage (u ("Editor"), u ("El archivo quedaría demasiado largo."), true);
+            return false;
+        }
+        const auto length = static_cast<juce::int64> (edit::length (channels));
+        newSelection.start = juce::jlimit (juce::int64 (0), length, newSelection.start);
+        newSelection.end = juce::jlimit (newSelection.start, length, newSelection.end);
+        commit (actionName, std::move (channels), newSelection, juce::jlimit (juce::int64 (0), length, newCursor));
+        return true;
+    }
+
+    bool EditorComponent::undo()
+    {
+        if (undoStack.empty() || busy)
+            return false;
+        UndoState current { audio, sampleRate, selection, cursor, dirty, undoStack.back().name };
+        auto st = std::move (undoStack.back());
+        undoStack.pop_back();
+        redoStack.push_back (std::move (current));
+        selection = st.selection;
+        cursor = st.cursor;
+        dirty = st.dirty;
+        setAudio (st.audio, st.sampleRate);
+        player.seek (static_cast<double> (cursor) / sampleRate);
+        statusLabel.setText (u ("Deshecho: ") + st.name, juce::dontSendNotification);
+        refreshAll();
+        return true;
+    }
+
+    bool EditorComponent::redo()
+    {
+        if (redoStack.empty() || busy)
+            return false;
+        auto st = std::move (redoStack.back());
+        redoStack.pop_back();
+        undoStack.push_back ({ audio, sampleRate, selection, cursor, dirty, st.name });
+        selection = st.selection;
+        cursor = st.cursor;
+        dirty = st.dirty;
+        setAudio (st.audio, st.sampleRate);
+        player.seek (static_cast<double> (cursor) / sampleRate);
+        statusLabel.setText (u ("Rehecho: ") + st.name, juce::dontSendNotification);
+        refreshAll();
+        return true;
+    }
+
+    // =====================================================================================
+    bool EditorComponent::copy()
+    {
+        if (! needsSelection())
+            return false;
+        clipboard = edit::copyRange (toChannels (*audio), static_cast<std::size_t> (selection.start), static_cast<std::size_t> (selection.end));
+        clipboardRate = sampleRate;
+        statusLabel.setText (u ("Copiado: ") + number (static_cast<double> (selection.length()) / sampleRate, 3) + " s", juce::dontSendNotification);
+        refreshAll();
+        return true;
+    }
+
+    bool EditorComponent::cut()
+    {
+        if (! needsSelection() || ! copy())
+            return false;
+        return applyEdit (u ("Cortar"), [] (edit::Channels& a, Selection& sel, juce::int64& cur)
+        {
+            edit::eraseRange (a, static_cast<std::size_t> (sel.start), static_cast<std::size_t> (sel.end));
+            cur = sel.start;
+            sel = {};
+            return true;
+        });
+    }
+
+    bool EditorComponent::paste()
+    {
+        if (audio == nullptr || busy || clipboard.empty())
+            return false;
+        const auto clip = resample (clipboard, clipboardRate, sampleRate);
+        return applyEdit (u ("Pegar"), [&clip] (edit::Channels& a, Selection& sel, juce::int64& cur)
+        {
+            juce::int64 at = cur;
+            if (! sel.isEmpty())
+            {
+                edit::eraseRange (a, static_cast<std::size_t> (sel.start), static_cast<std::size_t> (sel.end));
+                at = sel.start;
+            }
+            edit::insert (a, static_cast<std::size_t> (at), clip);
+            const auto n = static_cast<juce::int64> (edit::length (clip));
+            sel = { at, at + n };            // lo pegado queda seleccionado
+            cur = at + n;
+            return true;
+        });
+    }
+
+    bool EditorComponent::deleteSelection()
+    {
+        if (! needsSelection())
+            return false;
+        return applyEdit (u ("Borrar"), [] (edit::Channels& a, Selection& sel, juce::int64& cur)
+        {
+            edit::eraseRange (a, static_cast<std::size_t> (sel.start), static_cast<std::size_t> (sel.end));
+            cur = sel.start;
+            sel = {};
+            return true;
+        });
+    }
+
+    bool EditorComponent::cropToSelection()
+    {
+        if (! needsSelection())
+            return false;
+        return applyEdit (u ("Recortar"), [] (edit::Channels& a, Selection& sel, juce::int64& cur)
+        {
+            edit::cropTo (a, static_cast<std::size_t> (sel.start), static_cast<std::size_t> (sel.end));
+            sel = {};
+            cur = 0;
+            return true;
+        });
+    }
+
+    bool EditorComponent::silenceSelection()
+    {
+        if (! needsSelection())
+            return false;
+        return applyEdit (u ("Silencio"), [] (edit::Channels& a, Selection& sel, juce::int64&)
+        {
+            edit::silence (a, static_cast<std::size_t> (sel.start), static_cast<std::size_t> (sel.end));
+            return true;
+        });
+    }
+
+    bool EditorComponent::insertSilence (double seconds)
+    {
+        if (audio == nullptr || busy || ! (seconds > 0.0) || seconds > 3600.0)
+            return false;
+        const auto count = static_cast<std::size_t> (std::llround (seconds * sampleRate));
+        return applyEdit (u ("Insertar silencio"), [count] (edit::Channels& a, Selection& sel, juce::int64& cur)
+        {
+            edit::insertSilence (a, static_cast<std::size_t> (cur), count);
+            sel = { cur, cur + static_cast<juce::int64> (count) };
+            return true;
+        });
+    }
+
+    bool EditorComponent::fade (bool fadeIn, edit::FadeCurve curve)
+    {
+        if (! needsSelection())
+            return false;
+        return applyEdit (fadeIn ? u ("Fundido de entrada") : u ("Fundido de salida"), [fadeIn, curve] (edit::Channels& a, Selection& sel, juce::int64&)
+        {
+            edit::fade (a, static_cast<std::size_t> (sel.start), static_cast<std::size_t> (sel.end), fadeIn, curve);
+            return true;
+        });
+    }
+
+    bool EditorComponent::changeGain (double db)
+    {
+        if (audio == nullptr || busy || ! std::isfinite (db) || std::abs (db) > 60.0)
+            return false;
+        const auto range = rangeOrAll();
+        const auto from = range.first, to = range.second;
+        return applyEdit (u ("Volumen ") + (db >= 0.0 ? "+" : "") + number (db, 1) + " dB", [db, from, to] (edit::Channels& a, Selection&, juce::int64&)
+        {
+            edit::gain (a, from, to, db);
+            return true;
+        });
+    }
+
+    bool EditorComponent::normalizePeak (double targetDb)
+    {
+        if (audio == nullptr || busy || ! std::isfinite (targetDb) || targetDb > 0.0 || targetDb < -60.0)
+            return false;
+        const auto range = rangeOrAll();
+        const auto from = range.first, to = range.second;
+        return applyEdit (u ("Normalizar a ") + number (targetDb, 1) + " dBFS", [targetDb, from, to] (edit::Channels& a, Selection&, juce::int64&)
+        {
+            if (edit::peakDb (a, from, to) <= -99.0)
+                return false;
+            edit::normalizePeak (a, from, to, targetDb);
+            return true;
+        });
+    }
+
+    bool EditorComponent::reverse()
+    {
+        if (audio == nullptr || busy)
+            return false;
+        const auto range = rangeOrAll();
+        const auto from = range.first, to = range.second;
+        return applyEdit (u ("Dar la vuelta"), [from, to] (edit::Channels& a, Selection&, juce::int64&)
+        {
+            edit::reverse (a, from, to);
+            return true;
+        });
+    }
+
+    bool EditorComponent::invert()
+    {
+        if (audio == nullptr || busy)
+            return false;
+        const auto range = rangeOrAll();
+        const auto from = range.first, to = range.second;
+        return applyEdit (u ("Invertir la polaridad"), [from, to] (edit::Channels& a, Selection&, juce::int64&)
+        {
+            edit::invert (a, from, to);
+            return true;
+        });
+    }
+
+    bool EditorComponent::removeDc()
+    {
+        if (audio == nullptr || busy)
+            return false;
+        const double sr = sampleRate;
+        return applyEdit (u ("Quitar la continua"), [sr] (edit::Channels& a, Selection&, juce::int64&)
+        {
+            edit::removeDc (a, sr);
+            return true;
+        });
+    }
+
+    bool EditorComponent::setChannelCount (int channels)
+    {
+        if (audio == nullptr || busy || (channels != 1 && channels != 2) || audio->getNumChannels() == channels)
+            return false;
+        return applyEdit (channels == 1 ? u ("Pasar a mono") : u ("Pasar a estéreo"), [channels] (edit::Channels& a, Selection&, juce::int64&)
+        {
+            edit::setChannelCount (a, channels);
+            return true;
+        });
+    }
+
+    bool EditorComponent::learnNoise()
+    {
+        if (! needsSelection())
+            return false;
+        const auto fft = 2048;
+        if (selection.length() < fft)
+        {
+            showMessage (u ("Quitar ruido"), u ("El tramo de ruido es demasiado corto: selecciona al menos ") + number (fft / sampleRate * 1000.0, 0)
+                                                 + u (" ms (mejor medio segundo o más)."));
+            return false;
+        }
+        noiseProfile = edit::learnNoise (toChannels (*audio), static_cast<std::size_t> (selection.start), static_cast<std::size_t> (selection.end), fft);
+        statusLabel.setText (noiseProfile.isValid() ? u ("Ruido aprendido. Ahora selecciona lo que quieras limpiar (o nada, para todo) y quítalo.")
+                                                    : u ("No se ha podido aprender el ruido."),
+                             juce::dontSendNotification);
+        refreshAll();
+        return noiseProfile.isValid();
+    }
+
+    bool EditorComponent::denoise (const edit::DenoiseSettings& s, bool background)
+    {
+        if (audio == nullptr || busy || ! noiseProfile.isValid())
+            return false;
+        const auto range = rangeOrAll();
+        const auto from = range.first, to = range.second;
+        const auto profile = noiseProfile;
+        const auto actionName = u ("Quitar ruido (") + number (s.reductionDb, 0) + " dB)";
+        if (! background)
+            return applyEdit (actionName, [&] (edit::Channels& a, Selection&, juce::int64&) { return edit::denoise (a, from, to, profile, s); });
+
+        auto source = audio;
+        auto result = std::make_shared<edit::Channels>();
+        busy = true;
+        stopPlayback();
+        refreshAll();
+        std::weak_ptr<bool> weak = alive;
+        auto* job = new Job (u ("Quitando el ruido..."),
+            [source, result, from, to, profile, s] (Job& j)
+            {
+                *result = toChannels (*source);
+                if (! edit::denoise (*result, from, to, profile, s, [&j] (double p) { return j.keepGoing (p); }))
+                    return u ("Cancelado.");
+                return juce::String();
+            },
+            [this, weak, result, actionName, source] (juce::String error, bool cancelled)
+            {
+                if (weak.lock() == nullptr)
+                    return;
+                busy = false;
+                if (! cancelled && error.isEmpty() && source == audio)
+                    commit (actionName, std::move (*result), selection, cursor);
+                refreshAll();
+            });
+        job->launchThread();
+        return true;
+    }
+
+    bool EditorComponent::normalizeLoudness (double targetLufs, double ceilingDbTp, bool background)
+    {
+        if (audio == nullptr || busy || ! std::isfinite (targetLufs) || targetLufs > 0.0 || targetLufs < -50.0
+            || ! std::isfinite (ceilingDbTp) || ceilingDbTp > 0.0 || ceilingDbTp < -12.0)
+            return false;
+        const auto range = rangeOrAll();
+        const auto from = range.first, to = range.second;
+        const double sr = sampleRate;
+        const auto actionName = u ("Normalizar a ") + number (targetLufs, 1) + " LUFS";
+        if (! background)
+            return applyEdit (actionName, [&] (edit::Channels& a, Selection&, juce::int64&)
+            {
+                return edit::normalizeLoudness (a, from, to, sr, targetLufs, ceilingDbTp);
+            });
+
+        auto source = audio;
+        auto result = std::make_shared<edit::Channels>();
+        busy = true;
+        stopPlayback();
+        refreshAll();
+        std::weak_ptr<bool> weak = alive;
+        auto* job = new Job (u ("Normalizando la sonoridad..."),
+            [source, result, from, to, sr, targetLufs, ceilingDbTp] (Job& j)
+            {
+                *result = toChannels (*source);
+                if (! edit::normalizeLoudness (*result, from, to, sr, targetLufs, ceilingDbTp, [&j] (double p) { return j.keepGoing (p); }))
+                    return u ("Cancelado.");
+                return juce::String();
+            },
+            [this, weak, result, actionName, source] (juce::String error, bool cancelled)
+            {
+                if (weak.lock() == nullptr)
+                    return;
+                busy = false;
+                if (! cancelled && error.isEmpty() && source == audio)
+                    commit (actionName, std::move (*result), selection, cursor);
+                refreshAll();
+            });
+        job->launchThread();
+        return true;
+    }
+
+    // =====================================================================================
+    void EditorComponent::showEffectsMenu()
+    {
+        if (audio == nullptr || busy)
+            return;
+        const bool sel = ! selection.isEmpty();
+        const auto scope = sel ? u (" (selección)") : u (" (todo)");
+        juce::PopupMenu curves;
+        const int curve = settings.getIntValue (Keys::fadeCurve, 1);
+        curves.addItem (20, u ("Lineal"), true, curve == 0);
+        curves.addItem (21, u ("Igual potencia (natural)"), true, curve == 1);
+        curves.addItem (22, u ("Logarítmica (en dB: lenta al principio)"), true, curve == 2);
+
+        juce::PopupMenu menu;
+        menu.addItem (1, u ("Volumen...") + scope);
+        menu.addItem (2, u ("Dar la vuelta") + scope);
+        menu.addItem (3, u ("Invertir la polaridad") + scope);
+        menu.addItem (4, u ("Quitar la continua (todo)"));
+        menu.addSeparator();
+        menu.addItem (5, u ("Pasar a mono"), audio->getNumChannels() == 2);
+        menu.addItem (6, u ("Pasar a estéreo"), audio->getNumChannels() == 1);
+        menu.addSeparator();
+        menu.addItem (7, u ("Insertar silencio en el cursor..."));
+        menu.addItem (8, u ("Seleccionar todo (Ctrl+A)"));
+        menu.addSubMenu (u ("Curva de los fundidos"), curves);
+        std::weak_ptr<bool> weak = alive;
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&effectsButton), [this, weak] (int r)
+        {
+            if (weak.lock() == nullptr)
+                return;
+            switch (r)
+            {
+                case 1: askGain(); break;
+                case 2: reverse(); break;
+                case 3: invert(); break;
+                case 4: removeDc(); break;
+                case 5: setChannelCount (1); break;
+                case 6: setChannelCount (2); break;
+                case 7: askInsertSilence(); break;
+                case 8: setSelection (0, getLength()); break;
+                case 20: case 21: case 22: settings.setValue (Keys::fadeCurve, r - 20); break;
+                default: break;
+            }
+        });
+    }
+
+    void EditorComponent::askGain()
+    {
+        auto* w = new juce::AlertWindow (u ("Volumen"), u ("Cuántos dB subir (positivo) o bajar (negativo). +6 dB es el doble de amplitud."),
+                                         juce::MessageBoxIconType::QuestionIcon, this);
+        w->addTextEditor ("db", number (settings.getDoubleValue (Keys::gain, -3.0), 1), u ("dB:"));
+        w->addButton (u ("Aplicar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton (u ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        std::weak_ptr<bool> weak = alive;
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([this, weak, w] (int r)
+        {
+            if (weak.lock() == nullptr || r != 1)
+                return;
+            const double db = juce::jlimit (-60.0, 60.0, parseNumber (w->getTextEditorContents ("db"), 0.0));
+            settings.setValue (Keys::gain, db);
+            if (std::abs (db) > 0.0)
+                changeGain (db);
+        }), true);
+    }
+
+    void EditorComponent::askNormalize()
+    {
+        if (audio == nullptr || busy)
+            return;
+        auto* w = new juce::AlertWindow (u ("Normalizar"),
+                                         (selection.isEmpty() ? u ("Se aplica a todo el archivo.") : u ("Se aplica a la selección.")) + "\n"
+                                             + u ("Pico: el punto más alto llega al valor. Sonoridad: lo que se oye llega al valor, con limitador de pico real a -1 dBTP."),
+                                         juce::MessageBoxIconType::QuestionIcon, this);
+        w->addComboBox ("mode", { u ("Pico (dBFS)"), u ("Sonoridad (LUFS)") }, u ("Modo:"));
+        w->addTextEditor ("peak", number (settings.getDoubleValue (Keys::peak, -1.0), 1), u ("Pico (dBFS):"));
+        w->addTextEditor ("lufs", number (settings.getDoubleValue (Keys::lufs, -14.0), 1), u ("Sonoridad (LUFS): -14 plataformas, -16 podcast, -23 radio y TV"));
+        w->addButton (u ("Aplicar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton (u ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        std::weak_ptr<bool> weak = alive;
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([this, weak, w] (int r)
+        {
+            if (weak.lock() == nullptr || r != 1)
+                return;
+            const double peak = juce::jlimit (-60.0, 0.0, parseNumber (w->getTextEditorContents ("peak"), -1.0));
+            const double lufs = juce::jlimit (-50.0, -5.0, parseNumber (w->getTextEditorContents ("lufs"), -14.0));
+            settings.setValue (Keys::peak, peak);
+            settings.setValue (Keys::lufs, lufs);
+            if (w->getComboBoxComponent ("mode")->getSelectedItemIndex() == 1)
+                normalizeLoudness (lufs, -1.0);
+            else
+                normalizePeak (peak);
+        }), true);
+    }
+
+    void EditorComponent::askInsertSilence()
+    {
+        auto* w = new juce::AlertWindow (u ("Insertar silencio"), u ("Segundos de silencio que se meten en el cursor (lo de después se retrasa)."),
+                                         juce::MessageBoxIconType::QuestionIcon, this);
+        w->addTextEditor ("s", number (settings.getDoubleValue (Keys::silence, 1.0), 2), u ("Segundos:"));
+        w->addButton (u ("Insertar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton (u ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        std::weak_ptr<bool> weak = alive;
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([this, weak, w] (int r)
+        {
+            if (weak.lock() == nullptr || r != 1)
+                return;
+            const double s = juce::jlimit (0.0, 3600.0, parseNumber (w->getTextEditorContents ("s"), 0.0));
+            settings.setValue (Keys::silence, s);
+            if (s > 0.0)
+                insertSilence (s);
+        }), true);
+    }
+
+    void EditorComponent::askDenoise()
+    {
+        if (audio == nullptr || busy)
+            return;
+        juce::PopupMenu menu;
+        menu.addItem (1, u ("1. Aprender el ruido de la selección"), ! selection.isEmpty());
+        menu.addItem (2, u ("2. Quitar ruido...") + (selection.isEmpty() ? u (" (todo)") : u (" (selección)")), noiseProfile.isValid());
+        if (! noiseProfile.isValid())
+            menu.addItem (3, u ("Aún no hay ruido aprendido: selecciona un tramo con solo ruido"), false);
+        std::weak_ptr<bool> weak = alive;
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&noiseButton), [this, weak] (int r)
+        {
+            if (weak.lock() == nullptr)
+                return;
+            if (r == 1)
+                learnNoise();
+            if (r != 2)
+                return;
+            auto* w = new juce::AlertWindow (u ("Quitar ruido"),
+                                             u ("Reducción: cuánto se baja el ruido como mucho. Sensibilidad: más, quita más (y más riesgo de que suene a agua)."),
+                                             juce::MessageBoxIconType::QuestionIcon, this);
+            w->addTextEditor ("reduction", number (settings.getDoubleValue (Keys::reduction, 12.0), 0), u ("Reducción (3-40 dB):"));
+            w->addTextEditor ("sensitivity", number (settings.getDoubleValue (Keys::sensitivity, 2.0), 1), u ("Sensibilidad (1-4):"));
+            w->addButton (u ("Quitar ruido"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+            w->addButton (u ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            w->enterModalState (true, juce::ModalCallbackFunction::create ([this, weak, w] (int result)
+            {
+                if (weak.lock() == nullptr || result != 1)
+                    return;
+                edit::DenoiseSettings s;
+                s.reductionDb = juce::jlimit (3.0, 40.0, parseNumber (w->getTextEditorContents ("reduction"), 12.0));
+                s.sensitivity = juce::jlimit (1.0, 4.0, parseNumber (w->getTextEditorContents ("sensitivity"), 2.0));
+                settings.setValue (Keys::reduction, s.reductionDb);
+                settings.setValue (Keys::sensitivity, s.sensitivity);
+                denoise (s);
+            }), true);
+        });
+    }
+
+    // =====================================================================================
+    void EditorComponent::openDialog()
+    {
+        if (busy)
+            return;
+        auto folder = fileFromPath (settings.getValue (Keys::folder));
+        if (! folder.isDirectory())
+            folder = juce::File::getSpecialLocation (juce::File::userMusicDirectory);
+        chooser = std::make_unique<juce::FileChooser> (u ("Abrir un archivo de audio"), folder, practice::trackPatterns());
+        std::weak_ptr<bool> weak = alive;
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [this, weak] (const juce::FileChooser& fc)
+            {
+                if (weak.lock() != nullptr && fc.getResult() != juce::File())
+                    open (fc.getResult());
+            });
+    }
+
+    bool EditorComponent::isInterestedInFileDrag (const juce::StringArray& files)
+    {
+        return ! busy && files.size() == 1 && juce::File (files[0]).existsAsFile();
+    }
+
+    void EditorComponent::filesDropped (const juce::StringArray& files, int, int)
+    {
+        if (! files.isEmpty())
+            open (juce::File (files[0]));
+    }
+
+    void EditorComponent::confirmDiscard (std::function<void()> then)
+    {
+        if (! hasUnsavedChanges())
+        {
+            then();
+            return;
+        }
+        std::weak_ptr<bool> weak = alive;
+        juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon)
+                                                               .withTitle (u ("Cambios sin guardar"))
+                                                               .withMessage (u ("«") + name + u ("» tiene cambios sin guardar. ¿Descartarlos?"))
+                                                               .withButton (u ("Descartar"))
+                                                               .withButton (u ("Cancelar"))
+                                                               .withAssociatedComponent (this),
+                                      [weak, then] (int r)
+                                      {
+                                          if (weak.lock() != nullptr && r == 1)
+                                              then();
+                                      });
+    }
+
+    void EditorComponent::open (const juce::File& file)
+    {
+        if (busy || ! file.existsAsFile())
+            return;
+        std::weak_ptr<bool> weak = alive;
+        confirmDiscard ([this, weak, file]
+        {
+            if (weak.lock() != nullptr)
+                openNow (file);
+        });
+    }
+
+    void EditorComponent::openNow (const juce::File& file)
+    {
+        busy = true;
+        stopPlayback();
+        settings.setValue (Keys::folder, file.getParentDirectory().getFullPathName());
+        refreshAll();
+        const auto ffmpeg = fileFromPath (settings.getValue ("converter.ffmpegFolder"));
+        auto loaded = std::make_shared<std::unique_ptr<practice::Track>>();
+        std::weak_ptr<bool> weak = alive;
+        auto* job = new Job (u ("Abriendo..."),
+            [file, ffmpeg, loaded] (Job& j)
+            {
+                juce::String error;
+                j.status (u ("Leyendo ") + file.getFileName() + "...");
+                *loaded = practice::loadTrack (file, ffmpeg, error, [&j] { return ! j.keepGoing (-1.0); });
+                if (*loaded == nullptr)
+                    return error.isNotEmpty() ? error : u ("Cancelado.");
+                return juce::String();
+            },
+            [this, weak, file, loaded] (juce::String error, bool cancelled)
+            {
+                if (weak.lock() == nullptr)
+                    return;
+                busy = false;
+                if (*loaded != nullptr && error.isEmpty() && ! cancelled)
+                {
+                    auto& track = **loaded;
+                    if (track.originalChannels == 1)
+                        track.audio.setSize (1, track.audio.getNumSamples(), true);     // un archivo mono sigue siendo mono
+                    // Solo se guarda encima si es un formato que sabemos escribir
+                    const auto ext = file.getFileExtension().toLowerCase();
+                    const bool writable = ext == ".wav" || ext == ".flac" || ext == ".mp3";
+                    setDocument (std::move (track.audio), track.sampleRate, file.getFileNameWithoutExtension(), writable ? file : juce::File());
+                    if (! writable)
+                        statusLabel.setText (u ("Este formato se guarda con «Guardar como...» (WAV, FLAC o MP3)."), juce::dontSendNotification);
+                }
+                else if (! cancelled && error != u ("Cancelado."))
+                    showMessage (u ("Editor de audio"), file.getFileName() + ": " + error, true);
+                refreshAll();
+            });
+        job->launchThread();
+    }
+
+    juce::String EditorComponent::saveTo (const juce::File& file, media::AudioFileFormat format)
+    {
+        if (audio == nullptr)
+            return u ("No hay audio.");
+        juce::String notice;
+        auto error = media::writeAudioFile (toChannels (*audio), sampleRate, file, format, {}, &notice,
+                                            fileFromPath (settings.getValue ("converter.ffmpegFolder")));
+        if (error.isEmpty())
+        {
+            dirty = false;
+            if (notice.isEmpty())
+            {
+                currentFile = file;
+                name = file.getFileNameWithoutExtension();
+            }
+            refreshAll();
+        }
+        return error.isNotEmpty() ? error : notice;
+    }
+
+    void EditorComponent::saveInBackground (const juce::File& file, media::AudioFileFormat format)
+    {
+        if (audio == nullptr || busy)
+            return;
+        busy = true;
+        refreshAll();
+        auto source = audio;
+        const double sr = sampleRate;
+        auto notice = std::make_shared<juce::String>();
+        std::weak_ptr<bool> weak = alive;
+        const auto ffmpeg = fileFromPath (settings.getValue ("converter.ffmpegFolder"));
+        auto* job = new Job (u ("Guardando..."),
+            [source, sr, file, format, notice, ffmpeg] (Job& j)
+            {
+                return media::writeAudioFile (toChannels (*source), sr, file, format, [&j] (double p) { return j.keepGoing (p); }, notice.get(), ffmpeg);
+            },
+            [this, weak, file, source, notice] (juce::String error, bool cancelled)
+            {
+                if (weak.lock() == nullptr)
+                    return;
+                busy = false;
+                if (cancelled)
+                    statusLabel.setText (u ("Guardado cancelado."), juce::dontSendNotification);
+                else if (error.isNotEmpty())
+                    showMessage (u ("Guardar"), error, true);
+                else
+                {
+                    if (source == audio)
+                        dirty = false;
+                    if (notice->isNotEmpty())
+                        showMessage (u ("Guardar"), *notice);
+                    else
+                    {
+                        currentFile = file;
+                        name = file.getFileNameWithoutExtension();
+                        statusLabel.setText (u ("Guardado: ") + file.getFullPathName(), juce::dontSendNotification);
+                    }
+                }
+                refreshAll();
+            });
+        job->launchThread();
+    }
+
+    void EditorComponent::save()
+    {
+        if (audio == nullptr || busy)
+            return;
+        if (currentFile == juce::File())
+        {
+            showSaveAsMenu();
+            return;
+        }
+        saveInBackground (currentFile, media::formatForFile (currentFile));
+    }
+
+    void EditorComponent::showSaveAsMenu()
+    {
+        if (audio == nullptr || busy)
+            return;
+        juce::PopupMenu menu;
+        menu.addSectionHeader (u ("Guardar como..."));
+        menu.addItem (1, u ("WAV 24 bits (sin pérdidas)"));
+        menu.addItem (2, u ("WAV 16 bits con tramado (CD)"));
+        menu.addItem (3, u ("FLAC 24 bits (sin pérdidas, ocupa menos)"));
+        menu.addItem (4, u ("MP3 320 kbps (con FFmpeg)"));
+        std::weak_ptr<bool> weak = alive;
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&saveAsButton), [this, weak] (int r)
+        {
+            if (weak.lock() != nullptr && r >= 1 && r <= 4)
+                saveAs (static_cast<media::AudioFileFormat> (r - 1));
+        });
+    }
+
+    void EditorComponent::saveAs (media::AudioFileFormat format)
+    {
+        const auto ext = media::extensionFor (format);
+        const auto folder = currentFile != juce::File() ? currentFile.getParentDirectory() : editedFolder();
+        const auto suggested = uniqueFile (folder, name + u (" (editado)"), ext);
+        chooser = std::make_unique<juce::FileChooser> (u ("Guardar como"), suggested, "*" + ext);
+        std::weak_ptr<bool> weak = alive;
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                                  | juce::FileBrowserComponent::warnAboutOverwriting,
+            [this, weak, format, ext] (const juce::FileChooser& fc)
+            {
+                if (weak.lock() == nullptr || fc.getResult() == juce::File())
+                    return;
+                saveInBackground (fc.getResult().withFileExtension (ext.substring (1)), format);
+            });
+    }
+
+    // =====================================================================================
+    juce::String EditorComponent::processFiles (const juce::Array<juce::File>& files, const juce::File& outputFolder,
+                                                const edit::BatchSettings& s, media::AudioFileFormat format, const juce::File& ffmpegFolder,
+                                                const std::function<bool (double, const juce::String&)>& progress, int* succeeded)
+    {
+        if (! outputFolder.createDirectory())
+            return u ("No se puede crear la carpeta ") + outputFolder.getFullPathName();
+        int ok = 0;
+        juce::String summary;
+        for (int i = 0; i < files.size(); ++i)
+        {
+            const auto& file = files.getReference (i);
+            const double base = static_cast<double> (i) / files.size(), span = 1.0 / files.size();
+            const auto label = juce::String (i + 1) + "/" + juce::String (files.size()) + ": " + file.getFileName();
+            if (progress && ! progress (base, label))
+                return u ("Cancelado.");
+            juce::String error;
+            auto track = practice::loadTrack (file, ffmpegFolder, error, [&] { return progress && ! progress (base, label); });
+            if (track == nullptr)
+            {
+                if (progress && ! progress (base, label))
+                    return u ("Cancelado.");
+                summary << "\n" << file.getFileName() << ": " << error;
+                continue;
+            }
+            if (track->originalChannels == 1)
+                track->audio.setSize (1, track->audio.getNumSamples(), true);
+            auto channels = toChannels (track->audio);
+            track->audio.setSize (0, 0);
+            if (! edit::processBatch (channels, track->sampleRate, s, [&] (double p) { return ! progress || progress (base + span * 0.8 * p, label); }))
+                return u ("Cancelado.");
+            const auto output = uniqueFile (outputFolder, file.getFileNameWithoutExtension(), media::extensionFor (format));
+            juce::String notice;
+            error = media::writeAudioFile (std::move (channels), track->sampleRate, output, format,
+                                           [&] (double p) { return ! progress || progress (base + span * (0.8 + 0.2 * p), label); }, &notice, ffmpegFolder);
+            if (error == u ("Cancelado."))
+                return error;
+            if (error.isNotEmpty())
+                summary << "\n" << file.getFileName() << ": " << error;
+            else
+            {
+                ++ok;
+                summary << "\n" << output.getFileName() << (notice.isNotEmpty() ? u (" (en WAV: falta FFmpeg)") : juce::String());
+            }
+        }
+        if (succeeded != nullptr)
+            *succeeded = ok;
+        return juce::String (ok) + " de " + juce::String (files.size()) + u (" archivos en ") + outputFolder.getFullPathName() + "\n" + summary;
+    }
+
+    void EditorComponent::askBatch()
+    {
+        if (busy)
+            return;
+        auto* w = new juce::AlertWindow (u ("Procesar por lotes"),
+                                         u ("Se aplica a cada archivo, en este orden: canales, continua, silencios de los extremos, normalizar y fundidos. "
+                                            "Los originales no se tocan: los resultados van a Documentos/AudioMasterTool/Editados."),
+                                         juce::MessageBoxIconType::QuestionIcon, this);
+        w->addComboBox ("normalize", { u ("No normalizar"), u ("Pico a -1 dBFS"), u ("Pico a -0,1 dBFS"), u ("Sonoridad -14 LUFS (plataformas)"),
+                                       u ("Sonoridad -16 LUFS (podcast)"), u ("Sonoridad -23 LUFS (radio y TV, EBU R128)") }, u ("Normalizar:"));
+        w->addComboBox ("channels", { u ("Canales como estén"), u ("Pasar a mono"), u ("Pasar a estéreo") }, u ("Canales:"));
+        w->addComboBox ("dc", { u ("No"), u ("Sí") }, u ("Quitar la continua:"));
+        w->addComboBox ("trim", { u ("No"), u ("Sí (por debajo de -60 dB, deja 50 ms)") }, u ("Quitar silencios del principio y del final:"));
+        w->addTextEditor ("fadeIn", "0", u ("Fundido de entrada (ms):"));
+        w->addTextEditor ("fadeOut", "0", u ("Fundido de salida (ms):"));
+        w->addComboBox ("format", { media::labelFor (media::AudioFileFormat::wav24), media::labelFor (media::AudioFileFormat::wav16),
+                                    media::labelFor (media::AudioFileFormat::flac), media::labelFor (media::AudioFileFormat::mp3) }, u ("Guardar en:"));
+        w->getComboBoxComponent ("normalize")->setSelectedItemIndex (3);
+        w->addButton (u ("Elegir archivos..."), 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton (u ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        std::weak_ptr<bool> weak = alive;
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([this, weak, w] (int r)
+        {
+            if (weak.lock() == nullptr || r != 1)
+                return;
+            edit::BatchSettings s;
+            switch (w->getComboBoxComponent ("normalize")->getSelectedItemIndex())
+            {
+                case 1: s.normalize = edit::BatchSettings::Normalize::peak; s.peakDb = -1.0; break;
+                case 2: s.normalize = edit::BatchSettings::Normalize::peak; s.peakDb = -0.1; break;
+                case 3: s.normalize = edit::BatchSettings::Normalize::loudness; s.targetLufs = -14.0; break;
+                case 4: s.normalize = edit::BatchSettings::Normalize::loudness; s.targetLufs = -16.0; break;
+                case 5: s.normalize = edit::BatchSettings::Normalize::loudness; s.targetLufs = -23.0; break;
+                default: break;
+            }
+            s.channels = w->getComboBoxComponent ("channels")->getSelectedItemIndex();
+            s.removeDc = w->getComboBoxComponent ("dc")->getSelectedItemIndex() == 1;
+            s.trimSilence = w->getComboBoxComponent ("trim")->getSelectedItemIndex() == 1;
+            s.fadeInMs = juce::jlimit (0.0, 60000.0, parseNumber (w->getTextEditorContents ("fadeIn"), 0.0));
+            s.fadeOutMs = juce::jlimit (0.0, 60000.0, parseNumber (w->getTextEditorContents ("fadeOut"), 0.0));
+            const auto format = static_cast<media::AudioFileFormat> (juce::jlimit (0, 3, w->getComboBoxComponent ("format")->getSelectedItemIndex()));
+
+            chooser = std::make_unique<juce::FileChooser> (u ("Elige los archivos del lote"), fileFromPath (settings.getValue (Keys::folder)),
+                                                           practice::trackPatterns());
+            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
+                                      | juce::FileBrowserComponent::canSelectMultipleItems,
+                [this, weak, s, format] (const juce::FileChooser& fc)
+                {
+                    if (weak.lock() == nullptr || fc.getResults().isEmpty())
+                        return;
+                    const auto files = fc.getResults();
+                    const auto ffmpeg = fileFromPath (settings.getValue ("converter.ffmpegFolder"));
+                    const auto folder = editedFolder().getChildFile (juce::Time::getCurrentTime().formatted ("Lote %Y-%m-%d %H-%M-%S"));
+                    auto summary = std::make_shared<juce::String>();
+                    auto* job = new Job (u ("Procesando el lote..."),
+                        [files, folder, s, format, ffmpeg, summary] (Job& j)
+                        {
+                            *summary = processFiles (files, folder, s, format, ffmpeg, [&j] (double p, const juce::String& label)
+                            {
+                                j.status (label);
+                                return j.keepGoing (p);
+                            });
+                            return *summary == u ("Cancelado.") ? *summary : juce::String();
+                        },
+                        [this, weak, summary] (juce::String error, bool cancelled)
+                        {
+                            if (weak.lock() == nullptr)
+                                return;
+                            if (cancelled || error == u ("Cancelado."))
+                                showMessage (u ("Lote"), u ("Cancelado. Los archivos ya terminados se han guardado."));
+                            else
+                                showMessage (u ("Lote"), *summary);
+                        });
+                    job->launchThread();
+                });
+        }), true);
+    }
+
+    // =====================================================================================
+    void EditorComponent::togglePlay()
+    {
+        if (audio == nullptr)
+        {
+            openDialog();
+            return;
+        }
+        if (player.isPlaying())
+        {
+            stopPlayback();
+            return;
+        }
+        if (engine.getStudio().getSampleRate() <= 0.0)
+        {
+            showMessage (u ("Editor de audio"), u ("No hay dispositivo de audio activo. Elige uno en «Ajustes de audio»."));
+            return;
+        }
+        playStop = -1;
+        player.seek (static_cast<double> (cursor >= getLength() ? 0 : cursor) / sampleRate);
+        player.play();
+        refreshAll();
+    }
+
+    void EditorComponent::playSelection()
+    {
+        if (audio == nullptr || selection.isEmpty())
+        {
+            togglePlay();
+            return;
+        }
+        if (engine.getStudio().getSampleRate() <= 0.0)
+        {
+            showMessage (u ("Editor de audio"), u ("No hay dispositivo de audio activo. Elige uno en «Ajustes de audio»."));
+            return;
+        }
+        player.seek (static_cast<double> (selection.start) / sampleRate);
+        playStop = selection.end;
+        player.play();
+        refreshAll();
+    }
+
+    void EditorComponent::stopPlayback()
+    {
+        player.pause();
+        playStop = -1;
+        refreshAll();
+    }
+
+    void EditorComponent::zoom (double factor, double anchorSample)
+    {
+        if (audio == nullptr)
+            return;
+        auto& wf = *waveform;
+        const double anchorX = (anchorSample - wf.viewStart) / wf.samplesPerPixel;
+        wf.samplesPerPixel *= factor;
+        wf.clampView();
+        wf.viewStart = anchorSample - anchorX * wf.samplesPerPixel;
+        wf.clampView();
+        refreshAll();
+    }
+
+    void EditorComponent::zoomToFit()
+    {
+        waveform->viewStart = 0.0;
+        waveform->samplesPerPixel = 1e12;
+        waveform->clampView();
+        refreshAll();
+    }
+
+    void EditorComponent::zoomToSelection()
+    {
+        if (audio == nullptr || selection.isEmpty())
+            return;
+        const double margin = static_cast<double> (selection.length()) * 0.05;
+        waveform->samplesPerPixel = (static_cast<double> (selection.length()) + 2.0 * margin) / std::max (1, waveform->getWidth());
+        waveform->viewStart = static_cast<double> (selection.start) - margin;
+        waveform->clampView();
+        refreshAll();
+    }
+
+    bool EditorComponent::keyPressed (const juce::KeyPress& key)
+    {
+        const auto code = key.getKeyCode();
+        const auto mods = key.getModifiers();
+        const bool cmd = mods.isCommandDown();
+        if (cmd && code == 'O') { openDialog(); return true; }
+        if (cmd && code == 'S') { mods.isShiftDown() ? showSaveAsMenu() : save(); return true; }
+        if (audio == nullptr)
+            return false;
+        if (code == juce::KeyPress::spaceKey) { mods.isShiftDown() ? playSelection() : togglePlay(); return true; }
+        if (cmd && code == 'Z') { mods.isShiftDown() ? redo() : undo(); return true; }
+        if (cmd && code == 'Y') { redo(); return true; }
+        if (cmd && code == 'X') { cut(); return true; }
+        if (cmd && code == 'C') { copy(); return true; }
+        if (cmd && code == 'V') { paste(); return true; }
+        if (cmd && code == 'A') { setSelection (0, getLength()); return true; }
+        if (cmd && code == 'T') { cropToSelection(); return true; }
+        if (cmd && code == 'L') { silenceSelection(); return true; }
+        if (code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey) { deleteSelection(); return true; }
+        if (code == juce::KeyPress::escapeKey) { clearSelection(); return true; }
+        if (code == juce::KeyPress::homeKey) { setCursor (0); return true; }
+        if (code == juce::KeyPress::endKey) { setCursor (getLength()); return true; }
+        const auto ch = key.getTextCharacter();
+        if (ch == '+' || ch == '=') { zoom (0.5, static_cast<double> (cursor)); return true; }
+        if (ch == '-') { zoom (2.0, static_cast<double> (cursor)); return true; }
+        if (ch == '0') { zoomToFit(); return true; }
+        if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey)
+        {
+            const double step = mods.isShiftDown() ? waveform->samplesPerPixel : sampleRate;   // Mayús: un píxel
+            const auto target = static_cast<juce::int64> (static_cast<double> (cursor) + (code == juce::KeyPress::leftKey ? -step : step));
+            setCursor (target);
+            return true;
+        }
+        return false;
+    }
+
+    // =====================================================================================
+    juce::String EditorComponent::timeText (juce::int64 sample, bool precise) const
+    {
+        const double t = static_cast<double> (sample) / sampleRate;
+        const int minutes = static_cast<int> (t / 60.0);
+        const double secs = t - minutes * 60.0;
+        if (! precise)
+            return juce::String (minutes) + ":" + juce::String (static_cast<int> (secs)).paddedLeft ('0', 2);
+        return juce::String (minutes) + ":" + number (secs, 3).paddedLeft ('0', 6);
+    }
+
+    void EditorComponent::timerCallback()
+    {
+        if (player.isPlaying())
+        {
+            const auto pos = static_cast<juce::int64> (player.getPosition() * sampleRate);
+            if (playStop >= 0 && pos >= playStop)
+            {
+                player.pause();
+                player.seek (static_cast<double> (selection.isEmpty() ? cursor : selection.start) / sampleRate);
+                playStop = -1;
+                refreshAll();
+            }
+            else
+            {
+                // La vista sigue a la reproducción
+                const double x = player.getPosition() * sampleRate;
+                if (x > waveform->viewStart + waveform->visibleSamples() * 0.95 || x < waveform->viewStart)
+                {
+                    waveform->viewStart = x - waveform->visibleSamples() * 0.05;
+                    waveform->clampView();
+                    scrollBar.setCurrentRange (waveform->viewStart, waveform->visibleSamples(), juce::dontSendNotification);
+                }
+                waveform->repaint();
+                timeLabel.setText (timeText (static_cast<juce::int64> (x)), juce::dontSendNotification);
+            }
+        }
+        if (playButton.getToggleState() != player.isPlaying())
+        {
+            if (! player.isPlaying())
+                playStop = -1;
+            refreshAll();
+        }
+    }
+
+    void EditorComponent::refreshAll()
+    {
+        const bool has = audio != nullptr;
+        const bool idle = has && ! busy;
+        const bool sel = idle && ! selection.isEmpty();
+        titleLabel.setText (busy && ! has ? u ("Abriendo...") : has ? (dirty ? u ("● ") : juce::String()) + name : u ("Editor de audio"),
+                            juce::dontSendNotification);
+        if (has)
+        {
+            const auto channels = audio->getNumChannels();
+            infoLabel.setText (number (sampleRate / 1000.0, std::abs (sampleRate - std::round (sampleRate / 1000.0) * 1000.0) < 0.5 ? 0 : 1) + " kHz · "
+                                   + (channels == 1 ? u ("mono") : channels == 2 ? u ("estéreo") : juce::String (channels) + u (" canales")) + " · "
+                                   + timeText (getLength(), false)
+                                   + (currentFile == juce::File() ? u (" · sin archivo") : juce::String())
+                                   + (dirty ? u (" · sin guardar") : juce::String()),
+                               juce::dontSendNotification);
+            if (! player.isPlaying())
+                timeLabel.setText (timeText (cursor), juce::dontSendNotification);
+            selectionLabel.setText (selection.isEmpty() ? u ("Sin selección")
+                                                        : u ("Selección ") + timeText (selection.start) + u (" – ") + timeText (selection.end)
+                                                              + " (" + number (static_cast<double> (selection.length()) / sampleRate, 3) + " s)",
+                                    juce::dontSendNotification);
+        }
+        else
+        {
+            infoLabel.setText (u ("Abre un archivo para cortar, pegar, recortar, hacer fundidos, normalizar o quitar ruido."), juce::dontSendNotification);
+            timeLabel.setText ("0:00,000", juce::dontSendNotification);
+            selectionLabel.setText ({}, juce::dontSendNotification);
+        }
+
+        openButton.setEnabled (! busy);
+        batchButton.setEnabled (! busy);
+        saveButton.setEnabled (idle);
+        saveAsButton.setEnabled (idle);
+        playButton.setEnabled (has);
+        backButton.setEnabled (has);
+        playSelectionButton.setEnabled (sel);
+        undoButton.setEnabled (idle && canUndo());
+        redoButton.setEnabled (idle && canRedo());
+        undoButton.setTooltip (canUndo() ? u ("Deshacer: ") + undoStack.back().name + " (Ctrl+Z)" : u ("Deshacer (Ctrl+Z)"));
+        redoButton.setTooltip (canRedo() ? u ("Rehacer: ") + redoStack.back().name + " (Ctrl+Y)" : u ("Rehacer (Ctrl+Y)"));
+        for (auto* b : { &cutButton, &copyButton, &deleteButton, &cropButton, &silenceButton, &fadeInButton, &fadeOutButton, &zoomSelButton })
+            b->setEnabled (sel);
+        pasteButton.setEnabled (idle && ! clipboard.empty());
+        for (auto* b : { &normalizeButton, &noiseButton, &effectsButton, &zoomInButton, &zoomOutButton, &zoomFitButton })
+            b->setEnabled (idle);
+        playButton.setIcon (player.isPlaying() ? ui::Icon::stop : ui::Icon::play);
+        playButton.setToggleState (player.isPlaying(), juce::dontSendNotification);
+
+        if (has)
+        {
+            scrollBar.setRangeLimits (0.0, std::max (1.0, static_cast<double> (getLength())), juce::dontSendNotification);
+            scrollBar.setCurrentRange (waveform->viewStart, waveform->visibleSamples(), juce::dontSendNotification);
+        }
+        scrollBar.setVisible (has);
+        waveform->repaint();
+        refreshProcessPanel();
+    }
+
+    // =====================================================================================
+    // Panel «Procesar»
+    // =====================================================================================
+    editorfx::Settings EditorComponent::getProcessSettings() const
+    {
+        return processPanel->getSettings();
+    }
+
+    void EditorComponent::setProcessSettings (const editorfx::Settings& s)
+    {
+        processPanel->setSettings (s);
+        updatePreview();
+        refreshProcessPanel();
+    }
+
+    bool EditorComponent::isPreviewOn() const
+    {
+        return processPanel->isPreviewOn();
+    }
+
+    void EditorComponent::setPreviewOn (bool on)
+    {
+        processPanel->setPreviewOn (on);
+        updatePreview();
+        refreshProcessPanel();
+    }
+
+    bool EditorComponent::processingHasChanges() const
+    {
+        return ! processPanel->getSettings().isNeutral() || editorfx::chainIsActive (engine.getEditorChain());
+    }
+
+    void EditorComponent::setMonitorDb (double db)
+    {
+        db = juce::jlimit (-40.0, 6.0, std::isfinite (db) ? db : 0.0);
+        settings.setValue (Keys::monitorDb, db);
+        player.setVolume (static_cast<float> (juce::Decibels::decibelsToGain (db, -40.0)));
+    }
+
+    void EditorComponent::updatePreview()
+    {
+        if (processPanel == nullptr)
+            return;
+        const auto s = processPanel->getSettings();
+        // Solo mientras la página está a la vista: así la pedalera no gasta procesador desde otras páginas
+        const bool on = processPanel->isPreviewOn() && isVisible();
+        player.setTempo (on ? s.tempo : 1.0);
+        player.setPitch (on ? s.semitones : 0.0);
+        player.setSpeed (on ? s.speed : 1.0);
+        engine.setEditorPreviewGain (static_cast<float> (juce::Decibels::decibelsToGain (s.gainDb, -200.0)),
+                                     audio != nullptr && audio->getNumChannels() == 2 ? static_cast<float> (s.pan) : 0.0f);
+        engine.setEditorPreview (on);
+    }
+
+    void EditorComponent::visibilityChanged()
+    {
+        if (! isVisible() && processPanel != nullptr)
+            processPanel->hideEffectsWindow();
+        updatePreview();
+    }
+
+    void EditorComponent::refreshProcessPanel()
+    {
+        if (processPanel == nullptr)
+            return;
+        const bool has = audio != nullptr;
+        processPanel->update (has, has && audio->getNumChannels() == 2, ! selection.isEmpty(), has && ! busy, processingHasChanges());
+        const auto& chain = engine.getEditorChain();
+        juce::StringArray active;
+        for (int i = 0; i < chain.size(); ++i)
+            if (auto* slot = chain.getSlot (i); slot != nullptr && ! slot->isBypassed())
+                active.add (slot->getName());
+        processPanel->setEffectsSummary (active, chain.size());
+    }
+
+    void EditorComponent::resetProcessing()
+    {
+        if (busy)
+            return;
+        processPanel->setSettings ({});
+        loadChainPreset (juce::XmlElement ("CHAIN"));
+        updatePreview();
+        refreshProcessPanel();
+        statusLabel.setText (u ("Procesar: todo a su valor neutro y sin efectos."), juce::dontSendNotification);
+    }
+
+    void EditorComponent::loadChainPreset (const juce::XmlElement& chainXml)
+    {
+        auto& pedalboard = processPanel->getPedalboard();
+        auto& chain = engine.getEditorChain();
+        pedalboard.detach();                 // suelta los pedales antes de quitarlos de la cadena
+        chain.clear();
+        auto pending = chain.restoreBuiltins (chainXml);
+        pedalboard.setExternal (chainHost);
+
+        const double sr = engine.getDeviceSampleRate() > 0.0 ? engine.getDeviceSampleRate() : 48000.0;
+        const int bs = std::min (512, studio::StudioEngine::maxChunk);
+        std::weak_ptr<bool> weak = alive;
+        for (size_t k = 0; k < pending.size(); ++k)
+        {
+            auto state = std::make_shared<juce::XmlElement> (*pending[k].state);
+            const int desiredIndex = pending[k].position + static_cast<int> (k);
+            const auto identifier = pending[k].identifier;
+            const auto pluginName = state->getStringAttribute ("name", identifier);
+            const bool bypassed = pending[k].bypassed;
+            auto* target = &chain;
+            library.loadEffectPlugin (identifier, sr, bs,
+                [this, weak, target, desiredIndex, identifier, pluginName, state, bypassed] (std::unique_ptr<juce::AudioPluginInstance> plugin,
+                                                                                             const juce::String& error)
+                {
+                    if (weak.lock() == nullptr)
+                        return;
+                    if (plugin == nullptr)
+                    {
+                        showMessage (u ("Efectos"), u ("No se pudo cargar el efecto «") + pluginName + u ("»: ") + error, true);
+                        return;
+                    }
+                    auto slot = std::make_shared<std::unique_ptr<fx::PluginSlot>> (std::make_unique<fx::PluginSlot> (std::move (plugin), identifier));
+                    (*slot)->restoreState (*state);
+                    (*slot)->setBypassed (bypassed);
+                    // Mientras se aplica (la cadena está fuera de línea) se espera a que termine
+                    insertPluginWhenIdle (target, desiredIndex, std::move (slot));
+                });
+        }
+        updatePreview();
+        refreshProcessPanel();
+    }
+
+    void EditorComponent::insertPluginWhenIdle (fx::EffectChain* target, int index, std::shared_ptr<std::unique_ptr<fx::PluginSlot>> slot)
+    {
+        if (slot == nullptr || *slot == nullptr || target != &engine.getEditorChain())
+            return;
+        if (busy)
+        {
+            std::weak_ptr<bool> weak = alive;
+            juce::Timer::callAfterDelay (250, [this, weak, target, index, slot]
+            {
+                if (weak.lock() != nullptr)
+                    insertPluginWhenIdle (target, index, slot);
+            });
+            return;
+        }
+        target->insert (std::min (index, target->size()), std::move (*slot));
+        processPanel->getPedalboard().refresh();
+        updatePreview();
+        refreshProcessPanel();
+    }
+
+    juce::String EditorComponent::processRange (const juce::AudioBuffer<float>& source, std::size_t from, std::size_t to, double sr,
+                                                const editorfx::Settings& settingsIn, AudioEngine* chainOwner, bool withTail,
+                                                edit::Channels& result, const std::function<bool (double)>& keepGoing)
+    {
+        const auto s = settingsIn.clamped();
+        to = std::min (to, static_cast<std::size_t> (source.getNumSamples()));
+        if (from >= to)
+            return u ("No hay audio en el tramo.");
+        edit::Channels segment;
+        for (int c = 0; c < source.getNumChannels(); ++c)
+        {
+            const float* d = source.getReadPointer (c);
+            segment.emplace_back (d + from, d + to);
+        }
+        const bool timeStage = ! s.timePitchIsNeutral();
+        const double timeShare = timeStage && chainOwner != nullptr ? 0.5 : 1.0;
+        edit::Channels shaped;
+        auto error = editorfx::timePitch (segment, sr, s, shaped, [&keepGoing, timeShare] (double p) { return ! keepGoing || keepGoing (p * timeShare); });
+        if (error.isNotEmpty())
+            return error;
+        segment.clear();
+        if (chainOwner != nullptr)
+        {
+            AudioEngine::EditorChainLease lease (*chainOwner);
+            const double base = timeStage ? 0.5 : 0.0;
+            error = editorfx::applyChain (lease.chain(), shaped, sr, withTail,
+                                          [&keepGoing, base] (double p) { return ! keepGoing || keepGoing (base + (1.0 - base) * p); });
+            if (error.isNotEmpty())
+                return error;
+        }
+        editorfx::applyGainPan (shaped, s.gainDb, s.pan);
+        result = std::move (shaped);
+        return {};
+    }
+
+    bool EditorComponent::applyProcessing (bool background)
+    {
+        if (audio == nullptr || busy)
+            return false;
+        const auto s = processPanel->getSettings();
+        const bool useChain = editorfx::chainIsActive (engine.getEditorChain());
+        if (s.isNeutral() && ! useChain)
+        {
+            statusLabel.setText (u ("No hay nada que aplicar: mueve un mando o añade un efecto."), juce::dontSendNotification);
+            return false;
+        }
+        const auto range = rangeOrAll();
+        const auto from = range.first, to = range.second;
+        if (! s.timePitchIsNeutral() && static_cast<double> (to - from) < sampleRate * 0.05)
+        {
+            showMessage (u ("Procesar"), u ("Para cambiar el tempo, el tono o la velocidad, selecciona al menos 50 ms."), true);
+            return false;
+        }
+        // La cola de los efectos (reverb, eco) se añade solo si se procesa hasta el final del archivo
+        const bool withTail = useChain && to == static_cast<std::size_t> (getLength());
+        const auto actionName = editorfx::describe (s, &engine.getEditorChain());
+        auto* chainOwner = useChain ? &engine : nullptr;
+
+        auto finish = [this, from, to, actionName] (edit::Channels&& processed)
+        {
+            auto channels = toChannels (*audio);
+            edit::eraseRange (channels, from, to);
+            const auto n = static_cast<juce::int64> (edit::length (processed));
+            edit::insert (channels, from, processed);
+            if (edit::length (channels) > static_cast<std::size_t> (std::numeric_limits<int>::max() - 1))
+            {
+                showMessage (u ("Procesar"), u ("El archivo quedaría demasiado largo."), true);
+                return;
+            }
+            const auto start = static_cast<juce::int64> (from);
+            commit (actionName, std::move (channels), { start, start + n }, start);
+            // Lo aplicado ya está en el archivo: se deja de escuchar el panel para no oírlo dos veces
+            processPanel->setPreviewOn (false);
+            updatePreview();
+            refreshProcessPanel();
+            statusLabel.setText (actionName + u (". La escucha previa se ha apagado para no oírlo dos veces."), juce::dontSendNotification);
+        };
+
+        if (! background)
+        {
+            edit::Channels processed;
+            const auto error = processRange (*audio, from, to, sampleRate, s, chainOwner, withTail, processed, {});
+            if (error.isNotEmpty())
+            {
+                showMessage (u ("Procesar"), error, true);
+                return false;
+            }
+            finish (std::move (processed));
+            return true;
+        }
+
+        auto source = audio;
+        const double sr = sampleRate;
+        auto result = std::make_shared<edit::Channels>();
+        busy = true;
+        stopPlayback();
+        refreshAll();
+        std::weak_ptr<bool> weak = alive;
+        auto* job = new Job (u ("Procesando..."),
+            [source, from, to, sr, s, chainOwner, withTail, result] (Job& j)
+            {
+                return processRange (*source, from, to, sr, s, chainOwner, withTail, *result, [&j] (double p) { return j.keepGoing (p); });
+            },
+            [this, weak, result, source, finish] (juce::String error, bool cancelled) mutable
+            {
+                if (weak.lock() == nullptr)
+                    return;
+                busy = false;
+                if (! cancelled && error.isEmpty() && source == audio)
+                    finish (std::move (*result));
+                else if (! cancelled && error.isNotEmpty() && error != u ("Cancelado."))
+                    showMessage (u ("Procesar"), error, true);
+                refreshAll();
+            });
+        job->launchThread();
+        return true;
+    }
+
+    // =====================================================================================
+    void EditorComponent::paint (juce::Graphics& g)
+    {
+        ui::drawPlate (g, getLocalBounds().reduced (16, 10).toFloat(), true, 10.0f);
+    }
+
+    void EditorComponent::resized()
+    {
+        auto r = getLocalBounds().reduced (34, 24);
+        auto top = r.removeFromTop (36);
+        openButton.setBounds (top.removeFromLeft (40));
+        top.removeFromLeft (4);
+        saveButton.setBounds (top.removeFromLeft (40));
+        top.removeFromLeft (4);
+        saveAsButton.setBounds (top.removeFromLeft (120));
+        top.removeFromLeft (4);
+        batchButton.setBounds (top.removeFromLeft (80));
+        top.removeFromLeft (12);
+        timeLabel.setBounds (top.removeFromRight (150));
+        top.removeFromRight (12);
+        monitorSlider.setBounds (top.removeFromRight (std::min (190, std::max (120, top.getWidth() / 3))).reduced (0, 6));
+        monitorLabel.setBounds (top.removeFromRight (60));
+        titleLabel.setBounds (top);
+        auto info = r.removeFromTop (22);
+        selectionLabel.setBounds (info.removeFromRight (juce::jmin (380, info.getWidth() / 2)));
+        infoLabel.setBounds (info);
+        r.removeFromTop (6);
+
+        // Transporte y zoom
+        auto transport = r.removeFromTop (34);
+        backButton.setBounds (transport.removeFromLeft (36));
+        transport.removeFromLeft (4);
+        playButton.setBounds (transport.removeFromLeft (48));
+        transport.removeFromLeft (4);
+        playSelectionButton.setBounds (transport.removeFromLeft (90));
+        transport.removeFromLeft (12);
+        undoButton.setBounds (transport.removeFromLeft (36));
+        transport.removeFromLeft (4);
+        redoButton.setBounds (transport.removeFromLeft (36));
+
+        for (auto* b : { &zoomSelButton, &zoomFitButton, &zoomOutButton, &zoomInButton })
+        {
+            b->setBounds (transport.removeFromRight (b == &zoomSelButton || b == &zoomFitButton ? 52 : 34));
+            transport.removeFromRight (4);
+        }
+        transport.removeFromRight (8);
+        statusLabel.setBounds (transport.withTrimmedLeft (12));
+        r.removeFromTop (6);
+
+        // Barra de edición (se reparte el ancho; en pantallas estrechas pasa a dos filas)
+        const std::vector<std::pair<juce::Button*, int>> editButtons = {
+            { &cutButton, 70 }, { &copyButton, 70 }, { &pasteButton, 64 }, { &deleteButton, 64 }, { &cropButton, 76 }, { &silenceButton, 72 },
+            { &fadeInButton, 118 }, { &fadeOutButton, 110 }, { &normalizeButton, 104 }, { &noiseButton, 112 }, { &effectsButton, 70 },
+        };
+        int total = 0;
+        for (const auto& [b, w] : editButtons)
+            total += w + 4;
+        const bool twoRows = total > r.getWidth();
+        auto row = r.removeFromTop (32);
+        for (size_t i = 0; i < editButtons.size(); ++i)
+        {
+            const auto& [b, w] = editButtons[i];
+            if (twoRows && i == 6)
+            {
+                r.removeFromTop (4);
+                row = r.removeFromTop (32);
+            }
+            b->setBounds (row.removeFromLeft (w));
+            row.removeFromLeft (4);
+        }
+        r.removeFromTop (8);
+
+        hintLabel.setBounds (r.removeFromBottom (20));
+        r.removeFromBottom (4);
+        if (processPanel != nullptr)
+            processPanel->setBounds (r.removeFromBottom (processPanel->isCollapsed() ? EditorProcessPanel::collapsedHeight : EditorProcessPanel::openHeight));
+        r.removeFromBottom (6);
+        scrollBar.setBounds (r.removeFromBottom (14));
+        r.removeFromBottom (2);
+        // Si se veía el archivo entero, se sigue viendo entero con el nuevo tamaño
+        const bool wasFit = audio != nullptr && waveform->getWidth() > 0 && waveform->visibleSamples() >= static_cast<double> (getLength()) - 1.0;
+        waveform->setBounds (r);
+        if (wasFit)
+            waveform->samplesPerPixel = 1e12;
+        waveform->clampView();
+        refreshAll();
+    }
+}
