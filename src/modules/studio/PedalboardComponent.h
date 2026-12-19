@@ -1,0 +1,107 @@
+#pragma once
+
+#include "library/LibraryManager.h"
+#include "studio/StudioEngine.h"
+#include "ui/Widgets.h"
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <functional>
+#include <memory>
+#include <vector>
+
+namespace amt::modules
+{
+    /**
+        Pedalera de una pista: una fila de pedales (efectos incluidos o plugins
+        VST3) que se pueden añadir, quitar, reordenar, puentear con el
+        conmutador de pie y ajustar con sus mandos. Los efectos se aplican al
+        reproducir y al escuchar la entrada; la grabación siempre es en seco.
+    */
+    class PedalboardComponent final : public juce::Component,
+                                      private juce::ChangeListener
+    {
+    public:
+        PedalboardComponent (studio::StudioEngine& studio, library::LibraryManager& library);
+        ~PedalboardComponent() override;
+
+        /** Pista cuya pedalera se muestra (-1 = ninguna, masterTrack = la del máster). */
+        void setTrack (int trackIndex);
+        int  getTrack() const noexcept { return trackIndex; }
+        static constexpr int masterTrack = -2;
+        bool isShowingMaster() const noexcept { return trackIndex == masterTrack; }
+
+        /** Cierra las ventanas de plugins y suelta los pedales (antes de quitar la pista). */
+        void detach();
+
+        /** Cadena que no es del estudio (el editor de audio). */
+        struct External
+        {
+            fx::EffectChain* chain = nullptr;
+            juce::String description;                                  // texto de la barra
+            std::function<double()> sampleRate;                        // para cargar plugins
+            std::function<void()> changed;                             // pedales o mandos cambiados
+            std::function<void (const juce::XmlElement&)> loadPreset;  // sustituir la cadena por un preset
+        };
+        /** Muestra y edita una cadena externa (sin «Voz fácil»). */
+        void setExternal (External e);
+        bool isExternal() const noexcept { return external.chain != nullptr; }
+        /** Vuelve a leer la cadena (tras cambiarla desde fuera). */
+        void refresh() { rebuild(); }
+
+        void paint (juce::Graphics&) override;
+        void resized() override;
+
+        void setCollapsed (bool collapsed);
+        bool isCollapsed() const noexcept { return collapsed; }
+        std::function<void (bool)> onCollapseChanged;
+        static constexpr int collapsedHeight = 46;
+
+        /** Presets de usuario: Documentos/AudioMasterTool/Presets. */
+        static juce::File userPresetFolder();
+
+        /** Abre el asistente "Voz fácil" para la pista mostrada. */
+        void openVoiceAssistant();
+        juce::Component* getVoiceAssistant() const noexcept { return voiceAssistant.getComponent(); }
+
+    private:
+        class Pedal;
+        class PluginWindow;
+
+        void changeListenerCallback (juce::ChangeBroadcaster*) override;
+        juce::String targetName() const;
+        void rebuild();
+        bool displayedMatchesChain() const;
+        void showAddMenu();
+        void showPresetMenu();
+        void addBuiltin (const juce::String& id);
+        void addPlugin (const juce::String& identifier, const juce::String& name);
+        void removePedal (int index);
+        void movePedal (int from, int to);
+        void applyPreset (const juce::XmlElement& chainXml);
+        void saveUserPreset();
+        void chainChanged();
+
+        studio::StudioEngine& studio;
+        library::LibraryManager& libraryManager;
+        int trackIndex = -1;
+        fx::EffectChain* chain = nullptr;
+        External external;
+
+        bool collapsed = false;
+        ui::IconTextButton collapseButton { {}, ui::Icon::chevronLeft };
+        juce::Label title;
+        ui::IconTextButton addButton { "Pedal", ui::Icon::plus };
+        ui::IconTextButton presetButton { "Presets", ui::Icon::folder };
+        ui::IconTextButton voiceButton { "Voz", ui::Icon::mic };
+        juce::Component::SafePointer<juce::Component> voiceAssistant;
+        juce::Label hint;
+        juce::Viewport viewport;
+        juce::Component strip;
+        std::vector<std::unique_ptr<Pedal>> pedals;
+        std::vector<fx::ChainSlot*> displayed;
+        std::shared_ptr<bool> alive = std::make_shared<bool> (true);
+
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PedalboardComponent)
+    };
+}

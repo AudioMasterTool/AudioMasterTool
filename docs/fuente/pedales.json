@@ -1,0 +1,1804 @@
+{
+  "version": "0.24.0",
+  "pedals": [
+    {
+      "id": "gate",
+      "name": "Puerta de ruido",
+      "category": "Dinámica",
+      "colour": "ff3a4a46",
+      "help": "Puerta de ruido: deja pasar el sonido solo cuando supera el umbral. Quita el ruido de fondo, el zumbido del amplificador o la respiración entre frase y frase.",
+      "params": [
+        {
+          "id": "threshold",
+          "name": "Umbral",
+          "min": -90.0,
+          "max": 0.0,
+          "default": -60.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Umbral: por debajo de este nivel se silencia. Súbelo hasta que desaparezca el ruido sin cortar el final de las notas."
+        },
+        {
+          "id": "release",
+          "name": "Cierre",
+          "min": 5.0,
+          "max": 500.0,
+          "default": 80.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Cierre: cuánto tarda en cerrarse cuando dejas de tocar. Más tiempo = colas de nota más naturales."
+        }
+      ]
+    },
+    {
+      "id": "compressor",
+      "name": "Compresor",
+      "category": "Dinámica",
+      "colour": "ff2f5d7c",
+      "help": "Compresor: baja los golpes más fuertes para que el volumen sea más parejo y el sonido más presente.",
+      "params": [
+        {
+          "id": "threshold",
+          "name": "Umbral",
+          "min": -60.0,
+          "max": 0.0,
+          "default": -22.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Umbral: a partir de este nivel empieza a bajar el volumen. Más bajo = comprime más a menudo."
+        },
+        {
+          "id": "ratio",
+          "name": "Ratio",
+          "min": 1.0,
+          "max": 20.0,
+          "default": 4.0,
+          "unit": ":1",
+          "toggle": false,
+          "choices": [],
+          "help": "Ratio: cuánto baja lo que pasa del umbral. 2-4:1 suave, 8:1 o más muy fuerte."
+        },
+        {
+          "id": "attack",
+          "name": "Ataque",
+          "min": 0.100000001490116,
+          "max": 100.0,
+          "default": 8.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Ataque: lo que tarda en reaccionar. Corto controla los golpes; largo deja pasar el ataque de la nota."
+        },
+        {
+          "id": "release",
+          "name": "Suelta",
+          "min": 10.0,
+          "max": 1000.0,
+          "default": 150.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Suelta: lo que tarda en volver al volumen normal."
+        },
+        {
+          "id": "makeup",
+          "name": "Ganancia",
+          "min": 0.0,
+          "max": 24.0,
+          "default": 6.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Ganancia: sube el volumen de salida para compensar lo que el compresor ha bajado."
+        }
+      ]
+    },
+    {
+      "id": "limiter",
+      "name": "Limitador",
+      "category": "Dinámica",
+      "colour": "ff7c2f3a",
+      "help": "Limitador: no deja que el sonido pase del techo, por fuerte que llegue. Va al final del máster para subir el volumen de la mezcla sin que sature.",
+      "params": [
+        {
+          "id": "gain",
+          "name": "Ganancia",
+          "min": 0.0,
+          "max": 24.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Ganancia: sube la señal antes de limitarla. Más ganancia = más volumen y menos diferencia entre lo suave y lo fuerte."
+        },
+        {
+          "id": "ceiling",
+          "name": "Techo",
+          "min": -12.0,
+          "max": 0.0,
+          "default": -1.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Techo: el máximo que puede salir. -1 dB deja margen para MP3 y plataformas de música."
+        },
+        {
+          "id": "release",
+          "name": "Suelta",
+          "min": 10.0,
+          "max": 1000.0,
+          "default": 120.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Suelta: lo que tarda en volver a la normalidad tras un pico. Corta = más volumen pero puede bombear."
+        }
+      ]
+    },
+    {
+      "id": "overdrive",
+      "name": "Overdrive",
+      "category": "Saturación",
+      "colour": "ff3f7a3a",
+      "help": "Overdrive: saturación suave, como un amplificador de válvulas al límite.",
+      "params": [
+        {
+          "id": "drive",
+          "name": "Drive",
+          "min": 0.0,
+          "max": 40.0,
+          "default": 18.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Drive: cantidad de saturación."
+        },
+        {
+          "id": "tone",
+          "name": "Tono",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Tono: hacia la izquierda más oscuro, hacia la derecha más brillante."
+        },
+        {
+          "id": "level",
+          "name": "Nivel",
+          "min": -24.0,
+          "max": 12.0,
+          "default": -4.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Nivel: volumen de salida del pedal."
+        }
+      ]
+    },
+    {
+      "id": "distortion",
+      "name": "Distorsión",
+      "category": "Saturación",
+      "colour": "ffb9461f",
+      "help": "Distorsión: saturación más dura, para rock y metal.",
+      "params": [
+        {
+          "id": "gain",
+          "name": "Ganancia",
+          "min": 0.0,
+          "max": 50.0,
+          "default": 30.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Ganancia: cantidad de distorsión."
+        },
+        {
+          "id": "tone",
+          "name": "Tono",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.550000011920929,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Tono: hacia la izquierda más oscuro, hacia la derecha más brillante."
+        },
+        {
+          "id": "level",
+          "name": "Nivel",
+          "min": -30.0,
+          "max": 6.0,
+          "default": -12.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Nivel: volumen de salida del pedal."
+        }
+      ]
+    },
+    {
+      "id": "fuzz",
+      "name": "Fuzz",
+      "category": "Saturación",
+      "colour": "ff7a3b8c",
+      "help": "Fuzz: saturación extrema y áspera, de los sesenta.",
+      "params": [
+        {
+          "id": "fuzz",
+          "name": "Fuzz",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.699999988079071,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Fuzz: cantidad de saturación."
+        },
+        {
+          "id": "tone",
+          "name": "Tono",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Tono: hacia la izquierda más oscuro, hacia la derecha más brillante."
+        },
+        {
+          "id": "level",
+          "name": "Nivel",
+          "min": -30.0,
+          "max": 6.0,
+          "default": -14.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Nivel: volumen de salida del pedal."
+        }
+      ]
+    },
+    {
+      "id": "amp",
+      "name": "Amplificador",
+      "category": "Saturación",
+      "colour": "ff5a4026",
+      "help": "Amplificador: simula un amplificador de guitarra con su ecualización y, si quieres, su pantalla (altavoz).",
+      "params": [
+        {
+          "id": "gain",
+          "name": "Ganancia",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.449999988079071,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Ganancia: cuánto satura el previo. Bajo = limpio, alto = distorsionado."
+        },
+        {
+          "id": "bass",
+          "name": "Graves",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Graves del amplificador."
+        },
+        {
+          "id": "mid",
+          "name": "Medios",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Medios del amplificador."
+        },
+        {
+          "id": "treble",
+          "name": "Agudos",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.550000011920929,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Agudos del amplificador."
+        },
+        {
+          "id": "master",
+          "name": "Master",
+          "min": -30.0,
+          "max": 6.0,
+          "default": -8.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Master: volumen de salida."
+        },
+        {
+          "id": "cabinet",
+          "name": "Pantalla",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Pantalla: simula el altavoz. Déjala encendida si conectas la guitarra directa a la interfaz; apágala si después usas otro simulador de pantalla."
+        }
+      ]
+    },
+    {
+      "id": "eq",
+      "name": "Ecualizador",
+      "category": "Filtro",
+      "colour": "ff4d5560",
+      "help": "Ecualizador: sube o baja graves, medios y agudos.",
+      "params": [
+        {
+          "id": "low",
+          "name": "Graves",
+          "min": -15.0,
+          "max": 15.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Graves: cuerpo del sonido. Bájalos en voces y guitarras para quitar retumbe."
+        },
+        {
+          "id": "midFreq",
+          "name": "Frec. medios",
+          "min": 200.0,
+          "max": 5000.0,
+          "default": 900.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Frec. medios: dónde actúa el mando de medios."
+        },
+        {
+          "id": "mid",
+          "name": "Medios",
+          "min": -15.0,
+          "max": 15.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Medios: sube o baja la zona elegida en Frec. medios."
+        },
+        {
+          "id": "high",
+          "name": "Agudos",
+          "min": -15.0,
+          "max": 15.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Agudos: brillo y aire."
+        },
+        {
+          "id": "output",
+          "name": "Salida",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Salida: volumen después de ecualizar."
+        }
+      ]
+    },
+    {
+      "id": "wah",
+      "name": "Wah",
+      "category": "Filtro",
+      "colour": "ff8a6a1d",
+      "help": "Wah: filtro que barre de grave a agudo, el «gua-gua» del funk.",
+      "params": [
+        {
+          "id": "mode",
+          "name": "Auto",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Auto: encendido, el filtro se abre solo según la fuerza con que tocas. Apagado, lo mueves tú con Pedal."
+        },
+        {
+          "id": "position",
+          "name": "Pedal",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Pedal: posición del pedal en modo manual (talón = grave, punta = agudo)."
+        },
+        {
+          "id": "sensitivity",
+          "name": "Sensibilidad",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.600000023841858,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Sensibilidad: en modo automático, cuánto se abre con cada nota."
+        },
+        {
+          "id": "resonance",
+          "name": "Resonancia",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.600000023841858,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Resonancia: lo marcado que suena el filtro."
+        },
+        {
+          "id": "mix",
+          "name": "Mezcla",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mezcla: proporción de sonido con efecto."
+        }
+      ]
+    },
+    {
+      "id": "chorus",
+      "name": "Chorus",
+      "category": "Modulación",
+      "colour": "ff2f8a8a",
+      "help": "Chorus: duplica el sonido con pequeñas variaciones, como si tocaran varios a la vez.",
+      "params": [
+        {
+          "id": "rate",
+          "name": "Velocidad",
+          "min": 0.050000000745058,
+          "max": 5.0,
+          "default": 0.800000011920929,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Velocidad de la ondulación."
+        },
+        {
+          "id": "depth",
+          "name": "Profundidad",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Profundidad: cuánto varía."
+        },
+        {
+          "id": "mix",
+          "name": "Mezcla",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mezcla: proporción de sonido con efecto."
+        }
+      ]
+    },
+    {
+      "id": "flanger",
+      "name": "Flanger",
+      "category": "Modulación",
+      "colour": "ff2c5e9a",
+      "help": "Flanger: barrido metálico tipo «avión».",
+      "params": [
+        {
+          "id": "rate",
+          "name": "Velocidad",
+          "min": 0.050000000745058,
+          "max": 5.0,
+          "default": 0.300000011920929,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Velocidad del barrido."
+        },
+        {
+          "id": "depth",
+          "name": "Profundidad",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.699999988079071,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Profundidad del barrido."
+        },
+        {
+          "id": "feedback",
+          "name": "Realim.",
+          "min": -0.949999988079071,
+          "max": 0.949999988079071,
+          "default": 0.5,
+          "unit": "",
+          "toggle": false,
+          "choices": [],
+          "help": "Realimentación: más intensa y metálica (positiva o negativa cambia el color)."
+        },
+        {
+          "id": "mix",
+          "name": "Mezcla",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mezcla: proporción de sonido con efecto."
+        }
+      ]
+    },
+    {
+      "id": "phaser",
+      "name": "Phaser",
+      "category": "Modulación",
+      "colour": "ffa0602a",
+      "help": "Phaser: barrido suave y giratorio.",
+      "params": [
+        {
+          "id": "rate",
+          "name": "Velocidad",
+          "min": 0.050000000745058,
+          "max": 5.0,
+          "default": 0.5,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Velocidad del barrido."
+        },
+        {
+          "id": "depth",
+          "name": "Profundidad",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.800000011920929,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Profundidad del barrido."
+        },
+        {
+          "id": "feedback",
+          "name": "Realim.",
+          "min": 0.0,
+          "max": 0.899999976158142,
+          "default": 0.400000005960464,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Realimentación: más intensa y marcada."
+        },
+        {
+          "id": "mix",
+          "name": "Mezcla",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mezcla: proporción de sonido con efecto."
+        }
+      ]
+    },
+    {
+      "id": "tremolo",
+      "name": "Trémolo",
+      "category": "Modulación",
+      "colour": "ff6e7a2a",
+      "help": "Trémolo: sube y baja el volumen rítmicamente.",
+      "params": [
+        {
+          "id": "rate",
+          "name": "Velocidad",
+          "min": 0.5,
+          "max": 15.0,
+          "default": 5.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Velocidad de las subidas y bajadas."
+        },
+        {
+          "id": "depth",
+          "name": "Profundidad",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.600000023841858,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Profundidad: cuánto baja el volumen."
+        },
+        {
+          "id": "shape",
+          "name": "Forma",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Forma: a la izquierda ondulado suave, a la derecha cortes secos."
+        }
+      ]
+    },
+    {
+      "id": "delay",
+      "name": "Delay",
+      "category": "Tiempo",
+      "colour": "ff2d3a6e",
+      "help": "Delay: repite lo que tocas, como un eco.",
+      "params": [
+        {
+          "id": "time",
+          "name": "Tiempo",
+          "min": 20.0,
+          "max": 2000.0,
+          "default": 380.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Tiempo entre repeticiones."
+        },
+        {
+          "id": "feedback",
+          "name": "Repeticiones",
+          "min": 0.0,
+          "max": 0.949999988079071,
+          "default": 0.349999994039536,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Repeticiones: cuántas veces se repite (más = eco más largo)."
+        },
+        {
+          "id": "tone",
+          "name": "Tono",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.600000023841858,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Tono de las repeticiones: a la izquierda más oscuras, a la derecha más brillantes."
+        },
+        {
+          "id": "mix",
+          "name": "Mezcla",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.300000011920929,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mezcla: volumen de las repeticiones."
+        },
+        {
+          "id": "pingpong",
+          "name": "Ping-pong",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Ping-pong: las repeticiones saltan de un altavoz al otro."
+        }
+      ]
+    },
+    {
+      "id": "reverb",
+      "name": "Reverb",
+      "category": "Tiempo",
+      "colour": "ff4a3a6a",
+      "help": "Reverb: ambiente de sala, de una habitación a una catedral.",
+      "params": [
+        {
+          "id": "size",
+          "name": "Sala",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.600000023841858,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Sala: tamaño del espacio (duración de la cola)."
+        },
+        {
+          "id": "damping",
+          "name": "Brillo",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Brillo: a la izquierda una sala apagada, a la derecha más brillante."
+        },
+        {
+          "id": "width",
+          "name": "Anchura",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Anchura: lo abierta que suena entre los dos altavoces."
+        },
+        {
+          "id": "mix",
+          "name": "Mezcla",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.25,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mezcla: cantidad de reverb."
+        }
+      ]
+    },
+    {
+      "id": "autotune",
+      "name": "Afinador automático",
+      "category": "Voz",
+      "colour": "ff8a2f5e",
+      "help": "Afinador automático: lleva la voz a la nota correcta más cercana. Desde una corrección natural que no se nota hasta el efecto robótico (Cher). Funciona con una sola voz o un instrumento que toque nota a nota.",
+      "params": [
+        {
+          "id": "key",
+          "name": "Tonalidad",
+          "min": 0.0,
+          "max": 11.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Do",
+            "Do#",
+            "Re",
+            "Mib",
+            "Mi",
+            "Fa",
+            "Fa#",
+            "Sol",
+            "Lab",
+            "La",
+            "Sib",
+            "Si"
+          ],
+          "help": "Tonalidad de la canción. Con la escala Cromática da igual."
+        },
+        {
+          "id": "scale",
+          "name": "Escala",
+          "min": 0.0,
+          "max": 6.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Cromática (todas)",
+            "Mayor",
+            "Menor",
+            "Menor armónica",
+            "Pentatónica mayor",
+            "Pentatónica menor",
+            "Blues"
+          ],
+          "help": "Escala: las notas permitidas. Cromática = cualquier nota (si no sabes la tonalidad)."
+        },
+        {
+          "id": "speed",
+          "name": "Velocidad",
+          "min": 0.0,
+          "max": 400.0,
+          "default": 25.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Velocidad: lo que tarda en llevar la voz a la nota. 0 ms = efecto Cher; 10-30 ms pop; 50-150 ms natural, deja pasar el vibrato."
+        },
+        {
+          "id": "amount",
+          "name": "Intensidad",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Intensidad: cuánta corrección se aplica (100 % = toda)."
+        },
+        {
+          "id": "transpose",
+          "name": "Transponer",
+          "min": -12.0,
+          "max": 12.0,
+          "default": 0.0,
+          "unit": "st",
+          "toggle": false,
+          "choices": [],
+          "help": "Transponer: sube o baja la voz en semitonos (12 = una octava)."
+        },
+        {
+          "id": "formant",
+          "name": "Formante",
+          "min": -6.0,
+          "max": 6.0,
+          "default": 0.0,
+          "unit": "st",
+          "toggle": false,
+          "choices": [],
+          "help": "Formante: cambia el timbre sin cambiar la nota. Arriba más infantil, abajo más grave y oscura."
+        },
+        {
+          "id": "voice",
+          "name": "Tipo de voz",
+          "min": 0.0,
+          "max": 2.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Grave",
+            "Media",
+            "Aguda"
+          ],
+          "help": "Tipo de voz: grave, media o aguda. Ayuda a detectar bien la nota; con voz aguda hay menos retraso."
+        }
+      ]
+    },
+    {
+      "id": "harmonizer",
+      "name": "Armonizador",
+      "category": "Voz",
+      "colour": "ff5e3a8a",
+      "help": "Armonizador: añade una segunda voz que canta contigo a un intervalo de la escala (por ejemplo una tercera por encima).",
+      "params": [
+        {
+          "id": "key",
+          "name": "Tonalidad",
+          "min": 0.0,
+          "max": 11.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Do",
+            "Do#",
+            "Re",
+            "Mib",
+            "Mi",
+            "Fa",
+            "Fa#",
+            "Sol",
+            "Lab",
+            "La",
+            "Sib",
+            "Si"
+          ],
+          "help": "Tonalidad de la canción, para que la armonía siga sus notas."
+        },
+        {
+          "id": "scale",
+          "name": "Escala",
+          "min": 0.0,
+          "max": 6.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Cromática (todas)",
+            "Mayor",
+            "Menor",
+            "Menor armónica",
+            "Pentatónica mayor",
+            "Pentatónica menor",
+            "Blues"
+          ],
+          "help": "Escala de la canción."
+        },
+        {
+          "id": "interval",
+          "name": "Intervalo",
+          "min": 0.0,
+          "max": 7.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "3ª arriba",
+            "4ª arriba",
+            "5ª arriba",
+            "6ª arriba",
+            "Octava arriba",
+            "3ª abajo",
+            "4ª abajo",
+            "Octava abajo"
+          ],
+          "help": "Intervalo de la segunda voz respecto a la tuya."
+        },
+        {
+          "id": "level",
+          "name": "Armonía",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.600000023841858,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Armonía: volumen de la segunda voz."
+        },
+        {
+          "id": "dry",
+          "name": "Voz original",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Voz original: volumen de tu voz."
+        },
+        {
+          "id": "width",
+          "name": "Anchura",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Anchura: separa la armonía hacia un lado."
+        },
+        {
+          "id": "voice",
+          "name": "Tipo de voz",
+          "min": 0.0,
+          "max": 2.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Grave",
+            "Media",
+            "Aguda"
+          ],
+          "help": "Tipo de voz: grave, media o aguda."
+        }
+      ]
+    },
+    {
+      "id": "deesser",
+      "name": "De-esser",
+      "category": "Voz",
+      "colour": "ff3a6a7a",
+      "help": "De-esser: suaviza las eses y ches demasiado fuertes sin tocar el resto de la voz.",
+      "params": [
+        {
+          "id": "frequency",
+          "name": "Frecuencia",
+          "min": 2000.0,
+          "max": 10000.0,
+          "default": 6000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Frecuencia: desde dónde actúa (5-8 kHz suele ir bien)."
+        },
+        {
+          "id": "threshold",
+          "name": "Umbral",
+          "min": -60.0,
+          "max": 0.0,
+          "default": -30.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Umbral: a partir de qué fuerza actúa. Más bajo = actúa más."
+        },
+        {
+          "id": "range",
+          "name": "Reducción",
+          "min": 0.0,
+          "max": 24.0,
+          "default": 10.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Reducción: cuánto puede bajarlas como máximo."
+        },
+        {
+          "id": "listen",
+          "name": "Solo eses",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Solo eses: escucha solo lo que se está rebajando, para ajustar Frecuencia. Apágalo al terminar."
+        }
+      ]
+    },
+    {
+      "id": "doubler",
+      "name": "Doblador",
+      "category": "Voz",
+      "colour": "ff6a5a2a",
+      "help": "Doblador: simula que la frase se grabó dos veces, una a cada lado. Voz más ancha y gruesa.",
+      "params": [
+        {
+          "id": "spread",
+          "name": "Separación",
+          "min": 8.0,
+          "max": 40.0,
+          "default": 16.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Separación: pequeño retraso entre las copias."
+        },
+        {
+          "id": "variation",
+          "name": "Variación",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Variación: cuánto varían de tono y tiempo, como dos tomas reales."
+        },
+        {
+          "id": "mix",
+          "name": "Mezcla",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mezcla: volumen de las copias."
+        },
+        {
+          "id": "width",
+          "name": "Anchura",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Anchura: lo separadas que suenan a izquierda y derecha."
+        }
+      ]
+    },
+    {
+      "id": "ringmod",
+      "name": "Modulador en anillo",
+      "category": "Especial",
+      "colour": "ff3a7a4a",
+      "help": "Modulador en anillo: multiplica el sonido por un tono. Con frecuencias graves (30-80 Hz) da la voz metálica de robot; con agudas, sonidos de campana o de otro mundo.",
+      "params": [
+        {
+          "id": "frequency",
+          "name": "Frecuencia",
+          "min": 10.0,
+          "max": 2000.0,
+          "default": 60.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Frecuencia del tono que modula. Grave = zumbido de robot; aguda = metálico y extraño."
+        },
+        {
+          "id": "motion",
+          "name": "Movimiento",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Movimiento: hace subir y bajar la frecuencia despacio (hasta una octava), para un sonido que ondula."
+        },
+        {
+          "id": "mix",
+          "name": "Mezcla",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mezcla: proporción de sonido modulado."
+        }
+      ]
+    },
+    {
+      "id": "lofi",
+      "name": "Lo-fi",
+      "category": "Especial",
+      "colour": "ff5a5a62",
+      "help": "Lo-fi: reduce la calidad a propósito (menos bits y menos muestras por segundo). Sonido de juguete, de walkie-talkie o de videojuego antiguo.",
+      "params": [
+        {
+          "id": "bits",
+          "name": "Bits",
+          "min": 2.0,
+          "max": 16.0,
+          "default": 8.0,
+          "unit": "bits",
+          "toggle": false,
+          "choices": [],
+          "help": "Bits: menos bits = más ruido y aspereza (16 = sin cambios, 4 = muy sucio)."
+        },
+        {
+          "id": "rate",
+          "name": "Muestreo",
+          "min": 1000.0,
+          "max": 24000.0,
+          "default": 8000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Muestreo: menos muestras por segundo = sonido más apagado y metálico (8000 Hz = teléfono)."
+        },
+        {
+          "id": "mix",
+          "name": "Mezcla",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mezcla: proporción de sonido degradado."
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Limpio con chorus",
+      "category": "Guitarra",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Compresor",
+        "Amplificador",
+        "Chorus",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Crunch clásico",
+      "category": "Guitarra",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Puerta de ruido",
+        "Overdrive",
+        "Amplificador",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Rock con distorsión",
+      "category": "Guitarra",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Puerta de ruido",
+        "Distorsión",
+        "Amplificador",
+        "Ecualizador"
+      ]
+    },
+    {
+      "name": "Solo con delay",
+      "category": "Guitarra",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Puerta de ruido",
+        "Overdrive",
+        "Amplificador",
+        "Delay",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Fuzz setentero",
+      "category": "Guitarra",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Fuzz",
+        "Amplificador",
+        "Phaser"
+      ]
+    },
+    {
+      "name": "Funk con wah",
+      "category": "Guitarra",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Compresor",
+        "Wah",
+        "Amplificador"
+      ]
+    },
+    {
+      "name": "Surf con trémolo",
+      "category": "Guitarra",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Amplificador",
+        "Trémolo",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Bajo limpio",
+      "category": "Bajo",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Compresor",
+        "Ecualizador"
+      ]
+    },
+    {
+      "name": "Bajo saturado",
+      "category": "Bajo",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Compresor",
+        "Overdrive",
+        "Ecualizador"
+      ]
+    },
+    {
+      "name": "Voz natural",
+      "category": "Voz",
+      "group": "Afinación",
+      "description": "Limpia y con cuerpo, sin afinar. Si ya cantas afinado.",
+      "pedals": [
+        "Puerta de ruido",
+        "Ecualizador",
+        "De-esser",
+        "Compresor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Afinación natural",
+      "category": "Voz",
+      "group": "Afinación",
+      "description": "Corrige las notas desafinadas sin que se note y respeta el vibrato.",
+      "pedals": [
+        "Puerta de ruido",
+        "Afinador automático",
+        "Ecualizador",
+        "De-esser",
+        "Compresor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Afinación de estudio",
+      "category": "Voz",
+      "group": "Afinación",
+      "description": "Afinación firme y limpia, como en un disco: se nota poco pero no falla una nota.",
+      "pedals": [
+        "Puerta de ruido",
+        "Afinador automático",
+        "Ecualizador",
+        "De-esser",
+        "Compresor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Pop moderno",
+      "category": "Voz",
+      "group": "Afinación",
+      "description": "Brillante, afinada y doblada, como en la radio actual.",
+      "pedals": [
+        "Puerta de ruido",
+        "Afinador automático",
+        "Ecualizador",
+        "De-esser",
+        "Compresor",
+        "Doblador",
+        "Delay",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Efecto Cher (robot)",
+      "category": "Voz",
+      "group": "Afinación",
+      "description": "Salta de nota en nota al instante: el sonido robótico de «Believe». Con la tonalidad elegida se nota todavía más.",
+      "pedals": [
+        "Puerta de ruido",
+        "Afinador automático",
+        "Ecualizador",
+        "Compresor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Trap / urbano",
+      "category": "Voz",
+      "group": "Afinación",
+      "description": "Afinación robótica, voz doblada y ecos cortos de lado a lado, como en el trap y el reguetón.",
+      "pedals": [
+        "Puerta de ruido",
+        "Afinador automático",
+        "Ecualizador",
+        "De-esser",
+        "Compresor",
+        "Doblador",
+        "Delay",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Coro a terceras",
+      "category": "Voz",
+      "group": "Armonías",
+      "description": "Una segunda voz te acompaña una tercera por encima.",
+      "pedals": [
+        "Puerta de ruido",
+        "Afinador automático",
+        "Armonizador",
+        "Compresor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Dúo a quintas",
+      "category": "Voz",
+      "group": "Armonías",
+      "description": "Segunda voz una quinta por encima: sonido abierto, de rock y folk.",
+      "pedals": [
+        "Puerta de ruido",
+        "Afinador automático",
+        "Armonizador",
+        "Compresor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Voz y octava grave",
+      "category": "Voz",
+      "group": "Armonías",
+      "description": "Tu voz más la misma una octava por debajo: más grave y con más peso.",
+      "pedals": [
+        "Puerta de ruido",
+        "Armonizador",
+        "Compresor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Coro celestial",
+      "category": "Voz",
+      "group": "Armonías",
+      "description": "Una octava por encima, coro y una reverb enorme: suena a ángeles.",
+      "pedals": [
+        "Puerta de ruido",
+        "Afinador automático",
+        "Armonizador",
+        "Chorus",
+        "Compresor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Voz doblada",
+      "category": "Voz",
+      "group": "Armonías",
+      "description": "Como si hubieras grabado la frase dos veces: más ancha y gruesa.",
+      "pedals": [
+        "Puerta de ruido",
+        "Ecualizador",
+        "Compresor",
+        "Doblador",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Habitación",
+      "category": "Voz",
+      "group": "Ambiente",
+      "description": "Sala pequeña y cercana, como cantar en un cuarto.",
+      "pedals": [
+        "Puerta de ruido",
+        "Compresor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Balada",
+      "category": "Voz",
+      "group": "Ambiente",
+      "description": "Reverb larga y brillante con un eco suave detrás. Para canciones lentas.",
+      "pedals": [
+        "Puerta de ruido",
+        "Afinador automático",
+        "Ecualizador",
+        "Compresor",
+        "Delay",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Con eco",
+      "category": "Voz",
+      "group": "Ambiente",
+      "description": "Cada frase se repite varias veces, clara y marcada.",
+      "pedals": [
+        "Puerta de ruido",
+        "Compresor",
+        "Delay",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Slapback años 50",
+      "category": "Voz",
+      "group": "Ambiente",
+      "description": "Un solo rebote muy rápido, el sonido de Elvis y el rockabilly.",
+      "pedals": [
+        "Compresor",
+        "Ecualizador",
+        "Delay"
+      ]
+    },
+    {
+      "name": "Eco de cañón",
+      "category": "Voz",
+      "group": "Ambiente",
+      "description": "Ecos largos y lejanos que van de un lado a otro, como gritar en un desfiladero.",
+      "pedals": [
+        "Compresor",
+        "Delay",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Estadio",
+      "category": "Voz",
+      "group": "Ambiente",
+      "description": "Enorme y lejana, con el rebote de la grada: como por la megafonía de un estadio.",
+      "pedals": [
+        "Puerta de ruido",
+        "Compresor",
+        "Ecualizador",
+        "Delay",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Catedral",
+      "category": "Voz",
+      "group": "Ambiente",
+      "description": "Cola de reverb muy larga y oscura que casi tapa la voz: piedra y bóvedas.",
+      "pedals": [
+        "Puerta de ruido",
+        "Ecualizador",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Radio antigua",
+      "category": "Voz",
+      "group": "Carácter",
+      "description": "Sonido de transistor de los años 40.",
+      "pedals": [
+        "Ecualizador",
+        "Overdrive",
+        "Compresor"
+      ]
+    },
+    {
+      "name": "Teléfono",
+      "category": "Voz",
+      "group": "Carácter",
+      "description": "Como al otro lado de una llamada: estrecha, digital y sin graves.",
+      "pedals": [
+        "Ecualizador",
+        "Lo-fi",
+        "Compresor"
+      ]
+    },
+    {
+      "name": "Megáfono",
+      "category": "Voz",
+      "group": "Carácter",
+      "description": "Saturada y chillona, como un altavoz de manifestación.",
+      "pedals": [
+        "Ecualizador",
+        "Distorsión",
+        "Delay"
+      ]
+    },
+    {
+      "name": "Walkie-talkie",
+      "category": "Voz",
+      "group": "Carácter",
+      "description": "Radio de policía: comprimida, con ruido digital y cortes al callar.",
+      "pedals": [
+        "Puerta de ruido",
+        "Ecualizador",
+        "Lo-fi",
+        "Overdrive"
+      ]
+    },
+    {
+      "name": "Voz rasgada (rock)",
+      "category": "Voz",
+      "group": "Carácter",
+      "description": "Saturada y con garra, para rock y punk.",
+      "pedals": [
+        "Puerta de ruido",
+        "Compresor",
+        "Overdrive",
+        "Ecualizador",
+        "Delay",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Locución / podcast",
+      "category": "Voz",
+      "group": "Carácter",
+      "description": "Hablada clara y pareja, sin eses molestas ni ambiente.",
+      "pedals": [
+        "Puerta de ruido",
+        "Ecualizador",
+        "De-esser",
+        "Compresor"
+      ]
+    },
+    {
+      "name": "Locutor de radio",
+      "category": "Voz",
+      "group": "Carácter",
+      "description": "Voz grave, cercana y muy comprimida, de anuncio de radio.",
+      "pedals": [
+        "Puerta de ruido",
+        "Afinador automático",
+        "Ecualizador",
+        "De-esser",
+        "Compresor"
+      ]
+    },
+    {
+      "name": "Susurro íntimo",
+      "category": "Voz",
+      "group": "Carácter",
+      "description": "Muy cerca del oído, con aire y detalle. Para cantar o hablar bajito.",
+      "pedals": [
+        "Puerta de ruido",
+        "Ecualizador",
+        "De-esser",
+        "Compresor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Ardilla",
+      "category": "Voz",
+      "group": "Especiales",
+      "description": "Más aguda y graciosa, como en los dibujos animados.",
+      "pedals": [
+        "Afinador automático",
+        "Compresor"
+      ]
+    },
+    {
+      "name": "Voz de niño",
+      "category": "Voz",
+      "group": "Especiales",
+      "description": "Más aguda y con timbre infantil, pero sin exagerar.",
+      "pedals": [
+        "Afinador automático",
+        "Ecualizador",
+        "Compresor"
+      ]
+    },
+    {
+      "name": "Gigante",
+      "category": "Voz",
+      "group": "Especiales",
+      "description": "Grave, lenta y enorme, como un gigante en una cueva.",
+      "pedals": [
+        "Afinador automático",
+        "Ecualizador",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Monstruo",
+      "category": "Voz",
+      "group": "Especiales",
+      "description": "Muy grave, áspera y oscura, para dar miedo.",
+      "pedals": [
+        "Afinador automático",
+        "Distorsión",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Robot",
+      "category": "Voz",
+      "group": "Especiales",
+      "description": "Metálica y zumbante, de robot de película antigua.",
+      "pedals": [
+        "Afinador automático",
+        "Modulador en anillo",
+        "Ecualizador",
+        "Compresor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Alienígena",
+      "category": "Voz",
+      "group": "Especiales",
+      "description": "Extraña, ondulante y metálica, de otro planeta.",
+      "pedals": [
+        "Afinador automático",
+        "Modulador en anillo",
+        "Flanger",
+        "Ecualizador",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Fantasma",
+      "category": "Voz",
+      "group": "Especiales",
+      "description": "Temblorosa y lejana, rodeada de ecos y reverb.",
+      "pedals": [
+        "Compresor",
+        "Armonizador",
+        "Trémolo",
+        "Delay",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Bajo el agua",
+      "category": "Voz",
+      "group": "Especiales",
+      "description": "Apagada y ondulante, como si cantaras sumergido.",
+      "pedals": [
+        "Ecualizador",
+        "Wah",
+        "Chorus",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "8 bits",
+      "category": "Voz",
+      "group": "Especiales",
+      "description": "Afinada al instante y con sonido de videojuego antiguo.",
+      "pedals": [
+        "Afinador automático",
+        "Lo-fi",
+        "Ecualizador"
+      ]
+    },
+    {
+      "name": "Solo limitador",
+      "category": "Máster",
+      "group": "",
+      "description": "Evita que la mezcla pase de -1 dB sin cambiar su sonido.",
+      "pedals": [
+        "Limitador"
+      ]
+    },
+    {
+      "name": "Máster suave",
+      "category": "Máster",
+      "group": "",
+      "description": "Une un poco la mezcla y la sube sin que se note.",
+      "pedals": [
+        "Ecualizador",
+        "Compresor",
+        "Limitador"
+      ]
+    },
+    {
+      "name": "Máster con pegada",
+      "category": "Máster",
+      "group": "",
+      "description": "Más fuerte y con más brillo y graves, para pop y rock.",
+      "pedals": [
+        "Ecualizador",
+        "Compresor",
+        "Limitador"
+      ]
+    },
+    {
+      "name": "Máster podcast",
+      "category": "Máster",
+      "group": "",
+      "description": "Voces igualadas y claras, con el volumen de un podcast.",
+      "pedals": [
+        "Ecualizador",
+        "De-esser",
+        "Compresor",
+        "Limitador"
+      ]
+    },
+    {
+      "name": "Teclado espacioso",
+      "category": "Teclados",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Chorus",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Piano eléctrico vintage",
+      "category": "Teclados",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Trémolo",
+        "Overdrive",
+        "Reverb"
+      ]
+    }
+  ]
+}

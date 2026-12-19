@@ -1,5 +1,6 @@
 #include "modules/metronome/BeatStrip.h"
 #include "ui/AmtLookAndFeel.h"
+#include "ui/Drawing.h"
 
 namespace amt::modules
 {
@@ -47,7 +48,7 @@ namespace amt::modules
     {
         const auto area = getLocalBounds().toFloat();
         const float slot = area.getWidth() / static_cast<float> (numBeats);
-        const float diameter = juce::jmin (slot * 0.78f, area.getHeight() * 0.8f, 70.0f);
+        const float diameter = juce::jmin (slot * 0.74f, area.getHeight() * 0.84f, 76.0f);
         const float cx = area.getX() + slot * (static_cast<float> (beat) + 0.5f);
         return juce::Rectangle<float> (diameter, diameter).withCentre ({ cx, area.getCentreY() });
     }
@@ -70,34 +71,26 @@ namespace amt::modules
             const auto accent = accents[static_cast<size_t> (i)];
             const bool active = (i == currentBeat);
 
-            juce::Colour base = accent == dsp::BeatAccent::Accent ? Colours::warning
-                              : accent == dsp::BeatAccent::Normal ? Colours::accent
-                                                                  : Colours::outline;
+            const juce::Colour colour = accent == dsp::BeatAccent::Accent ? Colours::amberDeep
+                                      : accent == dsp::BeatAccent::Normal ? Colours::verdigris
+                                                                          : Colours::textDim;
 
-            if (active)
-            {
-                g.setColour (base.withAlpha (0.25f + 0.5f * flashLevel));
-                g.fillEllipse (r.expanded (6.0f * flashLevel));
-                g.setColour (base.brighter (0.3f));
-                g.fillEllipse (r);
-            }
-            else
-            {
-                g.setColour (Colours::panelRaised);
-                g.fillEllipse (r);
-                g.setColour (base);
-                g.drawEllipse (r.reduced (1.5f), 3.0f);
-            }
+            // Apagado se ve un leve tinte del color para distinguir acento / normal / silencio.
+            const float level = accent == dsp::BeatAccent::Mute ? (active ? 0.25f : 0.0f)
+                              : active ? 0.45f + 0.55f * flashLevel
+                                       : 0.14f;
+            drawLamp (g, r, colour, level);
 
-            g.setColour (active ? juce::Colours::black : Colours::text);
-            g.setFont (makeFont (r.getHeight() * 0.34f, accent == dsp::BeatAccent::Accent));
+            const bool lit = level > 0.4f;
+            g.setColour (lit ? Colours::textOnBrass.withAlpha (0.85f) : Colours::text.withAlpha (0.7f));
+            g.setFont (displayFont (r.getHeight() * 0.40f));
             const juce::String label = accent == dsp::BeatAccent::Mute ? ui::utf8 ("–") : juce::String (i + 1);
             g.drawText (label, r, juce::Justification::centred);
 
             if (isMouseOver() && beatAt (getMouseXYRelative().toFloat()) == i)
             {
-                g.setColour (Colours::text.withAlpha (0.35f));
-                g.drawEllipse (r.expanded (3.0f), 1.0f);
+                g.setColour (Colours::brassLight.withAlpha (0.6f));
+                g.drawEllipse (r.expanded (3.0f), 1.2f);
             }
         }
     }

@@ -1,0 +1,2545 @@
+#include "studio/StudioEngine.h"
+
+#include "dsp/ClickSynth.h"
+#include "dsp/fx/Effect.h"
+#include "instruments/Instrument.h"
+
+#include <algorithm>
+#include <cmath>
+#include <tuple>
+
+namespace amt::studio
+{
+    namespace
+    {
+        constexpr int projectVersion = 1;
+
+        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+
+        const char* sourceKey (TrackSource s) noexcept
+        {
+            switch (s)
+            {
+                case TrackSource::none:       return "none";
+                case TrackSource::input:      return "input";
+                case TrackSource::instrument: return "instrument";
+                case TrackSource::drums:      return "drums";
+                case TrackSource::midi:       return "midi";
+            }
+            return "none";
+        }
+
+        TrackSource sourceFromKey (const juce::String& key) noexcept
+        {
+            if (key == "input")      return TrackSource::input;
+            if (key == "instrument") return TrackSource::instrument;
+            if (key == "drums")      return TrackSource::drums;
+            if (key == "midi")       return TrackSource::midi;
+            return TrackSource::none;
+        }
+
+        void raisePeak (std::atomic<float>& slot, float value) noexcept
+        {
+            float previous = slot.load();
+            while (value > previous && ! slot.compare_exchange_weak (previous, value))
+            {
+            }
+        }
+
+        float peakOf (const float* data, int n) noexcept
+        {
+            const auto range = juce::FloatVectorOperations::findMinAndMax (data, n);
+            return std::max (std::abs (range.getStart()), std::abs (range.getEnd()));
+        }
+
+        /** Nombre de archivo seguro a partir del nombre de una pista. */
+        juce::String safeFileName (const juce::String& name)
+        {
+            auto s = juce::File::createLegalFileName (name.trim()).replaceCharacter (' ', '-');
+            return s.isEmpty() ? juce::String ("pista") : s.substring (0, 40);
+        }
+    }
+
+    const char* sourceLabel (TrackSource source) noexcept
+    {
+        switch (source)
+        {
+            case TrackSource::none:       return "Solo reproducción";
+            case TrackSource::input:      return "Entrada de audio";
+            case TrackSource::instrument: return "Instrumento virtual";
+            case TrackSource::drums:      return "Caja de ritmos";
+            case TrackSource::midi:       return "MIDI (notas)";
+        }
+        return "";
+    }
+
+    MidiInstrument::MidiInstrument()
+    {
+        buffer.ensureSize (8192);
+    }
+
+    StudioEngine::StudioEngine()
+    {
+        formats.registerBasicFormats();
+        writerThread.startThread (juce::Thread::Priority::high);
+        trackBuffer.clear();
+        mixBuffer.clear();
+        for (auto& p : masterPeaks)
+            p.store (0.0f);
+    }
+
+    StudioEngine::~StudioEngine()
+    {
+        *alive = false;
+        recordSession.publish (nullptr);
+        arrangement.publish (nullptr);
+        writerThread.stopThread (4000);
+    }
+
+    juce::Colour StudioEngine::colourForIndex (int index)
+    {
+        static const juce::uint32 palette[] = { 0xffd08a2e, 0xff3f8f86, 0xffb04a3a, 0xff6d8a3a,
+                                                0xff7a5aa0, 0xff3a6aa0, 0xffb8892a, 0xff8a4a6a };
+        return juce::Colour (palette[static_cast<size_t> (index) % std::size (palette)]);
+    }
+
+    // =====================================================================================
+    // Dispositivo
+    // =====================================================================================
+    void StudioEngine::prepare (double sr, int bs, int inLatency, int outLatency)
+    {
+        const juce::ScopedLock sl (prepareLock);
+
+        sampleRate.store (sr);
+        blockSize.store (bs);
+        inputLatency.store (std::max (0, inLatency));
+        outputLatency.store (std::max (0, outLatency));
+
+        clickAccent = dsp::synthesiseClick (dsp::ClickSound::Woodblock, dsp::ClickType::Accent, sr);
+        clickBeat = dsp::synthesiseClick (dsp::ClickSound::Woodblock, dsp::ClickType::Beat, sr);
+        clickVoice = nullptr;
+        clickVoicePos = 0;
+
+        for (auto& t : tracks)
+        {
+            t.chain->prepare (sr, std::min (bs > 0 ? bs : maxChunk, maxChunk));
+            if (t.instrument != nullptr)
+                t.instrument->host.prepare (sr, maxChunk);
+        }
+        masterChain->prepare (sr, std::min (bs > 0 ? bs : maxChunk, maxChunk));
+        meter.prepare (sr);
+
+        masterGain = masterVolume.load();
+        running.store (true);
+    }
+
+    void StudioEngine::deviceStopped()
+    {
+        running.store (false);
+        playing.store (false);
+    }
+
+    float StudioEngine::consumeMasterPeak (int channel) noexcept
+    {
+        return juce::isPositiveAndBelow (channel, 2) ? masterPeaks[static_cast<size_t> (channel)].exchange (0.0f) : 0.0f;
+    }
+
+    // =====================================================================================
+    // Hilo de audio
+    // =====================================================================================
+    StudioEngine::Transport StudioEngine::beginBlock() noexcept
+    {
+        switch (static_cast<Command> (command.exchange (static_cast<int> (Command::none))))
+        {
+            case Command::play:
+                meterReset.store (true);
+                position.store (commandPosition.load());
+                recordingActive = commandRecord.load();
+                clickVoice = nullptr;
+                playing.store (true);
+                break;
+            case Command::stop:
+                playing.store (false);
+                position.store (commandPosition.load());
+                recordingActive = false;
+                clickVoice = nullptr;
+                break;
+            case Command::locate:
+                position.store (commandPosition.load());
+                break;
+            case Command::none:
+                break;
+        }
+        return { playing.load() && ! suspended.load(), position.load(), tempo.load() };
+    }
+
+    int StudioEngine::process (const float* const* inputs, int numInputs, const LiveSources& live,
+                               float* const* outputs, int numOutputs, int numSamples) noexcept
+    {
+        processing.store (true, std::memory_order_seq_cst);
+        if (suspended.load (std::memory_order_seq_cst))
+        {
+            processing.store (false, std::memory_order_seq_cst);
+            return 0;
+        }
+
+        const RtPublisher<Arrangement>::Reader arr (arrangement);
+        const RtPublisher<RecordSession>::Reader session (recordSession);
+        const bool isPlaying = playing.load();
+        std::int64_t pos = position.load();
+        int used = 0;
+
+        // Bucle: solo al reproducir (al grabar se graba de corrido)
+        const auto ls = loopStart.load(), le = loopEnd.load();
+        const bool looping = isPlaying && ! recordingActive && loopEnabled.load() && le - ls >= minClipLength;
+
+        for (int offset = 0; offset < numSamples;)
+        {
+            int n = std::min (maxChunk, numSamples - offset);
+            if (looping && pos < le && pos + n > le)
+                n = static_cast<int> (le - pos);
+            float* left = mixBuffer.getWritePointer (0);
+            float* right = mixBuffer.getWritePointer (1);
+            juce::FloatVectorOperations::clear (left, n);
+            juce::FloatVectorOperations::clear (right, n);
+
+            const LiveSources chunk {
+                live.instrumentLeft != nullptr ? live.instrumentLeft + offset : nullptr,
+                live.instrumentRight != nullptr ? live.instrumentRight + offset : nullptr,
+                live.drumsLeft != nullptr ? live.drumsLeft + offset : nullptr,
+                live.drumsRight != nullptr ? live.drumsRight + offset : nullptr,
+                offset == 0 ? live.midi : nullptr      // el MIDI del bloque llega con posición 0
+            };
+            processChunk (arr.get(), session.get(), inputs, numInputs, offset, chunk,
+                          left, right, n, pos, isPlaying, false, used);
+            masterChain->process (left, right, n);
+
+            const float target = masterVolume.load();
+            mixBuffer.applyGainRamp (0, n, masterGain, target);
+            masterGain = target;
+
+            // Sonoridad de lo que sale (sin el metrónomo)
+            if (meterReset.exchange (false))
+                meter.reset();
+            meter.process (left, right, n);
+
+            raisePeak (masterPeaks[0], peakOf (left, n));
+            raisePeak (masterPeaks[1], peakOf (right, n));
+
+            if (numOutputs == 1 && outputs[0] != nullptr)
+            {
+                juce::FloatVectorOperations::addWithMultiply (outputs[0] + offset, left, 0.5f, n);
+                juce::FloatVectorOperations::addWithMultiply (outputs[0] + offset, right, 0.5f, n);
+            }
+            else
+            {
+                if (numOutputs > 0 && outputs[0] != nullptr) juce::FloatVectorOperations::add (outputs[0] + offset, left, n);
+                if (numOutputs > 1 && outputs[1] != nullptr) juce::FloatVectorOperations::add (outputs[1] + offset, right, n);
+            }
+
+            if (isPlaying)
+            {
+                renderClick (outputs, numOutputs, offset, n, pos);
+                pos += n;
+                if (looping && pos == le)
+                    pos = ls;
+            }
+            offset += n;
+        }
+
+        if (isPlaying)
+            position.store (pos);
+
+        loudMomentary.store (meter.momentaryLufs());
+        loudShort.store (meter.shortTermLufs());
+        loudIntegrated.store (meter.integratedLufs());
+        loudPeak.store (meter.truePeakDb());
+
+        processing.store (false, std::memory_order_seq_cst);
+        return used;
+    }
+
+    void StudioEngine::processChunk (const Arrangement* arr, RecordSession* session,
+                                     const float* const* inputs, int numInputs, int inputOffset, const LiveSources& live,
+                                     float* mixLeft, float* mixRight, int n, std::int64_t pos, bool isPlaying,
+                                     bool forExport, int& used) noexcept
+    {
+        if (arr == nullptr)
+            return;
+
+        bool anySolo = false;
+        for (const auto& t : arr->tracks)
+            anySolo = anySolo || t.controls->solo.load();
+
+        float* left = trackBuffer.getWritePointer (0);
+        float* right = trackBuffer.getWritePointer (1);
+
+        auto inputPointer = [&] (int channel) -> const float*
+        {
+            if (inputs == nullptr || ! juce::isPositiveAndBelow (channel, numInputs) || inputs[channel] == nullptr)
+                return nullptr;
+            return inputs[channel] + inputOffset;
+        };
+
+        for (size_t i = 0; i < arr->tracks.size(); ++i)
+        {
+            const auto& t = arr->tracks[i];
+            auto& c = *t.controls;
+            juce::FloatVectorOperations::clear (left, n);
+            juce::FloatVectorOperations::clear (right, n);
+
+            Take* take = (! forExport && session != nullptr && i < session->takes.size()) ? session->takes[i].get() : nullptr;
+            const bool recordingThis = take != nullptr && recordingActive && isPlaying;
+
+            if (t.midi != nullptr)
+            {
+                // Pista MIDI: sus notas y lo que se toca pasan por su propio instrumento
+                processMidiTrack (t, recordingThis ? take : nullptr, live, left, right, n, pos, isPlaying && ! recordingThis, forExport);
+                if (! forExport && c.armed.load())
+                    used |= usedInstrument;     // el teclado suena por la pista, no directo
+            }
+
+            // Tomas grabadas (la pista que se está grabando no reproduce las suyas). Se leen
+            // adelantadas lo que retrasan sus pedales (afinador, plugins...): así suenan en su sitio.
+            if (isPlaying && ! recordingThis && t.midi == nullptr)
+            {
+                const auto readPos = pos + t.chain->latencySamples();
+                // Con bucle, lo que se lee por delante del final del bucle es el principio del bucle
+                const auto ls = loopStart.load(), le = loopEnd.load();
+                const bool wrap = ! forExport && ! recordingActive && loopEnabled.load() && le - ls >= minClipLength && pos < le && readPos + n > le;
+                if (wrap && readPos < le)
+                {
+                    const auto first = static_cast<int> (le - readPos);
+                    readSegments (t, left, right, 0, readPos, first);
+                    readSegments (t, left, right, first, ls, n - first);
+                }
+                else if (wrap)
+                {
+                    readSegments (t, left, right, 0, ls + (readPos - le), n);
+                }
+                else
+                {
+                    readSegments (t, left, right, 0, readPos, n);
+                }
+            }
+
+            // Entrada en directo
+            const float* liveLeft = nullptr;
+            const float* liveRight = nullptr;
+            if (! forExport)
+            {
+                if (t.source == TrackSource::input)
+                {
+                    liveLeft = inputPointer (t.inputChannel);
+                    liveRight = t.stereoInput ? inputPointer (t.inputChannel + 1) : liveLeft;
+                    if (liveRight == nullptr)
+                        liveRight = liveLeft;
+                }
+                else if (t.source == TrackSource::instrument && live.instrumentLeft != nullptr && c.armed.load())
+                {
+                    liveLeft = live.instrumentLeft;
+                    liveRight = live.instrumentRight != nullptr ? live.instrumentRight : live.instrumentLeft;
+                }
+                else if (t.source == TrackSource::drums && live.drumsLeft != nullptr && c.armed.load())
+                {
+                    liveLeft = live.drumsLeft;
+                    liveRight = live.drumsRight != nullptr ? live.drumsRight : live.drumsLeft;
+                }
+            }
+
+            // Medidor de entrada: con la pista armada se ve lo que se va a grabar (antes de fader y efectos)
+            if (liveLeft != nullptr && c.armed.load() && ! forExport)
+                raisePeak (c.inputPeak, std::max (peakOf (liveLeft, n), peakOf (liveRight, n)));
+
+            if (liveLeft != nullptr && c.armed.load() && c.monitor.load())
+            {
+                juce::FloatVectorOperations::add (left, liveLeft, n);
+                juce::FloatVectorOperations::add (right, liveRight, n);
+            }
+
+            // Armada: el instrumento o la caja suenan solo a través de la pista
+            if (t.source == TrackSource::instrument && liveLeft != nullptr)
+                used |= usedInstrument;
+            if (t.source == TrackSource::drums && liveLeft != nullptr)
+                used |= usedDrums;
+
+            // Grabación (en seco, antes de los efectos)
+            if (recordingThis && session != nullptr && take->writer != nullptr && t.midi == nullptr)
+            {
+                const auto startIndex = static_cast<int> (std::clamp<std::int64_t> (session->recordStart - pos, 0, n));
+                const int count = n - startIndex;
+                if (count > 0)
+                {
+                    const float* channelData[2] = {
+                        liveLeft != nullptr ? liveLeft + startIndex : zeroBlock.data(),
+                        liveRight != nullptr ? liveRight + startIndex : zeroBlock.data()
+                    };   // sin señal (canal desaparecido): silencio, para no desalinear la toma
+
+                    if (take->writer->write (channelData, count))
+                        take->written.fetch_add (count);
+                    else
+                        take->overflow.store (true);
+                }
+            }
+
+            t.chain->process (left, right, n);
+
+            // Volumen, panorama, silencio y solo
+            float targetL = 0.0f, targetR = 0.0f;
+            if (! c.mute.load() && (! anySolo || c.solo.load()))
+            {
+                const float vol = c.volume.load();
+                const float pan = c.pan.load();
+                targetL = vol * (pan <= 0.0f ? 1.0f : 1.0f - pan);
+                targetR = vol * (pan >= 0.0f ? 1.0f : 1.0f + pan);
+            }
+            trackBuffer.applyGainRamp (0, 0, n, c.gainLeft, targetL);
+            trackBuffer.applyGainRamp (1, 0, n, c.gainRight, targetR);
+            c.gainLeft = targetL;
+            c.gainRight = targetR;
+
+            if (! forExport)
+            {
+                raisePeak (c.peakLeft, peakOf (left, n));
+                raisePeak (c.peakRight, peakOf (right, n));
+            }
+
+            juce::FloatVectorOperations::add (mixLeft, left, n);
+            juce::FloatVectorOperations::add (mixRight, right, n);
+        }
+    }
+
+    void StudioEngine::readSegments (const RtTrack& t, float* left, float* right, int destOffset,
+                                     std::int64_t readPos, int n) noexcept
+    {
+        for (const auto& s : t.segments)
+        {
+            const auto from = std::max (readPos, s.start);
+            const auto to = std::min (readPos + n, s.start + s.length);
+            if (from >= to)
+                continue;
+
+            if (s.clip->isMidi())
+                continue;
+            const auto count = static_cast<int> (to - from);
+            const auto dest = destOffset + static_cast<int> (from - readPos);
+            const auto src = static_cast<int> (s.offset + (from - s.start));
+            const auto& audio = s.clip->audio;
+            const float* l = audio.getReadPointer (0, src);
+            const float* r = audio.getReadPointer (audio.getNumChannels() > 1 ? 1 : 0, src);
+
+            // Fundidos: solo se calculan muestra a muestra en sus zonas
+            const auto inClip = from - s.placed.start;
+            const bool inFade = (s.placed.fadeIn > 0 && inClip < s.placed.fadeIn)
+                             || (s.placed.fadeOut > 0 && inClip + count > s.placed.length - s.placed.fadeOut);
+            if (! inFade)
+            {
+                juce::FloatVectorOperations::addWithMultiply (left + dest, l, s.gain, count);
+                juce::FloatVectorOperations::addWithMultiply (right + dest, r, s.gain, count);
+                continue;
+            }
+            for (int i = 0; i < count; ++i)
+            {
+                const float g = clipGainAt (s.placed, inClip + i);
+                left[dest + i] += l[i] * g;
+                right[dest + i] += r[i] * g;
+            }
+        }
+    }
+
+    void StudioEngine::addScheduledMidi (const RtTrack& t, juce::MidiBuffer& buffer, int destOffset, std::int64_t readPos, int n) noexcept
+    {
+        auto& mi = *t.midi;
+        const int channel = mi.drumChannel.load() ? 9 : 0;
+        const auto& ev = t.midiEvents;
+        auto it = std::lower_bound (ev.begin(), ev.end(), readPos, [] (const ScheduledMidi& e, std::int64_t p) { return e.position < p; });
+        for (; it != ev.end() && it->position < readPos + n; ++it)
+        {
+            const bool on = (it->status & 0xf0) == 0x90;
+            const std::uint8_t bytes[3] = { static_cast<std::uint8_t> ((it->status & 0xf0) | channel), it->data1, it->data2 };
+            buffer.addEvent (bytes, 3, destOffset + static_cast<int> (it->position - readPos));
+            mi.sounding[it->data1 & 0x7f] = on;
+        }
+    }
+
+    void StudioEngine::processMidiTrack (const RtTrack& t, Take* take, const LiveSources& live, float* left, float* right, int n,
+                                         std::int64_t pos, bool playClips, bool forExport) noexcept
+    {
+        auto& mi = *t.midi;
+        auto& buffer = mi.buffer;
+        buffer.clear();
+        const int channel = mi.drumChannel.load() ? 9 : 0;
+        auto addMessage = [&buffer, channel] (std::uint8_t status, std::uint8_t d1, std::uint8_t d2, int sample)
+        {
+            const auto type = static_cast<std::uint8_t> (status & 0xf0);
+            if (type < 0x80 || type == 0xf0)
+                return;                                   // solo mensajes de canal
+            const std::uint8_t bytes[3] = { static_cast<std::uint8_t> (type | channel), d1, d2 };
+            buffer.addEvent (bytes, (type == 0xc0 || type == 0xd0) ? 2 : 3, sample);
+        };
+
+        // Al parar o saltar, se apagan las notas de las tomas que seguían sonando
+        if (! playClips || pos != mi.expectedPosition)
+            for (int p = 0; p < 128; ++p)
+                if (mi.sounding[static_cast<size_t> (p)])
+                {
+                    addMessage (0x80, static_cast<std::uint8_t> (p), 0, 0);
+                    mi.sounding[static_cast<size_t> (p)] = false;
+                }
+
+        if (playClips)
+        {
+            // Adelantadas lo que retrasan los pedales, como el audio. Con bucle, no se lee más allá del final:
+            // al volver al principio se apaga todo y se sigue desde allí.
+            const auto readPos = pos + t.chain->latencySamples();
+            int count = n;
+            const auto ls = loopStart.load(), le = loopEnd.load();
+            if (! forExport && ! recordingActive && loopEnabled.load() && le - ls >= minClipLength && pos < le)
+                count = static_cast<int> (std::clamp<std::int64_t> (le - readPos, 0, n));
+            if (count > 0)
+                addScheduledMidi (t, buffer, 0, readPos, count);
+            mi.expectedPosition = pos + n;
+        }
+        else
+        {
+            mi.expectedPosition = -1;
+        }
+
+        if (! forExport)
+        {
+            // Teclados (armada): suena si se escucha la entrada y se graba si toca
+            if (live.midi != nullptr && t.controls->armed.load())
+                for (const auto meta : *live.midi)
+                {
+                    const auto* d = meta.data;
+                    if (meta.numBytes < 1)
+                        continue;
+                    const std::uint8_t d1 = meta.numBytes > 1 ? d[1] : 0, d2 = meta.numBytes > 2 ? d[2] : 0;
+                    if (t.controls->monitor.load() || take != nullptr)
+                        addMessage (d[0], d1, d2, std::clamp (meta.samplePosition, 0, n - 1));
+                    if (take != nullptr)
+                    {
+                        const auto index = take->midiCount.load (std::memory_order_relaxed);
+                        if (index < take->midiMessages.size())
+                        {
+                            take->midiMessages[index] = { pos + meta.samplePosition, d[0], d1, d2 };
+                            take->midiCount.store (index + 1, std::memory_order_release);
+                        }
+                        else
+                        {
+                            take->overflow.store (true);
+                        }
+                    }
+                }
+            // Notas de la interfaz
+            mi.notes.popAll ([&] (const midi::MidiEvent& e)
+            {
+                if (e.size >= 1)
+                    addMessage (e.data[0], e.size > 1 ? e.data[1] : 0, e.size > 2 ? e.data[2] : 0, 0);
+            });
+        }
+        if (take != nullptr)
+            take->lastPosition.store (pos + n);
+
+        float* channels[2] = { left, right };
+        mi.host.process (channels, 2, n, buffer);
+    }
+
+    void StudioEngine::renderClick (float* const* outputs, int numOutputs, int offset, int n, std::int64_t pos) noexcept
+    {
+        const double sr = sampleRate.load();
+        if (sr <= 0.0 || clickAccent.empty())
+            return;
+
+        const bool always = clickEnabled.load();
+        const auto countInEnd = recordingActive ? recordStartPos.load() : playStart.load();
+
+        std::array<std::pair<int, bool>, 16> hits {};
+        int numHits = 0;
+        forEachBeat (pos, n, sr, tempo.load(), beatsPerBar.load(), [&] (int beatOffset, bool barStart)
+        {
+            const bool inCountIn = pos + beatOffset < countInEnd;
+            if ((always || inCountIn) && numHits < static_cast<int> (hits.size()))
+                hits[static_cast<size_t> (numHits++)] = { beatOffset, barStart };
+        });
+
+        const float volume = clickVolume.load();
+        int hitIndex = 0;
+        for (int i = 0; i < n; ++i)
+        {
+            if (hitIndex < numHits && hits[static_cast<size_t> (hitIndex)].first == i)
+            {
+                clickVoice = hits[static_cast<size_t> (hitIndex)].second ? &clickAccent : &clickBeat;
+                clickVoicePos = 0;
+                ++hitIndex;
+            }
+
+            if (clickVoice == nullptr)
+            {
+                if (hitIndex >= numHits)
+                    break;
+                continue;
+            }
+
+            const float v = (*clickVoice)[static_cast<size_t> (clickVoicePos)] * volume;
+            for (int ch = 0; ch < std::min (2, numOutputs); ++ch)
+                if (outputs[ch] != nullptr)
+                    outputs[ch][offset + i] += v;
+
+            if (++clickVoicePos >= static_cast<int> (clickVoice->size()))
+                clickVoice = nullptr;
+        }
+    }
+
+    StudioEngine::LoudnessReading StudioEngine::getLoudness() const noexcept
+    {
+        return { loudMomentary.load(), loudShort.load(), loudIntegrated.load(), loudPeak.load() };
+    }
+
+    void StudioEngine::loadMasterPreset (const juce::XmlElement& chainXml)
+    {
+        if (exporting.load())
+            return;
+        masterChain->clear();
+        auto pending = masterChain->restoreBuiltins (chainXml);
+        if (! pending.empty())
+            restorePlugins (masterId, std::move (pending));
+        dirty = true;
+        sendChangeMessage();
+    }
+
+    // =====================================================================================
+    // Pistas
+    // =====================================================================================
+    void StudioEngine::rebuildArrangement()
+    {
+        auto a = std::make_unique<Arrangement>();
+        a->tracks.reserve (tracks.size());
+
+        for (const auto& t : tracks)
+        {
+            RtTrack rt { t.id, t.source, t.inputChannel, t.stereoInput, t.controls.get(), t.chain.get(), {}, nullptr, {} };
+            const bool midiTrack = t.isMidi() && t.instrument != nullptr;
+            if (midiTrack)
+                rt.midi = t.instrument.get();
+
+            // Solo las tomas cuyo audio está cargado y cuyo tramo cabe en él
+            std::vector<PlacedClip> valid;
+            for (const auto& tc : t.clips)
+                if (auto it = clips.find (tc.clipId); it != clips.end() && tc.length > 0 && tc.offset >= 0
+                                                       && tc.offset + tc.length <= it->second->length()
+                                                       && it->second->isMidi() == midiTrack)
+                    valid.push_back (tc);
+
+            for (const auto& seg : resolveOverlaps (placementsOf (valid)))
+            {
+                const auto& clip = clips.at (seg.clipId);
+                const auto& placed = valid[static_cast<size_t> (seg.placement)];
+                rt.segments.push_back ({ seg.start, seg.length, seg.sourceOffset, clip.get(), placed,
+                                         std::pow (10.0f, placed.gainDb / 20.0f) });
+                a->clips.push_back (clip);
+                // Notas: la ganancia de la toma cambia la fuerza (±12 dB ≈ x4 / x0,25)
+                if (midiTrack && clip->isMidi())
+                    appendSegmentEvents (rt.midiEvents, *clip->midi, clip->sampleRate, seg.start, seg.sourceOffset, seg.length, 0,
+                                         std::pow (10.0f, placed.gainDb / 20.0f));
+            }
+            sortScheduled (rt.midiEvents);
+            if (midiTrack)
+                a->instruments.push_back (t.instrument);
+
+            a->controls.push_back (t.controls);
+            a->chains.push_back (t.chain);
+            a->tracks.push_back (std::move (rt));
+        }
+
+        arrangement.publish (std::move (a));
+    }
+
+    int StudioEngine::addTrack (const juce::String& name, TrackSource source, int inputChannel, bool stereo)
+    {
+        if (! hasProject() || structureLocked() || getNumTracks() >= maxTracks)
+            return -1;
+
+        pushUndo (u ("Añadir pista"));
+        Track t;
+        t.id = ++lastTrackId;
+        t.name = name.isNotEmpty() ? name : u ("Pista ") + juce::String (t.id);
+        t.colour = colourForIndex (getNumTracks());
+        t.source = source;
+        t.inputChannel = std::max (0, inputChannel);
+        t.stereoInput = stereo;
+        if (sampleRate.load() > 0.0)
+            t.chain->prepare (sampleRate.load(), std::min (blockSize.load(), maxChunk));
+        if (source == TrackSource::midi)
+            t.instrument = createMidiInstrument();
+
+        {
+            const juce::ScopedLock sl (prepareLock);
+            tracks.push_back (std::move (t));
+        }
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        return getNumTracks() - 1;
+    }
+
+    void StudioEngine::removeTrack (int index)
+    {
+        if (! juce::isPositiveAndBelow (index, getNumTracks()) || structureLocked())
+            return;
+
+        pushUndo (u ("Quitar pista"));
+        {
+            const juce::ScopedLock sl (prepareLock);
+            tracks.erase (tracks.begin() + index);
+        }
+        rebuildArrangement();       // tras esto el audio ya no usa la pista
+        // El audio de sus tomas sigue en memoria y en la carpeta Audio: se puede deshacer.
+
+        dirty = true;
+        sendChangeMessage();
+    }
+
+    void StudioEngine::moveTrack (int from, int to)
+    {
+        if (! juce::isPositiveAndBelow (from, getNumTracks()) || structureLocked())
+            return;
+        to = juce::jlimit (0, getNumTracks() - 1, to);
+        if (from == to)
+            return;
+        pushUndo (u ("Mover pista"));
+        {
+            const juce::ScopedLock sl (prepareLock);
+            auto t = std::move (tracks[static_cast<size_t> (from)]);
+            tracks.erase (tracks.begin() + from);
+            tracks.insert (tracks.begin() + to, std::move (t));
+        }
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+    }
+
+    void StudioEngine::setTrackName (int index, const juce::String& name)
+    {
+        if (! juce::isPositiveAndBelow (index, getNumTracks()) || name.trim().isEmpty())
+            return;
+        if (tracks[static_cast<size_t> (index)].name == name.trim().substring (0, 60))
+            return;
+        pushUndo (u ("Cambiar el nombre de la pista"));
+        tracks[static_cast<size_t> (index)].name = name.trim().substring (0, 60);
+        dirty = true;
+        sendChangeMessage();
+    }
+
+    void StudioEngine::setTrackColour (int index, juce::Colour colour)
+    {
+        if (! juce::isPositiveAndBelow (index, getNumTracks()))
+            return;
+        tracks[static_cast<size_t> (index)].colour = colour;
+        dirty = true;
+        sendChangeMessage();
+    }
+
+    void StudioEngine::setTrackSource (int index, TrackSource source, int inputChannel, bool stereo)
+    {
+        if (! juce::isPositiveAndBelow (index, getNumTracks()) || structureLocked())
+            return;
+        auto& current = tracks[static_cast<size_t> (index)];
+        // Una pista con tomas no cambia entre audio y MIDI (sus tomas dejarían de sonar)
+        if ((source == TrackSource::midi) != current.isMidi() && ! current.clips.empty())
+            return;
+        pushUndo (u ("Cambiar la entrada de la pista"));
+        auto& t = tracks[static_cast<size_t> (index)];
+        if (source == TrackSource::midi && t.instrument == nullptr)
+            t.instrument = createMidiInstrument();
+        else if (source != TrackSource::midi)
+            t.instrument.reset();
+        t.source = source;
+        t.inputChannel = std::max (0, inputChannel);
+        t.stereoInput = stereo;
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+    }
+
+    void StudioEngine::loadChainPreset (int trackIndex, const juce::XmlElement& chainXml)
+    {
+        if (! juce::isPositiveAndBelow (trackIndex, getNumTracks()) || exporting.load())
+            return;
+        auto& chain = *tracks[static_cast<size_t> (trackIndex)].chain;
+        chain.clear();
+        auto pending = chain.restoreBuiltins (chainXml);
+        if (! pending.empty())
+            restorePlugins (tracks[static_cast<size_t> (trackIndex)].id, std::move (pending));
+        dirty = true;
+        sendChangeMessage();
+    }
+
+    // =====================================================================================
+    // Tomas
+    // =====================================================================================
+    std::shared_ptr<const ClipData> StudioEngine::getClip (int clipId) const
+    {
+        const auto it = clips.find (clipId);
+        return it != clips.end() ? it->second : nullptr;
+    }
+
+    void StudioEngine::moveClip (int trackIndex, int clipIndex, std::int64_t newStart)
+    {
+        if (! juce::isPositiveAndBelow (trackIndex, getNumTracks()) || structureLocked())
+            return;
+        auto& t = tracks[static_cast<size_t> (trackIndex)];
+        if (! juce::isPositiveAndBelow (clipIndex, static_cast<int> (t.clips.size())))
+            return;
+
+        // La toma movida pasa a ser la más reciente (queda por encima de las demás).
+        pushUndo (u ("Mover toma"));
+        auto clip = t.clips[static_cast<size_t> (clipIndex)];
+        clip.start = std::max<std::int64_t> (0, newStart);
+        t.clips.erase (t.clips.begin() + clipIndex);
+        t.clips.push_back (clip);
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+    }
+
+    void StudioEngine::deleteClip (int trackIndex, int clipIndex)
+    {
+        if (! juce::isPositiveAndBelow (trackIndex, getNumTracks()) || structureLocked())
+            return;
+        auto& t = tracks[static_cast<size_t> (trackIndex)];
+        if (! juce::isPositiveAndBelow (clipIndex, static_cast<int> (t.clips.size())))
+            return;
+        pushUndo (u ("Borrar toma"));
+        t.clips.erase (t.clips.begin() + clipIndex);
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+    }
+
+    Track* StudioEngine::trackForEdit (int trackIndex, int clipIndex)
+    {
+        if (! juce::isPositiveAndBelow (trackIndex, getNumTracks()) || structureLocked())
+            return nullptr;
+        auto& t = tracks[static_cast<size_t> (trackIndex)];
+        return juce::isPositiveAndBelow (clipIndex, static_cast<int> (t.clips.size())) ? &t : nullptr;
+    }
+
+    std::int64_t StudioEngine::getClipSourceLength (int clipId) const
+    {
+        const auto it = clips.find (clipId);
+        return it != clips.end() ? it->second->length() : 0;
+    }
+
+    juce::String StudioEngine::replaceClipAudio (int trackIndex, int clipId, const juce::AudioBuffer<float>& audio,
+                                                 const juce::String& nameSuffix, const juce::String& undoDescription,
+                                                 int* newClipId, juce::File* newFile)
+    {
+        if (! hasProject() || ! juce::isPositiveAndBelow (trackIndex, getNumTracks()))
+            return u ("No hay ninguna pista.");
+        if (structureLocked())
+            return u ("No se puede cambiar mientras se graba o se exporta.");
+        const auto old = clips.find (clipId);
+        if (old == clips.end())
+            return u ("La toma ya no existe.");
+        if (old->second->isMidi())
+            return u ("Es una toma MIDI: sus notas se editan en el piano roll.");
+        if (audio.getNumSamples() != old->second->audio.getNumSamples())
+            return u ("El audio nuevo no tiene la misma duración que la toma.");
+
+        const double sr = old->second->sampleRate > 0.0 ? old->second->sampleRate : clipsSampleRate;
+        // Nombre: el de la toma sin su fecha (-AAAAMMDD-HHMMSS) ni el sufijo anterior, más el nuevo
+        auto base = old->second->file.getFileNameWithoutExtension();
+        if (base.length() > 16 && base[base.length() - 16] == '-' && base[base.length() - 7] == '-'
+            && base.substring (base.length() - 15).removeCharacters ("-").containsOnly ("0123456789"))
+            base = base.dropLastCharacters (16);
+        if (nameSuffix.isNotEmpty() && base.endsWith (nameSuffix))
+            base = base.dropLastCharacters (nameSuffix.length());
+        const auto file = uniqueAudioFile (base + nameSuffix);
+        if (auto error = writeWav (file, audio, sr); error.isNotEmpty())
+            return error;
+
+        auto clip = std::make_shared<ClipData>();
+        clip->id = nextClipId();
+        clip->file = file;
+        clip->sampleRate = sr;
+        clip->audio = audio;
+        computePeaks (*clip);
+        clips[clip->id] = clip;
+
+        pushUndo (undoDescription);
+        for (auto& tc : tracks[static_cast<size_t> (trackIndex)].clips)
+            if (tc.clipId == clipId)
+                tc.clipId = clip->id;
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        if (newClipId != nullptr)
+            *newClipId = clip->id;
+        if (newFile != nullptr)
+            *newFile = file;
+        return saveProject();   // que el cambio no se pierda si se cierra el programa
+    }
+
+    std::shared_ptr<const ClipData> StudioEngine::loadProjectAudio (const juce::File& file, juce::String& error)
+    {
+        for (const auto& [id, clip] : clips)
+            if (clip->file == file)
+                return clip;
+        if (! hasProject() || ! file.isAChildOf (projectFolder))
+        {
+            error = u ("El archivo no es de este proyecto: ") + file.getFullPathName();
+            return nullptr;
+        }
+        const double sr = clipsSampleRate > 0.0 ? clipsSampleRate : (sampleRate.load() > 0.0 ? sampleRate.load() : 48000.0);
+        return loadClip (formats, file, sr, 0, error);
+    }
+
+    bool StudioEngine::splitClip (int trackIndex, int clipIndex, std::int64_t at)
+    {
+        auto* t = trackForEdit (trackIndex, clipIndex);
+        if (t == nullptr)
+            return false;
+        PlacedClip left, right;
+        if (! studio::splitClip (t->clips[static_cast<size_t> (clipIndex)], at, left, right))
+            return false;
+        pushUndo (u ("Dividir toma"));
+        // Los dos trozos quedan en el mismo sitio de la pila (siguen tapando lo mismo)
+        t->clips[static_cast<size_t> (clipIndex)] = left;
+        t->clips.insert (t->clips.begin() + clipIndex + 1, right);
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        return true;
+    }
+
+    void StudioEngine::setClipEdit (int trackIndex, int clipIndex, const TrackClip& edited, const juce::String& description)
+    {
+        auto* t = trackForEdit (trackIndex, clipIndex);
+        if (t == nullptr)
+            return;
+        auto& current = t->clips[static_cast<size_t> (clipIndex)];
+        const auto sourceLength = getClipSourceLength (current.clipId);
+        TrackClip c = edited;
+        c.clipId = current.clipId;     // la toma no cambia de audio
+        c.start = std::max<std::int64_t> (0, c.start);
+        c.offset = std::clamp<std::int64_t> (c.offset, 0, std::max<std::int64_t> (0, sourceLength - minClipLength));
+        c.length = std::clamp<std::int64_t> (c.length, std::min (minClipLength, sourceLength - c.offset), sourceLength - c.offset);
+        c = clampFades (c);
+        if (c == current)
+            return;
+        pushUndo (description);
+        current = c;
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+    }
+
+    bool StudioEngine::useTakeForRange (int trackIndex, int clipIndex, std::int64_t from, std::int64_t to)
+    {
+        auto* t = trackForEdit (trackIndex, clipIndex);
+        if (t == nullptr)
+            return false;
+        auto edited = t->clips;
+        if (! promoteRange (edited, clipIndex, from, to))
+            return false;
+        pushUndo (u ("Elegir toma"));
+        t->clips = std::move (edited);
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        return true;
+    }
+
+    // ------------------------------------------------------------------------------------
+    std::int64_t StudioEngine::edgeFadeSamples() const noexcept
+    {
+        const double sr = clipsSampleRate > 0.0 ? clipsSampleRate : (sampleRate.load() > 0.0 ? sampleRate.load() : 48000.0);
+        return static_cast<std::int64_t> (std::lround (sr * 0.002));
+    }
+
+    StudioEngine::Clipboard StudioEngine::copyRange (int firstTrack, int lastTrack, std::int64_t from, std::int64_t to) const
+    {
+        Clipboard c;
+        if (to <= from || getNumTracks() == 0)
+            return c;
+        firstTrack = juce::jlimit (0, getNumTracks() - 1, firstTrack);
+        lastTrack = juce::jlimit (firstTrack, getNumTracks() - 1, lastTrack);
+        c.length = to - from;
+        for (int t = firstTrack; t <= lastTrack; ++t)
+            c.tracks.push_back (extractRange (tracks[static_cast<size_t> (t)].clips, from, to, edgeFadeSamples()));
+        return c;
+    }
+
+    StudioEngine::Clipboard StudioEngine::copyClip (int trackIndex, int clipIndex) const
+    {
+        Clipboard c;
+        if (! juce::isPositiveAndBelow (trackIndex, getNumTracks()))
+            return c;
+        const auto& t = tracks[static_cast<size_t> (trackIndex)];
+        if (! juce::isPositiveAndBelow (clipIndex, static_cast<int> (t.clips.size())))
+            return c;
+        auto clip = t.clips[static_cast<size_t> (clipIndex)];
+        clip.start = 0;
+        c.length = clip.length;
+        c.tracks.push_back ({ clip });
+        return c;
+    }
+
+    bool StudioEngine::eraseRange (int firstTrack, int lastTrack, std::int64_t from, std::int64_t to, const juce::String& description)
+    {
+        if (to <= from || structureLocked() || getNumTracks() == 0)
+            return false;
+        firstTrack = juce::jlimit (0, getNumTracks() - 1, firstTrack);
+        lastTrack = juce::jlimit (firstTrack, getNumTracks() - 1, lastTrack);
+        pushUndo (description);
+        for (int t = firstTrack; t <= lastTrack; ++t)
+            studio::eraseRange (tracks[static_cast<size_t> (t)].clips, from, to, edgeFadeSamples());
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        return true;
+    }
+
+    bool StudioEngine::paste (const Clipboard& c, int firstTrack, std::int64_t at, const juce::String& description)
+    {
+        if (c.isEmpty() || structureLocked() || ! hasProject())
+            return false;
+        for (const auto& pieces : c.tracks)
+            for (const auto& p : pieces)
+                if (clips.find (p.clipId) == clips.end())
+                    return false;     // de otro proyecto
+        firstTrack = std::max (0, firstTrack);
+        pushUndo (description);
+        auto isMidiPiece = [this] (const TrackClip& p) { return clips.at (p.clipId)->isMidi(); };
+        // Pistas que falten (solo reproducen; MIDI si lo copiado es MIDI)
+        while (getNumTracks() < firstTrack + static_cast<int> (c.tracks.size()) && getNumTracks() < maxTracks)
+        {
+            const auto& pieces = c.tracks[static_cast<size_t> (getNumTracks() - firstTrack)];
+            const bool midiPieces = ! pieces.empty() && std::all_of (pieces.begin(), pieces.end(), isMidiPiece);
+            Track t;
+            t.id = ++lastTrackId;
+            t.name = u ("Pista ") + juce::String (t.id);
+            t.colour = colourForIndex (getNumTracks());
+            t.source = midiPieces ? TrackSource::midi : TrackSource::none;
+            if (sampleRate.load() > 0.0)
+                t.chain->prepare (sampleRate.load(), std::min (blockSize.load(), maxChunk));
+            if (midiPieces)
+                t.instrument = createMidiInstrument();
+            const juce::ScopedLock sl (prepareLock);
+            tracks.push_back (std::move (t));
+        }
+        for (size_t k = 0; k < c.tracks.size(); ++k)
+        {
+            const int t = firstTrack + static_cast<int> (k);
+            if (t >= getNumTracks())
+                break;
+            auto& target = tracks[static_cast<size_t> (t)];
+            // Solo lo que encaja con la pista (audio en pistas de audio, MIDI en las MIDI)
+            std::vector<TrackClip> pieces;
+            for (const auto& p : c.tracks[k])
+                if (isMidiPiece (p) == target.isMidi())
+                    pieces.push_back (p);
+            if (pieces.empty() && ! c.tracks[k].empty())
+                continue;
+            studio::pasteClips (target.clips, pieces, at, c.length, edgeFadeSamples());
+        }
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        return true;
+    }
+
+    bool StudioEngine::removeTime (std::int64_t from, std::int64_t to)
+    {
+        if (to <= from || structureLocked() || getNumTracks() == 0)
+            return false;
+        pushUndo (u ("Quitar tiempo"));
+        for (auto& t : tracks)
+            studio::removeTime (t.clips, from, to, edgeFadeSamples());
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        return true;
+    }
+
+    bool StudioEngine::insertTime (std::int64_t at, std::int64_t length)
+    {
+        if (length <= 0 || structureLocked() || getNumTracks() == 0)
+            return false;
+        pushUndo (u ("Insertar silencio"));
+        for (auto& t : tracks)
+            studio::insertTime (t.clips, std::max<std::int64_t> (0, at), length, edgeFadeSamples());
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        return true;
+    }
+
+    bool StudioEngine::moveClipToTrack (int trackIndex, int clipIndex, int newTrack, std::int64_t newStart)
+    {
+        auto* t = trackForEdit (trackIndex, clipIndex);
+        if (t == nullptr || ! juce::isPositiveAndBelow (newTrack, getNumTracks()))
+            return false;
+        if (newTrack == trackIndex)
+        {
+            moveClip (trackIndex, clipIndex, newStart);
+            return true;
+        }
+        if (tracks[static_cast<size_t> (newTrack)].isMidi() != t->isMidi())
+            return false;           // el MIDI solo va en pistas MIDI y el audio en las de audio
+        pushUndo (u ("Mover toma a otra pista"));
+        auto clip = t->clips[static_cast<size_t> (clipIndex)];
+        t->clips.erase (t->clips.begin() + clipIndex);
+        clip.start = std::max<std::int64_t> (0, newStart);
+        tracks[static_cast<size_t> (newTrack)].clips.push_back (clip);
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        return true;
+    }
+
+    bool StudioEngine::normalizeClip (int trackIndex, int clipIndex, float targetDb)
+    {
+        auto* t = trackForEdit (trackIndex, clipIndex);
+        if (t == nullptr)
+            return false;
+        auto edited = t->clips[static_cast<size_t> (clipIndex)];
+        const auto data = clips.find (edited.clipId);
+        if (data == clips.end() || data->second->isMidi())
+            return false;
+        const auto& audio = data->second->audio;
+        const int from = static_cast<int> (std::clamp<std::int64_t> (edited.offset, 0, audio.getNumSamples()));
+        const int n = static_cast<int> (std::clamp<std::int64_t> (edited.length, 0, audio.getNumSamples() - from));
+        float peak = 0.0f;
+        for (int c = 0; c < audio.getNumChannels(); ++c)
+            peak = std::max (peak, audio.getMagnitude (c, from, n));
+        if (peak <= 1.0e-6f)
+            return false;
+        edited.gainDb = juce::jlimit (minClipGainDb, maxClipGainDb, targetDb - juce::Decibels::gainToDecibels (peak));
+        setClipEdit (trackIndex, clipIndex, edited, u ("Normalizar toma"));
+        return true;
+    }
+
+    juce::String StudioEngine::reverseClip (int trackIndex, int clipIndex)
+    {
+        auto* t = trackForEdit (trackIndex, clipIndex);
+        if (t == nullptr)
+            return u ("No hay ninguna toma seleccionada.");
+        const auto placed = t->clips[static_cast<size_t> (clipIndex)];
+        const auto old = clips.find (placed.clipId);
+        if (old == clips.end())
+            return u ("La toma ya no existe.");
+        if (old->second->isMidi())
+            return u ("Es una toma MIDI: no se le puede dar la vuelta.");
+        juce::AudioBuffer<float> reversed (old->second->audio);
+        reversed.reverse (0, reversed.getNumSamples());
+        const double sr = old->second->sampleRate > 0.0 ? old->second->sampleRate : clipsSampleRate;
+        const auto file = uniqueAudioFile (old->second->file.getFileNameWithoutExtension() + u ("-al-reves"));
+        if (auto error = writeWav (file, reversed, sr); error.isNotEmpty())
+            return error;
+        auto clip = std::make_shared<ClipData>();
+        clip->id = nextClipId();
+        clip->file = file;
+        clip->sampleRate = sr;
+        clip->audio = std::move (reversed);
+        computePeaks (*clip);
+        const auto total = static_cast<std::int64_t> (clip->audio.getNumSamples());
+        clips[clip->id] = clip;
+
+        pushUndo (u ("Dar la vuelta a la toma"));
+        auto& edited = t->clips[static_cast<size_t> (clipIndex)];
+        edited.clipId = clip->id;
+        edited.offset = total - placed.offset - placed.length;
+        std::swap (edited.fadeIn, edited.fadeOut);
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        return saveProject();
+    }
+
+    void StudioEngine::pushUndo (const juce::String& description)
+    {
+        undoStack.push_back ({ description, tracks });
+        if (undoStack.size() > maxUndoSteps)
+            undoStack.erase (undoStack.begin());
+        redoStack.clear();
+    }
+
+    void StudioEngine::restoreSnapshot (std::vector<Track> snapshot)
+    {
+        // Las cadenas de pistas que vuelven (deshacer "quitar pista") se preparan antes de publicarlas
+        const double sr = sampleRate.load();
+        if (sr > 0.0)
+            for (auto& t : snapshot)
+            {
+                const bool live = std::any_of (tracks.begin(), tracks.end(), [&t] (const Track& x) { return x.chain == t.chain; });
+                if (! live)
+                {
+                    t.chain->prepare (sr, std::min (blockSize.load(), maxChunk));
+                    if (t.instrument != nullptr)
+                        t.instrument->host.prepare (sr, maxChunk);
+                }
+            }
+        {
+            const juce::ScopedLock sl (prepareLock);
+            tracks = std::move (snapshot);
+        }
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+    }
+
+    bool StudioEngine::undo()
+    {
+        if (! canUndo())
+            return false;
+        auto step = std::move (undoStack.back());
+        undoStack.pop_back();
+        redoStack.push_back ({ step.description, tracks });
+        restoreSnapshot (std::move (step.tracks));
+        return true;
+    }
+
+    bool StudioEngine::redo()
+    {
+        if (! canRedo())
+            return false;
+        auto step = std::move (redoStack.back());
+        redoStack.pop_back();
+        undoStack.push_back ({ step.description, tracks });
+        restoreSnapshot (std::move (step.tracks));
+        return true;
+    }
+
+    void StudioEngine::setLoopRange (std::int64_t start, std::int64_t end)
+    {
+        start = std::max<std::int64_t> (0, start);
+        end = std::max (end, start);
+        loopStart.store (start);
+        loopEnd.store (end);
+        dirty = true;
+        sendChangeMessage();
+    }
+
+    void StudioEngine::setLoopEnabled (bool enabled)
+    {
+        loopEnabled.store (enabled);
+        dirty = true;
+        sendChangeMessage();
+    }
+
+    juce::String StudioEngine::addRenderedClip (const juce::String& trackName, const juce::AudioBuffer<float>& audio, std::int64_t pos)
+    {
+        if (! hasProject())
+            return u ("Primero crea o abre un proyecto en el Estudio.");
+        if (structureLocked())
+            return u ("No se puede añadir mientras se graba o se exporta.");
+        if (audio.getNumSamples() <= 0)
+            return u ("No hay audio que añadir.");
+        if (getNumTracks() >= maxTracks)
+            return u ("El proyecto ya tiene el máximo de pistas.");
+
+        const double sr = sampleRate.load() > 0.0 ? sampleRate.load() : clipsSampleRate;
+        if (sr <= 0.0)
+            return u ("No hay dispositivo de audio activo.");
+        if (clipsSampleRate > 0.0 && ! clips.empty() && std::abs (clipsSampleRate - sr) > 0.5)
+            return u ("El dispositivo ha cambiado de frecuencia: espera a que se recargue el proyecto.");
+
+        const auto file = uniqueAudioFile (trackName);
+        if (auto error = writeWav (file, audio, sr); error.isNotEmpty())
+            return error;
+
+        auto clip = std::make_shared<ClipData>();
+        clip->id = nextClipId();
+        clip->file = file;
+        clip->sampleRate = sr;
+        clip->audio = audio;
+        computePeaks (*clip);
+
+        const int index = addTrack (trackName, TrackSource::none, 0, false);
+        if (index < 0)
+            return u ("No se pudo crear la pista.");
+        if (clipsSampleRate <= 0.0)
+            clipsSampleRate = sr;
+        clips[clip->id] = clip;
+        TrackClip placed;
+        placed.clipId = clip->id;
+        placed.start = std::max<std::int64_t> (0, pos);
+        placed.length = clip->length();
+        // Pista y toma son un solo paso de deshacer (el de "añadir pista" ya está guardado)
+        tracks[static_cast<size_t> (index)].clips.push_back (placed);
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        return saveProject();
+    }
+
+    std::int64_t StudioEngine::getProjectLength() const
+    {
+        std::int64_t end = 0;
+        for (const auto& t : tracks)
+            for (const auto& tc : t.clips)
+                if (clips.find (tc.clipId) != clips.end())
+                    end = std::max (end, tc.end());
+        return end;
+    }
+
+    juce::File StudioEngine::uniqueAudioFile (const juce::String& baseName) const
+    {
+        const auto stamp = juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S");
+        return audioFolder().getNonexistentChildFile (safeFileName (baseName) + "-" + stamp, ".wav", false);
+    }
+
+    juce::String StudioEngine::importAudio (int trackIndex, const juce::File& file, std::int64_t pos)
+    {
+        if (! hasProject())
+            return u ("Primero crea o abre un proyecto.");
+        if (! juce::isPositiveAndBelow (trackIndex, getNumTracks()))
+            return u ("Elige una pista.");
+        if (structureLocked())
+            return u ("No se puede importar mientras se graba o se exporta.");
+        if (file.hasFileExtension (".mid;.midi;.smf"))
+            return importMidi (trackIndex, file, pos);
+        if (tracks[static_cast<size_t> (trackIndex)].isMidi())
+            return u ("Es una pista MIDI: importa un archivo .mid o pon el audio en una pista de audio.");
+
+        const double sr = sampleRate.load() > 0.0 ? sampleRate.load() : (clipsSampleRate > 0.0 ? clipsSampleRate : 48000.0);
+
+        juce::String error;
+        auto clip = loadClip (formats, file, sr, 0, error);
+        if (clip == nullptr)
+            return error + u ("\nFormatos admitidos: WAV, AIFF, FLAC, OGG") +
+                   u (" (para otros, conviértelo antes con el Conversor).");
+
+        // Copia dentro del proyecto para que sea autónomo
+        const auto dest = uniqueAudioFile (file.getFileNameWithoutExtension());
+        error = writeWav (dest, clip->audio, sr);
+        if (error.isNotEmpty())
+            return error;
+
+        clip->file = dest;
+        clip->id = nextClipId();
+        if (clipsSampleRate <= 0.0)
+            clipsSampleRate = sr;
+        clips[clip->id] = clip;
+        pushUndo (u ("Importar audio"));
+        TrackClip placed;
+        placed.clipId = clip->id;
+        placed.start = std::max<std::int64_t> (0, pos);
+        placed.length = clip->length();
+        tracks[static_cast<size_t> (trackIndex)].clips.push_back (placed);
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        return {};
+    }
+
+    // =====================================================================================
+    // Transporte
+    // =====================================================================================
+    void StudioEngine::play()
+    {
+        if (playing.load() || ! hasProject() || exporting.load())
+            return;
+        const auto start = position.load();
+        playStart.store (start);
+        commandRecord.store (false);
+        commandPosition.store (start);
+        command.store (static_cast<int> (Command::play));
+    }
+
+    juce::String StudioEngine::record()
+    {
+        if (! hasProject())
+            return u ("Primero crea o abre un proyecto.");
+        if (! isDeviceRunning())
+            return u ("No hay dispositivo de audio activo.");
+        if (playing.load() || structureLocked())
+            return u ("Detén la reproducción antes de grabar.");
+
+        const double sr = sampleRate.load();
+        if (clips.empty())
+            clipsSampleRate = sr;
+        if (clipsSampleRate > 0.0 && std::abs (clipsSampleRate - sr) > 0.5)
+            return u ("El dispositivo ha cambiado de frecuencia: espera a que se recargue el proyecto.");
+
+        rebuildArrangement();     // el orden de las tomas debe coincidir con el del audio
+
+        auto session = std::make_unique<RecordSession>();
+        const auto start = position.load();
+        session->recordStart = start;
+
+        const auto offset = static_cast<std::int64_t> (latencyOffsetMs.load() * 0.001 * sr);
+        int armedCount = 0;
+
+        for (const auto& t : tracks)
+        {
+            std::unique_ptr<Take> take;
+            if (t.controls->armed.load() && t.source != TrackSource::none)
+            {
+                take = std::make_unique<Take>();
+                take->trackId = t.id;
+                take->source = t.source;
+                if (t.isMidi())
+                {
+                    // MIDI: los mensajes se guardan en memoria (el audio no reserva) y se pasan a notas al parar.
+                    // Quien toca reacciona a lo que oye: se resta la latencia de salida.
+                    take->midiMessages.resize (1u << 17);
+                    take->latency = outputLatency.load();
+                    take->lastPosition.store (start);
+                    ++armedCount;
+                    session->takes.push_back (std::move (take));
+                    continue;
+                }
+                take->channels = (t.source == TrackSource::input && ! t.stereoInput) ? 1 : 2;
+                take->file = uniqueAudioFile (t.name);
+                // Entrada: lo que se toca llega tarde (entrada + salida). Instrumento: quien toca
+                // reacciona a lo que oye (salida). Caja de ritmos: va alineada con el estudio.
+                take->latency = t.source == TrackSource::drums      ? 0
+                              : t.source == TrackSource::instrument ? outputLatency.load()
+                                                                    : inputLatency.load() + outputLatency.load() + offset;
+
+                auto writer = createWavWriter (take->file, sr, take->channels);
+                if (writer == nullptr)
+                    return u ("No se puede crear el archivo de la toma en ") + audioFolder().getFullPathName();
+
+                take->writer = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (
+                    writer.release(), writerThread, static_cast<int> (sr * 4.0));
+                ++armedCount;
+            }
+            session->takes.push_back (std::move (take));
+        }
+
+        if (armedCount == 0)
+            return u ("Arma al menos una pista con entrada, instrumento o MIDI (botón de grabar de la pista).");
+
+        if (clipsSampleRate <= 0.0)
+            clipsSampleRate = sr;
+
+        recordStartPos.store (start);
+        recordSession.publish (std::move (session));
+
+        const auto countIn = static_cast<std::int64_t> (std::llround (samplesPerBeat (sr, tempo.load())
+                                                                      * beatsPerBar.load() * countInBars.load()));
+        playStart.store (start);
+        commandRecord.store (true);
+        commandPosition.store (start - countIn);
+        command.store (static_cast<int> (Command::play));
+        sendChangeMessage();
+        return {};
+    }
+
+    void StudioEngine::stop()
+    {
+        const auto back = std::max<std::int64_t> (0, playStart.load());
+        commandPosition.store (back);
+        command.store (static_cast<int> (Command::stop));
+        playing.store (false);          // la interfaz lo ve parado al instante
+        arrangement.waitUntilIdle();    // el bloque que estuviera en curso ya ha terminado
+        position.store (back);
+
+        if (isRecording())
+            finishRecording();
+
+        sendChangeMessage();
+    }
+
+    void StudioEngine::locate (std::int64_t pos)
+    {
+        pos = std::max<std::int64_t> (0, pos);
+        commandPosition.store (pos);
+        command.store (static_cast<int> (Command::locate));
+        if (! playing.load())
+            position.store (pos);
+    }
+
+    void StudioEngine::finishRecording()
+    {
+        auto session = recordSession.publish (nullptr);   // el audio ya no escribe
+        if (session == nullptr)
+            return;
+
+        const double sr = sampleRate.load() > 0.0 ? sampleRate.load() : clipsSampleRate;
+        bool added = false;
+        auto before = tracks;   // para deshacer la grabación entera en un paso
+
+        for (auto& take : session->takes)
+        {
+            if (take == nullptr)
+                continue;
+
+            take->writer.reset();      // vacía el búfer y cierra el archivo
+            const auto written = take->written.load();
+
+            auto* track = [&]() -> Track*
+            {
+                for (auto& t : tracks)
+                    if (t.id == take->trackId)
+                        return &t;
+                return nullptr;
+            }();
+
+            if (take->source == TrackSource::midi)
+            {
+                if (take->overflow.load())
+                    warnings.add (u ("La toma MIDI tenía demasiados mensajes: se ha guardado hasta donde cabía."));
+                if (track == nullptr || ! track->isMidi())
+                    continue;
+                std::vector<TimedMidiMessage> messages;
+                const auto count = take->midiCount.load();
+                messages.reserve (count);
+                for (std::size_t m = 0; m < count; ++m)
+                {
+                    const auto& msg = take->midiMessages[m];
+                    const double seconds = static_cast<double> (msg.position - take->latency - session->recordStart) / sr;
+                    if (seconds < -0.25)
+                        continue;           // lo tocado en la cuenta previa (salvo lo que se adelanta un poco)
+                    messages.push_back ({ std::max (0.0, seconds), msg.status, msg.data1, msg.data2 });
+                }
+                const double length = static_cast<double> (std::max<std::int64_t> (0, take->lastPosition.load() - session->recordStart)) / sr;
+                auto seq = sequenceFromMessages (messages, length);
+                if (seq.notes.empty())
+                    continue;
+                auto clip = makeMidiClip (std::move (seq), sr);
+                clip->id = nextClipId();
+                clip->file = uniqueMidiFile (track->name);
+                clips[clip->id] = clip;
+                pendingMidi.insert (clip->id);
+                TrackClip tc;
+                tc.clipId = clip->id;
+                tc.start = session->recordStart;
+                tc.length = clip->length();
+                track->clips.push_back (tc);
+                added = true;
+                continue;
+            }
+
+            if (take->overflow.load())
+                warnings.add (u ("Se perdió parte del audio de una toma (el disco no daba abasto). Prueba con un búfer de audio mayor."));
+
+            if (written <= 0 || track == nullptr)
+            {
+                take->file.deleteFile();
+                continue;
+            }
+
+            const auto placed = compensateLatency (session->recordStart, take->latency);
+            juce::String error;
+            auto clip = loadClip (formats, take->file, sr, placed.skipSamples, error);
+            if (clip == nullptr)
+            {
+                warnings.add (error);
+                continue;
+            }
+
+            if (placed.skipSamples > 0)
+            {
+                // Se reescribe sin la parte descartada para que el archivo coincida con la toma.
+                const auto rewrite = writeWav (take->file, clip->audio, sr);
+                if (rewrite.isNotEmpty())
+                    warnings.add (rewrite);
+            }
+
+            clip->id = nextClipId();
+            clips[clip->id] = clip;
+            TrackClip tc;
+            tc.clipId = clip->id;
+            tc.start = placed.start;
+            tc.length = clip->length();
+            track->clips.push_back (tc);
+            track->controls->armed.store (true);
+            added = true;
+        }
+
+        rebuildArrangement();
+        if (added)
+        {
+            undoStack.push_back ({ u ("Grabar"), std::move (before) });
+            if (undoStack.size() > maxUndoSteps)
+                undoStack.erase (undoStack.begin());
+            redoStack.clear();
+            dirty = true;
+            const auto saveError = saveProject();   // que una toma nunca se pierda por un cierre inesperado
+            if (saveError.isNotEmpty())
+                warnings.add (saveError);
+        }
+    }
+
+    juce::StringArray StudioEngine::takeWarnings()
+    {
+        auto w = warnings;
+        warnings.clear();
+        return w;
+    }
+
+    // =====================================================================================
+    // Tempo
+    // =====================================================================================
+    void StudioEngine::setTempo (double bpm)
+    {
+        tempo.store (juce::jlimit (30.0, 300.0, bpm));
+        dirty = true;
+    }
+
+    void StudioEngine::setBeatsPerBar (int beats)
+    {
+        beatsPerBar.store (juce::jlimit (1, 12, beats));
+        dirty = true;
+    }
+
+    // =====================================================================================
+    // Proyecto
+    // =====================================================================================
+    juce::File StudioEngine::defaultProjectsFolder()
+    {
+        return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+                   .getChildFile ("AudioMasterTool").getChildFile ("Proyectos");
+    }
+
+    void StudioEngine::closeProject()
+    {
+        jassert (! exporting.load());   // la interfaz no lo permite mientras se exporta
+        if (isRecording())
+            stop();
+        command.store (static_cast<int> (Command::stop));
+        playing.store (false);
+
+        {
+            const juce::ScopedLock sl (prepareLock);
+            arrangement.publish (nullptr);
+            tracks.clear();
+        }
+        masterChain->clear();
+        clips.clear();
+        pendingMidi.clear();
+        clipboard = {};
+        undoStack.clear();
+        redoStack.clear();
+        loopEnabled.store (false);
+        loopStart.store (0);
+        loopEnd.store (0);
+        projectFolder = juce::File();
+        dirty = false;
+        lastTrackId = lastClipId = 0;
+        clipsSampleRate = 0.0;
+        position.store (0);
+        playStart.store (0);
+        sendChangeMessage();
+    }
+
+    juce::String StudioEngine::newProject (const juce::File& folder)
+    {
+        if (folder.exists() && ! folder.isDirectory())
+            return u ("Ya existe un archivo con ese nombre.");
+        if (folder.getChildFile ("project.xml").exists())
+            return u ("Ya hay un proyecto en esa carpeta.");
+        if (! folder.createDirectory() || ! folder.getChildFile ("Audio").createDirectory())
+            return u ("No se puede crear la carpeta del proyecto: ") + folder.getFullPathName();
+
+        closeProject();
+        projectFolder = folder;
+        clipsSampleRate = sampleRate.load();
+        tempo.store (100.0);
+        beatsPerBar.store (4);
+
+        addTrack (u ("Guitarra"), TrackSource::input, 0, false);
+        addTrack (u ("Voz"), TrackSource::input, 0, false);
+        addTrack (u ("Teclado"), TrackSource::instrument, 0, false);
+        undoStack.clear();   // un proyecto nuevo empieza sin nada que deshacer
+
+        dirty = true;
+        return saveProject();
+    }
+
+    std::unique_ptr<juce::XmlElement> StudioEngine::createXml() const
+    {
+        const double sr = clipsSampleRate > 0.0 ? clipsSampleRate : 48000.0;
+        auto xml = std::make_unique<juce::XmlElement> ("AMTPROJECT");
+        xml->setAttribute ("version", projectVersion);
+        xml->setAttribute ("tempo", tempo.load());
+        xml->setAttribute ("beatsPerBar", beatsPerBar.load());
+        xml->setAttribute ("click", clickEnabled.load());
+        xml->setAttribute ("clickVolume", static_cast<double> (clickVolume.load()));
+        xml->setAttribute ("countIn", countInBars.load());
+        xml->setAttribute ("master", static_cast<double> (masterVolume.load()));
+        xml->setAttribute ("cursor", static_cast<double> (position.load()) / sr);
+        xml->setAttribute ("loop", loopEnabled.load());
+        xml->setAttribute ("loopStart", static_cast<double> (loopStart.load()) / sr);
+        xml->setAttribute ("loopEnd", static_cast<double> (loopEnd.load()) / sr);
+
+        xml->createNewChildElement ("MASTER")->addChildElement (masterChain->saveState().release());
+
+        for (const auto& t : tracks)
+        {
+            auto* tx = xml->createNewChildElement ("TRACK");
+            tx->setAttribute ("name", t.name);
+            tx->setAttribute ("colour", t.colour.toString());
+            tx->setAttribute ("source", sourceKey (t.source));
+            tx->setAttribute ("input", t.inputChannel);
+            tx->setAttribute ("stereo", t.stereoInput);
+            tx->setAttribute ("volume", static_cast<double> (t.controls->volume.load()));
+            tx->setAttribute ("pan", static_cast<double> (t.controls->pan.load()));
+            tx->setAttribute ("mute", t.controls->mute.load());
+            tx->setAttribute ("solo", t.controls->solo.load());
+            tx->setAttribute ("monitor", t.controls->monitor.load());
+            tx->addChildElement (t.chain->saveState().release());
+            if (t.instrument != nullptr)
+            {
+                auto* ix = tx->createNewChildElement ("INSTRUMENT");
+                const auto& ref = t.instrument->ref;
+                ix->setAttribute ("kind", ref.kind);
+                ix->setAttribute ("location", ref.location);
+                ix->setAttribute ("name", ref.name);
+                ix->setAttribute ("program", ref.program);
+                ix->setAttribute ("drums", t.instrument->drumChannel.load());
+                if (auto* inst = t.instrument->host.getInstrument(); inst != nullptr && inst->kind() == instruments::Instrument::Kind::plugin)
+                {
+                    const auto state = inst->saveState();
+                    if (state.getSize() > 0 && state.getSize() < 8 * 1024 * 1024)
+                        ix->setAttribute ("state", state.toBase64Encoding());
+                }
+                else if (t.instrument->pendingState.getSize() > 0)
+                {
+                    ix->setAttribute ("state", t.instrument->pendingState.toBase64Encoding());   // aún cargando: no se pierde
+                }
+            }
+
+            for (const auto& tc : t.clips)
+            {
+                const auto it = clips.find (tc.clipId);
+                if (it == clips.end())
+                    continue;
+                auto* cx = tx->createNewChildElement ("CLIP");
+                cx->setAttribute ("file", it->second->file.getRelativePathFrom (projectFolder).replaceCharacter ('\\', '/'));
+                cx->setAttribute ("start", static_cast<double> (tc.start) / sr);
+                cx->setAttribute ("offset", static_cast<double> (tc.offset) / sr);
+                cx->setAttribute ("length", static_cast<double> (tc.length) / sr);
+                if (tc.fadeIn > 0)  cx->setAttribute ("fadeIn", static_cast<double> (tc.fadeIn) / sr);
+                if (tc.fadeOut > 0) cx->setAttribute ("fadeOut", static_cast<double> (tc.fadeOut) / sr);
+                if (std::abs (tc.gainDb) > 1.0e-4f) cx->setAttribute ("gain", static_cast<double> (tc.gainDb));
+            }
+        }
+        return xml;
+    }
+
+    juce::String StudioEngine::saveProject()
+    {
+        if (! hasProject())
+            return u ("No hay ningún proyecto abierto.");
+
+        if (auto error = writePendingMidi(); error.isNotEmpty())
+            return error;
+        const auto file = projectFolder.getChildFile ("project.xml");
+        juce::TemporaryFile temp (file);
+        if (! createXml()->writeTo (temp.getFile()) || ! temp.overwriteTargetFileWithTemporary())
+            return u ("No se pudo guardar el proyecto en ") + file.getFullPathName();
+
+        dirty = false;
+        sendChangeMessage();
+        return {};
+    }
+
+    juce::String StudioEngine::openProject (const juce::File& folder)
+    {
+        const auto file = folder.getChildFile ("project.xml");
+        auto xml = juce::XmlDocument::parse (file);
+        if (xml == nullptr || ! xml->hasTagName ("AMTPROJECT"))
+            return u ("No es un proyecto de AudioMasterTool: ") + folder.getFullPathName();
+        if (xml->getIntAttribute ("version", 0) > projectVersion)
+            return u ("El proyecto se creó con una versión más nueva del programa.");
+
+        closeProject();
+        projectFolder = folder;
+        auto error = restoreFromXml (*xml);
+        dirty = false;
+        sendChangeMessage();
+        return error;
+    }
+
+    bool StudioEngine::needsSampleRateReload() const noexcept
+    {
+        const double sr = sampleRate.load();
+        return hasProject() && ! clips.empty() && sr > 0.0 && clipsSampleRate > 0.0 && std::abs (sr - clipsSampleRate) > 0.5
+               && ! structureLocked();
+    }
+
+    juce::String StudioEngine::reloadForSampleRate()
+    {
+        if (! hasProject() || structureLocked())
+            return {};
+        if (playing.load())
+            stop();
+
+        const bool wasDirty = dirty;
+        if (auto error = writePendingMidi(); error.isNotEmpty())
+            return error;
+        auto xml = createXml();
+        const auto folder = projectFolder;
+        closeProject();
+        projectFolder = folder;
+        auto error = restoreFromXml (*xml);
+        dirty = wasDirty;
+        sendChangeMessage();
+        return error;
+    }
+
+    juce::String StudioEngine::restoreFromXml (const juce::XmlElement& xml)
+    {
+        const double sr = sampleRate.load() > 0.0 ? sampleRate.load() : 48000.0;
+        clipsSampleRate = sr;
+        juce::StringArray problems;
+
+        tempo.store (juce::jlimit (30.0, 300.0, xml.getDoubleAttribute ("tempo", 100.0)));
+        beatsPerBar.store (juce::jlimit (1, 12, xml.getIntAttribute ("beatsPerBar", 4)));
+        clickEnabled.store (xml.getBoolAttribute ("click", true));
+        clickVolume.store (juce::jlimit (0.0f, 1.0f, static_cast<float> (xml.getDoubleAttribute ("clickVolume", 0.7))));
+        countInBars.store (juce::jlimit (0, 4, xml.getIntAttribute ("countIn", 1)));
+        masterVolume.store (juce::jlimit (0.0f, 1.5f, static_cast<float> (xml.getDoubleAttribute ("master", 1.0))));
+
+        std::vector<std::pair<int, std::vector<fx::EffectChain::PendingPlugin>>> pendingPlugins;
+        std::vector<std::tuple<int, InstrumentRef, juce::MemoryBlock>> pendingInstruments;
+        std::map<juce::String, std::shared_ptr<ClipData>> loadedFiles;   // un archivo dividido en trozos se carga una vez
+        loopEnabled.store (xml.getBoolAttribute ("loop", false));
+        loopStart.store (static_cast<std::int64_t> (std::llround (std::max (0.0, xml.getDoubleAttribute ("loopStart", 0.0)) * sr)));
+        loopEnd.store (std::max (loopStart.load(), static_cast<std::int64_t> (std::llround (std::max (0.0, xml.getDoubleAttribute ("loopEnd", 0.0)) * sr))));
+
+        for (auto* tx : xml.getChildWithTagNameIterator ("TRACK"))
+        {
+            if (getNumTracks() >= maxTracks)
+                break;
+
+            Track t;
+            t.id = ++lastTrackId;
+            t.name = tx->getStringAttribute ("name", u ("Pista ") + juce::String (t.id)).substring (0, 60);
+            t.colour = juce::Colour::fromString (tx->getStringAttribute ("colour", colourForIndex (getNumTracks()).toString()));
+            t.source = sourceFromKey (tx->getStringAttribute ("source"));
+            t.inputChannel = juce::jlimit (0, 63, tx->getIntAttribute ("input", 0));
+            t.stereoInput = tx->getBoolAttribute ("stereo", false);
+            t.controls->volume.store (juce::jlimit (0.0f, 1.5f, static_cast<float> (tx->getDoubleAttribute ("volume", 0.8))));
+            t.controls->pan.store (juce::jlimit (-1.0f, 1.0f, static_cast<float> (tx->getDoubleAttribute ("pan", 0.0))));
+            t.controls->mute.store (tx->getBoolAttribute ("mute", false));
+            t.controls->solo.store (tx->getBoolAttribute ("solo", false));
+            t.controls->monitor.store (tx->getBoolAttribute ("monitor", true));
+
+            if (sampleRate.load() > 0.0)
+                t.chain->prepare (sampleRate.load(), std::min (blockSize.load(), maxChunk));
+            if (auto* chainXml = tx->getChildByName ("CHAIN"))
+            {
+                auto pending = t.chain->restoreBuiltins (*chainXml);
+                if (! pending.empty())
+                    pendingPlugins.emplace_back (t.id, std::move (pending));
+            }
+            if (t.isMidi())
+            {
+                t.instrument = createMidiInstrument();
+                if (auto* ix = tx->getChildByName ("INSTRUMENT"))
+                {
+                    InstrumentRef ref;
+                    ref.kind = ix->getStringAttribute ("kind", "builtin");
+                    ref.location = ix->getStringAttribute ("location");
+                    ref.name = ix->getStringAttribute ("name");
+                    ref.program = ix->getIntAttribute ("program", -1);
+                    t.instrument->drumChannel.store (ix->getBoolAttribute ("drums", false));
+                    juce::MemoryBlock state;
+                    if (ix->hasAttribute ("state"))
+                        state.fromBase64Encoding (ix->getStringAttribute ("state"));
+                    if (ref.kind == "builtin-drums")
+                    {
+                        t.instrument->host.setInstrument (instruments::createBuiltinDrumKit()).reset();
+                        t.instrument->ref = ref;
+                    }
+                    else if (ref.kind != "builtin" && ref.location.isNotEmpty())
+                    {
+                        pendingInstruments.emplace_back (t.id, ref, std::move (state));
+                    }
+                }
+            }
+
+            for (auto* cx : tx->getChildWithTagNameIterator ("CLIP"))
+            {
+                const auto relative = cx->getStringAttribute ("file");
+                const auto file = projectFolder.getChildFile (relative);
+
+                // Solo se aceptan archivos dentro de la carpeta del proyecto.
+                if (relative.isEmpty() || ! file.isAChildOf (projectFolder))
+                {
+                    problems.add (u ("Ruta de toma no válida ignorada: ") + relative);
+                    continue;
+                }
+
+                std::shared_ptr<ClipData> clip;
+                const bool midiFile = file.hasFileExtension (".mid");
+                if (midiFile != t.isMidi())
+                {
+                    problems.add (u ("Toma que no encaja con su pista ignorada: ") + relative);
+                    continue;
+                }
+                if (auto cached = loadedFiles.find (file.getFullPathName()); cached != loadedFiles.end())
+                {
+                    clip = cached->second;
+                }
+                else
+                {
+                    juce::String error;
+                    clip = midiFile ? loadMidiClip (file, sr, error) : loadClip (formats, file, sr, 0, error);
+                    if (clip == nullptr)
+                    {
+                        problems.add (error);
+                        continue;
+                    }
+                    clip->id = nextClipId();
+                    clips[clip->id] = clip;
+                    loadedFiles[file.getFullPathName()] = clip;
+                }
+
+                auto samples = [sr] (double seconds) { return static_cast<std::int64_t> (std::llround (std::max (0.0, seconds) * sr)); };
+                TrackClip tc;
+                tc.clipId = clip->id;
+                tc.start = samples (cx->getDoubleAttribute ("start", 0.0));
+                tc.offset = std::min (samples (cx->getDoubleAttribute ("offset", 0.0)), std::max<std::int64_t> (0, clip->length() - 1));
+                const auto available = clip->length() - tc.offset;
+                tc.length = cx->hasAttribute ("length") ? std::clamp (samples (cx->getDoubleAttribute ("length")), std::int64_t (1), available)
+                                                        : available;
+                tc.fadeIn = samples (cx->getDoubleAttribute ("fadeIn", 0.0));
+                tc.fadeOut = samples (cx->getDoubleAttribute ("fadeOut", 0.0));
+                tc.gainDb = static_cast<float> (cx->getDoubleAttribute ("gain", 0.0));
+                t.clips.push_back (clampFades (tc));
+            }
+
+            {
+                const juce::ScopedLock sl (prepareLock);
+                tracks.push_back (std::move (t));
+            }
+        }
+
+        rebuildArrangement();
+        locate (static_cast<std::int64_t> (std::max (0.0, xml.getDoubleAttribute ("cursor", 0.0)) * sr));
+
+        if (auto* master = xml.getChildByName ("MASTER"))
+            if (auto* chainXml = master->getChildByName ("CHAIN"))
+            {
+                auto pending = masterChain->restoreBuiltins (*chainXml);
+                if (! pending.empty())
+                    pendingPlugins.emplace_back (masterId, std::move (pending));
+            }
+
+        for (auto& [trackId, pending] : pendingPlugins)
+            restorePlugins (trackId, std::move (pending));
+        for (auto& [trackId, ref, state] : pendingInstruments)
+            loadTrackInstrument (trackId, ref, std::move (state));
+
+        warnings.addArray (problems);
+        return problems.joinIntoString ("\n");
+    }
+
+    void StudioEngine::restorePlugins (int trackId, std::vector<fx::EffectChain::PendingPlugin> pending)
+    {
+        if (! pluginLoader)
+        {
+            warnings.add (u ("No se pueden cargar plugins de efecto en este momento."));
+            return;
+        }
+
+        std::weak_ptr<bool> weak = alive;
+        const double sr = sampleRate.load() > 0.0 ? sampleRate.load() : 48000.0;
+        const int bs = std::min (blockSize.load(), maxChunk);
+
+        for (size_t k = 0; k < pending.size(); ++k)
+        {
+            auto state = std::make_shared<juce::XmlElement> (*pending[k].state);
+            const int desiredIndex = pending[k].position + static_cast<int> (k);
+            const auto identifier = pending[k].identifier;
+            const auto name = state->getStringAttribute ("name", identifier);
+
+            pluginLoader (identifier, sr, bs,
+                [this, weak, trackId, desiredIndex, identifier, name, state] (std::unique_ptr<juce::AudioPluginInstance> plugin, const juce::String& error)
+                {
+                    if (weak.lock() == nullptr)
+                        return;
+
+                    if (plugin == nullptr)
+                    {
+                        warnings.add (u ("No se pudo cargar el efecto \"") + name + "\": " + error
+                                      + u (". Si guardas el proyecto, se quitará de la pista."));
+                        sendChangeMessage();
+                        return;
+                    }
+
+                    fx::EffectChain* target = trackId == masterId ? masterChain.get() : nullptr;
+                    for (auto& t : tracks)
+                        if (t.id == trackId)
+                            target = t.chain.get();
+                    if (target == nullptr)
+                        return;
+                    auto slot = std::make_unique<fx::PluginSlot> (std::move (plugin), identifier);
+                    slot->restoreState (*state);
+                    target->insert (std::min (desiredIndex, target->size()), std::move (slot));
+                    sendChangeMessage();
+                });
+        }
+    }
+
+    // =====================================================================================
+    // Exportación
+    // =====================================================================================
+    juce::String StudioEngine::exportMix (const juce::File& wavFile, const std::function<bool (double)>& keepGoing,
+                                          const ExportOptions& options, ExportReport* report)
+    {
+        const double sr = clipsSampleRate > 0.0 ? clipsSampleRate : sampleRate.load();
+        if (sr <= 0.0)
+            return u ("No hay frecuencia de muestreo.");
+
+        if (exporting.exchange (true))
+            return u ("Ya hay una exportación en marcha.");
+
+        // Pausar el estudio en el hilo de audio
+        suspended.store (true, std::memory_order_seq_cst);
+        while (processing.load (std::memory_order_seq_cst))
+            juce::Thread::yield();
+
+        auto resetChains = [this]
+        {
+            if (auto* a = arrangement.get())
+                for (const auto& t : a->tracks)
+                {
+                    t.chain->reset();
+                    t.controls->gainLeft = t.controls->gainRight = 0.0f;
+                    if (t.midi != nullptr)
+                    {
+                        // El audio está parado: se puede tocar el estado del hilo de audio
+                        t.midi->host.panic();
+                        t.midi->sounding.fill (false);
+                        t.midi->expectedPosition = -1;
+                    }
+                }
+            masterChain->reset();
+        };
+        auto resume = [this, resetChains]
+        {
+            resetChains();
+            suspended.store (false, std::memory_order_seq_cst);
+            exporting.store (false);
+        };
+
+        const auto* arr = arrangement.get();
+        std::int64_t end = 0;
+        if (arr != nullptr)
+            for (const auto& t : arr->tracks)
+                for (const auto& seg : t.segments)
+                    end = std::max (end, seg.start + seg.length);
+
+        if (end <= 0)
+        {
+            resume();
+            return u ("El proyecto no tiene ninguna toma que exportar.");
+        }
+
+        // Cola de reverb y delay: se sigue hasta que la mezcla queda en silencio (-90 dBFS durante
+        // medio segundo), como mucho 20 s. Las dos pasadas dan exactamente lo mismo.
+        const auto total = end + static_cast<std::int64_t> (sr * 20.0);
+        const auto silenceNeeded = static_cast<std::int64_t> (sr * 0.5);
+        constexpr float silenceLevel = 3.1623e-5f;     // -90 dBFS
+        const float master = masterVolume.load();
+        const LiveSources none {};
+        const int passes = options.normalize ? 2 : 1;
+
+        // Una pasada de mezcla: entrega cada trozo (con el máster y el volumen general) a 'sink'
+        auto renderPass = [&] (int pass, const std::function<bool (float*, float*, int)>& sink) -> juce::String
+        {
+            resetChains();
+            int unused = 0;
+            std::int64_t silentRun = 0;
+            for (std::int64_t pos = 0; pos < total; pos += maxChunk)
+            {
+                const int n = static_cast<int> (std::min<std::int64_t> (maxChunk, total - pos));
+                float* left = mixBuffer.getWritePointer (0);
+                float* right = mixBuffer.getWritePointer (1);
+                juce::FloatVectorOperations::clear (left, n);
+                juce::FloatVectorOperations::clear (right, n);
+
+                processChunk (arr, nullptr, nullptr, 0, 0, none, left, right, n, pos, true, true, unused);
+                masterChain->process (left, right, n);
+                mixBuffer.applyGain (0, n, master);
+
+                if (! sink (left, right, n))
+                    return u ("Error al escribir el archivo exportado (¿disco lleno?).");
+
+                if (pos + n > end)
+                {
+                    const float peak = std::max (juce::FloatVectorOperations::findMaximum (left, n), -juce::FloatVectorOperations::findMinimum (left, n));
+                    const float peakR = std::max (juce::FloatVectorOperations::findMaximum (right, n), -juce::FloatVectorOperations::findMinimum (right, n));
+                    silentRun = std::max (peak, peakR) < silenceLevel ? silentRun + n : 0;
+                    if (silentRun >= silenceNeeded)
+                        break;
+                }
+
+                const double done = (static_cast<double> (pass) + std::min (1.0, static_cast<double> (pos + n) / static_cast<double> (end + silenceNeeded))) / passes;
+                if (keepGoing && ! keepGoing (done))
+                    return u ("Exportación cancelada.");
+            }
+            return {};
+        };
+
+        ExportReport info;
+        juce::String error;
+
+        // Pasada 1 (al normalizar): medir la sonoridad tal cual
+        float gain = 1.0f;
+        if (options.normalize)
+        {
+            dsp::LoudnessMeter measure;
+            measure.prepare (sr);
+            error = renderPass (0, [&measure] (float* l, float* r, int n) { measure.process (l, r, n); return true; });
+            info.integratedBefore = measure.integratedLufs();
+            if (error.isEmpty() && info.integratedBefore <= dsp::LoudnessMeter::silence)
+                error = u ("La mezcla está en silencio: no se puede ajustar su volumen.");
+            if (error.isEmpty())
+            {
+                // Como mucho +24 dB: con más, el ruido de fondo subiría demasiado
+                info.appliedGainDb = std::clamp (options.targetLufs - info.integratedBefore, -40.0, 24.0);
+                gain = static_cast<float> (std::pow (10.0, info.appliedGainDb / 20.0));
+            }
+        }
+
+        // Pasada final: escribir (con ganancia y limitador si se normaliza). El limitador mira las
+        // muestras; si el pico real (entre muestras) pasa del techo, se repite con el techo más bajo.
+        std::unique_ptr<juce::AudioFormatWriter> writer;
+        const double ceilingTarget = std::clamp (options.ceilingDb, -12.0, 0.0);
+        double ceiling = ceilingTarget;
+        for (int attempt = 0; attempt < (options.normalize ? 3 : 1) && error.isEmpty(); ++attempt)
+        {
+            writer = createWavWriter (wavFile, sr, 2);
+            if (writer == nullptr)
+            {
+                error = u ("No se puede crear el archivo: ") + wavFile.getFullPathName();
+                break;
+            }
+
+            std::unique_ptr<dsp::fx::Effect> limiter;
+            int skip = 0;
+            if (options.normalize)
+            {
+                limiter = dsp::fx::createEffect ("limiter");
+                limiter->setParam (limiter->paramIndex ("ceiling"), static_cast<float> (std::clamp (ceiling, -12.0, 0.0)));
+                limiter->prepare (sr, maxChunk);
+                skip = limiter->latencySamples();   // el limitador retrasa: se quita del principio
+            }
+            dsp::LoudnessMeter finalMeter;
+            finalMeter.prepare (sr);
+            std::vector<float> tailL (static_cast<size_t> (skip), 0.0f), tailR (static_cast<size_t> (skip), 0.0f);
+
+            auto write = [&] (float* l, float* r, int n) -> bool
+            {
+                if (limiter != nullptr)
+                {
+                    juce::FloatVectorOperations::multiply (l, gain, n);
+                    juce::FloatVectorOperations::multiply (r, gain, n);
+                    limiter->process (l, r, n);
+                }
+                const int drop = std::min (skip, n);
+                skip -= drop;
+                if (n - drop <= 0)
+                    return true;
+                finalMeter.process (l + drop, r + drop, n - drop);
+                const float* data[2] = { l + drop, r + drop };
+                return writer->writeFromFloatArrays (data, 2, n - drop);
+            };
+
+            error = renderPass (passes - 1, write);
+
+            // Lo que el limitador aún tenía dentro
+            if (error.isEmpty() && limiter != nullptr && ! tailL.empty())
+            {
+                const int latency = limiter->latencySamples();
+                skip = 0;
+                if (! write (tailL.data(), tailR.data(), latency))
+                    error = u ("Error al escribir el archivo exportado (¿disco lleno?).");
+            }
+            info.integrated = finalMeter.integratedLufs();
+            info.truePeak = finalMeter.truePeakDb();
+            if (! options.normalize)
+                info.integratedBefore = info.integrated;
+            if (! options.normalize || info.truePeak <= ceilingTarget + 0.05)
+                break;
+            ceiling -= (info.truePeak - ceilingTarget) + 0.1;
+            writer.reset();
+        }
+
+        writer.reset();
+        resume();
+
+        if (error.isNotEmpty())
+            wavFile.deleteFile();
+        else if (report != nullptr)
+            *report = info;
+        return error;
+    }
+
+    // =====================================================================================
+    // Pistas MIDI
+    // =====================================================================================
+    std::shared_ptr<MidiInstrument> StudioEngine::createMidiInstrument() const
+    {
+        auto m = std::make_shared<MidiInstrument>();
+        m->host.prepare (sampleRate.load() > 0.0 ? sampleRate.load() : 48000.0, maxChunk);
+        m->host.setInstrument (instruments::createBuiltinInstrument()).reset();
+        m->ref = {};
+        return m;
+    }
+
+    void StudioEngine::setInstrumentLoader (InstrumentLoader loader)
+    {
+        instrumentLoader = std::move (loader);
+    }
+
+    void StudioEngine::loadTrackInstrument (int trackId, const InstrumentRef& ref, juce::MemoryBlock state)
+    {
+        std::shared_ptr<MidiInstrument> target;
+        for (const auto& t : tracks)
+            if (t.id == trackId)
+                target = t.instrument;
+        if (target == nullptr)
+            return;
+        target->ref = ref;                 // se recuerda aunque aún no esté cargado (o falle)
+        target->pendingState = state;
+        if (! instrumentLoader)
+        {
+            warnings.add (u ("No se puede cargar el instrumento «") + ref.name + u ("» en este momento: suena el incluido."));
+            return;
+        }
+        std::weak_ptr<bool> weak = alive;
+        std::weak_ptr<MidiInstrument> weakTarget = target;
+        const double sr = sampleRate.load() > 0.0 ? sampleRate.load() : 48000.0;
+        instrumentLoader (ref, sr, maxChunk,
+            [this, weak, weakTarget, ref, state] (std::unique_ptr<instruments::Instrument> instrument, const juce::String& error)
+            {
+                auto mi = weakTarget.lock();
+                if (weak.lock() == nullptr || mi == nullptr)
+                    return;
+                mi->pendingState.reset();
+                if (instrument == nullptr)
+                {
+                    warnings.add (u ("No se pudo cargar el instrumento «") + ref.name + "»: " + error + u (". Suena el incluido."));
+                    sendChangeMessage();
+                    return;
+                }
+                if (ref.program >= 0)
+                    instrument->selectProgram (ref.program);
+                if (state.getSize() > 0)
+                    instrument->restoreState (state);
+                mi->host.setInstrument (std::move (instrument)).reset();
+                mi->host.panic();
+                sendChangeMessage();
+            });
+    }
+
+    void StudioEngine::setTrackInstrument (int index, std::unique_ptr<instruments::Instrument> instrument, const InstrumentRef& ref, bool drumChannel)
+    {
+        if (! juce::isPositiveAndBelow (index, getNumTracks()))
+            return;
+        auto& t = tracks[static_cast<size_t> (index)];
+        if (t.instrument == nullptr)
+            return;
+        if (instrument == nullptr)
+            instrument = ref.kind == "builtin-drums" ? instruments::createBuiltinDrumKit() : instruments::createBuiltinInstrument();
+        t.instrument->host.setInstrument (std::move (instrument)).reset();
+        t.instrument->host.panic();
+        t.instrument->ref = ref;
+        t.instrument->pendingState.reset();
+        t.instrument->drumChannel.store (drumChannel);
+        dirty = true;
+        sendChangeMessage();
+    }
+
+    instruments::Instrument* StudioEngine::getTrackInstrument (int index) const
+    {
+        if (! juce::isPositiveAndBelow (index, getNumTracks()))
+            return nullptr;
+        const auto& t = tracks[static_cast<size_t> (index)];
+        return t.instrument != nullptr ? t.instrument->host.getInstrument() : nullptr;
+    }
+
+    void StudioEngine::setTrackInstrumentChannel (int index, bool drumChannel)
+    {
+        if (! juce::isPositiveAndBelow (index, getNumTracks()) || tracks[static_cast<size_t> (index)].instrument == nullptr)
+            return;
+        auto& mi = *tracks[static_cast<size_t> (index)].instrument;
+        mi.host.panic();
+        mi.drumChannel.store (drumChannel);
+        dirty = true;
+        sendChangeMessage();
+    }
+
+    void StudioEngine::setTrackInstrumentProgram (int index, int program)
+    {
+        if (! juce::isPositiveAndBelow (index, getNumTracks()))
+            return;
+        auto& t = tracks[static_cast<size_t> (index)];
+        if (t.instrument == nullptr || t.instrument->host.getInstrument() == nullptr || program < 0)
+            return;
+        t.instrument->host.getInstrument()->selectProgram (program);
+        t.instrument->ref.program = program;
+        t.instrument->host.panic();
+        dirty = true;
+        sendChangeMessage();
+    }
+
+    InstrumentRef StudioEngine::getTrackInstrumentRef (int index) const
+    {
+        if (! juce::isPositiveAndBelow (index, getNumTracks()) || tracks[static_cast<size_t> (index)].instrument == nullptr)
+            return {};
+        return tracks[static_cast<size_t> (index)].instrument->ref;
+    }
+
+    bool StudioEngine::isDrumTrack (int index) const
+    {
+        return juce::isPositiveAndBelow (index, getNumTracks()) && tracks[static_cast<size_t> (index)].instrument != nullptr
+               && tracks[static_cast<size_t> (index)].instrument->drumChannel.load();
+    }
+
+    void StudioEngine::playTrackNote (int index, int pitch, int velocity)
+    {
+        if (! juce::isPositiveAndBelow (index, getNumTracks()) || tracks[static_cast<size_t> (index)].instrument == nullptr)
+            return;
+        midi::MidiEvent e;
+        e.data[0] = static_cast<std::uint8_t> (velocity > 0 ? 0x90 : 0x80);
+        e.data[1] = static_cast<std::uint8_t> (juce::jlimit (0, 127, pitch));
+        e.data[2] = static_cast<std::uint8_t> (juce::jlimit (0, 127, velocity));
+        e.size = 3;
+        tracks[static_cast<size_t> (index)].instrument->notes.push (e);
+    }
+
+    juce::File StudioEngine::uniqueMidiFile (const juce::String& baseName) const
+    {
+        // Las tomas MIDI se escriben al guardar: el nombre no puede coincidir con el de otra aún sin escribir
+        const auto stamp = juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S");
+        const auto base = safeFileName (baseName) + "-" + stamp;
+        for (int i = 1; i < 100000; ++i)
+        {
+            const auto f = audioFolder().getChildFile (i == 1 ? base + ".mid" : base + "-" + juce::String (i) + ".mid");
+            if (f.exists())
+                continue;
+            const bool used = std::any_of (clips.begin(), clips.end(), [&f] (const auto& c) { return c.second->file == f; });
+            if (! used)
+                return f;
+        }
+        return audioFolder().getNonexistentChildFile (base, ".mid", false);
+    }
+
+    juce::String StudioEngine::writePendingMidi()
+    {
+        if (pendingMidi.empty() || ! hasProject())
+            return {};
+        audioFolder().createDirectory();
+        juce::StringArray errors;
+        for (auto it = pendingMidi.begin(); it != pendingMidi.end();)
+        {
+            const auto clip = clips.find (*it);
+            if (clip == clips.end() || ! clip->second->isMidi())
+            {
+                it = pendingMidi.erase (it);
+                continue;
+            }
+            // Solo las que usa alguna pista (las de deshacer se escriben si vuelven)
+            bool drums = false, used = false;
+            for (const auto& t : tracks)
+                for (const auto& tc : t.clips)
+                    if (tc.clipId == *it)
+                    {
+                        used = true;
+                        drums = drums || (t.instrument != nullptr && t.instrument->drumChannel.load());
+                    }
+            if (! used)
+            {
+                ++it;
+                continue;
+            }
+            auto error = writeMidiClip (clip->second->file, *clip->second->midi, tempo.load(), beatsPerBar.load(), drums ? 9 : 0);
+            if (error.isNotEmpty())
+            {
+                errors.add (error);
+                ++it;
+                continue;
+            }
+            it = pendingMidi.erase (it);
+        }
+        return errors.joinIntoString ("\n");
+    }
+
+    juce::String StudioEngine::addMidiSequence (const juce::String& trackName, const MidiSequence& sequence, std::int64_t pos)
+    {
+        if (! hasProject())
+            return u ("Primero crea o abre un proyecto en el Estudio.");
+        if (structureLocked())
+            return u ("No se puede añadir mientras se graba o se exporta.");
+        if (sequence.notes.empty())
+            return u ("No hay notas que añadir.");
+        if (getNumTracks() >= maxTracks)
+            return u ("El proyecto ya tiene el máximo de pistas.");
+        const double sr = clipsSampleRate > 0.0 ? clipsSampleRate : (sampleRate.load() > 0.0 ? sampleRate.load() : 48000.0);
+        const int index = addTrack (trackName, TrackSource::midi, 0, false);
+        if (index < 0)
+            return u ("No se pudo crear la pista.");
+        if (clipsSampleRate <= 0.0)
+            clipsSampleRate = sr;
+        auto clip = makeMidiClip (sequence, sr);
+        clip->id = nextClipId();
+        clip->file = uniqueMidiFile (trackName);
+        clips[clip->id] = clip;
+        pendingMidi.insert (clip->id);
+        TrackClip tc;
+        tc.clipId = clip->id;
+        tc.start = std::max<std::int64_t> (0, pos);
+        tc.length = clip->length();
+        // Pista y toma son un solo paso de deshacer (el de "añadir pista" ya está guardado)
+        tracks[static_cast<size_t> (index)].clips.push_back (tc);
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        return saveProject();
+    }
+
+    int StudioEngine::addMidiClip (int trackIndex, std::int64_t start, std::int64_t length)
+    {
+        if (! hasProject() || structureLocked() || ! juce::isPositiveAndBelow (trackIndex, getNumTracks())
+            || ! tracks[static_cast<size_t> (trackIndex)].isMidi() || length <= 0)
+            return -1;
+        const double sr = clipsSampleRate > 0.0 ? clipsSampleRate : (sampleRate.load() > 0.0 ? sampleRate.load() : 48000.0);
+        if (clipsSampleRate <= 0.0)
+            clipsSampleRate = sr;
+        MidiSequence seq;
+        seq.length = static_cast<double> (length) / sr;
+        auto clip = makeMidiClip (std::move (seq), sr);
+        clip->id = nextClipId();
+        clip->file = uniqueMidiFile (tracks[static_cast<size_t> (trackIndex)].name);
+        clips[clip->id] = clip;
+        pendingMidi.insert (clip->id);
+        pushUndo (u ("Nueva toma MIDI"));
+        auto& t = tracks[static_cast<size_t> (trackIndex)];
+        TrackClip tc;
+        tc.clipId = clip->id;
+        tc.start = std::max<std::int64_t> (0, start);
+        tc.length = clip->length();
+        t.clips.push_back (tc);
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        return static_cast<int> (t.clips.size()) - 1;
+    }
+
+    juce::String StudioEngine::importMidi (int trackIndex, const juce::File& file, std::int64_t pos)
+    {
+        if (! hasProject())
+            return u ("Primero crea o abre un proyecto.");
+        if (! juce::isPositiveAndBelow (trackIndex, getNumTracks()))
+            return u ("Elige una pista.");
+        if (structureLocked())
+            return u ("No se puede importar mientras se graba o se exporta.");
+        auto& t = tracks[static_cast<size_t> (trackIndex)];
+        if (! t.isMidi())
+            return u ("Los archivos MIDI van en una pista MIDI (Añadir pista → MIDI).");
+        if (file.getSize() > 16 * 1024 * 1024)
+            return u ("El archivo MIDI es demasiado grande.");
+        juce::MemoryBlock data;
+        if (! file.loadFileAsData (data))
+            return u ("No se puede leer ") + file.getFullPathName();
+        MidiSequence seq;
+        std::string why;
+        bool drums = false;
+        if (! readSequenceMidi (static_cast<const std::uint8_t*> (data.getData()), data.getSize(), seq, why, &drums))
+            return file.getFileName() + ": " + juce::String::fromUTF8 (why.c_str());
+
+        const double sr = clipsSampleRate > 0.0 ? clipsSampleRate : (sampleRate.load() > 0.0 ? sampleRate.load() : 48000.0);
+        if (clipsSampleRate <= 0.0)
+            clipsSampleRate = sr;
+        auto clip = makeMidiClip (std::move (seq), sr);
+        clip->id = nextClipId();
+        clip->file = uniqueMidiFile (file.getFileNameWithoutExtension());
+        clips[clip->id] = clip;
+        pendingMidi.insert (clip->id);
+        pushUndo (u ("Importar MIDI"));
+        // Una batería (canal 10) en una pista vacía con el sonido incluido: pasa a la batería incluida
+        if (drums && t.clips.empty() && t.instrument->ref.kind == "builtin")
+        {
+            t.instrument->host.setInstrument (instruments::createBuiltinDrumKit()).reset();
+            t.instrument->ref = { "builtin-drums", {}, u ("Batería incluida"), -1 };
+            t.instrument->drumChannel.store (true);
+        }
+        TrackClip tc;
+        tc.clipId = clip->id;
+        tc.start = std::max<std::int64_t> (0, pos);
+        tc.length = clip->length();
+        t.clips.push_back (tc);
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        return {};
+    }
+
+    juce::String StudioEngine::replaceClipMidi (int trackIndex, int clipId, const MidiSequence& sequence,
+                                                const juce::String& undoDescription, int* newClipId)
+    {
+        if (! hasProject() || ! juce::isPositiveAndBelow (trackIndex, getNumTracks()))
+            return u ("No hay ninguna pista.");
+        if (structureLocked())
+            return u ("No se puede cambiar mientras se graba o se exporta.");
+        const auto old = clips.find (clipId);
+        if (old == clips.end() || ! old->second->isMidi())
+            return u ("La toma MIDI ya no existe.");
+        if (sequence.notes.size() > maxNotes)
+            return u ("Demasiadas notas en una toma.");
+
+        const auto oldLength = old->second->length();
+        auto seq = sequence;
+        seq.length = std::max (seq.length, static_cast<double> (oldLength) / old->second->sampleRate);
+        auto clip = makeMidiClip (std::move (seq), old->second->sampleRate);
+        clip->id = nextClipId();
+        auto base = old->second->file.getFileNameWithoutExtension();
+        if (base.length() > 16 && base[base.length() - 16] == '-' && base[base.length() - 7] == '-'
+            && base.substring (base.length() - 15).removeCharacters ("-").containsOnly ("0123456789"))
+            base = base.dropLastCharacters (16);
+        clip->file = uniqueMidiFile (base.isNotEmpty() ? base : juce::String ("midi"));
+        clips[clip->id] = clip;
+        pendingMidi.insert (clip->id);
+
+        pushUndo (undoDescription);
+        const auto newLength = clip->length();
+        for (auto& tc : tracks[static_cast<size_t> (trackIndex)].clips)
+            if (tc.clipId == clipId)
+            {
+                tc.clipId = clip->id;
+                if (tc.offset + tc.length >= oldLength)
+                    tc.length = newLength - tc.offset;      // llegaba hasta el final: sigue llegando
+                tc.length = std::clamp<std::int64_t> (tc.length, 1, std::max<std::int64_t> (1, newLength - tc.offset));
+            }
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        if (newClipId != nullptr)
+            *newClipId = clip->id;
+        return {};
+    }
+
+    juce::String StudioEngine::exportClipMidi (int trackIndex, int clipIndex, const juce::File& file) const
+    {
+        if (! juce::isPositiveAndBelow (trackIndex, getNumTracks()))
+            return u ("No hay ninguna pista.");
+        const auto& t = tracks[static_cast<size_t> (trackIndex)];
+        if (! juce::isPositiveAndBelow (clipIndex, static_cast<int> (t.clips.size())))
+            return u ("No hay ninguna toma.");
+        const auto& placed = t.clips[static_cast<size_t> (clipIndex)];
+        const auto data = clips.find (placed.clipId);
+        if (data == clips.end() || ! data->second->isMidi())
+            return u ("No es una toma MIDI.");
+        const double sr = data->second->sampleRate;
+        const double from = static_cast<double> (placed.offset) / sr, to = static_cast<double> (placed.offset + placed.length) / sr;
+        MidiSequence out;
+        out.length = to - from;
+        for (const auto& n : data->second->midi->notes)
+            if (n.start >= from && n.start < to)
+                out.notes.push_back ({ n.start - from, std::min (n.length, to - n.start), n.pitch, n.velocity });
+        out.normalise();
+        return writeMidiClip (file, out, tempo.load(), beatsPerBar.load(), isDrumTrack (trackIndex) ? 9 : 0);
+    }
+}

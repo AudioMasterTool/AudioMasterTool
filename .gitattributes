@@ -1,0 +1,11 @@
+# Los archivos de texto se guardan con finales de línea LF en el repositorio
+# (Git los convierte a CRLF al sacarlos en Windows si core.autocrlf está activado).
+* text=auto
+
+# Binarios
+*.onnx binary
+*.ttf binary
+*.otf binary
+*.jpg binary
+*.png binary
+*.pdf binary

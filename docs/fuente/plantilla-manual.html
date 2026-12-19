@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual de AudioMasterTool {{VERSION}}</title>
+<style>
+{{FONTS}}
+:root{
+  --bg:#15110d; --bg2:#1d1712; --panel:#241c15; --panel2:#2c231a; --line:#4a3a28;
+  --brass:#c9a25a; --brass-l:#e8c987; --amber:#ffb54a; --verdigris:#4fb3a2; --text:#ece2d0; --dim:#a99a82; --bad:#d9644a;
+  --radius:12px; --side:290px;
+}
+body.paper{
+  --bg:#f6f1e7; --bg2:#efe7d8; --panel:#fffaf0; --panel2:#f3ead9; --line:#d9c7a4;
+  --brass:#8a6a2c; --brass-l:#6e5220; --amber:#a5620a; --verdigris:#2f7d70; --text:#2a2118; --dim:#6f604a;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:80px}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 'Chakra Petch',system-ui,sans-serif;
+  background-image:radial-gradient(ellipse at 70% -10%,rgba(201,162,90,.10),transparent 60%),radial-gradient(ellipse at -10% 110%,rgba(79,179,162,.06),transparent 50%);
+  background-attachment:fixed}
+a{color:var(--brass-l)}
+code,pre,kbd{font-family:'Share Tech Mono',ui-monospace,monospace}
+kbd{display:inline-block;padding:0 .4em;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;background:var(--panel2);color:var(--amber);font-size:.92em;line-height:1.45}
+code{background:var(--panel2);padding:.05em .35em;border-radius:4px;color:var(--amber)}
+pre{background:#0d0a08;border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow:auto;color:var(--amber)}
+body.paper pre{background:#fff}
+pre code{background:none;padding:0}
+
+/* ---- barra lateral ---- */
+#side{position:fixed;inset:0 auto 0 0;width:var(--side);background:linear-gradient(180deg,#1b1510,#120e0a);border-right:1px solid var(--line);
+  display:flex;flex-direction:column;z-index:20;transition:transform .25s}
+body.paper #side{background:var(--bg2)}
+.brand{padding:18px 18px 10px;border-bottom:1px solid var(--line)}
+.brand .name{font-family:'Cinzel Decorative',serif;font-weight:700;font-size:21px;color:var(--brass-l);letter-spacing:.02em;
+  text-shadow:0 0 18px rgba(232,201,135,.25)}
+.brand .ver{font-family:'Share Tech Mono',monospace;color:var(--dim);font-size:13px}
+.searchbox{position:relative;margin:12px 14px 6px}
+.searchbox input{width:100%;padding:9px 12px 9px 34px;border-radius:9px;border:1px solid var(--line);background:#0e0b08;color:var(--text);font:inherit;font-size:14px}
+body.paper .searchbox input{background:#fff}
+.searchbox svg{position:absolute;left:10px;top:10px;width:16px;height:16px;stroke:var(--brass);fill:none;stroke-width:2}
+#results{margin:0 14px;max-height:40vh;overflow:auto;display:none}
+#results a{display:block;padding:7px 10px;border-radius:8px;text-decoration:none;color:var(--text);font-size:14px;border:1px solid transparent}
+#results a:hover,#results a.sel{border-color:var(--line);background:var(--panel)}
+#results a small{display:block;color:var(--dim);font-size:12px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#results mark{background:rgba(255,181,74,.3);color:inherit;border-radius:3px}
+nav{overflow:auto;padding:6px 10px 20px;flex:1}
+.nav-group{margin-top:12px}
+.nav-title{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--brass);padding:4px 8px}
+nav a{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:8px;text-decoration:none;color:var(--text);font-size:14.5px;border-left:3px solid transparent}
+nav a img{width:22px;height:22px}
+nav a .dot{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center}
+nav a .dot::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--brass)}
+nav a:hover{background:var(--panel)}
+nav a.active{background:linear-gradient(90deg,rgba(201,162,90,.18),transparent);border-left-color:var(--amber);color:var(--brass-l)}
+.side-foot{padding:10px 14px;border-top:1px solid var(--line);display:flex;gap:8px}
+.btn{cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:8px;padding:7px 10px;font:inherit;font-size:13px}
+.btn:hover{border-color:var(--brass);color:var(--brass-l)}
+
+/* ---- contenido ---- */
+main{margin-left:var(--side);padding:0 48px 80px;max-width:calc(var(--side) + 1100px)}
+.topbar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:14px;padding:14px 0;background:linear-gradient(var(--bg) 70%,transparent)}
+.topbar .crumb{color:var(--dim);font-size:14px}
+.topbar .crumb b{color:var(--brass-l);font-weight:600}
+#menuBtn{display:none}
+.progress{position:fixed;top:0;left:var(--side);right:0;height:3px;background:transparent;z-index:30}
+.progress div{height:100%;width:0;background:linear-gradient(90deg,var(--brass),var(--amber))}
+
+.hero{display:grid;grid-template-columns:1.05fr 1fr;gap:36px;align-items:center;padding:24px 0 30px}
+.hero h1{font-family:'Cinzel Decorative',serif;font-size:40px;line-height:1.05;margin:0 0 10px;color:var(--brass-l);
+  text-shadow:0 0 30px rgba(232,201,135,.25)}
+.hero p{color:var(--dim);font-size:18px;margin:0 0 18px}
+.hero .stats{display:flex;gap:22px;flex-wrap:wrap}
+.hero .stat b{display:block;font-family:'Share Tech Mono',monospace;font-size:30px;color:var(--amber);text-shadow:0 0 14px rgba(255,181,74,.35)}
+.hero .stat span{font-size:13px;color:var(--dim)}
+.hero-shot{width:100%;border-radius:14px;border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.55),0 0 0 6px rgba(201,162,90,.06);cursor:zoom-in}
+
+.plate{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--radius);padding:22px 24px;position:relative;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 8px 24px rgba(0,0,0,.25)}
+.plate::before,.plate::after{content:"";position:absolute;width:6px;height:6px;border-radius:50%;background:radial-gradient(circle at 35% 35%,var(--brass-l),#6b5026);top:10px;left:10px}
+.plate::after{left:auto;right:10px}
+h2.section{font-family:'Cinzel Decorative',serif;color:var(--brass-l);font-size:26px;margin:40px 0 14px}
+.goals{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.goal{cursor:pointer;text-align:left;font:inherit;font-size:15px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 14px;transition:.15s}
+.goal span{display:block;font-size:12.5px;color:var(--brass);margin-top:2px}
+.goal:hover{border-color:var(--amber);transform:translateY(-1px);box-shadow:0 6px 16px rgba(0,0,0,.3)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.card{display:grid;grid-template-columns:42px 1fr;grid-template-rows:auto auto;column-gap:12px;align-items:center;text-decoration:none;color:var(--text);
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.card img{grid-row:1/3;width:42px;height:42px;padding:6px;border-radius:50%;border:2px solid var(--brass);background:#0e0b08}
+body.paper .card img{background:#2a2118}
+.card strong{font-size:15.5px}
+.card span{font-size:12.5px;color:var(--dim);line-height:1.35}
+.card:hover{border-color:var(--brass)}
+
+.chapter{margin-top:56px;padding-top:8px;border-top:1px solid var(--line)}
+.chapter.hidden{display:none}
+.chapter-head{display:flex;gap:16px;align-items:center;margin:18px 0 8px}
+.chapter-head .icon{width:58px;height:58px;padding:9px;border-radius:50%;border:2px solid var(--brass);background:radial-gradient(circle,#1a140f,#0b0907);
+  box-shadow:0 0 0 4px rgba(201,162,90,.12),0 0 24px rgba(255,181,74,.15)}
+body.paper .chapter-head .icon{background:#2a2118}
+.badge{width:58px;height:58px;border-radius:50%;border:2px solid var(--brass);display:flex;align-items:center;justify-content:center;font-family:'Share Tech Mono';font-size:26px;color:var(--amber);background:#0e0b08}
+.chapter h2{font-family:'Cinzel Decorative',serif;font-size:32px;margin:0;color:var(--brass-l);line-height:1.1}
+.chapter .sub{margin:4px 0 0;color:var(--dim)}
+.lead{font-size:18px;color:var(--text);max-width:900px}
+figure.shot{margin:18px 0 22px}
+figure.shot img{width:100%;border-radius:12px;border:1px solid var(--line);box-shadow:0 14px 40px rgba(0,0,0,.45);cursor:zoom-in}
+figure.shot figcaption{font-size:12.5px;color:var(--dim);margin-top:6px;text-align:right}
+.prose{max-width:920px}
+.prose h3.part{font-family:'Cinzel Decorative',serif;color:var(--brass);font-size:22px;margin:34px 0 6px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.prose h3,.prose h4{margin:0;font-size:18px;color:var(--brass-l);font-weight:600}
+.prose p{margin:.6em 0}
+.prose ul,.prose ol{padding-left:1.3em;margin:.5em 0}
+.prose li{margin:.25em 0}
+.prose li::marker{color:var(--brass)}
+.prose strong{color:var(--brass-l);font-weight:600}
+details.sub{border:1px solid var(--line);border-radius:10px;margin:10px 0;background:rgba(0,0,0,.12)}
+body.paper details.sub{background:#fff}
+details.sub>summary{cursor:pointer;list-style:none;padding:10px 14px;display:flex;align-items:center;gap:10px}
+details.sub>summary::-webkit-details-marker{display:none}
+details.sub>summary::before{content:"";width:9px;height:9px;border-right:2px solid var(--brass);border-bottom:2px solid var(--brass);transform:rotate(-45deg);transition:.2s;flex:none}
+details.sub[open]>summary::before{transform:rotate(45deg)}
+.sub-body{padding:0 16px 10px 33px}
+details.faq{border:1px solid var(--line);border-radius:10px;margin:8px 0;background:var(--panel)}
+details.faq summary{cursor:pointer;padding:12px 16px;font-weight:600;color:var(--brass-l)}
+details.faq>div{padding:0 18px 10px}
+.filter{width:100%;max-width:520px;padding:9px 12px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;margin:6px 0 12px}
+table.shortcuts{border-collapse:collapse;width:100%;font-size:15px}
+table.shortcuts th{text-align:left;color:var(--brass);font-weight:600;font-size:12px;letter-spacing:.12em;text-transform:uppercase;border-bottom:1px solid var(--line);padding:6px 8px}
+table.shortcuts td{border-bottom:1px solid rgba(74,58,40,.5);padding:7px 8px;vertical-align:top}
+table.shortcuts td.area{color:var(--dim);white-space:nowrap}
+table.shortcuts td.keys{white-space:nowrap}
+mark.hit{background:rgba(255,181,74,.35);color:inherit;border-radius:3px;padding:0 1px}
+#toTop{position:fixed;right:22px;bottom:22px;width:44px;height:44px;border-radius:50%;border:1px solid var(--brass);background:var(--panel);color:var(--brass-l);
+  font-size:20px;cursor:pointer;opacity:0;pointer-events:none;transition:.2s;z-index:15}
+#toTop.show{opacity:1;pointer-events:auto}
+#lightbox{position:fixed;inset:0;background:rgba(5,4,3,.92);display:none;align-items:center;justify-content:center;z-index:50;cursor:zoom-out;padding:24px}
+#lightbox img{max-width:100%;max-height:100%;border-radius:10px;box-shadow:0 0 60px rgba(0,0,0,.8)}
+#lightbox.open{display:flex}
+.footer{margin-top:70px;color:var(--dim);font-size:13px;border-top:1px solid var(--line);padding-top:16px}
+.tip{border-left:3px solid var(--verdigris);background:rgba(79,179,162,.08);padding:10px 14px;border-radius:0 10px 10px 0;margin:14px 0}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.step b{font-family:'Share Tech Mono';color:var(--amber);font-size:24px;display:block}
+
+.prose.wide{max-width:1100px}
+.pedals{display:grid;grid-template-columns:1fr;gap:14px;margin:10px 0 6px}
+.pedal{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.pedal-head{display:flex;align-items:center;gap:10px}
+.pedal-head h4{margin:0;font-size:18px;color:var(--brass-l)}
+.swatch{width:18px;height:18px;border-radius:5px;border:1px solid rgba(255,255,255,.25);flex:none;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25)}
+.pedal p{margin:.4em 0 .6em;color:var(--dim)}
+table.knobs,table.presets{border-collapse:collapse;width:100%;font-size:14px}
+table.knobs th{text-align:left;color:var(--brass);font-weight:600;font-size:11px;letter-spacing:.1em;text-transform:uppercase;border-bottom:1px solid var(--line);padding:4px 6px}
+table.knobs td,table.presets td{border-bottom:1px solid rgba(74,58,40,.45);padding:5px 6px;vertical-align:top}
+table.knobs td:nth-child(1){width:16%}
+table.knobs td:nth-child(2),table.knobs td:nth-child(3){white-space:nowrap;font-family:'Share Tech Mono',monospace;color:var(--amber);font-size:13px}
+table.presets td small{display:block;color:var(--dim);font-size:12.5px}
+table.presets td.chain{color:var(--dim);font-size:13px;width:45%}
+.practice{border-left:3px solid var(--amber);background:rgba(255,181,74,.07);border-radius:0 10px 10px 0;padding:8px 14px;margin:12px 0 4px}
+.practice-title{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--amber);margin-bottom:2px}
+.practice ul{list-style:none;padding:0;margin:0}
+.practice li{display:flex;justify-content:space-between;gap:14px;align-items:baseline;padding:4px 0}
+.practice li a{white-space:nowrap;text-decoration:none;font-size:14px}
+details.lesson h4{font-size:16.5px}
+.prose h5{margin:.8em 0 .2em;font-size:15.5px;color:var(--brass)}
+@media (max-width:1000px){.pedals{grid-template-columns:1fr}}
+@media (max-width:1000px){
+  #side{transform:translateX(-100%)}
+  body.menu #side{transform:none;box-shadow:0 0 40px rgba(0,0,0,.6)}
+  main{margin-left:0;padding:0 18px 60px}
+  .progress{left:0}
+  #menuBtn{display:inline-block}
+  .hero{grid-template-columns:1fr}
+  .hero h1{font-size:38px}
+  .steps{grid-template-columns:1fr}
+}
+@media print{
+  #side,.topbar,#toTop,.progress,.filter,.side-foot{display:none!important}
+  main{margin:0;padding:0 10mm;max-width:none}
+  body{background:#fff;color:#000}
+  details.sub,details.faq{border:none}
+  details:not([open]) > *:not(summary){display:block}
+  .chapter{break-before:page}
+}
+</style>
+</head>
+<body>
+<div class="progress"><div id="bar"></div></div>
+<aside id="side">
+  <div class="brand"><div class="name">AudioMasterTool</div><div class="ver">Manual · versión {{VERSION}}</div></div>
+  <div class="searchbox">
+    <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/></svg>
+    <input id="q" type="search" placeholder="Buscar en el manual...  ( / )" autocomplete="off">
+  </div>
+  <div id="results"></div>
+  <nav id="nav">{{NAV}}</nav>
+  <div class="side-foot">
+    <button class="btn" id="expandAll" title="Abrir o cerrar todos los apartados">Desplegar</button>
+    <button class="btn" id="theme" title="Cambiar entre fondo oscuro y papel">Papel</button>
+    <button class="btn" onclick="window.print()" title="Imprimir o guardar en PDF">Imprimir</button>
+  </div>
+</aside>
+
+<main>
+  <div class="topbar"><button class="btn" id="menuBtn">☰ Menú</button><div class="crumb">Manual de AudioMasterTool · <b id="crumb">Inicio</b></div></div>
+
+  <section class="hero" id="inicio" data-title="Inicio">
+    <div>
+      <h1>Tu taller de audio, todo en uno</h1>
+      <p>Graba, compón, practica, masteriza, separa pistas con IA, pincha como un DJ y deja tus canciones listas para publicar. Este manual explica cada herramienta paso a paso.</p>
+      <div class="stats">
+        <div class="stat"><b>{{NUM_TOOLS}}</b><span>herramientas</span></div>
+        <div class="stat"><b>21</b><span>efectos de pedal</span></div>
+        <div class="stat"><b>42</b><span>ritmos de fábrica</span></div>
+        <div class="stat"><b>43</b><span>instrumentos gratis</span></div>
+      </div>
+      <div class="steps">
+        <div class="step"><b>1</b>Elige tu tarjeta de sonido en <a href="#ajustes-de-audio">Ajustes de audio</a>.</div>
+        <div class="step"><b>2</b>Conecta tu teclado MIDI o instrumento y míralo en <a href="#dispositivos">Dispositivos</a>.</div>
+        <div class="step"><b>3</b>Mantén <kbd>Alt</kbd> sobre cualquier cosa del programa para saber qué hace.</div>
+      </div>
+    </div>
+    <div>{{HERO}}</div>
+  </section>
+
+  <h2 class="section">¿Qué quieres hacer?</h2>
+  <div class="plate"><div class="goals">{{GOALS}}</div></div>
+
+  <h2 class="section">Todas las herramientas</h2>
+  <div class="cards">{{CARDS}}</div>
+
+  {{CHAPTERS}}
+
+  <div class="footer">AudioMasterTool {{VERSION}} · Este manual se genera a partir de la ayuda, el curso y el catálogo de pedales del propio programa, así que siempre dice lo mismo que él. Software libre bajo licencia AGPLv3; créditos completos en CREDITOS.md.
+  Tipografías Chakra Petch, Cinzel Decorative y Share Tech Mono (SIL Open Font License 1.1).</div>
+</main>
+<button id="toTop" title="Volver arriba">↑</button>
+<div id="lightbox"><img alt=""></div>
+
+<script>
+(() => {
+  const INDEX = {{INDEX}};
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const sections = $$('section[data-title]');
+  const links = $$('#nav a');
+
+  // ---- progreso, migas y menú activo ----
+  const bar = $('#bar'), crumb = $('#crumb'), toTop = $('#toTop');
+  const onScroll = () => {
+    const h = document.documentElement;
+    bar.style.width = (100 * h.scrollTop / Math.max(1, h.scrollHeight - h.clientHeight)) + '%';
+    toTop.classList.toggle('show', h.scrollTop > 800);
+    let current = sections[0];
+    for (const s of sections) if (s.getBoundingClientRect().top < 140) current = s;
+    crumb.textContent = current.dataset.title;
+    links.forEach(a => a.classList.toggle('active', a.dataset.target === current.id));
+    const act = $('#nav a.active');
+    if (act && !act.dataset.seen) { act.scrollIntoView({block: 'nearest'}); }
+  };
+  document.addEventListener('scroll', onScroll, {passive: true});
+  toTop.onclick = () => window.scrollTo({top: 0});
+  onScroll();
+
+  // ---- menú en pantallas estrechas ----
+  $('#menuBtn').onclick = () => document.body.classList.toggle('menu');
+  links.forEach(a => a.addEventListener('click', () => document.body.classList.remove('menu')));
+
+  // ---- objetivos ----
+  $$('.goal').forEach(b => b.onclick = () => { location.hash = b.dataset.go; flash(document.getElementById(b.dataset.go)); });
+  function flash(el) { if (!el) return; el.animate([{background: 'rgba(255,181,74,.12)'}, {background: 'transparent'}], {duration: 1400}); }
+
+  // ---- buscador ----
+  const q = $('#q'), results = $('#results');
+  let sel = -1;
+  function escapeHtml(s) { return s.replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c])); }
+  function snippet(text, words) {
+    const t = norm(text); let pos = -1;
+    for (const w of words) { pos = t.indexOf(w); if (pos >= 0) break; }
+    const start = Math.max(0, pos - 40), piece = text.slice(start, start + 140);
+    let out = escapeHtml(piece);
+    for (const w of words) {
+      const re = new RegExp('(' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig');
+      out = out.replace(re, '<mark>$1</mark>');
+    }
+    return (start > 0 ? '…' : '') + out + '…';
+  }
+  function clearHits() { $$('mark.hit').forEach(m => m.replaceWith(document.createTextNode(m.textContent))); $$('.prose').forEach(p => p.normalize()); }
+  function highlight(words) {
+    clearHits();
+    if (!words.length) return;
+    for (const p of $$('.prose')) {
+      const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+      for (const n of nodes) {
+        const t = norm(n.data); let idx = -1, w = '';
+        for (const ww of words) { idx = t.indexOf(ww); if (idx >= 0) { w = ww; break; } }
+        if (idx < 0) continue;
+        const range = document.createRange(); range.setStart(n, idx); range.setEnd(n, idx + w.length);
+        const m = document.createElement('mark'); m.className = 'hit'; range.surroundContents(m);
+      }
+    }
+  }
+  q.addEventListener('input', () => {
+    const words = norm(q.value).split(/\s+/).filter(w => w.length > 1);
+    sel = -1;
+    if (!words.length) { results.style.display = 'none'; clearHits(); return; }
+    const hits = INDEX.map(e => {
+      const t = norm(e.t), x = norm(e.x);
+      let score = 0;
+      for (const w of words) { if (t.includes(w)) score += 10; const c = x.split(w).length - 1; if (!c && !t.includes(w)) return null; score += Math.min(c, 8); }
+      return {e, score};
+    }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 12);
+    results.innerHTML = hits.length ? hits.map(h => `<a href="#${h.e.id}">${escapeHtml(h.e.t)}<small>${snippet(h.e.x, words)}</small></a>`).join('')
+                                    : '<a>Sin resultados</a>';
+    results.style.display = 'block';
+    highlight(words);
+  });
+  q.addEventListener('keydown', ev => {
+    const items = $$('#results a[href]');
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      ev.preventDefault(); sel = (sel + (ev.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      items.forEach((a, i) => a.classList.toggle('sel', i === sel));
+    } else if (ev.key === 'Enter' && items.length) { items[Math.max(0, sel)].click(); }
+    else if (ev.key === 'Escape') { q.value = ''; q.dispatchEvent(new Event('input')); q.blur(); }
+  });
+  results.addEventListener('click', ev => {
+    const a = ev.target.closest('a[href]'); if (!a) return;
+    const target = document.getElementById(a.getAttribute('href').slice(1));
+    setTimeout(() => { const m = target && target.querySelector('mark.hit'); if (m) { m.closest('details')?.setAttribute('open', ''); m.scrollIntoView({block: 'center'}); } }, 60);
+  });
+  document.addEventListener('keydown', ev => { if (ev.key === '/' && document.activeElement !== q && !ev.target.matches('input')) { ev.preventDefault(); q.focus(); } });
+
+  // ---- abrir / cerrar todo ----
+  $('#expandAll').onclick = () => {
+    const all = $$('details'); const open = all.some(d => !d.open);
+    all.forEach(d => d.open = open);
+  };
+  // ---- tema ----
+  const themeBtn = $('#theme');
+  const setTheme = paper => { document.body.classList.toggle('paper', paper); themeBtn.textContent = paper ? 'Oscuro' : 'Papel'; try { localStorage.setItem('amt-manual-paper', paper ? '1' : '0'); } catch (e) {} };
+  try { setTheme(localStorage.getItem('amt-manual-paper') === '1'); } catch (e) {}
+  themeBtn.onclick = () => setTheme(!document.body.classList.contains('paper'));
+
+  // ---- atajos ----
+  const sf = $('#shortcutFilter');
+  if (sf) sf.addEventListener('input', () => {
+    const w = norm(sf.value);
+    $$('#shortcuts tbody tr').forEach(tr => tr.style.display = norm(tr.textContent).includes(w) ? '' : 'none');
+  });
+
+  // ---- capturas ampliadas ----
+  const lb = $('#lightbox'), lbImg = $('#lightbox img');
+  $$('figure.shot img, .hero-shot').forEach(img => img.onclick = () => { lbImg.src = img.src; lb.classList.add('open'); });
+  lb.onclick = () => lb.classList.remove('open');
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape') lb.classList.remove('open'); });
+})();
+</script>
+</body>
+</html>

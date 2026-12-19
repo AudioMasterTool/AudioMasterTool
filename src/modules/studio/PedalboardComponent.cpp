@@ -1,0 +1,918 @@
+#include "modules/studio/PedalboardComponent.h"
+
+#include "modules/studio/VoiceAssistant.h"
+
+#include "dsp/fx/Presets.h"
+#include "ui/AmtLookAndFeel.h"
+#include "ui/Drawing.h"
+#include "ui/EffectHelp.h"
+#include "ui/Help.h"
+
+#include <algorithm>
+#include <map>
+
+namespace amt::modules
+{
+    namespace
+    {
+        constexpr int knobSize = 50;
+        constexpr int knobColumn = 62;
+        constexpr int titleHeight = 26;
+        constexpr int footHeight = 46;
+
+        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+
+        juce::String formatValue (const dsp::fx::ParamInfo& p, double v)
+        {
+            const juce::String unit = u (p.unit);
+            if (unit == "%")
+                return juce::String (juce::roundToInt (v * 100.0)) + " %";
+            if (unit == "Hz" && v >= 1000.0)
+                return juce::String (v / 1000.0, 2) + " kHz";
+            if (unit == "ms" && v >= 1000.0)
+                return juce::String (v / 1000.0, 2) + " s";
+            const int decimals = (p.max - p.min) <= 2.0f ? 2 : ((p.max - p.min) <= 30.0f ? 1 : 0);
+            return juce::String (v, decimals) + (unit.isNotEmpty() ? " " + unit : juce::String());
+        }
+
+        std::unique_ptr<juce::XmlElement> presetToXml (const dsp::fx::Preset& preset)
+        {
+            auto chainXml = std::make_unique<juce::XmlElement> ("CHAIN");
+            for (const auto& pedal : preset.pedals)
+            {
+                auto* px = chainXml->createNewChildElement ("PEDAL");
+                px->setAttribute ("type", juce::String (pedal.effectId));
+                px->setAttribute ("bypass", pedal.bypassed);
+                for (const auto& [id, value] : pedal.values)
+                {
+                    auto* p = px->createNewChildElement ("PARAM");
+                    p->setAttribute ("id", juce::String (id));
+                    p->setAttribute ("value", static_cast<double> (value));
+                }
+            }
+            return chainXml;
+        }
+    }
+
+    // =====================================================================================
+    class PedalboardComponent::PluginWindow final : public juce::DocumentWindow
+    {
+    public:
+        PluginWindow (juce::AudioProcessorEditor* editor, const juce::String& name, std::function<void()> onCloseRequest)
+            : juce::DocumentWindow (name, ui::Colours::background, juce::DocumentWindow::closeButton | juce::DocumentWindow::minimiseButton),
+              onClose (std::move (onCloseRequest))
+        {
+            setUsingNativeTitleBar (true);
+            setContentOwned (editor, true);
+            setResizable (editor->isResizable(), false);
+            centreWithSize (getWidth(), getHeight());
+            setVisible (true);
+        }
+
+        void closeButtonPressed() override
+        {
+            if (onClose)
+                onClose();
+        }
+
+    private:
+        std::function<void()> onClose;
+    };
+
+    // =====================================================================================
+    /** Un pedal: carcasa, mandos, conmutador de pie con piloto y botones de orden. */
+    class PedalboardComponent::Pedal final : public juce::Component
+    {
+    public:
+        Pedal (PedalboardComponent& o, fx::ChainSlot& s, int i) : owner (o), slot (s), index (i)
+        {
+            if (auto* builtin = dynamic_cast<fx::BuiltinSlot*> (&slot))
+            {
+                auto& effect = builtin->getEffect();
+                const auto& d = effect.descriptor();
+                colour = juce::Colour (d.colour);
+                ui::setHelp (*this, u (d.name) + "\n" + ui::effectHelp (d.id));
+
+                for (int p = 0; p < effect.numParams(); ++p)
+                {
+                    const auto& info = d.params[static_cast<size_t> (p)];
+                    auto control = std::make_unique<Control>();
+                    control->label.setText (u (info.name), juce::dontSendNotification);
+                    control->label.setFont (ui::makeFont (11.5f));
+                    control->label.setJustificationType (juce::Justification::centred);
+                    control->label.setColour (juce::Label::textColourId, ui::Colours::text);
+                    control->label.setMinimumHorizontalScale (0.6f);
+                    addAndMakeVisible (control->label);
+                    auto controlHelp = u (info.name) + " (" + u (d.name) + ")";
+                    if (const auto explained = ui::paramHelp (d.id, info.id); explained.isNotEmpty())
+                        controlHelp << "\n" << explained;
+                    ui::setHelp (control->label, controlHelp);
+
+                    if (! info.choices.empty())
+                    {
+                        control->choice = std::make_unique<juce::ComboBox>();
+                        auto& box = *control->choice;
+                        for (size_t c = 0; c < info.choices.size(); ++c)
+                            box.addItem (u (info.choices[c]), static_cast<int> (c) + 1);
+                        box.setSelectedId (static_cast<int> (std::lround (effect.getParam (p))) + 1, juce::dontSendNotification);
+                        box.setTooltip (u (info.name));
+                        ui::setHelp (box, controlHelp);
+                        box.onChange = [this, &effect, p, &box]
+                        {
+                            effect.setParam (p, static_cast<float> (box.getSelectedId() - 1));
+                            owner.chainChanged();
+                        };
+                        addAndMakeVisible (box);
+                    }
+                    else if (info.toggle)
+                    {
+                        control->toggle = std::make_unique<juce::ToggleButton>();
+                        control->toggle->setToggleState (effect.getParam (p) >= 0.5f, juce::dontSendNotification);
+                        ui::setHelp (*control->toggle, controlHelp);
+                        control->toggle->onClick = [this, &effect, p, t = control->toggle.get()]
+                        {
+                            effect.setParam (p, t->getToggleState() ? 1.0f : 0.0f);
+                            owner.chainChanged();
+                        };
+                        addAndMakeVisible (*control->toggle);
+                    }
+                    else
+                    {
+                        control->knob = std::make_unique<juce::Slider> (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox);
+                        auto& k = *control->knob;
+                        k.setRotaryParameters (juce::degreesToRadians (225.0f), juce::degreesToRadians (495.0f), true);
+                        k.setRange (info.min, info.max, 0.0);
+                        if (juce::String (info.unit) == "Hz" || juce::String (info.unit) == "ms")
+                        {
+                            // Escala logarítmica; si empieza en 0 (velocidad del afinador), el centro queda en el 15 %
+                            const double mid = info.min > 0.0f ? std::sqrt (static_cast<double> (info.min) * info.max)
+                                                               : info.min + 0.15 * (info.max - info.min);
+                            k.setSkewFactorFromMidPoint (mid);
+                        }
+                        k.setValue (effect.getParam (p), juce::dontSendNotification);
+                        k.setDoubleClickReturnValue (true, info.defaultValue);
+                        k.textFromValueFunction = [info] (double v) { return formatValue (info, v); };
+                        k.setPopupDisplayEnabled (true, true, this);
+                        k.setTooltip (u (info.name) + u (" (doble clic: valor inicial)"));
+                        ui::setHelp (k, controlHelp + u ("\nArrastra arriba o abajo para girarlo; doble clic lo devuelve a su valor inicial."));
+                        k.onValueChange = [this, &effect, p, &k]
+                        {
+                            effect.setParam (p, static_cast<float> (k.getValue()));
+                            owner.chainChanged();
+                        };
+                        addAndMakeVisible (k);
+                    }
+                    if (control->choice != nullptr)
+                        column = 92;   // los desplegables necesitan más sitio que una rueda
+                    controls.push_back (std::move (control));
+                }
+            }
+            else
+            {
+                colour = juce::Colour (0xff4a4f55);
+                ui::setHelp (*this, slot.getName() + u ("\nPlugin VST3 de efecto. «Interfaz» abre su ventana para ajustarlo.\n"
+                                                         "Conmutador de abajo: encender o apagar. Flechas: mover el pedal en la cadena. X: quitarlo."));
+                editorButton.onClick = [this] { openEditor(); };
+                addAndMakeVisible (editorButton);
+            }
+
+            for (auto* b : { &leftButton, &rightButton, &removeButton })
+            {
+                b->setWantsKeyboardFocus (false);
+                addAndMakeVisible (*b);
+            }
+            leftButton.setTooltip (u ("Mover a la izquierda (antes en la cadena)"));
+            rightButton.setTooltip (u ("Mover a la derecha (después en la cadena)"));
+            removeButton.setTooltip (u ("Quitar el pedal"));
+            leftButton.onClick = [this] { owner.movePedal (index, index - 1); };
+            rightButton.onClick = [this] { owner.movePedal (index, index + 1); };
+            removeButton.onClick = [this] { owner.removePedal (index); };
+        }
+
+        ~Pedal() override
+        {
+            window.reset();   // el editor se destruye antes que el plugin
+        }
+
+        int preferredWidth() const
+        {
+            if (controls.empty())
+                return 150;
+            const int columns = (static_cast<int> (controls.size()) + 1) / 2;
+            return std::max (150, columns * column + 24);
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            const auto body = getLocalBounds().toFloat().reduced (3.0f);
+            juce::Path shape;
+            shape.addRoundedRectangle (body, 9.0f);
+            juce::DropShadow (juce::Colours::black.withAlpha (0.6f), 10, { 0, 3 }).drawForPath (g, shape);
+
+            const bool on = ! slot.isBypassed();
+            const auto base = on ? colour : colour.withSaturation (colour.getSaturation() * 0.35f).darker (0.3f);
+            g.setGradientFill (juce::ColourGradient (base.brighter (0.25f), body.getX(), body.getY(),
+                                                     base.darker (0.45f), body.getX(), body.getBottom(), false));
+            g.fillPath (shape);
+            g.setColour (ui::Colours::brassDark);
+            g.strokePath (shape, juce::PathStrokeType (1.4f));
+
+            // Tornillos
+            for (auto p : { body.getTopLeft() + juce::Point<float> (9, 9), body.getTopRight() + juce::Point<float> (-9, 9),
+                            body.getBottomLeft() + juce::Point<float> (9, -9), body.getBottomRight() + juce::Point<float> (-9, -9) })
+                ui::drawRivet (g, p, 3.0f);
+
+            // Nombre
+            g.setColour (ui::Colours::text);
+            g.setFont (ui::makeFont (14.0f, true));
+            g.drawFittedText (slot.getName(), body.toNearestInt().withTrimmedTop (4).removeFromTop (titleHeight).reduced (30, 0),
+                              juce::Justification::centred, 1, 0.6f);
+
+            // Conmutador de pie y piloto
+            ui::drawLamp (g, ledArea(), on ? ui::Colours::bad : ui::Colours::bad.darker (0.8f), on ? 1.0f : 0.1f);
+            const auto sw = switchArea();
+            ui::drawBrassRing (g, sw, 3.0f);
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xffd8dadc), sw.getX(), sw.getY(),
+                                                     juce::Colour (0xff6e7276), sw.getRight(), sw.getBottom(), false));
+            g.fillEllipse (sw.reduced (3.0f));
+        }
+
+        void resized() override
+        {
+            auto area = getLocalBounds().reduced (10, 8);
+            area.removeFromTop (titleHeight);
+            area.removeFromBottom (footHeight);
+
+            // Botones de orden junto al conmutador
+            const auto sw = switchArea().toNearestInt();
+            leftButton.setBounds (sw.getX() - 34, sw.getCentreY() - 12, 26, 24);
+            rightButton.setBounds (sw.getRight() + 8, sw.getCentreY() - 12, 26, 24);
+            removeButton.setBounds (getWidth() - 34, 8, 24, 22);
+
+            if (controls.empty())
+            {
+                editorButton.setBounds (area.withSizeKeepingCentre (std::min (area.getWidth(), 120), 30));
+                return;
+            }
+
+            const int columns = (static_cast<int> (controls.size()) + 1) / 2;
+            const int rowHeight = area.getHeight() / 2;
+            const int knob = juce::jlimit (26, knobSize, rowHeight - 14);
+            const int startX = area.getX() + (area.getWidth() - columns * column) / 2;
+
+            for (size_t c = 0; c < controls.size(); ++c)
+            {
+                const int col = static_cast<int> (c) / 2;
+                const int row = static_cast<int> (c) % 2;
+                juce::Rectangle<int> cell (startX + col * column, area.getY() + row * rowHeight, column, rowHeight);
+                auto& control = *controls[c];
+                control.label.setBounds (cell.removeFromBottom (14));
+                if (control.choice != nullptr)
+                    control.choice->setBounds (cell.withSizeKeepingCentre (cell.getWidth() - 4, 24));
+                else if (control.knob != nullptr)
+                    control.knob->setBounds (cell.withSizeKeepingCentre (knob, knob));
+                else if (control.toggle != nullptr)
+                    control.toggle->setBounds (cell.withSizeKeepingCentre (30, 24));
+            }
+        }
+
+        void mouseUp (const juce::MouseEvent& e) override
+        {
+            if (switchArea().expanded (4.0f).contains (e.position) && ! e.mouseWasDraggedSinceMouseDown())
+            {
+                slot.setBypassed (! slot.isBypassed());
+                owner.chainChanged();
+                repaint();
+            }
+        }
+
+        void setIndex (int i, int count)
+        {
+            index = i;
+            leftButton.setEnabled (i > 0);
+            rightButton.setEnabled (i < count - 1);
+        }
+
+        void closeEditor() { window.reset(); }
+
+    private:
+        int column = knobColumn;
+
+        struct Control
+        {
+            std::unique_ptr<juce::ComboBox> choice;
+            std::unique_ptr<juce::Slider> knob;
+            std::unique_ptr<juce::ToggleButton> toggle;
+            juce::Label label;
+        };
+
+        juce::Rectangle<float> switchArea() const
+        {
+            return juce::Rectangle<float> (32.0f, 32.0f).withCentre ({ getWidth() * 0.5f, getHeight() - 8.0f - footHeight * 0.5f });
+        }
+
+        juce::Rectangle<float> ledArea() const
+        {
+            return juce::Rectangle<float> (11.0f, 11.0f).withCentre ({ 22.0f, 8.0f + titleHeight * 0.5f });
+        }
+
+        void openEditor()
+        {
+            auto* pluginSlot = dynamic_cast<fx::PluginSlot*> (&slot);
+            if (pluginSlot == nullptr)
+                return;
+
+            if (window != nullptr)
+            {
+                window->toFront (true);
+                return;
+            }
+
+            auto& plugin = pluginSlot->getPlugin();
+            juce::AudioProcessorEditor* editor = plugin.hasEditor() ? plugin.createEditorAndMakeActive() : nullptr;
+            if (editor == nullptr)
+                editor = new juce::GenericAudioProcessorEditor (plugin);
+
+            window = std::make_unique<PluginWindow> (editor, slot.getName(), [this]
+            {
+                juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<Pedal> (this)]
+                {
+                    if (safe != nullptr)
+                        safe->window.reset();
+                });
+            });
+            owner.chainChanged();   // el usuario puede cambiar el estado desde el editor
+        }
+
+        PedalboardComponent& owner;
+        fx::ChainSlot& slot;
+        int index;
+        juce::Colour colour;
+        std::vector<std::unique_ptr<Control>> controls;
+        ui::IconTextButton editorButton { "Interfaz", ui::Icon::window };
+        ui::IconTextButton leftButton { {}, ui::Icon::chevronLeft };
+        ui::IconTextButton rightButton { {}, ui::Icon::chevronRight };
+        ui::IconTextButton removeButton { {}, ui::Icon::remove };
+        std::unique_ptr<PluginWindow> window;
+    };
+
+    // =====================================================================================
+    PedalboardComponent::PedalboardComponent (studio::StudioEngine& s, library::LibraryManager& lib)
+        : studio (s), libraryManager (lib)
+    {
+        ui::styleSectionHeader (title, u ("PEDALERA"));
+        addAndMakeVisible (title);
+
+        hint.setFont (ui::makeFont (13.0f));
+        hint.setColour (juce::Label::textColourId, ui::Colours::textDim);
+        hint.setJustificationType (juce::Justification::centredLeft);
+        addAndMakeVisible (hint);
+
+        collapseButton.setWantsKeyboardFocus (false);
+        collapseButton.onClick = [this] { setCollapsed (! collapsed); if (onCollapseChanged) onCollapseChanged (collapsed); };
+        addAndMakeVisible (collapseButton);
+        setCollapsed (false);
+
+        addButton.setTooltip (u ("Añadir un pedal al final de la cadena"));
+        addButton.onClick = [this] { showAddMenu(); };
+        presetButton.setTooltip (u ("Cargar o guardar una pedalera completa"));
+        presetButton.onClick = [this] { showPresetMenu(); };
+        voiceButton.setButtonText (u ("Voz fácil"));
+        voiceButton.setTooltip (u ("Mejorar la voz en tres pasos: estilo, tonalidad y cuánto se nota la afinación"));
+        voiceButton.onClick = [this] { openVoiceAssistant(); };
+        ui::setPrimary (addButton);
+        addAndMakeVisible (addButton);
+        addAndMakeVisible (presetButton);
+        addAndMakeVisible (voiceButton);
+
+        viewport.setViewedComponent (&strip, false);
+        viewport.setScrollBarsShown (false, true);
+        addAndMakeVisible (viewport);
+
+        studio.addChangeListener (this);
+        setTrack (-1);
+    }
+
+    PedalboardComponent::~PedalboardComponent()
+    {
+        *alive = false;
+        studio.removeChangeListener (this);
+        detach();
+    }
+
+    void PedalboardComponent::setCollapsed (bool c)
+    {
+        collapsed = c;
+        collapseButton.setIcon (collapsed ? ui::Icon::chevronRight : ui::Icon::chevronLeft);
+        collapseButton.setTooltip (collapsed ? u ("Mostrar la pedalera") : u ("Ocultar la pedalera"));
+        resized();
+        repaint();
+    }
+
+    juce::File PedalboardComponent::userPresetFolder()
+    {
+        return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+                   .getChildFile ("AudioMasterTool").getChildFile ("Presets");
+    }
+
+    void PedalboardComponent::detach()
+    {
+        pedals.clear();
+        displayed.clear();
+        chain = nullptr;
+        trackIndex = -1;
+    }
+
+    void PedalboardComponent::chainChanged()
+    {
+        if (isExternal())
+        {
+            if (external.changed)
+                external.changed();
+        }
+        else
+        {
+            studio.markDirty();
+        }
+    }
+
+    void PedalboardComponent::setExternal (External e)
+    {
+        detach();
+        external = std::move (e);
+        chain = external.chain;
+        ui::styleSectionHeader (title, u ("EFECTOS"));
+        addButton.setEnabled (chain != nullptr);
+        presetButton.setEnabled (chain != nullptr);
+        voiceButton.setEnabled (false);
+        resized();
+        rebuild();
+    }
+
+    void PedalboardComponent::setTrack (int index)
+    {
+        if (isExternal())
+            return;
+        
+        const auto* previousChain = chain;
+        detach();
+        if (index == masterTrack && studio.hasProject())
+        {
+            trackIndex = masterTrack;
+            chain = &studio.getMasterChain();
+        }
+        else if (juce::isPositiveAndBelow (index, studio.getNumTracks()))
+        {
+            trackIndex = index;
+            chain = &studio.getChain (index);
+        }
+
+        const bool hasTrack = chain != nullptr;
+        addButton.setEnabled (hasTrack);
+        presetButton.setEnabled (hasTrack);
+        voiceButton.setEnabled (hasTrack && trackIndex != masterTrack);
+        if (voiceAssistant != nullptr && chain != previousChain)   // era de otra pista (o la pista ya no existe)
+            if (auto* dw = voiceAssistant->findParentComponentOfClass<juce::DialogWindow>())
+                dw->exitModalState (0);
+        rebuild();
+    }
+
+    bool PedalboardComponent::displayedMatchesChain() const
+    {
+        if (chain == nullptr)
+            return displayed.empty();
+        if (static_cast<int> (displayed.size()) != chain->size())
+            return false;
+        for (int i = 0; i < chain->size(); ++i)
+            if (displayed[static_cast<size_t> (i)] != chain->getSlot (i))
+                return false;
+        return true;
+    }
+
+    juce::String PedalboardComponent::targetName() const
+    {
+        if (isExternal())
+            return external.description;
+        if (trackIndex == masterTrack)
+            return u ("Máster: toda la mezcla");
+        return juce::isPositiveAndBelow (trackIndex, studio.getNumTracks()) ? u ("Pista: ") + studio.getTrack (trackIndex).name : juce::String();
+    }
+
+    void PedalboardComponent::changeListenerCallback (juce::ChangeBroadcaster*)
+    {
+        if (isExternal())
+            return;
+        if (trackIndex == masterTrack)
+        {
+            if (! studio.hasProject())
+                setTrack (-1);
+            else if (! displayedMatchesChain())
+                rebuild();
+            return;
+        }
+        // La pista pudo cambiar de posición o desaparecer
+        if (chain != nullptr && (! juce::isPositiveAndBelow (trackIndex, studio.getNumTracks())
+                                 || &studio.getChain (trackIndex) != chain))
+        {
+            int found = -1;
+            for (int i = 0; i < studio.getNumTracks(); ++i)
+                if (&studio.getChain (i) == chain)
+                    found = i;
+            setTrack (found);
+            return;
+        }
+
+        if (! displayedMatchesChain())
+            rebuild();
+        else if (chain != nullptr)
+            hint.setText (targetName(), juce::dontSendNotification);
+    }
+
+    void PedalboardComponent::rebuild()
+    {
+        pedals.clear();
+        displayed.clear();
+
+        if (chain == nullptr)
+        {
+            hint.setText (u ("Elige una pista (botón FX) para ver y editar sus efectos."), juce::dontSendNotification);
+            resized();
+            repaint();
+            return;
+        }
+
+        hint.setText (targetName()
+                      + (chain->size() == 0 ? (trackIndex == masterTrack && ! isExternal() ? u ("  ·  sin efectos: elige un preset de «Máster» (termina con el limitador)")
+                                                                       : u ("  ·  sin efectos: pulsa \"Pedal\" o elige un preset"))
+                                            : juce::String()),
+                      juce::dontSendNotification);
+
+        for (int i = 0; i < chain->size(); ++i)
+        {
+            auto* slot = chain->getSlot (i);
+            auto pedal = std::make_unique<Pedal> (*this, *slot, i);
+            pedal->setIndex (i, chain->size());
+            strip.addAndMakeVisible (*pedal);
+            displayed.push_back (slot);
+            pedals.push_back (std::move (pedal));
+        }
+        resized();
+        repaint();
+    }
+
+    void PedalboardComponent::paint (juce::Graphics& g)
+    {
+        ui::drawPlate (g, getLocalBounds().toFloat(), true, 10.0f);
+        if (! collapsed)
+            ui::drawRecess (g, viewport.getBounds().toFloat().expanded (4.0f), 8.0f);
+    }
+
+    void PedalboardComponent::resized()
+    {
+        auto area = getLocalBounds().reduced (12, 8);
+        auto header = area.removeFromTop (28);
+        collapseButton.setVisible (! isExternal());
+        if (! isExternal())
+        {
+            collapseButton.setBounds (header.removeFromLeft (30).reduced (0, 2));
+            header.removeFromLeft (6);
+        }
+        title.setBounds (header.removeFromLeft (100));
+        presetButton.setBounds (header.removeFromRight (120).reduced (2, 0));
+        header.removeFromRight (6);
+        voiceButton.setBounds (header.removeFromRight (130).reduced (2, 0));
+        header.removeFromRight (6);
+        addButton.setBounds (header.removeFromRight (110).reduced (2, 0));
+        hint.setBounds (header.reduced (8, 0));
+
+        const bool open = ! collapsed;
+        viewport.setVisible (open);
+        addButton.setVisible (open);
+        presetButton.setVisible (open);
+        voiceButton.setVisible (open && ! isExternal());
+        area.removeFromTop (6);
+        viewport.setBounds (area.reduced (4));
+
+        int x = 6;
+        for (auto& p : pedals)
+        {
+            const int w = p->preferredWidth();
+            p->setBounds (x, 2, w, std::max (150, viewport.getHeight() - viewport.getScrollBarThickness() - 4));
+            x += w + 10;
+        }
+        strip.setSize (std::max (x, viewport.getWidth()), std::max (1, viewport.getHeight() - (x > viewport.getWidth() ? viewport.getScrollBarThickness() : 0)));
+    }
+
+    // =====================================================================================
+    void PedalboardComponent::showAddMenu()
+    {
+        if (chain == nullptr)
+            return;
+
+        juce::PopupMenu menu;
+        std::map<juce::String, juce::PopupMenu> byCategory;
+        std::vector<juce::String> order;
+        std::vector<juce::String> ids;
+
+        for (const auto& d : dsp::fx::effectCatalog())
+        {
+            const auto category = u (d.category);
+            if (byCategory.find (category) == byCategory.end())
+                order.push_back (category);
+            ids.push_back (d.id);
+            byCategory[category].addItem (static_cast<int> (ids.size()), u (d.name));
+        }
+        for (const auto& c : order)
+            menu.addSubMenu (c, byCategory[c]);
+
+        // Plugins VST3 de efecto de la biblioteca
+        juce::PopupMenu plugins;
+        std::vector<std::pair<juce::String, juce::String>> pluginList;
+        for (const auto& e : libraryManager.index().entries())
+        {
+            if (e.kind != library::EntryKind::pluginEffect)
+                continue;
+            pluginList.emplace_back (juce::String::fromUTF8 (e.location.c_str()), juce::String::fromUTF8 (e.name.c_str()));
+            plugins.addItem (1000 + static_cast<int> (pluginList.size()), pluginList.back().second);
+        }
+        if (pluginList.empty())
+            plugins.addItem (999, u ("No hay plugins de efecto: escanea VST3 en Instrumentos"), false);
+        menu.addSeparator();
+        menu.addSubMenu (u ("Plugins VST3"), plugins);
+
+        std::weak_ptr<bool> weak = alive;
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&addButton),
+            [this, weak, ids, pluginList] (int result)
+            {
+                if (weak.lock() == nullptr || result <= 0)
+                    return;
+                if (result <= static_cast<int> (ids.size()))
+                    addBuiltin (ids[static_cast<size_t> (result - 1)]);
+                else if (result > 1000 && result <= 1000 + static_cast<int> (pluginList.size()))
+                {
+                    const auto& p = pluginList[static_cast<size_t> (result - 1001)];
+                    addPlugin (p.first, p.second);
+                }
+            });
+    }
+
+    void PedalboardComponent::addBuiltin (const juce::String& id)
+    {
+        if (chain == nullptr)
+            return;
+        if (auto slot = fx::createBuiltinSlot (id))
+        {
+            chain->insert (chain->size(), std::move (slot));
+            chainChanged();
+            rebuild();
+        }
+    }
+
+    void PedalboardComponent::addPlugin (const juce::String& identifier, const juce::String& name)
+    {
+        if (chain == nullptr)
+            return;
+
+        double sr = isExternal() && external.sampleRate ? external.sampleRate() : studio.getSampleRate();
+        if (sr <= 0.0)
+            sr = 48000.0;
+        auto* target = chain;
+        std::weak_ptr<bool> weak = alive;
+        hint.setText (u ("Cargando ") + name + "...", juce::dontSendNotification);
+
+        libraryManager.loadEffectPlugin (identifier, sr, std::min (512, studio::StudioEngine::maxChunk),
+            [this, weak, target, identifier, name] (std::unique_ptr<juce::AudioPluginInstance> plugin, const juce::String& error)
+            {
+                if (weak.lock() == nullptr)
+                    return;
+                if (plugin == nullptr)
+                {
+                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, name, error);
+                    rebuild();
+                    return;
+                }
+
+                // ¿Sigue existiendo la cadena? (pista, máster o la cadena externa)
+                bool exists = isExternal() ? target == external.chain : (studio.hasProject() && target == &studio.getMasterChain());
+                for (int i = 0; ! exists && i < studio.getNumTracks(); ++i)
+                    exists = &studio.getChain (i) == target;
+                if (! exists)
+                    return;
+                target->insert (target->size(), std::make_unique<fx::PluginSlot> (std::move (plugin), identifier));
+                chainChanged();
+                if (target == chain)
+                    rebuild();
+            });
+    }
+
+    void PedalboardComponent::removePedal (int index)
+    {
+        if (chain == nullptr || ! juce::isPositiveAndBelow (index, chain->size()))
+            return;
+        // Primero se cierran los editores (los componentes de los pedales), luego se quita.
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<PedalboardComponent> (this), index, target = chain]
+        {
+            if (safe == nullptr || safe->chain != target)
+                return;
+            safe->pedals.clear();
+            safe->displayed.clear();
+            target->remove (index);
+            safe->chainChanged();
+            safe->rebuild();
+        });
+    }
+
+    void PedalboardComponent::movePedal (int from, int to)
+    {
+        if (chain == nullptr || ! juce::isPositiveAndBelow (to, chain->size()))
+            return;
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<PedalboardComponent> (this), from, to, target = chain]
+        {
+            if (safe == nullptr || safe->chain != target)
+                return;
+            target->move (from, to);
+            safe->chainChanged();
+            safe->rebuild();
+        });
+    }
+
+    void PedalboardComponent::applyPreset (const juce::XmlElement& chainXml)
+    {
+        if (chain == nullptr)
+            return;
+        const int track = trackIndex;
+        pedals.clear();      // cierra editores antes de quitar los pedales
+        displayed.clear();
+        if (isExternal())
+        {
+            if (external.loadPreset)
+                external.loadPreset (chainXml);
+        }
+        else if (track == masterTrack)
+            studio.loadMasterPreset (chainXml);
+        else
+            studio.loadChainPreset (track, chainXml);
+        rebuild();
+    }
+
+    void PedalboardComponent::openVoiceAssistant()
+    {
+        if (chain == nullptr || trackIndex == masterTrack || isExternal())
+            return;
+        if (voiceAssistant != nullptr)
+        {
+            voiceAssistant->toFront (true);
+            return;
+        }
+        auto* assistant = new VoiceAssistant (studio, trackIndex);
+        juce::Component::SafePointer<PedalboardComponent> safe (this);
+        const auto* target = chain;
+        assistant->onApply = [safe, target] (const juce::XmlElement& xml)
+        {
+            if (safe != nullptr && safe->chain == target)
+                safe->applyPreset (xml);
+        };
+        juce::Component::SafePointer<juce::Component> safeAssistant (assistant);
+        assistant->onClose = [safeAssistant]
+        {
+            if (safeAssistant != nullptr)
+                if (auto* dw = safeAssistant->findParentComponentOfClass<juce::DialogWindow>())
+                    dw->exitModalState (0);
+        };
+        voiceAssistant = assistant;
+        assistant->apply();   // el estilo marcado suena desde el principio ("Volver a lo de antes" lo deshace)
+
+        juce::DialogWindow::LaunchOptions options;
+        options.content.setOwned (assistant);
+        options.dialogTitle = u ("Voz fácil");
+        options.dialogBackgroundColour = ui::Colours::background;
+        options.escapeKeyTriggersCloseButton = true;
+        options.useNativeTitleBar = true;
+        options.resizable = false;
+        options.componentToCentreAround = getTopLevelComponent();
+        // No modal: se puede reproducir el estudio con el asistente abierto
+        if (auto* window = options.create())
+        {
+            window->setVisible (true);
+            window->enterModalState (false, nullptr, true);   // se borra al cerrarse
+        }
+    }
+
+    void PedalboardComponent::showPresetMenu()
+    {
+        if (chain == nullptr)
+            return;
+
+        juce::PopupMenu menu;
+        const auto& factory = dsp::fx::factoryPresets();
+        // Categoría -> (apartado -> presets); los apartados (voz) van como submenús
+        struct Category
+        {
+            juce::String name;
+            juce::PopupMenu direct;
+            std::vector<std::pair<juce::String, juce::PopupMenu>> groups;
+        };
+        std::vector<Category> categories;
+        for (size_t i = 0; i < factory.size(); ++i)
+        {
+            const auto categoryName = juce::String::fromUTF8 (factory[i].category.c_str());
+            auto it = std::find_if (categories.begin(), categories.end(), [&] (const Category& c) { return c.name == categoryName; });
+            if (it == categories.end())
+            {
+                categories.push_back ({ categoryName, {}, {} });
+                it = categories.end() - 1;
+            }
+            const auto itemName = juce::String::fromUTF8 (factory[i].name.c_str());
+            const auto groupName = juce::String::fromUTF8 (factory[i].group.c_str());
+            if (groupName.isEmpty())
+            {
+                it->direct.addItem (static_cast<int> (i + 1), itemName);
+                continue;
+            }
+            auto g = std::find_if (it->groups.begin(), it->groups.end(), [&] (const auto& x) { return x.first == groupName; });
+            if (g == it->groups.end())
+            {
+                it->groups.push_back ({ groupName, {} });
+                g = it->groups.end() - 1;
+            }
+            g->second.addItem (static_cast<int> (i + 1), itemName);
+        }
+        for (auto& c : categories)
+        {
+            auto sub = c.direct;
+            for (auto& [groupName, groupMenu] : c.groups)
+                sub.addSubMenu (groupName, groupMenu);
+            menu.addSubMenu (c.name, sub);
+        }
+
+        auto userFiles = userPresetFolder().findChildFiles (juce::File::findFiles, false, "*.xml");
+        userFiles.sort();
+        juce::PopupMenu user;
+        for (int i = 0; i < userFiles.size(); ++i)
+            user.addItem (500 + i, userFiles[i].getFileNameWithoutExtension());
+        if (userFiles.isEmpty())
+            user.addItem (499, u ("(todavía no hay presets guardados)"), false);
+        menu.addSeparator();
+        menu.addSubMenu (u ("Mis presets"), user);
+        menu.addItem (900, u ("Guardar esta pedalera como preset..."), chain->size() > 0);
+        menu.addItem (901, u ("Quitar todos los pedales"), chain->size() > 0);
+
+        std::weak_ptr<bool> weak = alive;
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&presetButton),
+            [this, weak, userFiles] (int result)
+            {
+                if (weak.lock() == nullptr || result <= 0 || chain == nullptr)
+                    return;
+
+                const auto& presets = dsp::fx::factoryPresets();
+                if (result <= static_cast<int> (presets.size()))
+                {
+                    applyPreset (*presetToXml (presets[static_cast<size_t> (result - 1)]));
+                }
+                else if (result >= 500 && result < 500 + userFiles.size())
+                {
+                    auto xml = juce::XmlDocument::parse (userFiles[result - 500]);
+                    if (xml != nullptr && xml->hasTagName ("CHAIN"))
+                        applyPreset (*xml);
+                    else
+                        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, u ("Preset"),
+                                                                u ("El archivo del preset no es válido."));
+                }
+                else if (result == 900)
+                {
+                    saveUserPreset();
+                }
+                else if (result == 901)
+                {
+                    applyPreset (juce::XmlElement ("CHAIN"));
+                }
+            });
+    }
+
+    void PedalboardComponent::saveUserPreset()
+    {
+        if (chain == nullptr)
+            return;
+
+        auto* dialog = new juce::AlertWindow (u ("Guardar preset"), u ("Nombre del preset:"), juce::MessageBoxIconType::NoIcon, this);
+        dialog->addTextEditor ("name", isExternal() ? u ("Editor") : trackIndex == masterTrack ? u ("Máster") : studio.getTrack (trackIndex).name);
+        dialog->addButton (u ("Guardar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+        dialog->addButton (u ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+
+        std::weak_ptr<bool> weak = alive;
+        auto* target = chain;
+        dialog->enterModalState (true, juce::ModalCallbackFunction::create ([this, weak, dialog, target] (int result)
+        {
+            const auto name = juce::File::createLegalFileName (dialog->getTextEditorContents ("name").trim());
+            if (weak.lock() == nullptr || result != 1 || target != chain || name.isEmpty())
+                return;
+
+            const auto folder = userPresetFolder();
+            folder.createDirectory();
+            const auto file = folder.getChildFile (name + ".xml");
+            if (! chain->saveState()->writeTo (file))
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, u ("Preset"),
+                                                        u ("No se pudo guardar en ") + file.getFullPathName());
+        }), true);
+    }
+}

@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>AudioMasterTool {{VERSION}} · Folleto</title>
+<style>
+{{FONTS}}
+@page{size:A4;margin:0}
+:root{--bg:#15110d;--panel:#241c15;--panel2:#2e2419;--line:#5a4630;--brass:#c9a25a;--brass-l:#ecd092;--amber:#ffb54a;--verd:#4fb3a2;--text:#efe6d6;--dim:#b3a389}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+html,body{margin:0;padding:0;background:#111}
+body{font:10.4pt/1.45 'Chakra Petch',sans-serif;color:var(--text)}
+.page{width:210mm;height:297mm;position:relative;overflow:hidden;page-break-after:always;break-after:page;
+  background:var(--bg);background-image:radial-gradient(ellipse at 85% -5%,rgba(201,162,90,.16),transparent 55%),radial-gradient(ellipse at -10% 105%,rgba(79,179,162,.08),transparent 50%);
+  padding:16mm 15mm 14mm}
+.page:last-child{page-break-after:auto;break-after:auto}
+.gear{position:absolute;border-radius:50%;border:2.2mm dashed rgba(201,162,90,.07);pointer-events:none}
+h1,h2,h3{margin:0}
+.kicker{font-size:8.5pt;letter-spacing:.28em;text-transform:uppercase;color:var(--brass)}
+h2.title{font-family:'Cinzel Decorative',serif;font-size:25pt;color:var(--brass-l);line-height:1.05;margin:2mm 0 3mm;text-shadow:0 0 12px rgba(236,208,146,.25)}
+.intro{font-size:11.5pt;color:var(--dim);max-width:165mm;margin-bottom:6mm}
+.rule{height:.5mm;background:linear-gradient(90deg,var(--brass),transparent);margin:3mm 0 5mm;position:relative}
+.rule::before{content:"";position:absolute;left:0;top:-1mm;width:2.5mm;height:2.5mm;border-radius:50%;background:var(--brass)}
+.shot{width:100%;max-height:92mm;object-fit:cover;object-position:top left;border-radius:3mm;border:.35mm solid var(--line);box-shadow:0 3mm 8mm rgba(0,0,0,.55);display:block}
+.plate{background:linear-gradient(180deg,var(--panel2),var(--panel));border:.35mm solid var(--line);border-radius:3mm;padding:4.5mm 5mm;position:relative}
+.plate::before,.plate::after{content:"";position:absolute;top:2mm;left:2mm;width:1.6mm;height:1.6mm;border-radius:50%;background:radial-gradient(circle at 35% 35%,var(--brass-l),#6b5026)}
+.plate::after{left:auto;right:2mm}
+.feature h3{font-size:13pt;color:var(--brass-l);font-weight:600;display:flex;align-items:center;gap:2.5mm;margin-bottom:1.5mm}
+.feature h3 img{width:8mm;height:8mm;padding:1.2mm;border:.45mm solid var(--brass);border-radius:50%;background:#0b0907}
+.feature p{margin:0 0 1.5mm;color:var(--dim)}
+.feature ul{margin:1mm 0 0;padding-left:4mm}
+.feature li{margin:.6mm 0}
+.feature li::marker{color:var(--brass)}
+b,strong{color:var(--brass-l);font-weight:600}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:5mm}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4mm}
+.num{font-family:'Share Tech Mono',monospace;color:var(--amber);font-size:22pt;line-height:1;text-shadow:0 0 3mm rgba(255,181,74,.35)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4mm;margin:5mm 0}
+.stats div span{display:block;color:var(--dim);font-size:8.8pt;margin-top:1mm}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:2.4mm 4mm}
+.tile{display:flex;gap:3mm;align-items:center;background:rgba(0,0,0,.18);border:.3mm solid rgba(90,70,48,.8);border-radius:2.5mm;padding:2mm 3mm}
+.tile img{width:9mm;height:9mm;padding:1.3mm;border:.45mm solid var(--brass);border-radius:50%;background:#0b0907;flex:none}
+.tile strong{display:block;font-size:10.5pt}
+.tile span{display:block;font-size:8.4pt;color:var(--dim);line-height:1.3}
+.chip{display:inline-block;border:.3mm solid var(--line);border-radius:10mm;padding:.5mm 2.6mm;margin:0 1.2mm 1.4mm 0;font-size:8.6pt;color:var(--brass-l);background:rgba(201,162,90,.08)}
+.footer{position:absolute;left:15mm;right:15mm;bottom:7mm;display:flex;justify-content:space-between;font-size:7.8pt;color:#7d6e57}
+.badge-ia{display:inline-block;background:var(--verd);color:#08130f;font-weight:700;font-size:7.5pt;border-radius:1.5mm;padding:.2mm 1.6mm;margin-left:1.5mm;vertical-align:middle;letter-spacing:.05em}
+/* portada */
+.cover{display:flex;flex-direction:column;padding:22mm 16mm 16mm}
+.cover .logo{font-family:'Cinzel Decorative',serif;font-size:40pt;color:var(--brass-l);line-height:1;text-shadow:0 0 18px rgba(236,208,146,.35)}
+.cover .tag{font-size:15pt;color:var(--text);margin:5mm 0 2mm}
+.cover .sub{font-size:11pt;color:var(--dim);max-width:150mm}
+.cover .hero{margin-top:10mm;max-height:none;transform:perspective(900px) rotateX(4deg);}
+.cover .chips{margin-top:9mm}
+.cover .ver{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;color:var(--dim);font-size:9pt}
+.cover .ver b{font-family:'Share Tech Mono';font-size:14pt;color:var(--amber)}
+.dj-flow{display:grid;grid-template-columns:repeat(4,1fr);gap:3mm;margin-top:4mm}
+.dj-flow div{border:.3mm solid var(--line);border-radius:2.5mm;padding:3mm;background:rgba(0,0,0,.2)}
+.dj-flow .n{font-family:'Share Tech Mono';color:var(--amber);font-size:16pt}
+.quote{border-left:.8mm solid var(--verd);padding:2mm 4mm;background:rgba(79,179,162,.08);border-radius:0 2.5mm 2.5mm 0;color:var(--text);margin:4mm 0}
+.pcats{columns:3;column-gap:4mm}
+.pcat{break-inside:avoid;margin-bottom:3mm}
+.pcat .kicker{margin:0 0 1.2mm}
+.pcard{display:flex;gap:2.5mm;align-items:flex-start;background:rgba(0,0,0,.18);border:.3mm solid rgba(90,70,48,.8);border-radius:2.2mm;padding:1.6mm 2.4mm;margin-bottom:1.6mm}
+.pcard .swatch{width:4mm;height:4mm;border-radius:1mm;flex:none;margin-top:.8mm;border:.2mm solid rgba(255,255,255,.3)}
+.pcard strong{display:block;font-size:9.2pt}
+.pcard span{display:block;font-size:7.6pt;color:var(--dim);line-height:1.28}
+.presets div{margin:.8mm 0;font-size:8.8pt;color:var(--dim)}
+.cblocks{display:grid;grid-template-columns:1fr 1fr;gap:2.6mm 4mm}
+.cblock{display:flex;gap:3mm;align-items:flex-start;background:rgba(0,0,0,.18);border:.3mm solid rgba(90,70,48,.8);border-radius:2.5mm;padding:2.2mm 3mm}
+.cblock .n{font-family:'Share Tech Mono';color:var(--amber);font-size:17pt;line-height:1;min-width:6mm}
+.cblock strong{display:block;font-size:10.4pt}
+.cblock span{display:block;font-size:8pt;color:var(--dim);line-height:1.32}
+</style>
+</head>
+<body>
+
+<!-- 1 · PORTADA -->
+<section class="page cover">
+  <div class="gear" style="width:150mm;height:150mm;right:-60mm;top:-50mm"></div>
+  <div class="gear" style="width:90mm;height:90mm;left:-40mm;bottom:30mm"></div>
+  <div class="kicker">Taller de audio para Windows</div>
+  <div class="logo">AudioMasterTool</div>
+  <div class="tag">Graba, compón, practica, masteriza y pincha. Todo en un programa.</div>
+  <div class="sub">{{NUM_TOOLS}} herramientas de audio que trabajan juntas, con instrumentos y efectos gratuitos, inteligencia artificial que funciona en tu propio equipo y una interfaz de estudio fácil de usar.</div>
+  <img class="shot hero" src="{{SHOT:home}}" alt="">
+  <div class="chips">
+    <span class="chip">Estudio multipista</span><span class="chip">Caja de ritmos</span><span class="chip">Partituras</span><span class="chip">Mesa de DJ</span>
+    <span class="chip">Masterización</span><span class="chip">Separar pistas con IA</span><span class="chip">Audio a partitura</span><span class="chip">Afinación de voz</span>
+    <span class="chip">Conversor</span><span class="chip">Etiquetas</span>
+  </div>
+  <div class="ver"><div>Versión <b>{{VERSION}}</b></div><div>Se actualiza solo · Hecho con JUCE</div></div>
+</section>
+
+<!-- 2 · TODO EN UNO -->
+<section class="page">
+  <div class="gear" style="width:120mm;height:120mm;right:-55mm;bottom:-45mm"></div>
+  <div class="kicker">Todo lo que hace</div>
+  <h2 class="title">Un estudio entero en tu PC</h2>
+  <div class="rule"></div>
+  <p class="intro">Cada herramienta tiene su página, pero todas se hablan entre sí: lo que separas va a Práctica, lo que transcribes va a Partituras, la progresión de acordes va al Estudio y la sesión de DJ va a Masterizar.</p>
+  <div class="stats">
+    <div><div class="num">{{NUM_TOOLS}}</div><span>herramientas en un solo programa</span></div>
+    <div><div class="num">21</div><span>efectos de pedal, más tus VST3</span></div>
+    <div><div class="num">42</div><span>ritmos de fábrica con su tempo</span></div>
+    <div><div class="num">43</div><span>instrumentos y plugins gratuitos para descargar</span></div>
+  </div>
+  <div class="tiles">{{TILES}}</div>
+  <div class="footer"><span>AudioMasterTool {{VERSION}}</span><span>{{PAGE}}</span></div>
+</section>
+
+<!-- 3 · CREAR -->
+<section class="page">
+  <div class="kicker">Crear música</div>
+  <h2 class="title">Graba por capas, como en un estudio</h2>
+  <div class="rule"></div>
+  <img class="shot" src="{{SHOT:studio}}" alt="" style="margin-bottom:4mm;max-height:68mm">
+  <div class="grid2">
+    <div class="plate feature">
+      <h3><img src="{{ICON:studio}}" alt="">Estudio multipista</h3>
+      <ul>
+        <li>Pistas de audio (guitarra, voz, micro...) y pistas <b>MIDI con piano roll</b>, cada una con su instrumento: el incluido, SFZ, SoundFont o VST3.</li>
+        <li>Metrónomo que no se graba, cuenta previa y <b>compensación de latencia</b> automática.</li>
+        <li>Recortar, dividir, fundidos, copiar y pegar, <b>comping</b> (elegir lo mejor de cada toma), bucle y deshacer.</li>
+        <li><b>Pedalera por pista y de máster</b> con 21 efectos: amplificador, distorsiones, delay, reverb, compresor, limitador...</li>
+        <li>Exporta a WAV, FLAC o MP3 <b>a la sonoridad de Spotify o YouTube</b> (LUFS) con limitador final.</li>
+      </ul>
+    </div>
+    <div class="plate feature">
+      <h3><img src="{{ICON:studio}}" alt="">Voz perfecta, sin complicarte</h3>
+      <ul>
+        <li><b>Afinación automática</b>, de natural al efecto robot, con detección de la tonalidad de tu toma.</li>
+        <li><b>Afinación a mano nota a nota</b>: corrige solo lo que desafina.</li>
+        <li>Armonizador, de-esser, doblador y <b>35 presets de voz</b> en cinco apartados.</li>
+        <li>Asistente <b>«Voz fácil»</b>: tres pasos y suena bien.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="grid2" style="margin-top:5mm">
+    <div class="plate feature">
+      <h3><img src="{{ICON:drums}}" alt="">Caja de ritmos</h3>
+      <p>16 patrones con <b>cualquier compás</b> (también 7/8 o 5/4), swing estilo MPC, modo canción y <b>42 ritmos de fábrica</b>. Kit sintetizado acústico, 808 y 909 o baterías de tu biblioteca. Va sincronizada con el estudio y exporta a WAV, MIDI o a una pista.</p>
+    </div>
+    <div class="plate feature">
+      <h3><img src="{{ICON:score}}" alt="">Partituras y tablaturas</h3>
+      <p>Pentagrama, <b>tablatura</b>, batería y cifrado. Escribe con el ratón, el teclado o tocando tu teclado MIDI; escúchala con el instrumento que quieras y expórtala a <b>PDF, MusicXML, MIDI o audio</b>.</p>
+    </div>
+  </div>
+  <div class="footer"><span>AudioMasterTool {{VERSION}}</span><span>{{PAGE}}</span></div>
+</section>
+
+<!-- PEDALERA -->
+<section class="page">
+  <div class="kicker">Efectos</div>
+  <h2 class="title">{{NUM_PEDALS}} pedales y {{NUM_PRESETS}} presets</h2>
+  <div class="rule"></div>
+  <div class="intro" style="margin-bottom:4mm">Cada pista del estudio, el máster y el editor tienen su pedalera: encadena los efectos que quieras, en el orden que quieras, y cámbialos después de grabar (todo se graba en seco). También admite plugins VST3.</div>
+  <div class="pcats">{{PEDALS}}</div>
+  <div class="plate presets" style="margin-top:3mm"><div class="kicker" style="margin-bottom:1.5mm">Pedaleras de fábrica</div>{{PRESETS}}</div>
+  <div class="footer"><span>AudioMasterTool {{VERSION}}</span><span>{{PAGE}}</span></div>
+</section>
+
+<!-- 4 · COMPONER, INSTRUMENTOS -->
+<section class="page">
+  <div class="kicker">Componer y tocar</div>
+  <h2 class="title">Ideas que suenan bien a la primera</h2>
+  <div class="rule"></div>
+  <div class="grid2">
+    <div>
+      <img class="shot" src="{{SHOT:compose}}" alt="" style="margin-bottom:4mm;max-height:88mm;height:88mm">
+      <div class="plate feature">
+        <h3><img src="{{ICON:compose}}" alt="">Composición</h3>
+        <ul>
+          <li>Generador de <b>progresiones de acordes</b> con reglas de armonía o 14 estilos conocidos.</li>
+          <li><b>Círculo de quintas</b> interactivo, 23 tipos de acorde con sus <b>formas de guitarra</b> para 10 afinaciones y 16 escalas en piano y mástil.</li>
+          <li>Lleva la progresión al estudio, a partitura o a MIDI.</li>
+        </ul>
+      </div>
+    </div>
+    <div>
+      <img class="shot" src="{{SHOT:instruments}}" alt="" style="margin-bottom:4mm;max-height:88mm;height:88mm">
+      <div class="plate feature">
+        <h3><img src="{{ICON:instruments}}" alt="">Instrumentos virtuales</h3>
+        <ul>
+          <li>Toca <b>SFZ, SoundFont 2 y plugins VST3</b> con tu teclado MIDI (USB o Bluetooth), el ratón o el teclado del ordenador.</li>
+          <li>Búsqueda, favoritos y piano eléctrico incluido.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="plate feature" style="margin-top:5mm">
+    <h3><img src="{{ICON:content}}" alt="">Biblioteca gratuita, con la licencia a la vista</h3>
+    <p>Pianos, guitarras, bajos, baterías, cuerdas, vientos y plugins como <b>Surge XT, Dexed o Dragonfly Reverb</b>: 43 elementos verificados con su huella, y un buscador de bibliotecas SFZ y SoundFont en GitHub.
+    Cada uno lleva su etiqueta: <span class="chip">Uso libre</span><span class="chip">Libre citando al autor</span><span class="chip">Con condiciones</span> para que sepas qué puedes publicar.</p>
+  </div>
+  <div class="footer"><span>AudioMasterTool {{VERSION}}</span><span>{{PAGE}}</span></div>
+</section>
+
+<!-- 5 · PRACTICAR Y ANALIZAR -->
+<section class="page">
+  <div class="kicker">Practicar y analizar</div>
+  <h2 class="title">Aprende cualquier canción</h2>
+  <div class="rule"></div>
+  <img class="shot" src="{{SHOT:analysis}}" alt="" style="margin-bottom:5mm">
+  <div class="grid2">
+    <div class="plate feature">
+      <h3><img src="{{ICON:separator}}" alt="">Separar pistas<span class="badge-ia">IA</span></h3>
+      <p>Saca la <b>voz, la batería, el bajo y el resto</b> de cualquier canción con HT-Demucs, en tu propio equipo (con la tarjeta gráfica o el procesador). Karaoke, solo voz, sin batería... en un clic.</p>
+    </div>
+    <div class="plate feature">
+      <h3><img src="{{ICON:score}}" alt="">Audio a partitura<span class="badge-ia">IA</span></h3>
+      <p>Convierte una grabación en <b>partitura o MIDI</b> con Basic Pitch: piano a dos manos, guitarra, bajo o melodía, con el tempo y la tonalidad detectados.</p>
+    </div>
+    <div class="plate feature">
+      <h3><img src="{{ICON:analysis}}" alt="">Analizar</h3>
+      <p><b>Tempo, compás, tonalidad, afinación y acordes</b> mientras suena, con el siguiente acorde a la vista, cejilla sugerida y hoja de acordes o partitura con cifrado.</p>
+    </div>
+    <div class="plate feature">
+      <h3><img src="{{ICON:practice}}" alt="">Práctica</h3>
+      <p>Ralentiza un solo <b>sin cambiar el tono</b> (25-200 %), cambia el tono sin cambiar el tempo y repite un tramo A-B subiendo la velocidad en cada vuelta.</p>
+    </div>
+  </div>
+  <div class="grid2" style="margin-top:5mm">
+    <div class="plate feature"><h3><img src="{{ICON:tuner}}" alt="">Afinador</h3><p>Cromático y 11 afinaciones (guitarra, bajo, ukelele, violín...), La4 de 415 a 466 Hz.</p></div>
+    <div class="plate feature"><h3><img src="{{ICON:metronome}}" alt="">Metrónomo</h3><p>20-300 BPM, 1-16 tiempos, subdivisiones, acentos por tiempo y tap tempo.</p></div>
+  </div>
+  <div class="footer"><span>AudioMasterTool {{VERSION}}</span><span>{{PAGE}}</span></div>
+</section>
+
+<!-- 6 · EDITAR Y PUBLICAR -->
+<section class="page">
+  <div class="kicker">Editar y publicar</div>
+  <h2 class="title">Listo para Spotify, YouTube o el club</h2>
+  <div class="rule"></div>
+  <img class="shot" src="{{SHOT:mastering}}" alt="" style="margin-bottom:5mm">
+  <div class="plate feature" style="margin-bottom:5mm">
+    <h3><img src="{{ICON:mastering}}" alt="">Masterizar</h3>
+    <p>Elige un estilo y la sonoridad final (<b>EBU R128 / LUFS</b>) y él hace el resto: paso alto, ecualización, <b>igualar a una canción de referencia</b>, multibanda, compresor de bus, saturación, anchura con graves en mono y <b>limitador de pico real</b>. Compara A/B a la misma sonoridad y exporta en WAV, FLAC o MP3, una canción o un lote. Modo avanzado para quien sabe lo que toca.</p>
+  </div>
+  <div class="grid3">
+    <div class="plate feature"><h3><img src="{{ICON:editor}}" alt="">Editor de audio</h3><p>Corta, pega, fundidos, normalizar a pico o LUFS, tempo y tono, efectos y <b>quitar ruido</b> con perfil aprendido. Deshacer ilimitado y lotes.</p></div>
+    <div class="plate feature"><h3><img src="{{ICON:converter}}" alt="">Conversor</h3><p>Cualquier audio o vídeo a <b>WAV, FLAC, MP3, AAC, Ogg, Opus, ALAC, AIFF o RAW</b>, por lotes, conservando etiquetas y carátula.</p></div>
+    <div class="plate feature"><h3><img src="{{ICON:tags}}" alt="">Etiquetas</h3><p>Título, artista, álbum, pista, letra y <b>carátula</b> de muchos archivos a la vez; numerar y renombrar.</p></div>
+  </div>
+  <div class="plate feature" style="margin-top:5mm">
+    <h3><img src="{{ICON:internet}}" alt="">Descargas</h3>
+    <p>El audio (MP3 o WAV) o el vídeo de YouTube, Vimeo, SoundCloud, Bandcamp y más webs, o el audio de un vídeo de tu equipo, listo para Práctica o el Separador.</p>
+  </div>
+  <div class="footer"><span>AudioMasterTool {{VERSION}}</span><span>{{PAGE}}</span></div>
+</section>
+
+<!-- 7 · DJ -->
+<section class="page">
+  <div class="gear" style="width:140mm;height:140mm;left:-60mm;top:-60mm"></div>
+  <div class="kicker">Pinchar</div>
+  <h2 class="title">Mesa de DJ con alma de club</h2>
+  <div class="rule"></div>
+  <img class="shot" src="{{SHOT:dj}}" alt="" style="margin-bottom:5mm">
+  <div class="grid2">
+    <div class="plate feature">
+      <h3><img src="{{ICON:dj}}" alt="">Platos</h3>
+      <ul>
+        <li><b>Plato giratorio</b> con <b>scratch</b> (también con el jog del controlador) y aro que avisa del final.</li>
+        <li>Rejilla de pulsos, tempo con <b>bloqueo de tono</b>, <b>SYNC</b>, <b>CUE de club</b> y 4 memorias.</li>
+        <li>Bucles de 1/16 a 64 pulsos; tono ±6 semitonos e <b>igualar la tonalidad</b> (Camelot).</li>
+        <li><b>Efectos al tempo</b>: eco, ping-pong, reverb, flanger, phaser y lo-fi.</li>
+        <li><b>Florituras</b> de un botón: freno, rebobinar, eco de salida, redoble, barrido y subida.</li>
+      </ul>
+    </div>
+    <div class="plate feature">
+      <h3><img src="{{ICON:dj}}" alt="">Mezclador y sesión</h3>
+      <ul>
+        <li><b>MEZCLAR</b>: pasa de un plato al otro en fase y en compás (graves, filtro, eco o corte).</li>
+        <li><b>Auto DJ</b>: mezcla sola toda la lista, en orden, y devuelve cada tema a su tempo.</li>
+        <li>EQ de 3 bandas con <b>corte total</b>, filtro, ganancia automática por LUFS y limitador.</li>
+        <li>Explorador con BPM, tonalidad y <b>rueda Camelot</b>; auriculares por 3-4 o cable divisor.</li>
+        <li><b>Graba la sesión</b> con su lista de temas y púlela a -14 o -9 LUFS. Controladores MIDI y Mixxx.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="dj-flow">
+    <div><div class="n">1</div>Analiza la carpeta: BPM, tonalidad y sonoridad quedan guardados.</div>
+    <div><div class="n">2</div>Carga en verde y prepara la entrada con CUE por los auriculares.</div>
+    <div><div class="n">3</div>Pulsa MEZCLAR (o hazlo a mano) y remata con una floritura.</div>
+    <div><div class="n">4</div>Graba, pule el volumen y publica con la lista de temas.</div>
+  </div>
+  <div class="footer"><span>AudioMasterTool {{VERSION}}</span><span>{{PAGE}}</span></div>
+</section>
+
+<!-- APRENDER -->
+<section class="page">
+  <div class="gear" style="width:150mm;height:150mm;left:-70mm;top:-60mm"></div>
+  <div class="kicker">Aprender</div>
+  <h2 class="title">Aprende a producirte</h2>
+  <div class="rule"></div>
+  <div class="intro" style="margin-bottom:4mm">Un curso de autoproducción dentro del programa: <b>{{NUM_LESSONS}} lecciones</b> de la idea a la canción publicada. Cada una explica el oficio, te dice cómo se hace aquí y termina con una práctica que abre la herramienta. Tu progreso se guarda.</div>
+  <img class="shot" src="{{SHOT:learn}}" alt="" style="margin-bottom:4mm;max-height:70mm">
+  <div class="cblocks">{{COURSE}}</div>
+  <div class="footer"><span>AudioMasterTool {{VERSION}}</span><span>{{PAGE}}</span></div>
+</section>
+
+<!-- 8 · TECNOLOGÍA -->
+<section class="page">
+  <div class="gear" style="width:160mm;height:160mm;right:-70mm;bottom:-70mm"></div>
+  <div class="kicker">Por dentro</div>
+  <h2 class="title">Hecho para que funcione y dure</h2>
+  <div class="rule"></div>
+  <div class="grid2">
+    <div class="plate feature"><h3><img src="{{ICON:about}}" alt="">Se actualiza solo</h3>
+      <p>Busca versiones nuevas una vez al día, las descarga en segundo plano, comprueba su <b>huella SHA-256</b> y las instala al cerrar el programa. Si algo falla, <b>vuelve a la versión anterior</b>. Tus proyectos y ajustes no se tocan.</p></div>
+    <div class="plate feature"><h3><img src="{{ICON:audio}}" alt="">Sonido profesional</h3>
+      <p><b>ASIO</b> para tocar sin retraso, WASAPI y DirectSound; hasta 8 salidas. Protección de salida: nada pasa de 0 dB ni llega un valor roto a los altavoces, y avisa si satura o hay cortes.</p></div>
+    <div class="plate feature"><h3><img src="{{ICON:devices}}" alt="">Tus aparatos, al enchufar</h3>
+      <p>Teclados y controladores MIDI por USB o Bluetooth se detectan y activan solos; recupera tu interfaz de audio al volver a conectarla.</p></div>
+    <div class="plate feature"><h3><img src="{{ICON:help}}" alt="">Ayuda en cada rincón</h3>
+      <p>Mantén <b>Alt</b> sobre cualquier botón y te dice qué hace (F1 la deja fija). Guía completa con buscador y este manual en HTML interactivo.</p></div>
+    <div class="plate feature"><h3><img src="{{ICON:content}}" alt="">Libre y transparente</h3>
+      <p>Código abierto bajo licencia AGPLv3, motores libres (JUCE, FFmpeg, sfizz, TagLib, ONNX Runtime...) y la licencia de cada instrumento a la vista. Autores y licencias de todo, en <b>CREDITOS.md</b>.</p></div>
+    <div class="plate feature"><h3><img src="{{ICON:analysis}}" alt="">Listo para la IA</h3>
+      <p>Herramienta de consola y <b>servidor MCP</b> para que tu asistente de IA analice, convierta o masterice archivos, con carpetas permitidas y sin sobrescribir nunca nada.</p></div>
+  </div>
+  <div class="quote">La IA del separador y del transcriptor funciona <b>en tu propio equipo</b>: tus canciones no salen de tu ordenador.</div>
+  <div class="plate" style="margin-top:4mm">
+    <div class="kicker" style="margin-bottom:2mm">Requisitos</div>
+    Windows 10 u 11 de 64 bits · tarjeta de sonido o interfaz de audio (con ASIO, mejor) · opcional: tarjeta gráfica compatible con DirectX 12 para separar pistas más deprisa (sin ella, lo hace el procesador).
+  </div>
+  <div class="footer"><span>AudioMasterTool {{VERSION}} · Manual completo: Manual-AudioMasterTool.html</span><span>{{PAGE}}</span></div>
+</section>
+</body>
+</html>

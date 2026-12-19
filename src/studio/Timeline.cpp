@@ -1,0 +1,322 @@
+#include "studio/Timeline.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace amt::studio
+{
+    std::vector<Segment> resolveOverlaps (const std::vector<ClipPlacement>& clips)
+    {
+        std::vector<Segment> segments;
+
+        for (size_t index = 0; index < clips.size(); ++index)
+        {
+            const auto& clip = clips[index];
+            if (clip.length <= 0)
+                continue;
+
+            const auto newStart = clip.start;
+            const auto newEnd = clip.start + clip.length;
+            std::vector<Segment> kept;
+
+            for (const auto& s : segments)
+            {
+                const auto sEnd = s.start + s.length;
+                if (sEnd <= newStart || s.start >= newEnd)
+                {
+                    kept.push_back (s);
+                    continue;
+                }
+
+                if (s.start < newStart)   // parte de delante que sigue sonando
+                    kept.push_back ({ s.clipId, s.start, newStart - s.start, s.sourceOffset, s.placement });
+
+                if (sEnd > newEnd)        // parte de detrás que sigue sonando
+                    kept.push_back ({ s.clipId, newEnd, sEnd - newEnd, s.sourceOffset + (newEnd - s.start), s.placement });
+            }
+
+            kept.push_back ({ clip.clipId, newStart, clip.length, clip.sourceOffset, static_cast<int> (index) });
+            segments = std::move (kept);
+        }
+
+        std::sort (segments.begin(), segments.end(), [] (const Segment& a, const Segment& b) { return a.start < b.start; });
+        return segments;
+    }
+
+    // =====================================================================================
+    // Edición de tomas
+    // =====================================================================================
+    PlacedClip clampFades (PlacedClip clip) noexcept
+    {
+        clip.fadeIn = std::clamp<std::int64_t> (clip.fadeIn, 0, clip.length);
+        clip.fadeOut = std::clamp<std::int64_t> (clip.fadeOut, 0, clip.length);
+        if (clip.fadeIn + clip.fadeOut > clip.length)
+        {
+            // Se reparten en proporción
+            const double total = static_cast<double> (clip.fadeIn + clip.fadeOut);
+            clip.fadeIn = static_cast<std::int64_t> (std::floor (static_cast<double> (clip.length) * static_cast<double> (clip.fadeIn) / total));
+            clip.fadeOut = clip.length - clip.fadeIn;
+        }
+        clip.gainDb = std::clamp (clip.gainDb, minClipGainDb, maxClipGainDb);
+        return clip;
+    }
+
+    bool splitClip (const PlacedClip& clip, std::int64_t at, PlacedClip& left, PlacedClip& right) noexcept
+    {
+        if (at - clip.start < minClipLength || clip.end() - at < minClipLength)
+            return false;
+        left = clip;
+        left.length = at - clip.start;
+        left.fadeOut = 0;
+        right = clip;
+        right.start = at;
+        right.offset = clip.offset + left.length;
+        right.length = clip.length - left.length;
+        right.fadeIn = 0;
+        left = clampFades (left);
+        right = clampFades (right);
+        return true;
+    }
+
+    PlacedClip trimStart (const PlacedClip& clip, std::int64_t newStart) noexcept
+    {
+        // Límites: el principio del audio (offset 0) y dejar al menos minClipLength
+        const auto earliest = clip.start - clip.offset;
+        const auto latest = clip.end() - minClipLength;
+        newStart = std::clamp (newStart, std::max<std::int64_t> (earliest, 0), std::max (latest, earliest));
+        PlacedClip out = clip;
+        const auto delta = newStart - clip.start;
+        out.start = newStart;
+        out.offset = clip.offset + delta;
+        out.length = clip.length - delta;
+        return clampFades (out);
+    }
+
+    PlacedClip trimEnd (const PlacedClip& clip, std::int64_t newEnd, std::int64_t sourceLength) noexcept
+    {
+        const auto latest = clip.start + (sourceLength - clip.offset);
+        newEnd = std::clamp (newEnd, clip.start + minClipLength, std::max (latest, clip.start + minClipLength));
+        PlacedClip out = clip;
+        out.length = newEnd - clip.start;
+        return clampFades (out);
+    }
+
+    float clipGainAt (const PlacedClip& clip, std::int64_t p) noexcept
+    {
+        float g = std::pow (10.0f, clip.gainDb / 20.0f);
+        constexpr double halfPi = 1.57079632679489661923;
+        if (clip.fadeIn > 0 && p < clip.fadeIn)
+            g *= static_cast<float> (std::sin (halfPi * static_cast<double> (std::max<std::int64_t> (p, 0)) / static_cast<double> (clip.fadeIn)));
+        const auto fromEnd = clip.length - p;
+        if (clip.fadeOut > 0 && fromEnd < clip.fadeOut)
+            g *= static_cast<float> (std::sin (halfPi * static_cast<double> (std::max<std::int64_t> (fromEnd, 0)) / static_cast<double> (clip.fadeOut)));
+        return g;
+    }
+
+    bool promoteRange (std::vector<PlacedClip>& clips, int index, std::int64_t from, std::int64_t to)
+    {
+        if (index < 0 || index >= static_cast<int> (clips.size()))
+            return false;
+        const auto source = clips[static_cast<size_t> (index)];
+        from = std::max (from, source.start);
+        to = std::min (to, source.end());
+        if (to - from < minClipLength)
+            return false;
+
+        if (from == source.start && to == source.end())
+        {
+            clips.erase (clips.begin() + index);
+            clips.push_back (source);
+            return true;
+        }
+
+        // Copia recortada encima; con fundidos cortos (5 ms a 48 kHz) en los cortes para que no chasquee
+        PlacedClip piece = source;
+        piece.start = from;
+        piece.offset = source.offset + (from - source.start);
+        piece.length = to - from;
+        piece.fadeIn = from > source.start ? std::min<std::int64_t> (240, piece.length / 4) : source.fadeIn;
+        piece.fadeOut = to < source.end() ? std::min<std::int64_t> (240, piece.length / 4) : source.fadeOut;
+        clips.push_back (clampFades (piece));
+        return true;
+    }
+
+    std::vector<int> clipsAt (const std::vector<PlacedClip>& clips, std::int64_t position)
+    {
+        std::vector<int> out;
+        for (int i = static_cast<int> (clips.size()) - 1; i >= 0; --i)
+        {
+            const auto& c = clips[static_cast<size_t> (i)];
+            if (position >= c.start && position < c.end())
+                out.push_back (i);
+        }
+        return out;
+    }
+
+    std::vector<ClipPlacement> placementsOf (const std::vector<PlacedClip>& clips)
+    {
+        std::vector<ClipPlacement> out;
+        out.reserve (clips.size());
+        for (const auto& c : clips)
+            out.push_back ({ c.clipId, c.start, c.length, c.offset });
+        return out;
+    }
+
+    double samplesPerBeat (double sampleRate, double bpm) noexcept
+    {
+        return bpm > 0.0 ? sampleRate * 60.0 / bpm : 0.0;
+    }
+
+    BarBeat positionToBarBeat (std::int64_t samples, double sampleRate, double bpm, int beatsPerBar) noexcept
+    {
+        const double spb = samplesPerBeat (sampleRate, bpm);
+        if (spb <= 0.0 || beatsPerBar <= 0)
+            return {};
+
+        const auto beatIndex = static_cast<std::int64_t> (std::floor (static_cast<double> (samples) / spb));
+        const auto barIndex = beatIndex >= 0 ? beatIndex / beatsPerBar : -((-beatIndex + beatsPerBar - 1) / beatsPerBar);
+        const auto beatInBar = static_cast<int> (beatIndex - barIndex * beatsPerBar);
+        return { barIndex + 1, beatInBar + 1 };
+    }
+
+    std::int64_t barStart (std::int64_t samples, double sampleRate, double bpm, int beatsPerBar) noexcept
+    {
+        const auto bb = positionToBarBeat (samples, sampleRate, bpm, beatsPerBar);
+        const double spb = samplesPerBeat (sampleRate, bpm);
+        return static_cast<std::int64_t> (std::floor (static_cast<double> ((bb.bar - 1) * beatsPerBar) * spb + 0.5));
+    }
+
+    std::string formatTime (std::int64_t samples, double sampleRate)
+    {
+        if (sampleRate <= 0.0)
+            return "0:00.0";
+
+        const bool negative = samples < 0;
+        const auto tenths = static_cast<std::int64_t> (std::floor (std::abs (static_cast<double> (samples)) / sampleRate * 10.0));
+        const auto minutes = tenths / 600;
+        const auto seconds = (tenths / 10) % 60;
+        const auto tenth = tenths % 10;
+
+        char text[48];
+        std::snprintf (text, sizeof (text), "%s%lld:%02lld.%lld", negative ? "-" : "",
+                       static_cast<long long> (minutes), static_cast<long long> (seconds), static_cast<long long> (tenth));
+        return text;
+    }
+
+    CompensatedTake compensateLatency (std::int64_t recordStart, std::int64_t latencySamples) noexcept
+    {
+        latencySamples = std::max<std::int64_t> (0, latencySamples);
+        const auto start = recordStart - latencySamples;
+        if (start >= 0)
+            return { start, 0 };
+        // La toma no puede empezar antes del inicio del proyecto: se descarta lo que sobra.
+        return { 0, -start };
+    }
+
+    // ---------------------------------------------------------------------------------------
+    std::vector<PlacedClip> extractRange (const std::vector<PlacedClip>& clips, std::int64_t from, std::int64_t to,
+                                          std::int64_t edgeFade)
+    {
+        std::vector<PlacedClip> out;
+        if (to <= from)
+            return out;
+        for (const auto& seg : resolveOverlaps (placementsOf (clips)))
+        {
+            const std::int64_t a = std::max (from, seg.start), b = std::min (to, seg.start + seg.length);
+            if (b - a < minClipLength || seg.placement < 0)
+                continue;
+            const auto& placed = clips[static_cast<size_t> (seg.placement)];
+            PlacedClip piece = placed;
+            piece.start = a - from;
+            piece.offset = placed.offset + (a - placed.start);
+            piece.length = b - a;
+            piece.fadeIn = a == placed.start ? placed.fadeIn : (a == from ? edgeFade : 0);
+            piece.fadeOut = b == placed.end() ? placed.fadeOut : (b == to ? edgeFade : 0);
+            out.push_back (clampFades (piece));
+        }
+        return out;
+    }
+
+    void eraseRange (std::vector<PlacedClip>& clips, std::int64_t from, std::int64_t to, std::int64_t edgeFade)
+    {
+        if (to <= from)
+            return;
+        std::vector<PlacedClip> result;
+        result.reserve (clips.size() + 2);
+        for (const auto& c : clips)
+        {
+            if (c.end() <= from || c.start >= to)
+            {
+                result.push_back (c);
+                continue;
+            }
+            if (c.start < from && from - c.start >= minClipLength)
+            {
+                PlacedClip left = c;
+                left.length = from - c.start;
+                left.fadeOut = edgeFade;
+                result.push_back (clampFades (left));
+            }
+            if (c.end() > to && c.end() - to >= minClipLength)
+            {
+                PlacedClip right = c;
+                right.offset = c.offset + (to - c.start);
+                right.start = to;
+                right.length = c.end() - to;
+                right.fadeIn = edgeFade;
+                result.push_back (clampFades (right));
+            }
+        }
+        clips = std::move (result);
+    }
+
+    void pasteClips (std::vector<PlacedClip>& clips, const std::vector<PlacedClip>& pieces, std::int64_t at,
+                     std::int64_t length, std::int64_t edgeFade)
+    {
+        at = std::max<std::int64_t> (0, at);
+        eraseRange (clips, at, at + length, edgeFade);
+        for (auto p : pieces)
+        {
+            p.start += at;
+            clips.push_back (p);
+        }
+    }
+
+    void removeTime (std::vector<PlacedClip>& clips, std::int64_t from, std::int64_t to, std::int64_t edgeFade)
+    {
+        if (to <= from)
+            return;
+        eraseRange (clips, from, to, edgeFade);
+        for (auto& c : clips)
+            if (c.start >= to)
+                c.start -= to - from;
+    }
+
+    void insertTime (std::vector<PlacedClip>& clips, std::int64_t at, std::int64_t length, std::int64_t edgeFade)
+    {
+        if (length <= 0)
+            return;
+        std::vector<PlacedClip> result;
+        for (const auto& c : clips)
+        {
+            PlacedClip left, right;
+            if (c.start < at && c.end() > at && splitClip (c, at, left, right))
+            {
+                left.fadeOut = edgeFade;
+                right.fadeIn = edgeFade;
+                result.push_back (clampFades (left));
+                right.start += length;
+                result.push_back (clampFades (right));
+            }
+            else
+            {
+                PlacedClip moved = c;
+                if (moved.start >= at)
+                    moved.start += length;
+                result.push_back (moved);
+            }
+        }
+        clips = std::move (result);
+    }
+}

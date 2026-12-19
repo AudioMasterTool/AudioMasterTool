@@ -51,10 +51,14 @@ namespace amt::modules
         TunerMeter meter;
         StringsRow stringsRow;
 
-        juce::Label presetCaption, referenceCaption, namingCaption, levelCaption, statusLabel;
-        juce::ComboBox presetBox, namingBox;
+        void refreshInputs();
+
+        juce::Label presetCaption, referenceCaption, namingCaption, inputCaption, levelCaption, statusLabel;
+        juce::ComboBox presetBox, namingBox, inputBox;
+        int knownInputCount = -1;
         juce::Slider referenceSlider;
 
+        juce::Rectangle<int> controlsBounds;
         double displayedCents = 0.0;
         float  displayedLevel = 0.0f;
         int    presetIndex = 0;

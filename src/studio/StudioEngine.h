@@ -1,0 +1,565 @@
+#pragma once
+
+#include "core/RtPublisher.h"
+#include "dsp/Loudness.h"
+#include "fx/EffectChain.h"
+#include "instruments/InstrumentHost.h"
+#include "midi/MidiEventQueue.h"
+#include "studio/AudioClip.h"
+#include "studio/Timeline.h"
+
+#include <juce_audio_formats/juce_audio_formats.h>
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include <array>
+#include <atomic>
+#include <functional>
+#include <map>
+#include <set>
+#include <memory>
+#include <vector>
+
+namespace amt::studio
+{
+    enum class TrackSource
+    {
+        none,         // solo reproduce sus tomas
+        input,        // entrada de audio (micrófono, guitarra, línea...)
+        instrument,   // el instrumento virtual (teclado MIDI o en pantalla), grabado como audio
+        drums,        // la caja de ritmos
+        midi          // notas MIDI con su propio instrumento (se editan en el piano roll)
+    };
+
+    /** Qué instrumento suena en una pista MIDI (para guardarlo y volver a cargarlo). */
+    struct InstrumentRef
+    {
+        juce::String kind = "builtin";   // "builtin", "builtin-drums" o el tipo de la biblioteca (número)
+        juce::String location;           // ruta o identificador del plugin
+        juce::String name;
+        int program = -1;
+    };
+
+    /**
+        Instrumento propio de una pista MIDI. Se comparte entre las instantáneas de deshacer
+        (cambiar el sonido no se deshace, igual que los pedales).
+    */
+    struct MidiInstrument
+    {
+        MidiInstrument();
+
+        instruments::InstrumentHost host;
+        InstrumentRef ref;
+        std::atomic<bool> drumChannel { false };      // canal 10 (batería General MIDI)
+        midi::MidiEventQueue notes { 512 };            // notas de la interfaz (piano roll, teclado)
+        juce::MemoryBlock pendingState;                // estado del plugin a restaurar al cargarlo
+
+        // Solo hilo de audio
+        juce::MidiBuffer buffer;
+        std::array<bool, 128> sounding {};             // notas de las tomas encendidas
+        std::int64_t expectedPosition = -1;
+    };
+
+    /** Controles de una pista que se cambian sin reconstruir nada (atómicos). */
+    struct TrackControls
+    {
+        std::atomic<float> volume { 0.8f };   // 0..1,5 lineal
+        std::atomic<float> pan { 0.0f };      // -1..1
+        std::atomic<bool>  mute { false };
+        std::atomic<bool>  solo { false };
+        std::atomic<bool>  armed { false };
+        std::atomic<bool>  monitor { true };  // escuchar la entrada cuando está armada
+        std::atomic<float> peakLeft { 0.0f }, peakRight { 0.0f };
+        std::atomic<float> inputPeak { 0.0f };   // lo que entra (lo que se graba), con la pista armada
+
+        // Solo hilo de audio
+        float gainLeft = 0.0f, gainRight = 0.0f;
+    };
+
+    /** Toma en una pista (muestras a la frecuencia del dispositivo): qué parte suena, fundidos y ganancia. */
+    using TrackClip = PlacedClip;
+
+    struct Track
+    {
+        int id = 0;
+        juce::String name;
+        juce::Colour colour;
+        TrackSource source = TrackSource::none;
+        int inputChannel = 0;           // índice entre los canales de entrada activos
+        bool stereoInput = false;       // usa inputChannel e inputChannel + 1
+        std::shared_ptr<TrackControls> controls = std::make_shared<TrackControls>();
+        std::shared_ptr<fx::EffectChain> chain = std::make_shared<fx::EffectChain>();
+        std::vector<TrackClip> clips;   // en orden de grabación (las últimas tapan a las anteriores)
+        std::shared_ptr<MidiInstrument> instrument;   // solo las pistas MIDI
+
+        bool isMidi() const noexcept { return source == TrackSource::midi; }
+    };
+
+    /**
+        Estudio multipista: pistas con tomas de audio, grabación desde las
+        entradas o el instrumento, monitorización con efectos, metrónomo que
+        se oye pero nunca se graba, proyecto en disco y exportación de la mezcla.
+
+        Hilos:
+        - Todo lo público (salvo process y prepare) se llama desde el hilo de interfaz.
+        - process() desde el hilo de audio; no reserva memoria ni bloquea.
+    */
+    class StudioEngine final : public juce::ChangeBroadcaster
+    {
+    public:
+        StudioEngine();
+        ~StudioEngine() override;
+
+        /** Carga asíncrona de plugins de efecto al abrir un proyecto. */
+        using PluginLoader = std::function<void (const juce::String& identifier, double sampleRate, int blockSize,
+                                                 std::function<void (std::unique_ptr<juce::AudioPluginInstance>, const juce::String&)>)>;
+        void setPluginLoader (PluginLoader loader) { pluginLoader = std::move (loader); }
+
+        /** Carga asíncrona de los instrumentos de la biblioteca de las pistas MIDI (al abrir un proyecto). */
+        using InstrumentLoader = std::function<void (const InstrumentRef& ref, double sampleRate, int blockSize,
+                                                     std::function<void (std::unique_ptr<instruments::Instrument>, const juce::String&)>)>;
+        void setInstrumentLoader (InstrumentLoader loader);
+
+        // --- Dispositivo (llamado por AudioEngine) -------------------------------------------
+        void prepare (double sampleRate, int blockSize, int inputLatency, int outputLatency);
+        void deviceStopped();
+
+        /** Tamaño máximo de bloque que acepta process(). */
+        static constexpr int maxChunk = 2048;
+
+        struct Transport
+        {
+            bool playing = false;
+            std::int64_t position = 0;
+            double tempo = 120.0;
+        };
+
+        /** Hilo de audio, al principio de cada trozo: aplica las órdenes pendientes y dice dónde está el transporte. */
+        Transport beginBlock() noexcept;
+
+        /** Fuentes en directo de este trozo (pueden ser nullptr). */
+        struct LiveSources
+        {
+            const float* instrumentLeft = nullptr;
+            const float* instrumentRight = nullptr;
+            const float* drumsLeft = nullptr;
+            const float* drumsRight = nullptr;
+            const juce::MidiBuffer* midi = nullptr;    // lo tocado en los teclados en este bloque
+        };
+
+        static constexpr int usedInstrument = 1;
+        static constexpr int usedDrums = 2;
+
+        /**
+            Hilo de audio. Suma el estudio a las salidas (llamar después de beginBlock()).
+            @returns máscara usedInstrument / usedDrums con las fuentes que ha usado alguna pista
+                     armada (esas no deben sonar además directas).
+        */
+        int process (const float* const* inputs, int numInputs, const LiveSources& live,
+                     float* const* outputs, int numOutputs, int numSamples) noexcept;
+
+        double getSampleRate() const noexcept { return sampleRate.load(); }
+        bool isDeviceRunning() const noexcept { return sampleRate.load() > 0.0 && running.load(); }
+
+        // --- Proyecto ------------------------------------------------------------------------
+        static juce::File defaultProjectsFolder();
+
+        /** Crea un proyecto vacío en una carpeta nueva. */
+        juce::String newProject (const juce::File& folder);
+        juce::String openProject (const juce::File& folder);
+        juce::String saveProject();
+        void closeProject();
+
+        bool hasProject() const noexcept { return projectFolder != juce::File(); }
+        juce::File getProjectFolder() const { return projectFolder; }
+        juce::String getProjectName() const { return projectFolder.getFileName(); }
+        bool isDirty() const noexcept { return dirty; }
+
+        /** El dispositivo cambió de frecuencia: hay que recargar las tomas. */
+        bool needsSampleRateReload() const noexcept;
+        juce::String reloadForSampleRate();
+
+        // --- Tempo y metrónomo --------------------------------------------------------------
+        void   setTempo (double bpm);
+        double getTempo() const noexcept { return tempo.load(); }
+        void   setBeatsPerBar (int beats);
+        int    getBeatsPerBar() const noexcept { return beatsPerBar.load(); }
+        void   setClickEnabled (bool e) noexcept { clickEnabled.store (e); }
+        bool   isClickEnabled() const noexcept   { return clickEnabled.load(); }
+        void   setClickVolume (float v) noexcept { clickVolume.store (juce::jlimit (0.0f, 1.0f, v)); }
+        float  getClickVolume() const noexcept   { return clickVolume.load(); }
+        void   setCountInBars (int bars) noexcept { countInBars.store (juce::jlimit (0, 4, bars)); }
+        int    getCountInBars() const noexcept    { return countInBars.load(); }
+        void   setMasterVolume (float v) noexcept { masterVolume.store (juce::jlimit (0.0f, 1.5f, v)); }
+        float  getMasterVolume() const noexcept   { return masterVolume.load(); }
+
+        /** Ajuste manual de latencia de grabación (ms, se suma a la que informa el dispositivo). */
+        void   setLatencyOffsetMs (double ms) noexcept { latencyOffsetMs.store (ms); }
+        double getLatencyOffsetMs() const noexcept     { return latencyOffsetMs.load(); }
+        int    getReportedLatency() const noexcept     { return inputLatency.load() + outputLatency.load(); }
+
+        // --- Pistas ---------------------------------------------------------------------------
+        int getNumTracks() const noexcept { return static_cast<int> (tracks.size()); }
+        const Track& getTrack (int index) const { return tracks[static_cast<size_t> (index)]; }
+        TrackControls& getControls (int index) { return *tracks[static_cast<size_t> (index)].controls; }
+        fx::EffectChain& getChain (int index) { return *tracks[static_cast<size_t> (index)].chain; }
+
+        static constexpr int maxTracks = 32;
+        int  addTrack (const juce::String& name, TrackSource source, int inputChannel, bool stereo);
+        void removeTrack (int index);
+        void moveTrack (int from, int to);
+        void setTrackName (int index, const juce::String& name);
+        void setTrackSource (int index, TrackSource source, int inputChannel, bool stereo);
+        void setTrackColour (int index, juce::Colour colour);
+        // --- Pistas MIDI ----------------------------------------------------------------------
+        /** Cambia el sonido de una pista MIDI (no se deshace). 'drumChannel' toca por el canal 10. */
+        void setTrackInstrument (int index, std::unique_ptr<instruments::Instrument> instrument, const InstrumentRef& ref, bool drumChannel);
+        instruments::Instrument* getTrackInstrument (int index) const;
+        /** Toca por el canal 10 (batería General MIDI) o por el 1, sin cambiar de instrumento. */
+        void setTrackInstrumentChannel (int index, bool drumChannel);
+        /** Programa o preset del instrumento de una pista MIDI (SoundFont, plugins). */
+        void setTrackInstrumentProgram (int index, int program);
+        InstrumentRef getTrackInstrumentRef (int index) const;
+        bool isDrumTrack (int index) const;
+        /** Hace sonar (velocidad > 0) o apaga una nota en una pista MIDI (piano roll, teclado en pantalla). */
+        void playTrackNote (int index, int pitch, int velocity);
+
+        /** Pista MIDI nueva con unas notas (p. ej. una progresión de acordes) desde 'position'. */
+        juce::String addMidiSequence (const juce::String& trackName, const MidiSequence& sequence, std::int64_t position);
+        /** Toma MIDI vacía (para escribir notas) en una pista MIDI. Devuelve su índice o -1. */
+        int addMidiClip (int trackIndex, std::int64_t start, std::int64_t length);
+        /** Importa un .mid a una pista MIDI (todas las pistas del archivo juntas). */
+        juce::String importMidi (int trackIndex, const juce::File& file, std::int64_t position);
+        /**
+            Sustituye las notas de una toma MIDI en una pista (todas sus colocaciones). Las
+            colocaciones que llegaban hasta el final de la toma se alargan si las notas pasan.
+            Se puede deshacer. El .mid se escribe al guardar el proyecto.
+        */
+        juce::String replaceClipMidi (int trackIndex, int clipId, const MidiSequence& sequence,
+                                      const juce::String& undoDescription, int* newClipId = nullptr);
+        /** Guarda en un .mid lo que suena de una toma MIDI (su tramo, desde 0). */
+        juce::String exportClipMidi (int trackIndex, int clipIndex, const juce::File& file) const;
+
+        /** Sustituye la cadena de efectos de una pista por la de un preset (los plugins se cargan aparte). */
+        void loadChainPreset (int trackIndex, const juce::XmlElement& chainXml);
+
+        /** Marca el proyecto como modificado (p. ej. tras tocar un control atómico). */
+        void markDirty() noexcept { dirty = true; }
+
+        // --- Tomas ----------------------------------------------------------------------------
+        std::shared_ptr<const ClipData> getClip (int clipId) const;
+        void moveClip (int trackIndex, int clipIndex, std::int64_t newStart);
+        void deleteClip (int trackIndex, int clipIndex);
+
+        /** Divide la toma en 'at' (posición del proyecto). */
+        bool splitClip (int trackIndex, int clipIndex, std::int64_t at);
+        /** Recorte, fundidos y ganancia de una toma (se valida contra el audio que tiene). */
+        void setClipEdit (int trackIndex, int clipIndex, const TrackClip& edited, const juce::String& undoDescription);
+        /** Comping: en el tramo [from, to) suena esta toma (se pone por encima de las demás). */
+        bool useTakeForRange (int trackIndex, int clipIndex, std::int64_t from, std::int64_t to);
+        /** Muestras grabadas de una toma (lo máximo que se puede alargar). */
+        std::int64_t getClipSourceLength (int clipId) const;
+
+        /**
+            Sustituye el audio de una toma en una pista (todas sus colocaciones) por otro del mismo
+            largo, p. ej. afinado a mano. Se guarda como WAV nuevo en la carpeta Audio (el original
+            no se toca) y se puede deshacer.
+        */
+        juce::String replaceClipAudio (int trackIndex, int clipId, const juce::AudioBuffer<float>& audio,
+                                       const juce::String& nameSuffix, const juce::String& undoDescription,
+                                       int* newClipId = nullptr, juce::File* newFile = nullptr);
+
+        // --- Edición por tramos y portapapeles ---------------------------------------------------
+        /** Lo copiado: un tramo de una o varias pistas (los trozos empiezan en 0). */
+        struct Clipboard
+        {
+            std::int64_t length = 0;
+            std::vector<std::vector<TrackClip>> tracks;
+            bool isEmpty() const noexcept { return tracks.empty() || length <= 0; }
+        };
+        /** Lo que suena en [from, to) de las pistas firstTrack..lastTrack. */
+        Clipboard copyRange (int firstTrack, int lastTrack, std::int64_t from, std::int64_t to) const;
+        /** Una toma sola, tal cual (con sus fundidos y su volumen). */
+        Clipboard copyClip (int trackIndex, int clipIndex) const;
+        /** Borra el audio de [from, to) en esas pistas (queda silencio). */
+        bool eraseRange (int firstTrack, int lastTrack, std::int64_t from, std::int64_t to, const juce::String& undoDescription);
+        /** Pega en 'at' a partir de la pista firstTrack, sustituyendo lo que haya; crea pistas si faltan. */
+        bool paste (const Clipboard& clipboard, int firstTrack, std::int64_t at, const juce::String& undoDescription);
+        /** Quita el tiempo [from, to) de todas las pistas (lo de después se adelanta). */
+        bool removeTime (std::int64_t from, std::int64_t to);
+        /** Inserta silencio en todas las pistas (lo de después se retrasa). */
+        bool insertTime (std::int64_t at, std::int64_t length);
+        /** Mueve una toma a otra pista (y posición). */
+        bool moveClipToTrack (int trackIndex, int clipIndex, int newTrack, std::int64_t newStart);
+        /** Volumen de la toma para que su pico quede en targetDb (de -24 a +12 dB de ganancia). */
+        bool normalizeClip (int trackIndex, int clipIndex, float targetDb = -1.0f);
+        /** Da la vuelta al audio de la toma (WAV nuevo; las otras colocaciones no cambian). */
+        juce::String reverseClip (int trackIndex, int clipIndex);
+
+        /** Portapapeles del proyecto (se vacía al abrir o cerrar otro). */
+        void setClipboard (Clipboard c) { clipboard = std::move (c); }
+        const Clipboard& getClipboard() const noexcept { return clipboard; }
+        /** Fundido corto de los cortes (2 ms). */
+        std::int64_t edgeFadeSamples() const noexcept;
+
+        /** Audio de un archivo del proyecto (el ya cargado si alguna toma lo usa). */
+        std::shared_ptr<const ClipData> loadProjectAudio (const juce::File& file, juce::String& error);
+
+        // --- Deshacer ---------------------------------------------------------------------------
+        // Cubre pistas (añadir, quitar, mover, nombre, entrada) y tomas (grabar, importar, mover,
+        // borrar, dividir, recortar, fundidos, ganancia, comping). No los mandos de volumen ni los pedales.
+        bool canUndo() const noexcept { return ! undoStack.empty() && ! structureLocked(); }
+        bool canRedo() const noexcept { return ! redoStack.empty() && ! structureLocked(); }
+        juce::String getUndoDescription() const { return undoStack.empty() ? juce::String() : undoStack.back().description; }
+        juce::String getRedoDescription() const { return redoStack.empty() ? juce::String() : redoStack.back().description; }
+        bool undo();
+        bool redo();
+        static constexpr size_t maxUndoSteps = 100;
+
+        // --- Bucle -------------------------------------------------------------------------------
+        /** Región de bucle (muestras). Al reproducir (no al grabar) vuelve a 'start' al llegar a 'end'. */
+        void setLoopRange (std::int64_t start, std::int64_t end);
+        void setLoopEnabled (bool enabled);
+        bool isLoopEnabled() const noexcept { return loopEnabled.load(); }
+        std::int64_t getLoopStart() const noexcept { return loopStart.load(); }
+        std::int64_t getLoopEnd() const noexcept { return loopEnd.load(); }
+
+        /** Importa un archivo de audio a una pista (se copia como WAV dentro del proyecto). */
+        juce::String importAudio (int trackIndex, const juce::File& file, std::int64_t position);
+
+        /**
+            Añade audio ya generado (p. ej. la caja de ritmos) como toma en una pista nueva,
+            empezando en 'position'. Se guarda como WAV dentro del proyecto.
+        */
+        juce::String addRenderedClip (const juce::String& trackName, const juce::AudioBuffer<float>& audio, std::int64_t position);
+
+        /** Final de la última toma (muestras). */
+        std::int64_t getProjectLength() const;
+
+        // --- Transporte -----------------------------------------------------------------------
+        void play();
+        juce::String record();
+        void stop();
+        void locate (std::int64_t position);
+        bool isPlaying() const noexcept   { return playing.load(); }
+        bool isRecording() const noexcept { return recordSession.get() != nullptr; }
+        bool isExporting() const noexcept { return exporting.load(); }
+        std::int64_t getPosition() const noexcept  { return position.load(); }
+        std::int64_t getPlayStart() const noexcept { return playStart.load(); }
+
+        /** Mensajes de la última grabación (desbordamientos, tomas descartadas...). */
+        juce::StringArray takeWarnings();
+
+        float consumeMasterPeak (int channel) noexcept;
+
+        // --- Máster ---------------------------------------------------------------------------
+        /** Pedalera de la mezcla (después de todas las pistas y antes del volumen general). */
+        fx::EffectChain& getMasterChain() noexcept { return *masterChain; }
+        void loadMasterPreset (const juce::XmlElement& chainXml);
+
+        /** Medidas de sonoridad de la salida del estudio (se reinician al empezar a reproducir). */
+        struct LoudnessReading
+        {
+            double momentary = dsp::LoudnessMeter::silence;
+            double shortTerm = dsp::LoudnessMeter::silence;
+            double integrated = dsp::LoudnessMeter::silence;
+            double truePeak = dsp::LoudnessMeter::silence;
+        };
+        LoudnessReading getLoudness() const noexcept;
+
+        // --- Exportación ----------------------------------------------------------------------
+        struct ExportOptions
+        {
+            bool normalize = false;        // ajustar el volumen a una sonoridad
+            double targetLufs = -14.0;     // Spotify / YouTube -14, Apple Music -16, EBU R128 -23
+            double ceilingDb = -1.0;       // techo del limitador final
+        };
+
+        struct ExportReport
+        {
+            double integratedBefore = dsp::LoudnessMeter::silence;   // sonoridad de la mezcla tal cual
+            double integrated = dsp::LoudnessMeter::silence;         // la del archivo
+            double truePeak = dsp::LoudnessMeter::silence;           // pico real del archivo (dBTP)
+            double appliedGainDb = 0.0;
+        };
+
+        /**
+            Mezcla todo el proyecto (sin metrónomo) en un WAV de 24 bits. Bloquea:
+            llamar desde un hilo de trabajo. Mientras dura, el estudio deja de sonar.
+            Con 'normalize' hace dos pasadas: mide la sonoridad, ajusta el volumen y limita los picos.
+        */
+        juce::String exportMix (const juce::File& wavFile,
+                                const std::function<bool (double progress)>& keepGoing,
+                                const ExportOptions& options, ExportReport* report);
+        juce::String exportMix (const juce::File& wavFile, const std::function<bool (double progress)>& keepGoing)
+        {
+            return exportMix (wavFile, keepGoing, ExportOptions(), nullptr);
+        }
+
+        juce::AudioFormatManager& getFormatManager() noexcept { return formats; }
+
+    private:
+        struct RtSegment
+        {
+            std::int64_t start, length, offset;
+            const ClipData* clip;
+            PlacedClip placed;      // la toma a la que pertenece (fundidos y ganancia)
+            float gain;             // ganancia lineal de la toma
+        };
+
+        struct RtTrack
+        {
+            int trackId;
+            TrackSource source;
+            int inputChannel;
+            bool stereoInput;
+            TrackControls* controls;
+            fx::EffectChain* chain;
+            std::vector<RtSegment> segments;
+            MidiInstrument* midi = nullptr;            // pistas MIDI
+            std::vector<ScheduledMidi> midiEvents;     // notas de sus tomas, en muestras del proyecto
+        };
+
+        struct Arrangement
+        {
+            std::vector<RtTrack> tracks;
+            std::vector<std::shared_ptr<const ClipData>> clips;        // las mantiene vivas
+            std::vector<std::shared_ptr<TrackControls>> controls;
+            std::vector<std::shared_ptr<fx::EffectChain>> chains;
+            std::vector<std::shared_ptr<MidiInstrument>> instruments;
+        };
+
+        struct Take
+        {
+            int trackId = 0;
+            TrackSource source = TrackSource::none;
+            juce::File file;
+            int channels = 1;
+            std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> writer;
+            std::atomic<std::int64_t> written { 0 };
+            std::atomic<bool> overflow { false };
+            std::int64_t latency = 0;
+
+            // Tomas MIDI (no hay archivo hasta el final): mensajes con su posición del proyecto
+            struct MidiMessage { std::int64_t position; std::uint8_t status, data1, data2; };
+            std::vector<MidiMessage> midiMessages;      // reservado al empezar; el audio no pasa de la capacidad
+            std::atomic<std::size_t> midiCount { 0 };
+            std::atomic<std::int64_t> lastPosition { 0 };
+        };
+
+        struct RecordSession
+        {
+            std::int64_t recordStart = 0;
+            std::vector<std::unique_ptr<Take>> takes;    // mismo orden que Arrangement::tracks (nullptr = no graba)
+        };
+
+        void rebuildArrangement();
+        void pushUndo (const juce::String& description);
+        void restoreSnapshot (std::vector<Track> snapshot);
+        Track* trackForEdit (int trackIndex, int clipIndex);
+        void processChunk (const Arrangement* arrangement, RecordSession* session,
+                           const float* const* inputs, int numInputs, int inputOffset, const LiveSources& live,
+                           float* left, float* right, int n, std::int64_t pos, bool isPlaying,
+                           bool forExport, int& used) noexcept;
+        void readSegments (const RtTrack& t, float* left, float* right, int destOffset, std::int64_t readPos, int n) noexcept;
+        void processMidiTrack (const RtTrack& t, Take* take, const LiveSources& live, float* left, float* right, int n,
+                               std::int64_t pos, bool playClips, bool forExport) noexcept;
+        void addScheduledMidi (const RtTrack& t, juce::MidiBuffer& buffer, int destOffset, std::int64_t readPos, int n) noexcept;
+        std::shared_ptr<MidiInstrument> createMidiInstrument() const;
+        void loadTrackInstrument (int trackId, const InstrumentRef& ref, juce::MemoryBlock state);
+        juce::String writePendingMidi();
+        juce::File uniqueMidiFile (const juce::String& baseName) const;
+        void renderClick (float* const* outputs, int numOutputs, int offset, int n, std::int64_t pos) noexcept;
+        void finishRecording();
+        juce::String restoreFromXml (const juce::XmlElement& xml);
+        std::unique_ptr<juce::XmlElement> createXml() const;
+        int  nextClipId() { return ++lastClipId; }
+        juce::File audioFolder() const { return projectFolder.getChildFile ("Audio"); }
+        juce::File uniqueAudioFile (const juce::String& baseName) const;
+        /** Carga los plugins de una cadena: la de la pista con ese id, o la del máster (masterId). */
+        void restorePlugins (int trackId, std::vector<fx::EffectChain::PendingPlugin> pending);
+        static constexpr int masterId = -1;
+        static juce::Colour colourForIndex (int index);
+
+        // Modelo (hilo de interfaz)
+        std::vector<Track> tracks;
+        std::shared_ptr<fx::EffectChain> masterChain = std::make_shared<fx::EffectChain>();
+        Clipboard clipboard;
+        std::map<int, std::shared_ptr<ClipData>> clips;
+        juce::File projectFolder;
+        bool dirty = false;
+        int lastTrackId = 0, lastClipId = 0;
+        double clipsSampleRate = 0.0;
+        juce::StringArray warnings;
+
+        struct Snapshot
+        {
+            juce::String description;
+            std::vector<Track> tracks;
+        };
+        std::vector<Snapshot> undoStack, redoStack;
+
+        juce::AudioFormatManager formats;
+        juce::TimeSliceThread writerThread { "AMT grabacion" };
+        PluginLoader pluginLoader;
+        InstrumentLoader instrumentLoader;
+        std::set<int> pendingMidi;          // tomas MIDI cuyo .mid aún no se ha escrito
+        std::shared_ptr<bool> alive = std::make_shared<bool> (true);
+
+        // Compartido con el hilo de audio
+        RtPublisher<Arrangement> arrangement;
+        RtPublisher<RecordSession> recordSession;
+        juce::CriticalSection prepareLock;
+
+        std::atomic<double> sampleRate { 0.0 };
+        std::atomic<int> blockSize { 512 };
+        std::atomic<bool> running { false };
+        std::atomic<int> inputLatency { 0 }, outputLatency { 0 };
+        std::atomic<double> latencyOffsetMs { 0.0 };
+
+        std::atomic<double> tempo { 100.0 };
+        std::atomic<int> beatsPerBar { 4 };
+        std::atomic<bool> clickEnabled { true };
+        std::atomic<float> clickVolume { 0.7f };
+        std::atomic<int> countInBars { 1 };
+        std::atomic<float> masterVolume { 1.0f };
+        std::atomic<bool> loopEnabled { false };
+        std::atomic<std::int64_t> loopStart { 0 }, loopEnd { 0 };
+        float masterGain = 1.0f;   // hilo de audio
+
+        enum class Command { none, play, stop, locate };
+        std::atomic<int> command { 0 };
+        std::atomic<std::int64_t> commandPosition { 0 };
+        std::atomic<bool> commandRecord { false };
+
+        std::atomic<bool> playing { false };
+        std::atomic<std::int64_t> position { 0 };
+        std::atomic<std::int64_t> playStart { 0 };
+        std::atomic<std::int64_t> recordStartPos { 0 };
+        bool recordingActive = false;     // hilo de audio
+
+        std::atomic<bool> suspended { false };
+        std::atomic<bool> exporting { false };
+        bool structureLocked() const noexcept { return isRecording() || exporting.load(); }
+        std::atomic<bool> processing { false };
+
+        std::array<std::atomic<float>, 2> masterPeaks {};
+        dsp::LoudnessMeter meter;   // hilo de audio
+        std::atomic<double> loudMomentary { dsp::LoudnessMeter::silence }, loudShort { dsp::LoudnessMeter::silence },
+                            loudIntegrated { dsp::LoudnessMeter::silence }, loudPeak { dsp::LoudnessMeter::silence };
+        std::atomic<bool> meterReset { false };
+
+        // Metrónomo del estudio (hilo de audio, búferes creados en prepare)
+        std::vector<float> clickAccent, clickBeat;
+        const std::vector<float>* clickVoice = nullptr;
+        int clickVoicePos = 0;
+
+        // Búferes de trabajo (reservados en el constructor)
+        juce::AudioBuffer<float> trackBuffer { 2, maxChunk };
+        juce::AudioBuffer<float> mixBuffer { 2, maxChunk };
+        std::vector<float> zeroBlock = std::vector<float> (static_cast<size_t> (maxChunk), 0.0f);
+
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioEngine)
+    };
+
+    const char* sourceLabel (TrackSource source) noexcept;
+}

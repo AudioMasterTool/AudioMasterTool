@@ -15,3 +15,10 @@ CMakeUserPresets.json
 # Sistema
 Thumbs.db
 .DS_Store
+
+# Paquetes de versión (packaging/empaquetar.ps1)
+dist/
+
+# Paquetes NuGet descargados a mano (CMake los baja solo)
+*.nupkg
+docs/fuente/_folleto.html

@@ -1,0 +1,108 @@
+#include "instruments/Instrument.h"
+
+namespace amt::instruments
+{
+    namespace
+    {
+        class PluginInstrument final : public Instrument
+        {
+        public:
+            PluginInstrument (std::unique_ptr<juce::AudioPluginInstance> p, const juce::String& id)
+                : plugin (std::move (p))
+            {
+                setSource (id);
+            }
+
+            ~PluginInstrument() override
+            {
+                plugin->releaseResources();
+            }
+
+            Kind kind() const noexcept override { return Kind::plugin; }
+            juce::String name() const override  { return plugin->getName(); }
+
+            void prepare (double sampleRate, int maxBlockSize) override
+            {
+                maxBlockSize = juce::jmax (16, maxBlockSize);
+                plugin->releaseResources();
+                plugin->setNonRealtime (false);
+                plugin->setRateAndBufferSizeDetails (sampleRate, maxBlockSize);
+                plugin->prepareToPlay (sampleRate, maxBlockSize);
+
+                const int channels = juce::jmax (2, plugin->getTotalNumInputChannels(), plugin->getTotalNumOutputChannels());
+                buffer.setSize (channels, maxBlockSize, false, true, true);
+            }
+
+            void process (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi) noexcept override
+            {
+                const int numSamples = out.getNumSamples();
+                juce::AudioBuffer<float> block (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), numSamples);
+                block.clear();
+
+                // processBlock puede modificar el MIDI (por ejemplo, arpegiadores): se le da una copia ya reservada.
+                midiCopy.clear();
+                midiCopy.addEvents (midi, 0, numSamples, 0);
+                plugin->processBlock (block, midiCopy);
+
+                const int outputs = plugin->getTotalNumOutputChannels();
+                if (outputs <= 0)
+                {
+                    out.clear();
+                    return;
+                }
+
+                out.copyFrom (0, 0, block, 0, 0, numSamples);
+                out.copyFrom (1, 0, block, outputs > 1 ? 1 : 0, 0, numSamples);
+            }
+
+            juce::StringArray programNames() const override
+            {
+                juce::StringArray names;
+                const int count = plugin->getNumPrograms();
+                if (count <= 1)
+                    return names;
+                for (int i = 0; i < count; ++i)
+                    names.add (plugin->getProgramName (i).isNotEmpty() ? plugin->getProgramName (i)
+                                                                       : "Programa " + juce::String (i + 1));
+                return names;
+            }
+
+            int  currentProgram() const override      { return plugin->getCurrentProgram(); }
+            void selectProgram (int index) override   { plugin->setCurrentProgram (index); }
+
+            bool hasEditor() const override { return plugin->hasEditor(); }
+            juce::AudioProcessorEditor* createEditor() override { return plugin->createEditorAndMakeActive(); }
+
+            juce::MemoryBlock saveState() override
+            {
+                juce::MemoryBlock state;
+                plugin->getStateInformation (state);
+                return state;
+            }
+
+            void restoreState (const juce::MemoryBlock& state) override
+            {
+                if (state.getSize() > 0)
+                    plugin->setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+            }
+
+            void reserveMidi (int bytes) { midiCopy.ensureSize (static_cast<size_t> (bytes)); }
+
+        private:
+            std::unique_ptr<juce::AudioPluginInstance> plugin;
+            juce::AudioBuffer<float> buffer;
+            juce::MidiBuffer midiCopy;
+        };
+    }
+
+    std::unique_ptr<Instrument> createPluginInstrument (std::unique_ptr<juce::AudioPluginInstance> plugin,
+                                                        const juce::String& identifier)
+    {
+        if (plugin == nullptr)
+            return nullptr;
+
+        auto instrument = std::make_unique<PluginInstrument> (std::move (plugin), identifier);
+        instrument->reserveMidi (16384);
+        return instrument;
+    }
+}
