@@ -1,11 +1,13 @@
 #include "studio/StudioEngine.h"
 
 #include "dsp/ClickSynth.h"
+#include "dsp/Mastering.h"
 #include "dsp/fx/Effect.h"
 #include "instruments/Instrument.h"
 
 #include <algorithm>
 #include <cmath>
+#include <new>
 #include <tuple>
 
 namespace amt::studio
@@ -2102,98 +2104,121 @@ namespace amt::studio
 
         ExportReport info;
         juce::String error;
+        std::unique_ptr<juce::AudioFormatWriter> writer;
 
-        // Pasada 1 (al normalizar): medir la sonoridad tal cual
-        float gain = 1.0f;
         if (options.normalize)
         {
-            dsp::LoudnessMeter measure;
-            measure.prepare (sr);
-            error = renderPass (0, [&measure] (float* l, float* r, int n) { measure.process (l, r, n); return true; });
-            info.integratedBefore = measure.integratedLufs();
-            if (error.isEmpty() && info.integratedBefore <= dsp::LoudnessMeter::silence)
-                error = u ("La mezcla está en silencio: no se puede ajustar su volumen.");
+            // Pasada 1: la mezcla tal cual, en memoria. Pasada 2: volumen y limitador de pico real del
+            // masterizador (anticipación, detección x4 entre muestras y varias vueltas hasta la sonoridad
+            // pedida). Un limitador de muestras no basta: el pico real se le escapa, había que bajar el
+            // techo y la sonoridad no llegaba al objetivo.
+            constexpr double maxNormalizeSeconds = 60.0 * 60.0;
+            if (static_cast<double> (total) > sr * (maxNormalizeSeconds + 20.0))
+                error = u ("Para ajustar el volumen la canción no puede pasar de una hora: expórtala sin ajustar y masterízala aparte.");
+
+            std::vector<float> mixL, mixR;
             if (error.isEmpty())
             {
-                // Como mucho +24 dB: con más, el ruido de fondo subiría demasiado
-                info.appliedGainDb = std::clamp (options.targetLufs - info.integratedBefore, -40.0, 24.0);
-                gain = static_cast<float> (std::pow (10.0, info.appliedGainDb / 20.0));
+                try
+                {
+                    mixL.reserve (static_cast<size_t> (end + silenceNeeded));
+                    mixR.reserve (static_cast<size_t> (end + silenceNeeded));
+                }
+                catch (const std::bad_alloc&)
+                {
+                    error = u ("No hay memoria suficiente para ajustar el volumen: expórtala sin ajustar y masterízala aparte.");
+                }
+            }
+            if (error.isEmpty())
+            {
+                try
+                {
+                    error = renderPass (0, [&mixL, &mixR] (float* l, float* r, int n)
+                    {
+                        mixL.insert (mixL.end(), l, l + n);
+                        mixR.insert (mixR.end(), r, r + n);
+                        return true;
+                    });
+                }
+                catch (const std::bad_alloc&)
+                {
+                    error = u ("No hay memoria suficiente para ajustar el volumen: expórtala sin ajustar y masterízala aparte.");
+                }
+            }
+            if (error.isEmpty() && mixL.empty())
+                error = u ("La mezcla está vacía.");
+
+            std::vector<std::vector<float>> mastered;
+            dsp::mastering::Report masterReport;
+            if (error.isEmpty())
+            {
+                dsp::mastering::Settings settings;     // solo volumen y limitador: la mezcla no cambia de sonido
+                settings.highPassHz = 0.0;
+                settings.normalize = true;
+                settings.targetLufs = options.targetLufs;
+                settings.ceilingDbTp = std::clamp (options.ceilingDb, -6.0, 0.0);
+                const float* input[2] = { mixL.data(), mixR.data() };
+                bool cancelled = false;
+                const bool done = dsp::mastering::process (input, 2, mixL.size(), sr, settings, nullptr, mastered, &masterReport,
+                                                           [&keepGoing, &cancelled] (double x)
+                                                           {
+                                                               if (keepGoing && ! keepGoing (0.5 + 0.5 * x))
+                                                                   cancelled = true;
+                                                               return ! cancelled;
+                                                           });
+                if (! done)
+                    error = cancelled ? u ("Exportación cancelada.") : u ("No se pudo ajustar el volumen de la mezcla.");
+                else if (mastered.size() < 2 || mastered[0].size() != mixL.size())
+                    error = u ("No se pudo ajustar el volumen de la mezcla.");
+            }
+            if (error.isEmpty())
+            {
+                if (masterReport.inLufs <= dsp::LoudnessMeter::silence || masterReport.inLufs < -70.0)
+                    error = u ("La mezcla está en silencio: no se puede ajustar su volumen.");
+            }
+            if (error.isEmpty())
+            {
+                mixL.clear();
+                mixL.shrink_to_fit();
+                mixR.clear();
+                mixR.shrink_to_fit();
+                writer = createWavWriter (wavFile, sr, 2);
+                if (writer == nullptr)
+                    error = u ("No se puede crear el archivo: ") + wavFile.getFullPathName();
+                else
+                {
+                    const float* data[2] = { mastered[0].data(), mastered[1].data() };
+                    if (! writer->writeFromFloatArrays (data, 2, static_cast<int> (mastered[0].size())))
+                        error = u ("Error al escribir el archivo exportado (¿disco lleno?).");
+                }
+                info.integratedBefore = masterReport.inLufs;
+                info.integrated = masterReport.outLufs;
+                info.truePeak = masterReport.outTruePeak;
+                info.appliedGainDb = masterReport.gainDb;
+                info.limiterMaxDb = masterReport.limiterMaxDb;
+                for (const auto& w : masterReport.warnings)
+                    info.warnings.add (juce::String::fromUTF8 (w.c_str()));
             }
         }
-
-        // Pasada final: escribir (con ganancia y limitador si se normaliza). El limitador mira las
-        // muestras; si el pico real (entre muestras) pasa del techo, se repite con el techo más bajo. Si aun así
-        // pasa, el pico está donde el limitador no actúa (sonidos con mucho agudo, como platillos sintetizados):
-        // entonces se baja la ganancia, que siempre lo arregla.
-        std::unique_ptr<juce::AudioFormatWriter> writer;
-        const double ceilingTarget = std::clamp (options.ceilingDb, -12.0, 0.0);
-        double ceiling = ceilingTarget;
-        for (int attempt = 0; attempt < (options.normalize ? 4 : 1) && error.isEmpty(); ++attempt)
+        else
         {
+            // Una pasada: la mezcla tal cual
             writer = createWavWriter (wavFile, sr, 2);
             if (writer == nullptr)
-            {
                 error = u ("No se puede crear el archivo: ") + wavFile.getFullPathName();
-                break;
-            }
-
-            std::unique_ptr<dsp::fx::Effect> limiter;
-            int skip = 0;
-            if (options.normalize)
-            {
-                limiter = dsp::fx::createEffect ("limiter");
-                limiter->setParam (limiter->paramIndex ("ceiling"), static_cast<float> (std::clamp (ceiling, -12.0, 0.0)));
-                limiter->prepare (sr, maxChunk);
-                skip = limiter->latencySamples();   // el limitador retrasa: se quita del principio
-            }
-            dsp::LoudnessMeter finalMeter;
-            finalMeter.prepare (sr);
-            std::vector<float> tailL (static_cast<size_t> (skip), 0.0f), tailR (static_cast<size_t> (skip), 0.0f);
-
-            auto write = [&] (float* l, float* r, int n) -> bool
-            {
-                if (limiter != nullptr)
-                {
-                    juce::FloatVectorOperations::multiply (l, gain, n);
-                    juce::FloatVectorOperations::multiply (r, gain, n);
-                    limiter->process (l, r, n);
-                }
-                const int drop = std::min (skip, n);
-                skip -= drop;
-                if (n - drop <= 0)
-                    return true;
-                finalMeter.process (l + drop, r + drop, n - drop);
-                const float* data[2] = { l + drop, r + drop };
-                return writer->writeFromFloatArrays (data, 2, n - drop);
-            };
-
-            error = renderPass (passes - 1, write);
-
-            // Lo que el limitador aún tenía dentro
-            if (error.isEmpty() && limiter != nullptr && ! tailL.empty())
-            {
-                const int latency = limiter->latencySamples();
-                skip = 0;
-                if (! write (tailL.data(), tailR.data(), latency))
-                    error = u ("Error al escribir el archivo exportado (¿disco lleno?).");
-            }
-            info.integrated = finalMeter.integratedLufs();
-            info.truePeak = finalMeter.truePeakDb();
-            if (! options.normalize)
-                info.integratedBefore = info.integrated;
-            if (! options.normalize || info.truePeak <= ceilingTarget + 0.05)
-                break;
-            const double excess = info.truePeak - ceilingTarget + 0.1;
-            if (attempt == 0)
-            {
-                ceiling -= excess;
-            }
             else
             {
-                info.appliedGainDb -= excess;
-                gain = static_cast<float> (std::pow (10.0, info.appliedGainDb / 20.0));
+                dsp::LoudnessMeter finalMeter;
+                finalMeter.prepare (sr);
+                error = renderPass (0, [&] (float* l, float* r, int n)
+                {
+                    finalMeter.process (l, r, n);
+                    const float* data[2] = { l, r };
+                    return writer->writeFromFloatArrays (data, 2, n);
+                });
+                info.integrated = info.integratedBefore = finalMeter.integratedLufs();
+                info.truePeak = finalMeter.truePeakDb();
             }
-            writer.reset();
         }
 
         writer.reset();

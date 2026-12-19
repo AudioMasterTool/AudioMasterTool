@@ -136,8 +136,9 @@ namespace amt::studio
         sequence.normalise();
         auto clip = std::make_shared<ClipData>();
         clip->sampleRate = sampleRate;
-        // Al menos una muestra: una toma vacía también se puede colocar y dibujar
-        clip->midiLength = std::max<std::int64_t> (1, static_cast<std::int64_t> (std::ceil (sequence.length * sampleRate)));
+        // Al menos una muestra: una toma vacía también se puede colocar y dibujar. El margen evita que el error
+        // de coma flotante de muestras -> segundos -> muestras añada una muestra (132413 / 48000 · 48000 = 132413,000…01).
+        clip->midiLength = std::max<std::int64_t> (1, static_cast<std::int64_t> (std::ceil (sequence.length * sampleRate - 1.0e-6)));
         clip->midi = std::make_shared<const MidiSequence> (std::move (sequence));
         return clip;
     }

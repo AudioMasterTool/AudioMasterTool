@@ -79,6 +79,7 @@ err, sc, txt = call("create_project", {"project": PROJECT})
 check(err, "no crea encima de una carpeta que existe")
 err, sc, txt = call("create_project", {"project": os.path.join(outside, "x")})
 check(err and "permitidas" in txt, "no crea fuera de las carpetas permitidas")
+check(err and allowed in txt, "el error dice cuál es la carpeta permitida")
 err, sc, txt = call("get_project", {"project": PROJECT})
 check(not err and sc["tracks"] == [] and sc["tempo"] == 96 and sc["song"]["key"] == "Am", "proyecto nuevo sin pistas")
 
@@ -180,6 +181,32 @@ check(not err and min(abs(bpm - 100), abs(bpm - 50), abs(bpm - 200)) < 3, "el an
 check(key in ("A minor", "La menor", "C major", "Do mayor", "Am", "C"), "el análisis encuentra la tonalidad escrita: " + key)
 err, sc, txt = call("master_audio", {"input": MIX, "output": os.path.join(allowed, "master.wav")})
 check(not err, "master_audio de la mezcla: " + txt)
+
+# --- Regresión: a 174 BPM un pulso no cabe en un número entero de muestras
+# (16551,72 a 48 kHz). Una toma escrita después de la siguiente no puede taparle el primer golpe, ni al copiarla.
+# Los compases 15-16 empiezan en x,55 muestras y acaban en x,34: es justo el caso que se pasaba una muestra.
+P174 = os.path.join(allowed, "Tempo 174")
+err, sc, txt = call("create_project", {"project": P174, "tempo": 174})
+check(not err, "create_project a 174 BPM: " + txt)
+err, sc, txt = call("add_track", {"project": P174, "name": "Break", "type": "drums"})
+groove = {"kick": "X.x.......Xx....", "snare": "....X.......X...", "hihat": "x.x.x.x.x.x.x.x."}
+err, sc, txt = call("write_drums", {"project": P174, "track": "Break", "bar": 17, "bars": 2, "pattern": groove, "crash": True})
+check(not err, "batería en los compases 17-18")
+err, sc, txt = call("write_drums", {"project": P174, "track": "Break", "bar": 15, "bars": 2, "pattern": {"hihat": "x.x.x.x.x.x.x.x."}})
+check(not err, "y después en los compases 15-16")
+err, sc, txt = call("read_notes", {"project": P174, "track": "Break", "from_bar": 17, "bars": 1})
+first = [n for n in sc.get("notes", []) if n["bar"] == 17 and abs(n["beat"] - 1.0) < 1e-6]
+check(not err and {36, 49} <= {n["pitch"] for n in first}, "el primer golpe del compás 17 sigue sonando (bombo y platillo)")
+check(not err and all(1.0 <= n["beat"] < 5.0 for n in sc["notes"]), "read_notes no pone golpes en el pulso 5 del compás anterior")
+err, sc, txt = call("copy_bars", {"project": P174, "from_bar": 15, "bars": 4, "to_bar": 25})
+err, sc, txt = call("read_notes", {"project": P174, "track": "Break", "from_bar": 27, "bars": 1})
+first = [n for n in sc.get("notes", []) if n["bar"] == 27 and abs(n["beat"] - 1.0) < 1e-6]
+check(not err and {36, 49} <= {n["pitch"] for n in first}, "copy_bars conserva el primer golpe del compás copiado")
+# Mezcla ya limitada en el máster: normalize_lufs tiene que llegar a la sonoridad pedida
+err, sc, txt = call("set_master", {"project": P174, "preset": "Máster con pegada" if "Máster con pegada" in master_presets else master_presets[0]})
+err, sc, txt = call("render_mix", {"project": P174, "output": os.path.join(allowed, "174.wav"), "normalize_lufs": -10})
+check(not err and abs(sc["integrated_lufs"] - (-10)) <= 0.6 and sc["true_peak_dbtp"] <= -0.95 and "limiter_max_reduction_db" in sc,
+      "normalize_lufs llega a -10 LUFS con la mezcla limitada (%.1f LUFS, %.1f dBTP)" % (sc.get("integrated_lufs", 0), sc.get("true_peak_dbtp", 0)))
 
 # --- Importar audio en la pista de voz
 err, sc, txt = call("import_audio", {"project": PROJECT, "path": MIX, "track": "Voz", "bar": 1})

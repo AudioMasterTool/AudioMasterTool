@@ -32,6 +32,8 @@ namespace amt::ai::support
 
     // --- Rutas --------------------------------------------------------------------------------
     juce::File resolved (const juce::File& f);
+    /** " Carpetas permitidas: A; B." para los errores de ruta (la IA no siempre ve las instrucciones del servidor). */
+    juce::String allowedFoldersHint (const ToolContext& ctx);
     /** Archivo que se lee: ruta completa, existe y (si hay carpetas permitidas) está dentro. */
     juce::String checkInput (const ToolContext& ctx, const juce::String& path, juce::File& out);
     /** Destino de una escritura: dentro de las carpetas permitidas, nunca el original y nunca encima de otro. */

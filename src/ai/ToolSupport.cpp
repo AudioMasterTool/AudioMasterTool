@@ -118,6 +118,17 @@ namespace amt::ai::support
         return resolved (parent).getChildFile (f.getFileName());
     }
 
+    juce::String allowedFoldersHint (const ToolContext& ctx)
+    {
+        if (ctx.allowedFolders.isEmpty())
+            return {};
+        juce::StringArray names;
+        for (const auto& f : ctx.allowedFolders)
+            names.add (f.getFullPathName());
+        return (ctx.allowedFolders.size() == 1 ? u (" Carpeta permitida: ") : u (" Carpetas permitidas: "))
+               + names.joinIntoString ("; ") + ".";
+    }
+
     juce::String checkInput (const ToolContext& ctx, const juce::String& path, juce::File& out)
     {
         if (! isFullPath (path))
@@ -126,7 +137,7 @@ namespace amt::ai::support
         if (! out.existsAsFile())
             return u ("No existe el archivo «") + out.getFullPathName() + u ("».");
         if (! ctx.allowedFolders.isEmpty() && ! isInsideFolders (out, ctx.allowedFolders))
-            return u ("El archivo está fuera de las carpetas permitidas.");
+            return u ("El archivo está fuera de las carpetas permitidas.") + allowedFoldersHint (ctx);
         return {};
     }
 
@@ -141,7 +152,7 @@ namespace amt::ai::support
         if (! out.getParentDirectory().isDirectory())
             return u ("No existe la carpeta de destino «") + out.getParentDirectory().getFullPathName() + u ("».");
         if (! isInsideFolders (out.getParentDirectory(), ctx.allowedFolders))
-            return u ("El destino está fuera de las carpetas permitidas.");
+            return u ("El destino está fuera de las carpetas permitidas.") + allowedFoldersHint (ctx);
         if (resolved (out) == resolved (input))
             return u ("La salida no puede ser el archivo original.");
         if (out.exists())
