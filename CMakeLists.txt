@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.25.1 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.25.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -308,9 +308,19 @@ if (AMT_BUILD_APP)
     file(APPEND "${AMT_NOTICES}" "FFmpeg se incluye en la carpeta 'ffmpeg' con su propia licencia (LGPLv3) y su aviso FFMPEG-LEEME.txt.\n"
                                  "El SDK de VST3 que usa JUCE para cargar plugins se distribuye bajo licencia MIT (Steinberg Media Technologies).\n")
 
+    # Icono y datos del ejecutable (Propiedades → Detalles en Windows). El icono sale de packaging/icono
+    # (generar-icono.py): el grande para 48 y 256 px y el pequeño, solo el engranaje, para 16 y 32 px.
+    set(AMT_ICON_BIG   "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icono/icono-512.png")
+    set(AMT_ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/packaging/icono/icono-32.png")
+    set(AMT_COPYRIGHT  "Copyright (C) 2025-2026 Carlos (ccorderodev). Licencia AGPLv3.")
+
     juce_add_gui_app(AudioMasterTool
         PRODUCT_NAME  "AudioMasterTool"
         COMPANY_NAME  "AudioMasterTool"
+        COMPANY_COPYRIGHT "${AMT_COPYRIGHT}"
+        COMPANY_WEBSITE "https://github.com/ccorderodev/AudioMasterTool"
+        ICON_BIG      "${AMT_ICON_BIG}"
+        ICON_SMALL    "${AMT_ICON_SMALL}"
         VERSION       ${PROJECT_VERSION}
         MICROPHONE_PERMISSION_ENABLED TRUE
         MICROPHONE_PERMISSION_TEXT "AudioMasterTool usa la entrada de audio para el afinador y la grabación.")
@@ -554,6 +564,10 @@ if (AMT_BUILD_APP)
     juce_add_console_app(AudioMasterToolCLI
         PRODUCT_NAME "AudioMasterToolCLI"
         COMPANY_NAME "AudioMasterTool"
+        COMPANY_COPYRIGHT "${AMT_COPYRIGHT}"
+        COMPANY_WEBSITE "https://github.com/ccorderodev/AudioMasterTool"
+        ICON_BIG     "${AMT_ICON_BIG}"
+        ICON_SMALL   "${AMT_ICON_SMALL}"
         VERSION      ${PROJECT_VERSION})
 
     target_sources(AudioMasterToolCLI PRIVATE
