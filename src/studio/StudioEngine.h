@@ -388,12 +388,15 @@ namespace amt::studio
             double integrated = dsp::LoudnessMeter::silence;         // la del archivo
             double truePeak = dsp::LoudnessMeter::silence;           // pico real del archivo (dBTP)
             double appliedGainDb = 0.0;
+            double limiterMaxDb = 0.0;                               // reducción máxima del limitador (al ajustar el volumen)
+            juce::StringArray warnings;                              // avisos del ajuste de volumen (no llega, aplasta...)
         };
 
         /**
             Mezcla todo el proyecto (sin metrónomo) en un WAV de 24 bits. Bloquea:
             llamar desde un hilo de trabajo. Mientras dura, el estudio deja de sonar.
-            Con 'normalize' hace dos pasadas: mide la sonoridad, ajusta el volumen y limita los picos.
+            Con 'normalize' mezcla en memoria y le aplica el volumen y el limitador de pico real del
+            masterizador (sin tocar el sonido) hasta llegar a la sonoridad pedida sin pasar del techo.
         */
         juce::String exportMix (const juce::File& wavFile,
                                 const std::function<bool (double progress)>& keepGoing,
