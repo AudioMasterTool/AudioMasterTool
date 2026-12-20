@@ -204,6 +204,32 @@ namespace amt::help
 
     bool isSectionTitle (std::string_view title)
     {
-        return startsWith (title, "Bloque");
+        // Bloques del curso: «Bloque 1 · ...» en español y «Block 1 · ...» en inglés
+        return startsWith (title, "Bloque") || startsWith (title, "Block");
+    }
+
+    bool isDeeperHeading (std::string_view heading)
+    {
+        return heading == "Para saber más" || heading == "Going deeper";
+    }
+
+    bool isPracticeHeading (std::string_view heading)
+    {
+        return heading == "Practica" || heading == "Practice";
+    }
+
+    std::pair<size_t, size_t> deeperRange (const Topic& lesson)
+    {
+        const auto& b = lesson.blocks;
+        for (size_t i = 0; i < b.size(); ++i)
+        {
+            if (b[i].kind != BlockKind::heading || ! isDeeperHeading (b[i].text))
+                continue;
+            size_t end = i + 1;
+            while (end < b.size() && ! (b[end].kind == BlockKind::heading && isPracticeHeading (b[end].text)))
+                ++end;
+            return { i, end };
+        }
+        return { 0, 0 };
     }
 }

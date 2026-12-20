@@ -1,5 +1,7 @@
 #pragma once
 
+#include "i18n/I18n.h"
+
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace amt::ui
@@ -56,10 +58,17 @@ namespace amt::ui
     juce::Font displayFont (float height);
 
     /**
-        Convierte un literal UTF-8 (tildes, eñes, símbolos) en juce::String.
-        juce::String ("...") asume ASCII, así que todo texto con acentos debe pasar por aquí.
+        Texto de la interfaz: lo traduce al idioma elegido (i18n::tr) y convierte el UTF-8
+        (tildes, eñes, símbolos) en juce::String. juce::String ("...") asume ASCII y no
+        traduce, así que todo texto que vea el usuario debe pasar por aquí.
     */
     inline juce::String utf8 (const char* text)
+    {
+        return juce::String::fromUTF8 (i18n::tr (text));
+    }
+
+    /** Lo mismo sin traducir: nombres de archivo, claves y textos que no son de la interfaz. */
+    inline juce::String utf8Raw (const char* text)
     {
         return juce::String::fromUTF8 (text);
     }
@@ -70,11 +79,14 @@ namespace amt::ui
 
     /** Estilo común para etiquetas pequeñas encima de los controles. */
     void styleCaption (juce::Label& label, const juce::String& text);
+    /** Con un literal: se traduce. */
+    inline void styleCaption (juce::Label& label, const char* text) { styleCaption (label, utf8 (text)); }
 
     /** Estilo para cabeceras de sección dentro de un panel. */
     /** Mayúsculas con las letras del español (á → Á, ñ → Ñ...) sin depender de la configuración regional. */
     juce::String toUpperSpanish (const juce::String& text);
     void styleSectionHeader (juce::Label& label, const juce::String& text);
+    inline void styleSectionHeader (juce::Label& label, const char* text) { styleSectionHeader (label, utf8 (text)); }
 
     class AmtLookAndFeel final : public juce::LookAndFeel_V4
     {
@@ -82,6 +94,12 @@ namespace amt::ui
         AmtLookAndFeel();
 
         juce::Typeface::Ptr getTypefaceForFont (const juce::Font&) override;
+
+        /** Igual que el de JUCE, pero los avisos de error quedan en el registro (informes de errores). */
+        juce::AlertWindow* createAlertWindow (const juce::String& title, const juce::String& message,
+                                              const juce::String& button1, const juce::String& button2, const juce::String& button3,
+                                              juce::MessageBoxIconType iconType, int numButtons,
+                                              juce::Component* associatedComponent) override;
 
         // Botones
         void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour& backgroundColour,

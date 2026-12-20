@@ -45,8 +45,35 @@ namespace amt::transcription
         juce::String name;               // nombre de la grabación
         Activations activations;
         dsp::TempoEstimate tempo;
+        std::vector<double> beats;       // pulsos detectados (segundos); vacío si no hay tempo
         double seconds = 0.0;            // duración
     };
+
+    /** Una pista ya analizada (para transcribir varias a la vez). */
+    struct SourceAnalysis
+    {
+        juce::String name;               // "Bajo", "Voz"...
+        Instrument instrument = Instrument::piano;
+        bool drums = false;
+        Activations activations;         // si no es batería
+        DrumActivations drumActivations; // si es batería
+    };
+
+    /** Varias pistas de la misma canción (las del separador) con un tempo común. */
+    struct MultiAnalysis
+    {
+        juce::String name;               // nombre de la canción
+        std::vector<SourceAnalysis> sources;
+        dsp::TempoEstimate tempo;        // de la mezcla de todas
+        std::vector<double> beats;       // pulsos detectados en la mezcla (segundos)
+        double seconds = 0.0;
+    };
+
+    /**
+        Tempo, primer pulso y rejilla de pulsos de la entrada del modelo (mono a sampleRate).
+        El tempo sale de la rejilla (sigue a la grabación aunque varíe un poco).
+    */
+    void detectTempo (const std::vector<float>& mono, dsp::TempoEstimate& tempo, std::vector<double>& beats);
 
     /** Analiza una grabación ya cargada (tempo + modelo). */
     juce::String analyse (const juce::AudioBuffer<float>& audio, double rate, Transcriber& transcriber, Analysis& out,

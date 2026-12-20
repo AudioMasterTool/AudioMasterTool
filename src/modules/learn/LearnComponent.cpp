@@ -1,4 +1,5 @@
 #include "modules/learn/LearnComponent.h"
+#include "i18n/I18n.h"
 
 #include "AmtBinaryData.h"
 #include "ui/AmtLookAndFeel.h"
@@ -11,11 +12,12 @@ namespace amt::modules
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
         juce::String u (const std::string& text) { return juce::String::fromUTF8 (text.c_str(), static_cast<int> (text.size())); }
 
         constexpr const char* progressKey = "learn.learned";
         constexpr const char* lastKey = "learn.last";
+        constexpr const char* deeperKey = "learn.deeper";
 
         /** Nombre de cada herramienta para los botones de las prácticas. */
         juce::String toolTitle (const std::string& id)
@@ -27,7 +29,7 @@ namespace amt::modules
                 { "tags", "Etiquetas" }, { "separator", "Separar pistas" }, { "internet", "Descargas" },
                 { "instruments", "Instrumentos" }, { "content", "Biblioteca" }, { "metronome", "Metrónomo" },
                 { "tuner", "Afinador" }, { "converter", "Conversor" }, { "devices", "Dispositivos" },
-                { "audio", "Ajustes de audio" }, { "about", "Acerca de" }, { "help", "Ayuda" },
+                { "audio", "Ajustes" }, { "about", "Acerca de" }, { "help", "Ayuda" },
             };
             const auto it = names.find (id);
             return it != names.end() ? u (it->second) : u (id);
@@ -56,11 +58,34 @@ namespace amt::modules
         }
     }
 
+    namespace
+    {
+        const std::vector<help::Topic>& spanishLessons()
+        {
+            static const std::vector<help::Topic> lessons =
+                help::parse (std::string_view (AmtBinary::aprender_md, static_cast<size_t> (AmtBinary::aprender_mdSize)));
+            return lessons;
+        }
+    }
+
     const std::vector<help::Topic>& learnLessons()
     {
-        static const std::vector<help::Topic> lessons =
-            help::parse (std::string_view (AmtBinary::aprender_md, static_cast<size_t> (AmtBinary::aprender_mdSize)));
+        // El idioma se elige al arrancar y no cambia con el programa abierto
+        static const std::vector<help::Topic> lessons = amt::i18n::isEnglish()
+            ? help::parse (std::string_view (AmtBinary::learnen_md, static_cast<size_t> (AmtBinary::learnen_mdSize)))
+            : spanishLessons();
         return lessons;
+    }
+
+    juce::String lessonKey (int index)
+    {
+        const auto& lessons = learnLessons();
+        const auto& spanish = spanishLessons();
+        if (! juce::isPositiveAndBelow (index, static_cast<int> (lessons.size())))
+            return {};
+        const auto& source = spanish.size() == lessons.size() ? spanish : lessons;
+        const auto& title = source[static_cast<size_t> (index)].title;
+        return juce::String::fromUTF8 (title.c_str(), static_cast<int> (title.size()));
     }
 
     // =====================================================================================
@@ -103,9 +128,49 @@ namespace amt::modules
                 y += blocks.back().layout.getHeight() + 14.0f;
             }
 
-            for (const auto& b : lesson->blocks)
+            // «Para saber más»: plegado salvo que se haya abierto o la búsqueda encuentre algo dentro
+            const auto deeper = help::deeperRange (*lesson);
+            bool deeperMatches = false;
+            for (size_t i = deeper.first + 1; i < deeper.second && ! query.empty(); ++i)
+                deeperMatches = deeperMatches || help::contains (lesson->blocks[i].text, query);
+            const bool showDeeper = owner.deeperOpen || deeperMatches;
+
+            for (size_t index = 0; index < lesson->blocks.size(); ++index)
             {
+                const auto& b = lesson->blocks[index];
+                const bool inDeeper = index > deeper.first && index < deeper.second;
+                if (inDeeper && ! showDeeper)
+                    continue;
+                if (deeper.second > deeper.first && index == deeper.first)
+                {
+                    // Cabecera plegable del apartado avanzado
+                    y += 10.0f;
+                    auto toggle = std::make_unique<juce::TextButton> ((showDeeper ? juce::String::fromUTF8 ("\xe2\x96\xbe  ") : juce::String::fromUTF8 ("\xe2\x96\xb8  "))
+                                                                      + u (b.text) + u (" · nivel avanzado"));
+                    toggle->setTooltip (showDeeper ? u ("Plegar el apartado avanzado") : u ("Desplegar el apartado avanzado: más detalle, valores concretos y el porqué de cada cosa"));
+                    toggle->onClick = [this]
+                    {
+                        owner.deeperOpen = ! owner.deeperOpen;
+                        owner.settings.setValue (deeperKey, owner.deeperOpen);
+                        // Se vuelve a maquetar después: hacerlo aquí borraría este mismo botón mientras se pulsa
+                        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<LessonView> (this)]
+                        {
+                            if (safe == nullptr)
+                                return;
+                            const auto keep = safe->owner.viewport.getViewPositionY();
+                            safe->layoutFor (safe->getWidth());
+                            safe->owner.viewport.setViewPosition (0, keep);
+                        });
+                    };
+                    toggle->setBounds (juce::Rectangle<int> (margin, static_cast<int> (y), std::min (width - 2 * margin, 420), 34));
+                    addAndMakeVisible (*toggle);
+                    buttons.push_back (std::move (toggle));
+                    y += 34.0f + (showDeeper ? 12.0f : 10.0f);
+                    deeperTop = y - 6.0f;
+                    continue;
+                }
                 Laid l;
+                l.deeper = inDeeper;
                 juce::AttributedString s;
                 s.setWordWrap (juce::AttributedString::byWord);
                 s.setLineSpacing (3.0f);
@@ -138,7 +203,7 @@ namespace amt::modules
                 else if (b.kind == help::BlockKind::heading)
                 {
                     y += 8.0f;
-                    const bool practiceHeading = b.text == "Practica";
+                    const bool practiceHeading = help::isPracticeHeading (b.text);
                     appendMarked (s, b.text, 17.0f, practiceHeading ? ui::Colours::amber : ui::Colours::brass, ui::Colours::brass);
                 }
                 else
@@ -163,13 +228,30 @@ namespace amt::modules
                 l.boxY = y;
                 y += height + (b.kind == help::BlockKind::heading ? 6.0f : l.practice ? 10.0f : 8.0f);
                 blocks.push_back (std::move (l));
+                if (inDeeper && index + 1 == deeper.second)
+                {
+                    deeperBottom = y;
+                    y += 8.0f;
+                }
             }
+            if (! showDeeper || deeper.second <= deeper.first)
+                deeperTop = deeperBottom = 0.0f;
             setSize (width, static_cast<int> (std::ceil (y)) + margin);
             repaint();
         }
 
         void paint (juce::Graphics& g) override
         {
+            if (deeperBottom > deeperTop)
+            {
+                // Fondo del apartado avanzado: se distingue del texto principal
+                const auto box = juce::Rectangle<float> (static_cast<float> (margin) - 8.0f, deeperTop,
+                                                         static_cast<float> (getWidth() - 2 * margin) + 16.0f, deeperBottom - deeperTop);
+                g.setColour (ui::Colours::brass.withAlpha (0.06f));
+                g.fillRoundedRectangle (box, 6.0f);
+                g.setColour (ui::Colours::brass.withAlpha (0.45f));
+                g.fillRect (box.withWidth (3.0f).reduced (0.0f, 6.0f));
+            }
             for (const auto& b : blocks)
             {
                 const auto area = juce::Rectangle<float> (static_cast<float> (margin) + b.x, b.y,
@@ -205,7 +287,7 @@ namespace amt::modules
         {
             juce::TextLayout layout;
             float x = 0.0f, y = 0.0f, boxY = 0.0f, boxHeight = 0.0f;
-            bool bullet = false, highlight = false, practice = false;
+            bool bullet = false, highlight = false, practice = false, deeper = false;
             juce::TextButton* button = nullptr;
         };
 
@@ -214,6 +296,7 @@ namespace amt::modules
         const help::Topic* lesson = nullptr;
         bool learned = false;
         std::string query;
+        float deeperTop = 0.0f, deeperBottom = 0.0f;
         std::vector<Laid> blocks;
         std::vector<std::unique_ptr<juce::TextButton>> buttons;
     };
@@ -221,6 +304,7 @@ namespace amt::modules
     // =====================================================================================
     LearnComponent::LearnComponent (juce::PropertiesFile& s) : settings (s)
     {
+        deeperOpen = settings.getBoolValue (deeperKey, false);
         learned.addTokens (settings.getValue (progressKey), "\n", {});
         learned.removeEmptyStrings();
 
@@ -258,8 +342,10 @@ namespace amt::modules
             addAndMakeVisible (b);
         }
 
+        // Leer la última lección ANTES de refilter(): refilter() muestra la primera y la guardaría encima.
+        const auto lastLesson = settings.getValue (lastKey);
         refilter();
-        if (! openLesson (settings.getValue (lastKey)) && ! visible.empty())
+        if (! openLesson (lastLesson) && ! visible.empty())
             showLesson (visible.front());
     }
 
@@ -280,8 +366,9 @@ namespace amt::modules
     int LearnComponent::getNumLearned() const noexcept
     {
         int n = 0;
-        for (const auto& l : learnLessons())
-            if (! help::isSectionTitle (l.title) && learned.contains (u (l.title)))
+        const auto& lessons = learnLessons();
+        for (int i = 0; i < static_cast<int> (lessons.size()); ++i)
+            if (! help::isSectionTitle (lessons[static_cast<size_t> (i)].title) && learned.contains (lessonKey (i)))
                 ++n;
         return n;
     }
@@ -290,7 +377,7 @@ namespace amt::modules
     {
         const auto& lessons = learnLessons();
         return juce::isPositiveAndBelow (index, static_cast<int> (lessons.size()))
-            && learned.contains (u (lessons[static_cast<size_t> (index)].title));
+            && learned.contains (lessonKey (index));
     }
 
     void LearnComponent::saveProgress()
@@ -331,7 +418,7 @@ namespace amt::modules
             return;
         const bool changed = index != current;
         current = index;
-        settings.setValue (lastKey, u (lessons[static_cast<size_t> (index)].title));
+        settings.setValue (lastKey, lessonKey (index));
         view->setSize (viewport.getMaximumVisibleWidth(), 1);
         view->setLesson (&lessons[static_cast<size_t> (index)], isLearned (index), search.getText());
         if (changed)
@@ -358,7 +445,7 @@ namespace amt::modules
         const auto& lessons = learnLessons();
         if (! juce::isPositiveAndBelow (current, static_cast<int> (lessons.size())))
             return;
-        const auto title = u (lessons[static_cast<size_t> (current)].title);
+        const auto title = lessonKey (current);
         if (learned.contains (title))
             learned.removeString (title);
         else
@@ -394,7 +481,7 @@ namespace amt::modules
         const auto& lessons = learnLessons();
         for (size_t i = 0; i < lessons.size(); ++i)
         {
-            if (u (lessons[i].title) != title)
+            if (u (lessons[i].title) != title && lessonKey (static_cast<int> (i)) != title)
                 continue;
             if (std::find (visible.begin(), visible.end(), static_cast<int> (i)) == visible.end() && search.getText().isNotEmpty())
             {

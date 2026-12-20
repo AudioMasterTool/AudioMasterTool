@@ -1,7 +1,7 @@
 # Primeros pasos
 AudioMasterTool reúne en un solo programa las herramientas para tocar, practicar, grabar y escribir música. Cada herramienta tiene su página: se abre desde **Inicio** (una tarjeta por herramienta) o desde la **barra lateral** de la izquierda. El botón de abajo de la barra la pliega para dejar solo los iconos.
 ## Lo primero: elegir el sonido
-- Entra en **Ajustes de audio** y elige tu tarjeta o interfaz de audio. Si tiene controlador **ASIO**, elígelo: es el que menos retraso tiene al tocar y grabar.
+- Entra en **Ajustes** y elige tu tarjeta o interfaz de audio. Si tiene controlador **ASIO**, elígelo: es el que menos retraso tiene al tocar y grabar.
 - Si no oyes nada, comprueba en esa página la salida y el volumen de Windows.
 ## Lo segundo: conectar tus instrumentos
 - **Teclados MIDI**: enchúfalos por USB y ya funcionan. Por Bluetooth, empareja antes el teclado en la configuración de Bluetooth de Windows.
@@ -28,8 +28,12 @@ En cualquier página puedes preguntar qué hace algo sin salir de ella.
 - **F1** activa la ayuda fija: el cuadro aparece sin mantener Alt. Vuelve a pulsar F1 para desactivarla.
 - Si un control no tiene una explicación propia, el cuadro explica la zona o la página en la que está.
 
-# Ajustes de audio
-Aquí se elige por dónde entra y sale el sonido. Los ajustes se guardan solos y se recuperan al abrir el programa.
+# Ajustes
+Aquí se elige el idioma del programa y por dónde entra y sale el sonido. Los ajustes se guardan solos y se recuperan al abrir el programa.
+## Idioma
+- El programa está en **español** y en **inglés** (menús, ayuda y curso). La primera vez se abre en el idioma de Windows.
+- Al cambiarlo aparece **Reiniciar ahora**: cierra el programa (avisando si hay cambios sin guardar) y lo vuelve a abrir en el idioma nuevo. Si prefieres, ciérralo tú y se aplicará la próxima vez.
+- Tus proyectos, partituras y ajustes no cambian: solo cambia el idioma de la interfaz. Los nombres que ya pusiste (pistas, partes, carpetas) se quedan como estaban.
 ## Tipo de dispositivo
 - **ASIO**: el de menor latencia (retraso). Lo traen las interfaces de audio para músicos; si tu tarjeta no lo tiene, existen controladores genéricos como ASIO4ALL o FlexASIO.
 - **Windows Audio (WASAPI)** y **DirectSound**: funcionan con cualquier tarjeta, pero con algo más de retraso.
@@ -254,10 +258,14 @@ Cada parte tiene su notación (pentagrama, tablatura o percusión), clave, afina
 ## Archivos
 Guarda en MusicXML (lo abre MuseScore); abre MusicXML, .mxl y MIDI. **Exportar** a PDF, MusicXML, MIDI, WAV o **Al estudio**.
 ## Transcribir una grabación con IA
-- *Importar → Transcribir una grabación con IA*: elige un audio o un vídeo. También desde el separador, con *A partitura...* en la pista de bajo, voz u otros.
-- Se detecta el **tempo**, dónde cae el **primer tiempo** y la **tonalidad** probable. En el panel eliges el instrumento (piano a dos manos, guitarra, bajo, voz o melodía), la sensibilidad, el tempo (con /2 y x2 si sale al doble o a la mitad), el compás y la armadura.
+- *Importar → Transcribir una grabación con IA*: elige un audio o un vídeo.
+- Se detecta el **tempo**, dónde cae el **primer tiempo** y la **tonalidad** probable. En el panel eliges el instrumento (piano a dos manos, guitarra, bajo, voz o melodía), la sensibilidad, el tempo (con /2 y x2 si sale al doble o a la mitad), el compás y la armadura. Con el tempo detectado (o su doble o su mitad), las notas siguen los pulsos reales de la grabación: aunque acelere o frene (un directo sin metrónomo), cada nota cae en su compás.
 - Luego: **partitura nueva**, **añadir las partes a la actual** o **guardar un MIDI sin cuantizar** para otro programa.
 - Funciona mejor con un solo instrumento: si la canción tiene varios, sepárala antes en **Separar pistas**. Si salen notas de más (una octava o una quinta por encima, más débiles), baja la sensibilidad.
+## Transcribir las pistas separadas
+- En **Separar pistas**, marca las pistas que quieras y pulsa **A partitura las marcadas**. Se abre un panel con una fila por pista: si entra o no, su instrumento y su sensibilidad. El tempo, el primer tiempo, el compás y la armadura son comunes a todas, para que las partes cuadren compás a compás.
+- Cada pista se convierte en una parte de la misma partitura (hasta 16). *A partitura...* en una sola pista la transcribe sola, con el panel de siempre (en la batería, con el de las pistas). **Guardar MIDI sin cuantizar** guarda un .mid con una pista por cada una.
+- La **batería** sale en un pentagrama de percusión con bombo, caja, charles cerrado y abierto y platos (crash). Los toms y el ride todavía no se reconocen. Cuando la caja y el charles suenan a la vez, a veces se escribe un charles que no estaba: revísalo de oído. Si faltan golpes, sube la sensibilidad; si sobran, bájala.
 
 # Práctica
 Para tocar encima de una canción: más lenta, en otro tono o repitiendo un trozo.
@@ -398,20 +406,21 @@ Separa una canción en **batería**, **bajo**, **otros** (guitarras, teclados…
 - La primera vez pulsa **Descargar modelo** (se descarga una vez y se comprueba que es el correcto).
 - Abre una canción o un vídeo (o arrástralo) y pulsa **Separar**. Las cuatro pistas se guardan solas en *Documentos\AudioMasterTool\Separaciones*.
 - Marca las pistas que quieras oír o elige una mezcla: **Sin voz (karaoke)**, **Solo la voz**, **Sin batería** (para tocarla tú)…
-- Llévalas a **Práctica**, al **estudio** (una pista por cada una), a un WAV, o a una partitura con **A partitura...**
+- Llévalas a **Práctica**, al **estudio** (una pista por cada una) o a un WAV.
+- **A partitura las marcadas** transcribe todas las pistas marcadas a la vez, cada una en su parte (también la batería); *A partitura...* en una pista transcribe solo esa. Lo explica el tema *Partituras*.
 - **Calidad**: *Normal* o *Alta calidad*, que separa la canción tres veces (cada vez un poco desplazada) y promedia los resultados; tarda unas tres veces más. Es el «shift trick» que proponen los autores de Demucs, que en su artículo mejoró algo la separación. Conviene con la tarjeta gráfica.
 - **Usar la tarjeta gráfica** es mucho más rápido. Si la tarjeta no puede (por ejemplo, por falta de memoria), el programa sigue solo con el procesador desde donde iba y te avisa; el resultado es igual de bueno, solo más lento.
 - Respeta los derechos de autor de lo que separes.
 
 # Descargas
 ## Desde una página web
-- Pega la dirección (YouTube, Vimeo, SoundCloud, Bandcamp y muchas más) y elige **audio MP3**, **audio WAV** o **vídeo MP4**.
+- Pega la dirección de la página y elige **audio MP3**, **audio WAV** o **vídeo MP4**.
 - La primera vez hay que instalar **yt-dlp** con su botón (se descarga de su página oficial y se comprueba). Si una web deja de funcionar, pulsa **Actualizar yt-dlp**: las webs cambian a menudo.
 - Lo descargado va a *Documentos\AudioMasterTool\Descargas* y aparece en la lista, desde donde se abre en **Práctica** o en **Separar pistas**.
 ## Desde un vídeo de tu equipo
 Elige o arrastra un vídeo y se saca su audio a MP3 o WAV sin tocar el original.
 ## Aviso legal
-Descarga solo contenido tuyo, con licencia libre o con permiso de su autor. Las condiciones de YouTube y de otras webs prohíben descargar sin un botón de descarga autorizado; el uso que hagas es responsabilidad tuya.
+Descarga solo contenido tuyo, con licencia libre o con permiso de su autor. Las condiciones de muchas webs prohíben descargar sin un botón de descarga autorizado; el uso que hagas es responsabilidad tuya.
 
 # Conversor
 Convierte muchos archivos de audio o vídeo a la vez.
@@ -439,7 +448,7 @@ Dos platos y un mezclador para pinchar canciones seguidas sin cortes, con efecto
 - **CUE** como en los reproductores de club: parado, marca ese punto (si estás cerca de un pulso, se pega a él); parado **en** el punto CUE, suena mientras lo mantienes pulsado y vuelve al soltar (si pulsas reproducir mientras lo mantienes, sigue sonando); sonando, vuelve al punto y para.
 - **Fader de tempo** (a la derecha): arriba más lento, abajo más rápido, como en los platos. Alcance ±8, ±16 o ±50 %. Doble clic: tempo original.
 - **KEY** (bloqueo de tono): encendido, al cambiar el tempo el tono no cambia; apagado, suena como un vinilo (más rápido = más agudo).
-- **SYNC**: pone el tempo del otro plato y alinea los pulsos. Si no cuadra del todo a oído, mantén pulsados **-** o **+** para frenar o empujar un momento.
+- **SYNC**: pone el tempo del otro plato y alinea los pulsos (también si una canción va al doble o a la mitad de la otra: entonces cada pulso de una coincide con uno de cada dos de la otra). Si no cuadra del todo a oído, mantén pulsados **-** o **+** para frenar o empujar un momento.
 - **1 2 3 4**: puntos de memoria. Vacío, guarda dónde estás (pegado al pulso si está cerca); lleno, salta allí (parado, además pasa a ser el CUE). Clic derecho o Mayús+clic lo borra.
 - **Bucle 1 2 4 8**: repite ese número de pulsos desde el pulso actual. **½** y **×2** lo acortan o alargan desde el mismo inicio (de 1/16 a 64 pulsos). Otra vez el mismo botón o **Sin bucle** para salir.
 - **Clic derecho en las formas de onda**: corregir el tempo y la rejilla si el análisis se ha equivocado (**Pulso 1 aquí**, doble, mitad, ×3/2, ×2/3, volver a analizar) y cambiar el **tono** del plato en semitonos sin cambiar el tempo. **Igualar la tonalidad con el otro plato** busca el cambio más pequeño para que las dos canciones encajen en la rueda Camelot (el código que se ve en el plato ya lleva el cambio).
@@ -469,7 +478,7 @@ Efectos preparados para quedar bien sin tener que mover cinco mandos a la vez. S
 - **Ganancia automática**: al cargar una canción pone su ganancia para que suene igual de fuerte que las demás (según su sonoridad medida, a -14 LUFS). Puedes retocarla después.
 ## Auriculares (escucha previa)
 - **CUE** en un canal lo manda a los auriculares. **CUE / MÁSTER** mezcla lo previo con lo que suena en la sala.
-- Con una interfaz de **4 salidas**, los auriculares van por la 3-4: actívalas en **Ajustes de audio** (si no lo están, la mesa te avisa).
+- Con una interfaz de **4 salidas**, los auriculares van por la 3-4: actívalas en **Ajustes** (si no lo están, la mesa te avisa).
 - Con una sola salida estéreo, elige **Dividido** en **Opciones**: la sala sale en mono por la izquierda y los auriculares por la derecha; hace falta un cable divisor (un jack estéreo a dos mono).
 ## Grabar la sesión
 - **● GRABAR** guarda lo que sale por el máster en WAV de 24 bits en *Documentos\AudioMasterTool\Sesiones DJ*. **■ PARAR** lo cierra.
@@ -521,6 +530,7 @@ Las voces cantadas aún no se generan: la IA puede dejar la melodía de la voz c
 ## Herramientas
 - **Audio**: **audio_info** · **analyze_audio** (tempo, compás, tonalidad, afinación, acordes y sonoridad) · **measure_loudness** (LUFS, LRA y pico real) · **list_mastering_presets** · **master_audio** · **convert_audio** (WAV, FLAC o MP3) · **read_tags** · **write_tags**.
 - **Componer**: **list_instruments** · **list_effects** · **list_styles** · **create_project** · **get_project** · **set_project** (tempo, compás, título, tonalidad, notas y letra) · **add_track** · **set_track** · **remove_track** · **write_chords** · **write_bass** · **write_drums** · **write_notes** · **read_notes** · **copy_bars** · **clear_bars** · **set_master** · **import_audio** · **render_mix**.
+- Los nombres de las herramientas, sus argumentos y los nombres de instrumentos, estilos y presets son los mismos en los dos idiomas. Los mensajes siguen el idioma del programa (o **--lang**).
 ## Conectarlo a un asistente (MCP)
 Si instalaste el programa con **AudioMasterTool-Setup.exe**, basta con marcar la casilla *Conectar con Claude Desktop* al instalar (se puede repetir instalando otra vez). Si no, en Windows lo más fácil: cierra Claude y ejecuta **conectar-con-claude.ps1** (está junto al programa) con `powershell -ExecutionPolicy Bypass -File conectar-con-claude.ps1`. Añade AudioMasterTool a la configuración de Claude Desktop sin tocar lo demás, con la carpeta **Música\IA** como única carpeta permitida. Si prefieres hacerlo a mano:
 El programa habla el protocolo **MCP** (Model Context Protocol) por la entrada y salida estándar, en sus versiones antiguas (con saludo *initialize*) y en la de 2026-07-28. En la configuración de servidores MCP de tu asistente (en Claude Desktop: *Configuración → Desarrollador → Editar configuración*, el archivo *claude_desktop_config.json*) añade algo así, con tus rutas, y reinicia el asistente:
@@ -537,7 +547,7 @@ El programa habla el protocolo **MCP** (Model Context Protocol) por la entrada y
 ## Desde la línea de órdenes
 - `AudioMasterToolCLI analyze "C:\Música\canción.mp3"` (también **info**, **loudness**, **tags** y **presets**).
 - `AudioMasterToolCLI --allow "C:\Música" call master_audio "{\"input\": \"...\", \"output\": \"...\", \"preset\": \"pop-rock\"}"`
-- `--list-tools` muestra todas las herramientas con sus argumentos; `--help`, la ayuda. FFmpeg se busca como en el **Conversor** (o con **--ffmpeg** *carpeta*), y la biblioteca de instrumentos es la del programa (o **--library** *archivo*).
+- `--list-tools` muestra todas las herramientas con sus argumentos; `--help`, la ayuda; `--lang es` o `--lang en`, el idioma de los mensajes. FFmpeg se busca como en el **Conversor** (o con **--ffmpeg** *carpeta*), y la biblioteca de instrumentos es la del programa (o **--library** *archivo*).
 
 # Actualizaciones
 En **Acerca de** se comprueba si hay una versión nueva (y, si lo dejas marcado, una vez al día al abrir el programa).
@@ -575,13 +585,13 @@ Las teclas de cada herramienta funcionan cuando su página está abierta y no es
 # Problemas frecuentes
 Las soluciones a lo que más suele fallar. Si no se arregla, mira también el tema de la herramienta que falla.
 ## No se oye nada
-- Comprueba en **Ajustes de audio** que la salida es la correcta y que el volumen de Windows no está a cero.
+- Comprueba en **Ajustes** que la salida es la correcta y que el volumen de Windows no está a cero.
 - En el estudio, mira que la pista no esté en silencio (**M**) ni haya otra en solo (**S**).
 ## Se oye con retraso al tocar
-- Elige **ASIO** en *Ajustes de audio* y baja el tamaño del búfer.
+- Elige **ASIO** en *Ajustes* y baja el tamaño del búfer.
 - El afinador automático y el armonizador añaden unos 30-40 ms en directo. Al reproducir lo grabado se compensa solo.
 ## Chasquidos o cortes
-- Sube el tamaño del búfer en *Ajustes de audio*. Cierra otros programas que usen el audio.
+- Sube el tamaño del búfer en *Ajustes*. Cierra otros programas que usen el audio.
 ## La voz afinada suena rara
 - Comprueba la tonalidad (o usa *No lo sé*), sube la velocidad del afinador y elige bien el tipo de voz. Con varias voces a la vez no puede funcionar bien.
 ## El separador va muy lento o avisa de la tarjeta gráfica
@@ -590,11 +600,17 @@ Las soluciones a lo que más suele fallar. Si no se arregla, mira también el te
 - Pulsa **Actualizar yt-dlp** y vuelve a probar. Comprueba que la dirección está completa y empieza por https://.
 ## El conversor o la práctica no abren un archivo
 - Algunos formatos (M4A, vídeos…) necesitan FFmpeg, que va junto al programa en la carpeta *ffmpeg*. Si falta, el conversor permite indicar dónde está.
+## Informar de un error
+- En **Acerca de → Informar de un error** cuentas qué ha pasado y envías el informe por **correo** (se abre tu programa de correo y el informe completo queda en *Documentos\AudioMasterTool\Informes* para adjuntarlo) o como **issue de GitHub** (pública, necesita cuenta).
+- Si el programa se cierra de forma inesperada, al volver a abrirlo te ofrece enviar el informe de esa sesión. Con **Ahora no** lo puedes enviar más tarde desde *Acerca de*; con **No enviar** se descarta.
+- Antes de enviar ves exactamente qué va: versión, sistema, idioma, tu descripción y el registro del programa (páginas abiertas, dispositivo de audio, avisos de error). Las rutas de tu carpeta personal, tu nombre de usuario y el del equipo se quitan.
+- Los datos del equipo (procesador, núcleos, memoria, pantalla y tarjeta de sonido) solo van si marcas **Incluir los datos del equipo**. Nada se envía sin que lo envíes tú.
+- Los registros están en *%APPDATA%\AudioMasterTool\Registros* (los cinco últimos cierres inesperados y las dos últimas sesiones).
 
 # Dónde se guarda todo
 Tus archivos y los del programa van en dos carpetas distintas, así que actualizar o reinstalar no borra tu trabajo.
 - **Documentos\AudioMasterTool**: proyectos del estudio, partituras, ritmos, presets de pedalera, exportaciones, separaciones, descargas, biblioteca y plugins descargados.
-- **%APPDATA%\AudioMasterTool**: los ajustes del programa, el modelo del separador, yt-dlp y las actualizaciones descargadas.
+- **%APPDATA%\AudioMasterTool**: los ajustes del programa, el modelo del separador, yt-dlp, las actualizaciones descargadas y los registros para los informes de errores (*Registros*).
 - Para volver a la configuración inicial basta con borrar el archivo de ajustes *AudioMasterTool.settings* de esa carpeta.
 
 # Licencias

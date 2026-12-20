@@ -1,4 +1,5 @@
 #include <algorithm>
+#include "i18n/I18n.h"
 #include "instruments/Instrument.h"
 
 #include <atomic>
@@ -162,7 +163,7 @@ namespace amt::instruments
         juce::MemoryBlock data;
         if (! file.loadFileAsData (data) || data.getSize() < 12)
         {
-            error = "No se pudo leer " + file.getFullPathName();
+            error = juce::String::fromUTF8 (amt::i18n::tr ("No se pudo leer ")) + file.getFullPathName();
             return nullptr;
         }
 
@@ -170,14 +171,14 @@ namespace amt::instruments
         auto* loaded = tsf_load_memory (data.getData(), static_cast<int> (data.getSize()));
         if (loaded == nullptr)
         {
-            error = juce::String::fromUTF8 ("El archivo no es un SoundFont 2 válido.");
+            error = juce::String::fromUTF8 (amt::i18n::tr ("El archivo no es un SoundFont 2 válido."));
             return nullptr;
         }
 
         if (tsf_get_presetcount (loaded) <= 0)
         {
             tsf_close (loaded);
-            error = juce::String::fromUTF8 ("El SoundFont no contiene ningún instrumento.");
+            error = juce::String::fromUTF8 (amt::i18n::tr ("El SoundFont no contiene ningún instrumento."));
             return nullptr;
         }
 

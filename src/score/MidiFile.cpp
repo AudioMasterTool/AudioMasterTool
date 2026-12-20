@@ -1,4 +1,5 @@
 #include "score/MidiFile.h"
+#include "i18n/I18n.h"
 
 #include <algorithm>
 #include <cmath>
@@ -180,7 +181,7 @@ namespace amt::score
         Reader r { data, data + size };
         if (size < 14 || r.be (4) != 0x4d546864u)
         {
-            error = "No es un archivo MIDI.";
+            error = amt::i18n::tr (std::string ("No es un archivo MIDI."));
             return false;
         }
         const auto headerLen = r.be (4);
@@ -189,12 +190,12 @@ namespace amt::score
         const auto division = r.be (2);
         if (! r.ok || headerLen < 6 || format > 1)
         {
-            error = format == 2 ? "Los MIDI de tipo 2 no están admitidos." : "Cabecera MIDI no válida.";
+            error = format == 2 ? amt::i18n::tr (std::string ("Los MIDI de tipo 2 no están admitidos.")) : amt::i18n::tr (std::string ("Cabecera MIDI no válida."));
             return false;
         }
         if ((division & 0x8000) != 0 || division == 0)
         {
-            error = "El MIDI usa tiempo SMPTE; solo se admiten archivos con pulsos por negra.";
+            error = amt::i18n::tr (std::string ("El MIDI usa tiempo SMPTE; solo se admiten archivos con pulsos por negra."));
             return false;
         }
         r.p = data + 8 + headerLen;
@@ -206,7 +207,7 @@ namespace amt::score
             const auto len = r.be (4);
             if (! r.ok || r.p + len > r.end)
             {
-                error = "Archivo MIDI cortado.";
+                error = amt::i18n::tr (std::string ("Archivo MIDI cortado."));
                 return false;
             }
             const auto* trackEnd = r.p + len;
@@ -292,7 +293,7 @@ namespace amt::score
             }
             if (! tr.ok)
             {
-                error = "Pista MIDI no válida.";
+                error = amt::i18n::tr (std::string ("Pista MIDI no válida."));
                 return false;
             }
             // Notas sin apagar: hasta el final de la pista
@@ -312,7 +313,7 @@ namespace amt::score
         }
         if (out.tracks.empty())
         {
-            error = "El archivo MIDI no tiene notas.";
+            error = amt::i18n::tr (std::string ("El archivo MIDI no tiene notas."));
             return false;
         }
         return true;
@@ -361,7 +362,7 @@ namespace amt::score
         auto timeSigs = midi.timeSigs;
         std::stable_sort (timeSigs.begin(), timeSigs.end(), [] (const auto& a, const auto& b) { return a.tick < b.tick; });
         Score score;
-        score.title = midi.title.empty() ? "MIDI importado" : midi.title;
+        score.title = midi.title.empty() ? amt::i18n::tr (std::string ("MIDI importado")) : midi.title;
         score.parts = parts;
         score.measures.clear();
         int tick = 0;

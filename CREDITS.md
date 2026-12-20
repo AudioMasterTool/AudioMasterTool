@@ -1,0 +1,123 @@
+# Credits and acknowledgements
+
+**English** · [Español](CREDITOS.md)
+
+AudioMasterTool exists thanks to many people who have published their work so that others can use it. This page acknowledges all of them: who made each part, where it comes from and under which license it is used. The full license texts come with the program in `LICENCIAS-TERCEROS.txt` (generated when building).
+
+## The project
+
+- **Carlos** ([@ccorderodev](https://github.com/ccorderodev)): idea, project direction, design of what each tool should do, testing on Windows and product decisions.
+- **Claude** (Anthropic's AI assistant): programming, documentation, manuals, translation and automated tests, following Carlos's directions.
+- Program license: **GNU Affero General Public License v3** ([`LICENSE`](LICENSE) file). Copyright © 2026 Carlos (ccorderodev).
+
+## Libraries included in the program
+
+| Component | What it is used for | Authors | License |
+|---|---|---|---|
+| [JUCE](https://juce.com) 8.0.15 | Foundation of the program: audio, MIDI, interface, files, plugins | Raw Material Software Ltd. and contributors | AGPLv3 (JUCE's free license option) |
+| VST3 SDK (included in JUCE) | Loading VST3 plugins | Steinberg Media Technologies GmbH | MIT |
+| ASIO SDK (included in JUCE) | Low-latency ASIO devices on Windows | Steinberg Media Technologies GmbH | GPLv3 (compatible with the AGPLv3) |
+| [sfizz](https://sfz.tools/sfizz) 1.2.3 | SFZ instruments | Paul Ferrand, Andrea Zanellato, Jean-Pierre Cimalando and the rest of the sfizz contributors (see their AUTHORS.md) | BSD-2-Clause |
+| ↳ Abseil, ghc::filesystem, SIMDe, atomic_queue, cephes, jsl, st_audiofile, dr_libs, stb_vorbis, WavPack, libaiff | Internal dependencies of sfizz | Their respective authors (full copyright notices in `LICENCIAS-TERCEROS.txt`) | Apache-2.0, MIT, BSD, public domain and others (see `LICENCIAS-TERCEROS.txt`) |
+| [TinySoundFont](https://github.com/schellingb/TinySoundFont) | SoundFont (SF2) instruments | Bernhard Schelling (based on Steve Folta's SFZero) | MIT |
+| [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) 1.4.0 and [Linear](https://github.com/Signalsmith-Audio/linear) 0.6.6 | Changing tempo and pitch without losing quality (Practice, Analyze, Editor, DJ decks) | Geraint Luff / Signalsmith Audio Ltd. | MIT |
+| [ONNX Runtime](https://onnxruntime.ai) 1.22.0 | Running the AI models on your computer | Microsoft Corporation and contributors | MIT |
+| [DirectML](https://github.com/microsoft/DirectML) 1.15.4 | Using the graphics card for AI on Windows | Microsoft Corporation | Microsoft license (comes with the program) |
+| [TagLib](https://taglib.org) 2.3.2 | Reading and writing tags and cover art | Scott Wheeler, Lukas Lalinsky, Tsuda Kageyu, Stephen F. Booth, Urs Fleisch and contributors | LGPL-2.1 |
+| [utfcpp](https://github.com/nemtrif/utfcpp) 4.2.0 | Unicode text (part of TagLib) | Nemanja Trifunovic | BSL-1.0 |
+
+## Programs and models used separately
+
+| Component | What it is used for | Authors | License |
+|---|---|---|---|
+| [FFmpeg](https://ffmpeg.org) (LGPL build from [FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds)) | Converter, MP3/AAC/Opus, reading videos | The FFmpeg developers | LGPLv3 (separate program, not linked) |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Downloads (downloaded from within the program) | The yt-dlp developers | Unlicense |
+| [Demucs / HT-Demucs](https://github.com/facebookresearch/demucs) | Stem separation | Simon Rouard, Francisco Massa and Alexandre Défossez (Meta AI Research) | MIT |
+| [htdemucs-onnx](https://huggingface.co/StemSplitio/htdemucs-onnx) | ONNX version of the model above (downloaded from within the program) | StemSplitio (Hugging Face) | MIT |
+| [Basic Pitch](https://github.com/spotify/basic-pitch) | Transcribing audio to notes (included) | Spotify AB (Rachel Bittner, Juan José Bosch, David Rubinstein, Gabriel Meseguer-Brocal and Sebastian Ewert) | Apache-2.0 |
+
+## Fonts
+
+| Font | Authors | License |
+|---|---|---|
+| Chakra Petch | Cadson Demak | SIL Open Font License 1.1 |
+| Cinzel Decorative | Natanael Gama | SIL Open Font License 1.1 |
+| Share Tech Mono | Carrois Apostrophe | SIL Open Font License 1.1 |
+| [Bravura](https://github.com/steinbergmedia/bravura) (SMuFL music symbols) | Daniel Spreadbury / Steinberg Media Technologies GmbH | SIL Open Font License 1.1 |
+
+## Downloadable library
+
+The program does not include these instruments: it downloads them when the user asks, from their authors' repositories, and leaves their license next to each one. Special thanks to [sfzinstruments](https://github.com/sfzinstruments) for gathering and maintaining so many free SFZ instruments, and to [Karoryfer Samples](https://www.karoryfer.com) for releasing theirs into the public domain.
+
+| Instrument | Type | Authors | License |
+|---|---|---|---|
+| Splendid Grand Piano | Pianos | AKAI (samples), sfzinstruments (SFZ) | Public domain |
+| Salamander Grand Piano | Pianos | Alexander Holm | CC BY 3.0 |
+| Headroom Piano | Pianos | Bengt Nilsson | CC BY 4.0 |
+| Osiris Piano | Pianos | sfzinstruments | CC0 1.0 (public domain) |
+| Scary Piano | Pianos | Karoryfer Samples | CC0 1.0 (public domain) |
+| jRhodes3c | Keyboards | Jeff Learman | Free for music; samples CC BY |
+| E-Pianos | Keyboards | Greg Sullivan | CC BY 3.0 |
+| Black and Green Guitars | Guitars | Karoryfer Samples | CC0 1.0 (public domain) |
+| Shiny Guitar | Guitars | Karoryfer Samples | CC0 1.0 (public domain) |
+| Emily Guitar | Guitars | Karoryfer Samples | CC0 1.0 (public domain) |
+| Black and Blue Basses | Basses | Karoryfer Samples | CC0 1.0 (public domain) |
+| Meatbass | Basses | Karoryfer Samples | CC0 1.0 (public domain) |
+| Growlybass | Basses | Karoryfer Samples | CC0 1.0 (public domain) |
+| Swagbass | Basses | Karoryfer Samples | CC0 1.0 (public domain) |
+| Sneakybass | Basses | Karoryfer Samples | CC0 1.0 (public domain) |
+| Double Bass | Basses | D. Smolken | CC0 1.0 (public domain) |
+| Rickenbacker 4001 | Basses | Project16 | Modified CC BY-NC-SA 3.0 |
+| Virtuosity Drums | Drums and percussion | sfzinstruments | CC0 1.0 (public domain) |
+| Big Rusty Drums | Drums and percussion | Karoryfer Samples | CC0 1.0 (public domain) |
+| Swirly Drums | Drums and percussion | Karoryfer Samples | CC0 1.0 (public domain) |
+| Unruly Drums | Drums and percussion | Karoryfer Samples | CC0 1.0 (public domain) |
+| Muldjord Kit | Drums and percussion | Lars Muldjord / DrumGizmo | CC BY 4.0 |
+| Sam's Sonor | Drums and percussion | sfzinstruments | CC BY-SA 4.0 |
+| Frankensnare | Drums and percussion | Karoryfer Samples | CC0 1.0 (public domain) |
+| Steel Drum | Drums and percussion | Jeff Learman | Unlicense |
+| Body Percussion | Drums and percussion | sfzinstruments | CC0 1.0 (public domain) |
+| Cello | Strings | Karoryfer Samples / Big Cat | CC0 1.0 (public domain) |
+| String Cyborgs | Strings | Karoryfer Samples | CC0 1.0 (public domain) |
+| Hungarian Zither | Strings | sfzinstruments | CC0 1.0 (public domain) |
+| Cithara Barbarica | Strings | sfzinstruments | CC0 1.0 (public domain) |
+| Erhu | Strings | sfzinstruments | CC0 1.0 (public domain) |
+| Solo Sax | Winds | Music Technology Group (UPF) | CC BY 4.0 |
+| Weresax | Winds | Karoryfer Samples | CC0 1.0 (public domain) |
+| Bear Sax | Winds | Karoryfer Samples | CC0 1.0 (public domain) |
+| War Tuba | Winds | Karoryfer Samples | CC0 1.0 (public domain) |
+| Flute | Winds | Ixox | CC BY 4.0 |
+| Squidpipes | Winds | Karoryfer Samples | CC0 1.0 (public domain) |
+| Cowsynth | Other | Karoryfer Samples | CC0 1.0 (public domain) |
+| Caveman Cosmonaut | Other | Karoryfer Samples | CC0 1.0 (public domain) |
+| GeneralUser GS 2.0.3 | General instrument | S. Christian Collins | GeneralUser GS license |
+| Dexed 1.1.1 | Plugins | Pascal Gauthier and contributors | GPL 3.0 |
+| Dragonfly Reverb 3.2.10 | Plugins | Michael Willis and Rob van den Berg | GPL 3.0 |
+| Surge XT 1.3.4 | Plugins | Surge Synth Team | GPL 3.0 |
+
+## Ideas, algorithms and standards
+
+AudioMasterTool's code is its own, but it builds on work published by others:
+
+- **Loudness**: ITU-R BS.1770-4 recommendation and EBU R 128 / Tech 3341 (integrated and short-term loudness, loudness range and true peak).
+- **Pitch detection**: the YIN algorithm by Alain de Cheveigné and Hideki Kawahara.
+- **Vocal pitch shifting**: PSOLA (pitch-synchronous overlap-add).
+- **Tempo and beats**: dynamic-programming beat tracking by Daniel P. W. Ellis, as implemented by librosa.
+- **Key**: profiles by Carol L. Krumhansl and Edward J. Kessler.
+- **Transcription**: note decoding ported from the Basic Pitch reference implementation (Spotify).
+- **Drum transcription**: semi-adaptive non-negative matrix factorization (NMF) by Christian Dittmar and Daniel Gärtner (2014).
+- **Reverb**: the structure of Freeverb by Jezar at Dreampoint (public domain).
+- **Crossover filters**: Linkwitz-Riley (Siegfried Linkwitz and Russ Riley).
+- **Noise reduction**: Wiener filtering with a noise profile.
+- **DJ keys**: Camelot wheel notation, popularised by Mark Davis and Mixed In Key.
+- **MIDI controllers**: the importer reads the [Mixxx](https://mixxx.org) mapping format (the mappings belong to their authors and the Mixxx community).
+- **Use with AI**: [Model Context Protocol](https://modelcontextprotocol.io), an open specification.
+- **Scores**: [MusicXML](https://www.w3.org/2021/06/musicxml40/) (W3C Music Notation Community Group) and [SMuFL](https://www.smufl.org).
+
+## Development tools
+
+CMake, Ninja, Visual Studio / MSVC, GCC and Clang, GitHub and GitHub Actions, Python (to generate the manuals), Google Chrome or Microsoft Edge (to print the brochure) and Playwright (to test the manual).
+
+---
+
+Is someone missing or is something wrong? Open an issue in the repository and it will be fixed.

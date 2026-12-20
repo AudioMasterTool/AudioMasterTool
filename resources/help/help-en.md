@@ -1,0 +1,621 @@
+# Getting started
+AudioMasterTool brings together in one program the tools to play, practise, record and write music. Each tool has its own page: open it from **Home** (one card per tool) or from the **sidebar** on the left. The button at the bottom of the sidebar collapses it to show only the icons.
+## First: choose the sound device
+- Go to **Settings** and choose your sound card or audio interface. If it has an **ASIO** driver, choose it: it has the lowest delay when playing and recording.
+- If you hear nothing, check the output on that page and the Windows volume.
+## Second: connect your instruments
+- **MIDI keyboards**: plug them in over USB and they work straight away. Over Bluetooth, pair the keyboard first in the Windows Bluetooth settings.
+- **Guitars, basses and microphones**: connect them to the audio interface. In **Devices**, the input whose meter moves when you play is your instrument's.
+## Learning to use it
+- Hold down the **Alt** key and move the mouse over any button, knob or area: a box appears explaining what it does. With **F1** the box stays on without holding Alt (press F1 again to turn it off).
+- This **Help** page has one topic per tool and a search box at the top.
+- Many controls also show a short tip if you rest the mouse over them.
+- To learn to **produce** (record, mix, master and release your songs), open **Learn**: a course in lessons with practice tasks in each tool.
+## If something keeps playing when you change page
+Whatever is playing in one tool (practice, editor, studio, DJ decks...) keeps playing when you go to another. A **mini player** then appears in the status bar at the bottom, saying where the sound comes from, with **pause / resume**, **stop** and **Go**, which takes you back to that tool. If something is recording, it says so too.
+
+# Learn
+A course to produce your songs at home, from the idea to releasing them: sound basics, your studio, writing and arranging, recording, editing, mixing, mastering and releasing.
+- On the left, the **blocks** and their **lessons**. Go through them in order the first time; then come back to the one you need. The search box finds the lessons that talk about something (for example "compressor" or "LUFS").
+- Each lesson ends with a **practice task**: its button opens the tool where you do it, or the help topic that explains it.
+- **Mark as learned** saves your progress (at the top you can see how many you have done). **Previous** and **Next** move between lessons.
+- The course explains the craft; this help explains the buttons. They complement each other.
+
+# Help with Alt and F1
+On any page you can ask what something does without leaving it.
+- Hold down **Alt** and move the mouse: the help box follows the mouse and explains what is underneath (a button, a knob, a pedal, an area of the page).
+- Let go of Alt and the box disappears.
+- **F1** turns on sticky help: the box appears without holding Alt. Press F1 again to turn it off.
+- If a control has no explanation of its own, the box explains the area or page it is in.
+
+# Settings
+This is where you choose the program language and where the sound comes in and goes out. Settings are saved automatically and restored when you open the program.
+## Language
+- The program is in **Spanish** and **English** (menus, help and course). The first time it opens in the Windows language (Spanish if Windows is in Spanish, English otherwise).
+- When you change it, **Restart now** appears: it closes the program (warning you if there are unsaved changes) and opens it again in the new language. If you prefer, close it yourself and it will be applied next time.
+- Your projects, scores and settings do not change: only the interface language changes. Names you have already given (tracks, parts, folders) stay as they were.
+## Device type
+- **ASIO**: the lowest latency (delay). Audio interfaces for musicians include it; if your card does not have it, there are generic drivers such as ASIO4ALL or FlexASIO.
+- **Windows Audio (WASAPI)** and **DirectSound**: they work with any card, but with somewhat more delay.
+## Buffer size
+- Smaller = less delay when playing with effects or recording, but more work for the computer. If you hear clicks or dropouts, increase it.
+- To play guitar through effects live, try to stay below about 10 ms of latency.
+## If you disconnect the interface
+The program carries on with the Windows sound card and, when you connect it again, picks it up by itself.
+
+# Devices
+Shows everything you have connected.
+- **MIDI keyboards and controllers**: they are detected when you plug them in (USB or Bluetooth) and turned on automatically; you can turn off the ones you do not want to use. What you play sounds on the instrument chosen in **Instruments**, whatever page you are on.
+- **Audio inputs**: each active input has its meter. Play or sing and see which one moves: that is your instrument's or microphone's.
+- A notice appears when you connect or disconnect something.
+
+# Instruments
+The virtual instrument that sounds when you play a MIDI keyboard, the on-screen keyboard or the computer keyboard.
+- **Library**: the list of available instruments: the built-in electric piano, SFZ libraries, SoundFonts (.sf2) and VST3 plugins. You can search it and mark favourites (star).
+- **Folders…**: tell it where you keep your SFZ or SoundFont libraries and press **Scan**. VST3 plugins in the usual Windows folders are found with *Scan → samples and plugins*.
+- If a plugin crashes while being scanned, it is skipped next time; you can try it again from *Folders…*.
+- **Programs**: SoundFonts and some plugins come with several sounds; choose the one you want.
+- **Plugin window**: opens the VST3 plugin's own interface to adjust it.
+- CLAP plugins cannot be loaded yet.
+
+# Downloadable library
+Free instruments and plugins ready to download: pianos, guitars, basses, drums, strings, winds, a complete General MIDI SoundFont (GeneralUser GS) and the Dexed, Dragonfly Reverb and Surge XT plugins.
+- When installing, the program checks that the file is exactly the expected one; if it does not match, nothing is installed.
+- Each item comes with its license. Labels: **Free use** (you can release and sell what you make), **Free with credit** (credit the author; *Attribution* button), **With conditions** (read its conditions) and **Unknown license** (use it only privately until you check it).
+- **Search the Internet** searches GitHub for more SFZ and SoundFont libraries (for example *piano*, *guitar*, *drums*). Their license is whatever the repository declares and nobody has reviewed it: check it on its page.
+- What you install appears automatically in **Instruments** and in the studio pedalboard.
+
+# Tuner
+A chromatic tuner for any instrument.
+- Choose the **input** your instrument is on (the one that moves in *Devices*).
+- **Tunings**: chromatic (any note) or one of the presets: standard guitar and others, 4- and 5-string bass, ukulele, violin, viola, cello…
+- **Reference A4**: normally 440 Hz; it can be set from 415 to 466 Hz to play along with recordings or instruments tuned differently.
+- **Notation**: C D E… or Do Re Mi…
+- The needle shows how many cents (hundredths of a semitone) you are out of tune: in the centre, in tune.
+
+# Metronome
+Keeps the beat so you can practise in time.
+- Tempo from **20 to 300 BPM**, **1 to 16 beats** per bar and the note value that gets the beat.
+- **Subdivisions**: eighth notes (2), triplets (3) or sixteenth notes (4).
+- Each beat can be **accent**, **normal** or **silent**: click it to change it.
+- Three click sounds and volume.
+- **Tap tempo**: press the button (or the T key) in time with the music and the metronome takes that tempo.
+## Keys
+- **Space**: start or stop.
+- **↑ / ↓**: one BPM more or less. **Page Up / Page Down**: five BPM.
+- **T**: tap tempo.
+
+# Studio
+Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum machine…) and mix.
+## Projects
+- **New** creates a folder in *Documents\AudioMasterTool\Proyectos* with the name you give it. **Open** opens an existing one.
+- Takes are saved automatically when you finish recording. Other changes are saved with **Save** (and also when you change project or close the program).
+## Tracks
+- Each track records an **audio input** (microphone, guitar…; mono or a stereo pair), the **virtual instrument** (as audio), the **drum machine** or **MIDI** (notes you edit in the piano roll).
+- Buttons on each track: **red dot** = arm for recording; **headphones** = monitor what comes in (with the effects); **M** = mute; **S** = solo; **FX** = open its pedalboard.
+- Volume and pan with their knobs.
+## Recording
+- Arm the tracks you want to record and press the round button (or the **R** key). It records over what is already there: the new take covers the previous one only where you recorded.
+- **Count-in**: 1 or 2 bars of metronome before it starts.
+- The **metronome** is heard when playing and recording, but it never goes into the takes or the export. Use headphones so it does not leak into the microphone.
+- **It always records dry** (without effects): you can change the effects afterwards as many times as you like.
+## Latency
+- The sound card's delay is compensated automatically. If a take ends up early or late against the rest, adjust it in **Latency**.
+- Some effects need a little time to work (auto-tune, the harmonizer and some plugins). When playing back what you recorded, the studio compensates by itself and everything sounds in place. When monitoring live while recording you notice that small delay (about 30-40 ms with auto-tune); if it bothers you, remove the pedal while recording and put it back afterwards.
+## Takes
+- Drag them to move them (they snap to the beat; with **Shift** they move freely). **Delete** removes the selected one.
+- Drag an audio file onto a track to import it.
+## Editing takes
+- **Trim**: drag the left or right edge of a take. What you trim is not deleted: drag the edge again to get it back.
+- **Split**: **S** key (splits the selected take at the cursor) or right-click → *Split here*.
+- **Fades**: select the take and drag the small amber squares in its top corners. Right-click → *Fades* has ready-made fades, including very short ones to remove clicks at cuts.
+- **Take volume**: right-click → *Take volume* (from +6 to -12 dB).
+## Choosing the best take (comping)
+Record the same phrase several times on top: the last one is what you hear, but the earlier ones are kept underneath. Where there are several, "N takes" appears.
+- Right-click on the section → *Choose the take for this section* → choose the pass that went best: *Play in this section*, *Play across the whole loop* or *Play it whole*.
+- This way you can keep the beginning of one pass and the end of another. The cuts have a very short fade so they cannot be heard.
+## Loop
+- Drag over the bar ruler (above the tracks) to mark the section that repeats. **L** or the **Loop** button turns it on and off; right-click the ruler to remove it or set the loop to the selected take.
+- The loop is used when playing; when recording it records straight through.
+## Copy, cut and paste
+- **Select a range**: drag over an empty area of a track (or with **Alt** over a take). Dragging up or down takes several tracks at once. **Ctrl+A** selects everything; **Ctrl+Shift+A**, the whole track; **Esc** clears the selection.
+- **Copy** (Ctrl+C), **Cut** (Ctrl+X), **Paste** (Ctrl+V), **Duplicate** (Ctrl+D) and **Delete** (Del) are in the **Edit** bar, on the right-click menu and on the keyboard. With no range selected, they act on the selected take.
+- **Paste** puts what you copied at the cursor (the white line), on the selected track, replacing whatever was there. The cursor then jumps to the end of what you pasted: press Ctrl+V again to repeat it after (a beat, a chorus…).
+- **More...**: remove the selected time on all tracks (closing the gap), insert silence (the size of the selection or one bar), set the loop to the selection, select the loop.
+- Cuts have a 2 ms fade so they do not click.
+- **Grid**: what takes and ranges snap to when dragging (bar, beat, half or quarter beat, or free). With **Shift** they move freely.
+- Drag a take to **another track** to move it there. Its menu (right-click) also has: move to a track, **normalize** (peak to −1 dB) and **reverse** (backwards, for effects).
+
+## MIDI tracks and piano roll
+A **MIDI** track records the **notes** you play on the MIDI keyboard, not the sound: you can then correct them one by one and change instrument without playing again.
+- **Track → MIDI track**, or choose *MIDI (notes)* as the input of an empty track. Each MIDI track has **its own sound**: in the gear → *Sound* choose the built-in synth, the built-in drums or any SFZ, SoundFont or plugin from the library (and its program or preset). *Open the plugin window* shows its controls.
+- **Recording**: arm the track and record as usual. When you stop, what you played becomes notes (the sustain pedal lengthens the ones you release while it is down). The output delay is subtracted, because you react to what you hear.
+- **Writing without a keyboard**: double-click an empty area of the MIDI track to create an empty 4-bar take and open the **piano roll**. Also in the gear → *New empty MIDI take*.
+- **Importing a .mid**: drag it onto the track or gear → *Import MIDI*. If it is drums (channel 10) and the track is empty, it switches to the built-in drums by itself.
+- MIDI takes are moved, trimmed, split, copied and pasted like audio ones (only between MIDI tracks). *Note velocity* raises or lowers the velocity of the whole take. *Export to MIDI* saves it as a .mid for other programs.
+- **Play on channel 10**: for General MIDI drums (a SoundFont with a drum kit).
+## The piano roll
+Double-click a MIDI take (or right-click → *Edit notes*). On the left, the keyboard (click to hear the note) or, for drums, the name of each sound.
+- **Add**: double-click an empty spot, or turn on the **Pencil** (**P** key) and click; dragging lengthens it.
+- **Delete**: double-click the note, or **Del** with notes selected.
+- **Move**: drag the note (up and down changes the pitch). **Lengthen**: drag its right edge. With **Shift**, without the grid.
+- **Select**: click; **Shift+click** to add; drag over an empty spot to select with a box; **Ctrl+A** everything.
+- **Velocity**: in the strip at the bottom, drag each note's stick (if it is selected, all the selected ones change). The *Velocity* slider at the top does it too.
+- **Quantize** (**Q** key): moves the notes to the **Grid** (1/4, 1/8, 1/16, triplets…). At 50 % it moves them halfway, so it does not sound robotic.
+- **Transpose**: **↑ / ↓** one semitone, with **Shift** one octave. **← / →** move one grid step.
+- **Ctrl+C / Ctrl+V / Ctrl+D**: copy, paste at the cursor and duplicate after. **Ctrl+Z / Ctrl+Y** undo in the studio. **Space**: listen from the start of the take.
+- **Ctrl+wheel** zooms in and out; **Alt+wheel** changes the row height; **0** shows the whole take. The shaded part is outside the section that plays (trim the take in the studio to make it play).
+- Each change is saved into the take when you release the mouse; the .mid file is written when you save the project.
+
+## Undo
+- **Ctrl+Z** undoes and **Ctrl+Y** (or Ctrl+Shift+Z) redoes, also with the arrow buttons. Hover over them to see what will be undone.
+- You can undo what changes tracks and takes: recording, importing, moving, deleting, splitting, trimming, fades, take volume, choosing a take, adding, removing or moving tracks. Knobs (volume, pan, pedals) cannot be undone.
+- Up to 100 steps; when you close or open another project the history starts again.
+## Master and final volume
+- **Master** opens the pedalboard for the whole mix. Choose a *Master* preset (gentle, punchy, podcast or limiter only): they all end with a **limiter**, which raises the volume without going over -1 dB.
+- While playing, the display shows the **loudness** in LUFS (over the last 3 seconds and the average since you pressed play) and the peak. Music platforms turn down songs louder than about -14 LUFS.
+## Export
+- Mixes everything down to 24-bit **WAV**, **FLAC** or 320 kbps **MP3** in *Documents\AudioMasterTool\Exportaciones*.
+- In the export menu, **File volume**: *As it is*, or adjusted to **-14 LUFS** (Spotify, YouTube), **-16 LUFS** (Apple Music, podcasts) or **-23 LUFS** (TV and radio). The program measures the mix, adjusts the volume and limits the peaks to -1 dB; when it finishes it tells you the loudness it reached.
+## Keys
+- **Space**: play or stop. **R**: record or stop. **Home**: go to the start. **Del**: delete the selected take. **S**: split. **L**: loop. **Ctrl+Z / Ctrl+Y**: undo and redo.
+
+# Pedalboard and effects
+Each studio track has its pedalboard: a row of pedals the sound goes through, from left to right.
+## How to use it
+- **Pedal**: adds an effect at the end. **Presets**: loads a complete pedalboard (guitar, bass, vocals, keyboards) or saves yours in *My presets*. **Easy voice**: the vocal assistant (see the topic *Vocals: tuning and effects*).
+- The **footswitch** at the bottom of each pedal turns it on or off (the red light shows it is on).
+- The arrows move the pedal left or right; the X removes it.
+- **Double-click** a knob to return it to its initial value. Drop-down lists (key, scale…) are chosen from the list.
+- You can also add VST3 effect plugins from the library; **Interface** opens their window.
+## The built-in effects
+- **Noise gate**: silences what is below the threshold (background noise between phrases).
+- **Compressor**: evens out the volume by bringing down the peaks. Threshold (where it starts acting), ratio (how much it brings down), attack, release and make-up gain.
+- **Limiter**: lets nothing through above the ceiling (for example -1 dB). It goes at the end of the master.
+- **Overdrive, Distortion and Fuzz**: saturation from less to more. Drive or gain, tone and level.
+- **Amplifier**: simulates a guitar amp with its cabinet (bass, mids, treble and master).
+- **Equalizer**: bass, mids (with their frequency), treble and output.
+- **Wah**: automatic (follows how hard you play) or manual (pedal position).
+- **Chorus, Flanger and Phaser**: modulation effects that add width and movement.
+- **Tremolo**: raises and lowers the volume rhythmically.
+- **Delay**: repeats (time, amount, tone, mix and ping-pong between speakers).
+- **Reverb**: room ambience (size, brightness, width and mix).
+- **Auto-tune**, **Harmonizer**, **De-esser** and **Doubler**: for vocals, explained in the next topic.
+- **Ring modulator**: multiplies the sound by a tone; with low frequencies it gives the robot voice, and with high ones metallic or otherworldly sounds. **Movement** makes the frequency rise and fall slowly.
+- **Lo-fi**: lowers the quality on purpose (**Bits** and **Sample rate**): telephone, walkie-talkie or old video game.
+
+# Vocals: tuning and effects
+After recording the vocals you can tune them, give them a robotic effect, add backing vocals or get them ready for a podcast. Since recording is dry, everything can be changed afterwards without singing again.
+## Easy mode: the "Easy voice" assistant
+Select the vocal track and press **Easy voice** on its pedalboard:
+- **1. Style**: more than 30, in sections. **Tuning** (from natural to the Cher and trap effect), **Harmonies** (backing vocals in thirds or fifths, low octave, heavenly choir, double-tracked voice), **Ambience** (room, ballad, echo, slapback, canyon echo, stadium, cathedral), **Character** (old radio, telephone, megaphone, walkie-talkie, raspy voice, podcast, announcer, whisper) and **Specials** (chipmunk, child, giant, monster, robot, alien, ghost, underwater, 8-bit). Hold Alt over a card to read what it does.
+- **2. Key**: if you know the song's key, choose it; if not, press **Detect it in my take** (it listens to what you recorded and suggests the most likely one) or leave **I don't know**, which corrects to the nearest note regardless of the scale.
+- **3. How noticeable**: each style has its starting point; if you move the slider towards *Soft* the voice is corrected slowly and not completely (it sounds natural), and towards *Robotic* it jumps from note to note (the Cher effect). Also choose whether your voice is low, medium or high: with a very low voice choose *Low* or the correction will fail on some notes.
+- **To make the Cher effect more obvious**, give the key (or detect it): with *I don't know* the voice jumps between semitones; with the song's scale the jumps are bigger and more marked.
+- Changes are heard right away: press play. **Go back to how it was** undoes. Afterwards you can fine-tune each pedal on the pedalboard.
+## Auto-tune (advanced mode)
+- **Key** and **Scale**: the notes the voice is pulled to. With *Chromatic* any note goes (useful if you do not know the key). With the right scale the voice never lands on a note that does not fit.
+- **Speed**: how long it takes to pull the voice to the note. **0 ms** = instant jump (Cher / robot effect). 10-30 ms = obvious pop tuning. 50-150 ms = natural: lets vibrato and ornaments through.
+- **Strength**: how much correction is applied (100 % = all of it).
+- **Transpose**: raises or lowers the voice in semitones (12 = one octave).
+- **Formant**: changes the timbre without changing the note: up sounds more childlike, down deeper and darker.
+- **Voice type**: low, medium or high. It helps detect the note correctly and reduces the delay with high voices.
+- It works with a single voice (or an instrument playing one note at a time). With chords or several voices at once it cannot know which note to correct.
+## Manual tuning
+To correct only what you want, note by note: right-click the take → **Manual tuning...**
+- Each sung note appears as a bar over the semitones (on the left, the name of each note). **Green**: in tune; **amber**: slightly off; **orange**: out of tune. The white line is the pitch as it was sung (with the changes).
+- **Drag** a note up or down: it lands on an exact semitone (with **Shift**, free). **Double-click**: to the nearest semitone. **Ctrl+click**: pick several; **Ctrl+A**: all. **Arrows**: one semitone (with Shift, 10 cents).
+- **Tune all** takes each note (or the chosen ones) to its semitone. **Flatten vibrato** removes the vibrato and drift (0 % as sung, 100 % straight). **As sung** removes the changes. **Ctrl+Z** undoes the last change in the editor.
+- **Apply** creates a new tuned take and puts it on the track; the original audio is not touched and it can be undone in the studio. **Apply and listen** also plays it. If you open the tuned take again, the notes appear with the changes you made.
+- It keeps the timbre and the length. Like auto-tune, it works with a single voice or an instrument playing one note at a time.
+## Harmonizer
+Adds a second voice that sings along with you at an interval within the scale (for example a third above).
+- **Key** and **Scale**: so the second voice follows the song's notes.
+- **Interval**: 3rd, 4th, 5th, 6th or octave, up or down.
+- **Harmony**: volume of the second voice. **Original voice**: volume of yours. **Width**: moves the harmony slightly to one side.
+## De-esser
+Softens the "s" and "sh" sounds that are too loud, without touching the rest of the voice.
+- **Frequency**: where it starts acting (5-8 kHz usually works). **Threshold**: from what level it acts. **Reduction**: the most it can bring them down.
+- **Listen to s's**: lets you hear only what is being reduced, to adjust it; turn it off when you finish.
+## Doubler
+Simulates the same phrase recorded twice, one on each side: a wider, thicker voice.
+- **Spread**: the small delay between the copies. **Variation**: how much they vary in pitch and timing. **Mix** and **Width**.
+## Tips
+- Recommended order: gate → auto-tune → equalizer → de-esser → compressor → doubler or harmonizer → delay → reverb.
+- If the voice sounds metallic with auto-tune, raise the speed (more natural), lower the strength or check the key.
+- Record with headphones and without room reverb: the correction works better with a clean voice.
+
+# Drum machine
+Program drum beats and use them to practise or in the studio.
+## Grid
+- Click a step = normal hit; more clicks = accent, soft, nothing. Right-click (or Ctrl) clears it. Dragging paints or clears several.
+- On each lane: ▶ plays it, **M** mutes it, **S** solos it, the bar sets its volume. Click the name to change the sound, the MIDI note, the pan or the name.
+## Patterns and beats
+- 16 patterns (A–P), each with its own time signature (for example 7/8 or 5/4), steps per beat, number of bars and **swing** (50 % straight, 66 % is the shuffle).
+- **Beats** loads one of the 42 factory beats with its tempo: rock, pop, funk, blues, swing, hip hop, trap, reggaeton, house, bossa nova, cumbia, flamenco rumba, waltz and many more.
+- If you change pattern while it is playing, the change happens when the current pattern ends.
+## Song
+In **Song** mode a sequence of blocks plays (pattern × repeats). Click a block to change it.
+## Sound
+The built-in synthesized kit (acoustic, 808 or 909) or any instrument from the library (SFZ, SoundFont or VST3). If a kit uses other notes, change them in each lane's menu.
+## With the studio
+- **Follow the studio**: the drum machine plays when the studio plays or records, at its tempo.
+- To record it, create a *Drum machine* track in the studio and arm it. Or use **To the studio**, which adds the beat as a new track.
+## Files
+**File** saves and opens beats. **Export** produces WAV or MIDI. **Space** plays or stops.
+
+# Scores
+Write, listen to and print scores with staff, tablature, drums and chord symbols.
+## Parts
+Each part has its notation (staff, tablature or percussion), clef, tuning, transposition and instrument (the built-in sound or any from the library). Volume, **M** (mute) and **S** (solo).
+## Writing
+- **Write** button (or **N** key) and click on the staff to place the note with the chosen note value.
+- Keyboard: **A–G** notes (Shift+letter adds it to the chord), **1–7** note values (5 = quarter note, 7 = whole note), **.** dot, **Ctrl+3** triplet, **0** rest, **↑↓** semitone, **Ctrl+↑↓** octave, **J** enharmonic, **+** tie, **V** changes voice, **Del** deletes, **←→** move, **Ctrl+Z / Ctrl+Y** undo and redo, **Space** play.
+- **Tablature**: the digits are frets (1 and 2 in a row = fret 12), **Shift+↑↓** chooses the string, **Alt+↑↓** moves the note to another string.
+- **Drums**: B bass drum, S snare, H hi-hat, O open hi-hat, C crash, R ride, T/M/L toms, F floor tom (Shift = at the same time).
+## With a MIDI keyboard
+**MIDI step entry** writes each note or chord you play. **Record** records what you play into the part at the cursor with a one-bar count-in and snaps it to the grid.
+## Files
+Saves as MusicXML (MuseScore opens it); opens MusicXML, .mxl and MIDI. **Export** to PDF, MusicXML, MIDI, WAV or **To the studio**.
+## Transcribing a recording with AI
+- *Import → Transcribe a recording with AI*: choose an audio or video file.
+- It detects the **tempo**, where the **first beat** falls and the likely **key**. In the panel you choose the instrument (two-handed piano, guitar, bass, voice or melody), the sensitivity, the tempo (with /2 and x2 if it comes out double or half), the time signature and the key signature. With the detected tempo (or its double or half), the notes follow the real beats of the recording: even if it speeds up or slows down (a live take without a click), each note lands in its bar.
+- Then: **new score**, **add the parts to the current one** or **save an unquantized MIDI** for another program.
+- It works best with a single instrument: if the song has several, separate it first in **Stem separator**. If extra notes appear (an octave or a fifth above, quieter), lower the sensitivity.
+## Transcribing the separated stems
+- In **Stem separator**, check the stems you want and press **Checked ones to score**. A panel opens with one row per stem: whether it goes in, its instrument and its sensitivity. The tempo, first beat, time signature and key signature are shared by all of them, so the parts line up bar by bar.
+- Each stem becomes a part of the same score (up to 16). *To score...* on a single stem transcribes only that one, with the usual panel (for drums, with the stems panel). **Save unquantized MIDI** saves a .mid with one track per stem.
+- **Drums** come out on a percussion staff with bass drum, snare, closed and open hi-hat and cymbals (crash). Toms and ride are not recognised yet. When the snare and hi-hat sound together, a hi-hat that was not there is sometimes written: check it by ear. If hits are missing, raise the sensitivity; if there are too many, lower it.
+
+# Practice
+To play along with a song: slower, in another key or repeating a section.
+- Open a song with the button or by dragging it onto the page (WAV, MP3, FLAC, OGG, M4A and the audio of videos). Up to 20 minutes.
+- **Tempo** from 25 to 200 % without changing the pitch. **Pitch** from −12 to +12 semitones (and ±50 cents to tune to an out-of-tune recording) without changing the tempo.
+- **A-B loop**: drag over the waveform, or press **[** and **]** while it plays. **Raise the tempo on each pass** starts slow and speeds up by itself up to 100 %.
+- Click the waveform to go to that point.
+- **Save**: WAV with the chosen tempo and pitch (the whole song or just the A-B section) or as a new studio track.
+## Keys
+**Space** play, **←→** 5 seconds, **↑↓** tempo ±5 %, **+ / -** semitone, **L** loop, **Home** to the start (or to A).
+
+# Analyze
+Gets the **tempo**, **time signature**, **key**, **tuning**, **chords** and **loudness** of a song, and plays it with the chords on screen so you can play along.
+- Open a song with the button or by dragging it onto the page (WAV, MP3, FLAC, OGG, M4A and the audio of videos). The analysis takes a few seconds and runs on your computer.
+- **Timeline**: numbered bars, the chords and the waveform. Click to go to that point; **Ctrl + wheel** or the **− +** buttons zoom in and out.
+- **Playing now**: the chord at this moment, the next one (and how long until it comes) and which bar and beat you are on.
+- **Chord sheet**: the chords by bar, as text you can select and copy. The dot (**.**) means the same chord continues.
+## Tempo and time signature
+- If the analysis counts twice as many beats as you feel, press **×½**; if it counts half, **×2**. The chords are rearranged.
+- The time signature (4/4 or 3/4) is worked out from where the chords change and where the strong beats fall. If the "1" is shifted, move it with **◀ ▶**; the **3/4 / 4/4** button changes the time signature.
+## Chords
+- **Basic**: major and minor only; the most reliable. **With sevenths**: also 7, maj7, m7, sus4, diminished and inversions (C/E: C with E in the bass).
+- **Notation**: C D E or Do Re Mi. Flats or sharps follow the key (in F major you get Bb, not A#).
+- The chords are worked out by listening to the notes sounding on each beat; with heavy distortion, very loud vocals or unusual harmonies it can get them wrong. Use them as a starting point and check by ear.
+## Transpose, speed and tuning
+- **Transpose − +** moves the chords up or down one semitone at a time. With **The audio too** checked, the song changes key at the same time (to sing it in another key).
+- **Speed**: slower without changing the pitch, to work out the changes.
+- **Tuning**: how many hertz the recording's A is at. If it is not 440, tune your instrument to that value in the **Tuner** or check **Tune to A 440** to correct the recording.
+- **Capo**: if the chords are awkward on guitar, it suggests the capo position (up to fret 5) that gives the most easy shapes, and how they are played with it.
+## Loudness
+- **LUFS**: integrated loudness, the measure used by Spotify or YouTube (platforms usually normalize to about −14 LUFS). **True peak** (dBTP): the peak between samples; above −1 it may distort when converted to MP3 or AAC. **LRA**: how much it varies between the quiet and loud parts.
+## Export
+- **Chord sheet (.txt)** with the key, tempo, time signature and capo, **chords with times (.lab)** for other programs, or **copy** the sheet.
+- **Take the chords to Scores**: creates a score with the chord symbols and the chords played by a piano and a bass, to hear it, print it or keep writing on it.
+- **Open the song in Practice** to loop a section.
+## Keys
+**Space** play, **←→** 5 seconds, **+ / −** transpose, **T** chord sheet / timeline, **Home** to the start, **Ctrl+O** open.
+
+# Mastering
+Gets a mix ready to release: final loudness, tone, dynamics and stereo image, always comparing with the original.
+- Open the mix (WAV, FLAC, MP3, M4A…) with the button or by dragging it. Best is a mix without a limiter on the bus and with peaks below 0 dB.
+- **Style**: starting settings (Transparent, Pop / rock, Electronic, Hip hop, Acoustic, Classical, Voice / podcast). Afterwards you can move any knob; changes are applied by themselves in a few seconds.
+- **Final loudness**: the integrated loudness it will reach (LUFS). Streaming platforms usually turn down anything above about −14 LUFS, so going higher does not make it louder there, only more squashed.
+- **Ceiling**: the maximum true peak, measured between samples as in BS.1770. −1 dBTP is recommended so it does not distort when converted to MP3 or AAC.
+## The chain, in order
+- **High-pass**: removes sub-bass you cannot hear but that uses up volume.
+- **Low, Mud, Presence and Air**: gentle equalization (±6 dB) at 90 Hz, 300 Hz, 3 kHz and 12 kHz.
+- **Match a reference**: choose a song that sounds the way you want; the average spectrum of both is compared and the tone of yours is corrected (up to ±6 dB, without changing the volume). **Match** says how much.
+- **Multiband**: one compressor for the lows, another for the mids and another for the highs. They only act on what sticks out in each range.
+- **Glue**: slow compressor on the whole mix; it binds it together and gives it punch.
+- **Warmth**: gentle tape-style saturation.
+- **Width** and **Mono bass**: stereo image, and lows to the centre below the chosen frequency.
+- **Limiter** (always last): raises the volume to the requested loudness without going over the ceiling, also watching the peaks between samples.
+## Advanced mode
+For those who know about mastering. The **Advanced** button replaces the simple knobs with the full panel:
+- **High-pass** with a 12 or 24 dB/oct slope and a 4-band **parametric equalizer** (bell or shelves; frequency, gain and Q).
+- **Multiband**: the two crossovers (4th-order Linkwitz-Riley) and, per band, threshold (fixed or automatic), ratio, attack, release, knee, gain and **stereo width**.
+- **Bus compressor**: the same parameters plus a **sidechain filter** so the kick drum does not make it pump.
+- **Saturation** (drive and mix), **width** and **mono bass**.
+- **Limiter**: lookahead, release (0 = automatic), exact loudness and ceiling.
+- **Start from simple mode** copies what simple mode does, with the thresholds it worked out for this song. Below each compressor you can see how much it has reduced and the automatic threshold.
+- **Save / Load preset**: your settings in *.amtmaster* files (in *Documents\AudioMasterTool\Presets de máster*), also for batches.
+
+## Comparing
+- **Original / Mastered** (or the **A** key) switches instantly without losing your place.
+- With **Match volume when comparing**, both play equally loud: that way you compare the sound and not the volume (louder always seems better).
+- **Before and after**: loudness, true peak, loudness range (LRA) and PLR (peak minus loudness: how much room is left for the hits). Below, how hard the limiter is working. If it works a lot, a warning appears: lower the final loudness.
+## Export and batches
+- **Export**: 24-bit WAV, 16-bit WAV with dither (for CD), 24-bit FLAC or 320 kbps MP3 (with FFmpeg). It is saved in *Documents\AudioMasterTool\Masterizados*.
+- **Batch...**: choose several songs and they are all mastered with the same settings, each to the same loudness (and, if there is a reference, each matched to it). They go into a new folder inside *Masterizados*; when it finishes you see the loudness and peak of each one.
+## Keys
+**Space** play, **A** original / mastered, **←→** 5 seconds, **Home** to the start, **Ctrl+O** open.
+
+# Audio editor
+To edit a single file (a take, a podcast, a phone recording…) without opening the studio: cut and paste, volume, tempo, pitch, speed and effects.
+- Open it with the button or by dragging it (WAV, FLAC, MP3, M4A, videos…). If it is not WAV, FLAC or MP3, save it with **Save as...**.
+- **Select**: drag over the waveform. **Shift+click** extends the selection, **double-click** selects everything and a single click just moves the **cursor** (where playback starts and where pasting goes).
+- **Zooming in**: **Ctrl+wheel** (or **+ / -**) zooms in and out around the mouse, the wheel alone scrolls, **All** shows the whole file and **Sel.** fits the view to the selection. Very close up you can see the samples one by one.
+## Editing
+- **Cut, Copy and Paste**: what you paste replaces the selection or goes in at the cursor, and stays selected. You can paste between different files (if the sample rate does not match, it is converted).
+- **Delete** removes the selection and joins what is on either side. **Trim** keeps only the selection. **Silence** silences it without changing the length.
+- **Fade in / out**: across the selection. In **More... → Fade curve** you choose linear, equal power (the most natural) or logarithmic.
+- **Normalize...**: **peak** (the highest point reaches the value, for example −1 dBFS) or **loudness** (what you hear reaches the requested LUFS, with a true-peak limiter at −1 dBTP). With no selection, it applies to everything.
+- **More...**: volume in dB, reverse, invert polarity, remove DC offset, convert to mono or stereo and insert silence at the cursor.
+- **Undo and redo** (Ctrl+Z / Ctrl+Y) all the steps that fit in memory (about 1.5 GB of audio; with normal songs, hundreds of steps).
+## Process: volume, tempo, pitch and effects
+The panel at the bottom changes the sound without touching the file until you press **Apply**.
+- **Volume** (dB), **Pan** (stereo only), **Tempo** (faster or slower without changing the pitch), **Pitch** (semitones) and **Fine tune** (cents), without changing the tempo, and **Speed** (like a tape: tempo and pitch change together). Double-click a knob to return it to its neutral value.
+- **Effects pedalboard...** opens a window with the same pedals and presets as the studio (reverb, echo, compressor, equalizer, vocal tuning, limiter...) and the VST3 effect plugins. The panel shows which effects are active.
+- With **Listen with the changes** checked, playback lets you hear the file with the knobs and effects. Uncheck it to compare with the original.
+- **Apply to the selection** (or **to everything** if there is no selection) writes the changes into the file. It is undone with Ctrl+Z. Afterwards the preview is turned off so you do not hear the changes twice; the knobs and pedals stay as they were in case you want to apply them to another section.
+- If you change the tempo or speed of a section, its length changes and the rest shifts. Tempo and pitch need a selection of at least 50 ms.
+- If you apply effects up to the end of the file, their tail is added (the reverb or echo dies away instead of being cut off). In a section in the middle, the tail is cut where the selection ends.
+- In a mono file, stereo effects (chorus, ping-pong echo...) are mixed back to mono. Convert the file to stereo with **More...** first if you want to keep them.
+- **Reset** returns the knobs to their neutral value and removes the pedals.
+- **Monitor**, at the top, only changes how loud playback is; the file does not change.
+## Noise removal
+1. Select a section where **only** the noise can be heard (hum, air conditioning, fan): half a second or more.
+2. **Remove noise... → Learn the noise from the selection**.
+3. Select what you want to clean (or nothing, for everything) and **Remove noise...**. **Reduction** is the most the noise is brought down; **Sensitivity**, how much it trusts the profile.
+Better too little than too much: if you overdo it, the voice sounds "watery". It works well with constant noise; with changing noise (traffic, people talking) it does little.
+## Saving and batches
+- **Save** (Ctrl+S) overwrites the open file, in its format. It is first written to a temporary file and replaced at the end, so if something fails the original is not damaged. Note: saving over an MP3 compresses it again and loses some quality each time.
+- **Save as...**: 24-bit WAV, 16-bit WAV with dither, 24-bit FLAC or 320 kbps MP3 (with FFmpeg).
+- **Batch...**: to many files at once: channels, remove DC offset, remove silence at the start and end, normalize (peak or loudness) and fades. The originals are not touched: the results go to *Documents\AudioMasterTool\Editados*.
+- If you close the program with unsaved changes, it asks you.
+## Keys
+**Space** play from the cursor, **Shift+Space** only the selection, **Ctrl+X/C/V** cut, copy and paste, **Del** delete, **Ctrl+T** trim, **Ctrl+L** silence, **Ctrl+A** all, **Esc** clear the selection, **Ctrl+Z / Ctrl+Y** undo and redo, **←→** one second (with **Shift**, one pixel), **Home / End**, **+ / - / 0** zoom, **Ctrl+S** save, **Ctrl+Shift+S** save as, **Ctrl+O** open.
+
+# Compose
+Ideas for writing songs: chord progressions that work, the circle of fifths and a dictionary of chords and scales for guitar and piano. At the top right you choose whether notes are written **C D E** or **Do Re Mi**.
+## Progressions
+- Choose the **key** (note and major or minor), the **style** and how many **chords**. **New (harmony rules)** invents a different one each time with the classical rules: it starts on the chord of rest and ends on one that wants to go back to it. The **styles** are well-known progressions (pop, fifties, Andalusian cadence, 12-bar blues, jazz ii–V–I…).
+- **Another** gives a new one (or the next one in the style). **With sevenths** adds the seventh to each chord.
+- Each card shows the chord, its **degree** (I, IV, V…) and the easiest shape on guitar. The colour says what it does: **green** tonic (rest), **amber** subdominant (moves away), **red** dominant (wants to resolve).
+- **Click** a card: it plays. **Right-click**: change it for another one in the key (also with a seventh, suspended or borrowed from the opposite mode), one bar more or less, duplicate it or remove it. The **+** card adds another at the end.
+- If you change the key after editing a progression, the whole thing is **transposed**.
+- **Listen** plays it in a loop with the chosen **feel** (whole chords, a pulse on every beat or arpeggio), with or without bass, at the **tempo** you set.
+- **To the studio**: creates a MIDI track with the progression at the project tempo, starting at the bar where the cursor is. There you can change its instrument or edit it in the piano roll.
+- **To score**: opens a score with piano, bass and the chord symbols above. **Export MIDI...**: saves it as a .mid file.
+## Circle of fifths
+- On the outside are the major keys and on the inside their **relative minors** (the same notes). Each step clockwise adds a sharp; anticlockwise, a flat. Neighbours share almost all their notes, which is why moving from one to another sounds natural.
+- **Click** a key: you see its key signature, its scale and its seven chords (with and without the seventh). Click a chord to hear it.
+- **Use in progressions** takes the key to the progressions tab; **See its scale**, to the scales tab.
+## Chords
+- Choose the **note**, the **type** (major, minor, sevenths, sus, sixths, ninths, diminished…) and the **bass** (for chords like C/E). You see its notes and intervals on the piano and up to 8 shapes on the neck, from easiest to hardest. **Click** a shape to hear it strummed.
+- **Tuning**: standard guitar, Drop D, Open G, DADGAD, bass, ukulele… The shapes are worked out for that tuning.
+- In the diagrams, **O** is an open string, **X** a string that is not played and the numbers are the fingers (1 index … 4 little finger). "Barre 3" is a barre at fret 3; "no 5th" means that shape has no fifth (that is normal and sounds fine).
+- **What chord is it?**: mark notes on the piano and it tells you which chord they make (the lowest counts as the bass).
+## Scales
+- Choose the **note** and the **scale** (major, natural, harmonic and melodic minor, modes, pentatonics, blues, chromatic…). You see its correctly spelled notes, the **degrees**, the piano and the whole neck up to fret 15. The **tonic** is in a stronger colour.
+- **Click** a key or a dot on the neck to hear that note, and the chords of the scale to hear them.
+## Keys
+**Space** listen or stop.
+
+# Stem separator
+Splits a song into **drums**, **bass**, **others** (guitars, keyboards…) and **vocals** with artificial intelligence, on your own computer.
+- The first time, press **Download model** (it is downloaded once and checked to be the right one).
+- Open a song or a video (or drag it) and press **Separate**. The four stems are saved automatically in *Documents\AudioMasterTool\Separaciones*.
+- Check the stems you want to hear or choose a mix: **No vocals (karaoke)**, **Vocals only**, **No drums** (to play them yourself)…
+- Take them to **Practice**, to the **studio** (one track for each) or to a WAV.
+- **Checked ones to score** transcribes all the checked stems at once, each into its own part (drums too); *To score...* on a stem transcribes only that one. The *Scores* topic explains it.
+- **Quality**: *Normal* or *High quality*, which separates the song three times (each time slightly shifted) and averages the results; it takes about three times longer. It is the "shift trick" proposed by the authors of Demucs, which in their paper improved separation somewhat. Best with the graphics card.
+- **Use the graphics card** is much faster. If the card cannot do it (for example, for lack of memory), the program carries on with the processor alone from where it was and tells you; the result is just as good, only slower.
+- Respect the copyright of what you separate.
+
+# Downloads
+## From a web page
+- Paste the page's address and choose **MP3 audio**, **WAV audio** or **MP4 video**.
+- The first time you have to install **yt-dlp** with its button (it is downloaded from its official page and checked). If a site stops working, press **Update yt-dlp**: sites change often.
+- What you download goes to *Documents\AudioMasterTool\Descargas* and appears in the list, from where it opens in **Practice** or **Stem separator**.
+## From a video on your computer
+Choose or drag a video and its audio is extracted to MP3 or WAV without touching the original.
+## Legal notice
+Only download your own content, content with a free license or with its author's permission. The terms of many sites forbid downloading without an authorised download button; how you use it is your responsibility.
+
+# Converter
+Converts many audio or video files at once.
+- Drag files or folders onto the list (or use *Add files…* / *Add folder…*).
+- Choose the format (WAV, AIFF, FLAC, ALAC, MP3, AAC, Ogg Vorbis, Opus or RAW), quality, sample rate and channels, and press **Convert**.
+- The original is never overwritten, and a cancelled conversion leaves no half-written files.
+- Double-click a finished file to show it in its folder.
+- **.raw / .pcm** files do not state their format: set it in *RAW input*.
+- **Tags and cover art**: the title, artist, album, track number and cover art of the original are copied to the converted file. You can also give all the files in the batch another image or remove the cover art. RAW has no tags.
+
+# DJ decks
+Two decks and a mixer to play songs back to back without gaps, with effects and tricks, automatic mixing from one deck to the other (or an Auto DJ that mixes the whole list) and recording of the session with its track list.
+## Loading songs
+- At the bottom, **Folder...** chooses where your songs are (with their subfolders). **Search** filters by name and **Sort** orders them by name, BPM or key.
+- Double-click loads the song onto the deck that is not playing; **→ A** and **→ B** choose the deck; you can also drag them onto a deck. You cannot load onto a deck that is playing.
+- When loading, its tempo (BPM), key and loudness are analysed. Meanwhile you can already listen to it. The analysis **is saved**: next time it loads instantly, with its CUE and hot cues.
+- **Analyze all** analyses in the background all the songs in the list that are missing it (to prepare your session).
+- In the list, next to each song: key, **BPM** and its **Camelot wheel** code (8A, 9B...). In **green**, what fits with the song playing: tempo within 6 % and a compatible key (same number, one up or down with the same letter, or the relative). Between **[A]** and **[B]**, the ones already on a deck.
+## The decks
+- The **turntable** spins with the song (33 1/3 revolutions per minute at the original tempo; one turn is 1.8 seconds of the song). The outer ring shows how much has played, with ticks at the CUE and the hot cues, and **flashes red in the last 30 seconds**.
+- **Scratch**: put the mouse on the record, hold the button down and move it in a circle. The song follows your hand: forwards, backwards or still (with your hand still, the record stops). When you let go it keeps playing from there. With the deck stopped it is used to **find** a point by ear.
+- **Platter edge**: turn it to speed up or slow down a little while it plays (to line up the beats by ear, like the edge of a jog wheel).
+- In narrow windows the turntable does not fit and is hidden; everything else stays the same.
+- At the top, the **zoomed** waveform (8 seconds around what is playing) with the **beat grid**: the strong lines are the first beat of each bar. Below, the **whole** song: click to go to another point.
+- **CUE** as on club players: when stopped, it marks that point (if you are near a beat, it snaps to it); stopped **at** the CUE point, it plays while you hold it and returns when you let go (if you press play while holding it, it keeps playing); while playing, it returns to the point and stops.
+- **Tempo fader** (on the right): up is slower, down is faster, as on turntables. Range ±8, ±16 or ±50 %. Double-click: original tempo.
+- **KEY** (key lock): on, changing the tempo does not change the pitch; off, it sounds like vinyl (faster = higher).
+- **SYNC**: sets the tempo of the other deck and aligns the beats (also when one song runs at double or half the other's tempo: then each beat of one lines up with every other beat of the other). If it does not quite match by ear, hold **-** or **+** to slow down or push for a moment.
+- **1 2 3 4**: hot cues. Empty, it saves where you are (snapped to the beat if near); set, it jumps there (when stopped, it also becomes the CUE). Right-click or Shift+click clears it.
+- **Loop 1 2 4 8**: repeats that number of beats from the current beat. **½** and **×2** shorten or lengthen it from the same start (from 1/16 to 64 beats). The same button again or **No loop** to exit.
+- **Right-click on the waveforms**: correct the tempo and grid if the analysis got them wrong (**Beat 1 here**, double, half, ×3/2, ×2/3, analyse again) and change the deck's **pitch** in semitones without changing the tempo. **Match the key with the other deck** looks for the smallest change so the two songs fit on the Camelot wheel (the code shown on the deck already includes the change).
+- **FX**: deck effect. **Echo** and **Ping-pong echo** follow the song's tempo (choose 1/4, 1/2, 3/4, 1 or 2 beats); **Reverb**; **Flanger**, **Phaser** and **Lo-fi**. The bar is the amount. Echo and reverb keep sounding when you lower the amount or close the channel: that is how you leave a track "on an echo".
+## Tricks
+Ready-made effects that sound good without having to move five knobs at once. They are done with the deck playing, follow the song's tempo and land on the bar. While one is running its button lights up; **pressing it again cancels it** and everything goes back to how it was.
+- **Brake**: the record stops like a turntable whose power has been cut (in 2 beats) and the deck is left paused.
+- **Rewind**: the record spins fast backwards and stops: the classic *rewind* before dropping the next song.
+- **Echo out**: raises the echo to 3/4 of a beat, cuts the deck on the next beat and lets the echo die away by itself. The deck is left paused and, when the tail ends, the effect goes back to how you had it.
+- **Roll**: repeats ever shorter slices for one bar (two beats at 1/2, one at 1/4 and one at 1/8) and the song carries on **where it would have been**, as if it had not stopped.
+- **Sweep**: gradually opens the filter (removing lows) until the end of the bar and snaps back on beat 1: to set up something coming in.
+- **Build-up**: over 3 or 4 bars the filter opens, the echo grows and at the end there is a roll; on the downbeat everything goes back to normal (the echo dies away by itself).
+- **Roll** and **Build-up** need the analysed tempo. If the analysis got beat 1 wrong, correct it with right-click (**Beat 1 here**) so the tricks land on the bar.
+## Automatic mixing and Auto DJ
+- **MIX** (or the **T** key) goes from the deck that is playing to the other: it matches the tempo, starts the other deck **in phase and on the next bar** (at its CUE point or, if it has none, at its first beat of a bar with sound) and does the transition. The button shows the direction (**A → B**) and, while mixing, the percentage. Pressing it during the mix **finishes it straight away**.
+- **Styles** (the number is beats): **Bass swap (16)**, **Long (32)** and **Short (8)**: the other comes in without lows, halfway the lows switch from one song to the other and the outgoing one fades down. **Filter (16)**: the incoming one opens up from closed and the outgoing one loses its lows. **Echo out**: on the bar the other comes in at once and the outgoing one leaves with an echo. **Hard cut**: an instant switch on the bar.
+- If the tempos are more than 12 % apart (also counting double or half), matching them would sound forced: then it does a **crossfade** of up to 8 seconds without touching the tempo. If there is little song left, the mix is shortened to the bars that remain.
+- When it finishes, the outgoing deck is left paused and its controls go back to how they were; the crossfader is left on the side of the one playing.
+- **Auto DJ**: mixes the songs in the list by itself, **in the order you see them** (use search and sort to choose), with the chosen style. It loads the next one on the free deck, mixes when it reaches the end of the one playing and, after each mix, gradually brings the tempo back to the song's original (over 32 beats). It does not repeat songs and stops at the end of the list. If nothing is playing when you turn it on, it starts with whatever is loaded or with the chosen song.
+- You can keep playing meanwhile (effects, tricks, equalizer). If you stop the playing deck by hand, the Auto DJ waits.
+## The mixer
+- Per channel: **Gain** (evens out the volume of different songs), **High / Mid / Low** (fully left removes them completely: typical to swap the kick drum of one song for the other's), **Filter** (left: closed; right: thin) and the **fader**.
+- **Crossfader**: from A to B.
+- **Options** (below MIX) keeps what you set once: the crossfader's fast cut, the limiter, auto gain and the headphone output.
+- **Fast-cut crossfader**: each side plays at full level until almost the other end (for scratching); without it, the mix is smooth and at constant volume.
+- **Limiter**: stops the master going over -0.3 dB. If you see the warning that it goes over 0 dB, lower the gain or the master.
+- **Auto gain**: when you load a song it sets its gain so it sounds as loud as the others (based on its measured loudness, at -14 LUFS). You can adjust it afterwards.
+## Headphones (cueing)
+- **CUE** on a channel sends it to the headphones. **CUE / MASTER** mixes the cue with what the room hears.
+- With a **4-output** interface, the headphones go on outputs 3-4: enable them in **Settings** (if they are not, the decks warn you).
+- With a single stereo output, choose **Split** in **Options**: the room comes out in mono on the left and the headphones on the right; you need a splitter cable (one stereo jack to two mono).
+## Recording the session
+- **● RECORD** saves what comes out of the master as a 24-bit WAV in *Documents\AudioMasterTool\Sesiones DJ*. **■ STOP** closes it.
+- Next to the recording the **track list** is saved with the time each song came in: a *.txt* to read or paste into your mix's description and a *.cue* (players and editors use it to jump from track to track).
+- **Recordings** opens the folder or **polishes** the last recording (or the one you choose) for release: **-14 LUFS** (what platforms ask for) or **-9 LUFS** (louder, club style), with the true peak below -1 dB. It is saved separately; the original recording is not touched. It works with sessions hours long without loading them into memory.
+- To convert it to MP3, use the **Converter**.
+## Keys
+**Z** play A · **X** CUE of A · **M** play B · **N** CUE of B · **T** automatic mix.
+## MIDI controllers
+DJ controllers and any MIDI keyboard or surface with buttons, knobs and faders can be used.
+- Connect it and enable it in **Devices** (like a MIDI keyboard). Then, in the DJ decks, press **MIDI...**.
+- Check **It's a DJ controller** so its buttons do not play notes on the instrument or in the studio.
+- **Learn**: choose a control from the list (for example *Channel fader · A*), press **Learn** (or double-click) and move or press it on the controller. The first movement only assigns; from the second on, it controls it.
+- **Import from Mixxx...**: Mixxx (a free DJ program) has mappings for hundreds of controllers (*.midi.xml* files in its *controllers* folder). Direct assignments are imported: play, CUE, SYNC, KEY, headphones, load, faders, gain, equalizer, filter, tempo, hot cues, loops (also ½ and ×2), crossfader, master and browser. What Mixxx does through scripts (jog wheels, SHIFT functions, lights) is not imported; assign it with **Learn** if your controller sends it as a normal button or knob.
+- You can also assign each deck's **effect amount** and **Change effect**, the **six tricks**, the **automatic mix** and the **platter (jog)**: *turn* (endless encoder; both the kind that sends 64 ± steps and the two's complement kind work) and *touch the record* (the touch sensor). With the record touched, turning scratches; without touching it, it speeds up or slows down a little.
+- If a fader or knob works backwards (for example, the tempo fader speeds up when pushed up and you want it as on screen), choose it in the list and press **Invert**.
+- Assignments are saved per controller and restored when you open the program.
+- Not yet: lights on the controller's buttons. Each controller brand sends a different number of steps per jog turn; 256 steps per turn are assumed, so with a very high-resolution jog the scratch goes slower than your hand.
+
+# Tags
+To set or correct the title, artist, album, year, track number, genre, lyrics and cover art of your songs (MP3, FLAC, Ogg, Opus, M4A, WAV, AIFF, WMA...). It is what your phone, car player or Windows Explorer shows.
+- Add **Files** or a whole **Folder** (with its subfolders), or drag them onto the list. Those from a folder come in name order.
+- Choose one or several (Ctrl+click, Shift+click, Ctrl+A). What you type on the right is applied to **all the selected ones**; if they have different values you will see *(multiple values)*, and they do not change until you type something.
+- To set several artists or genres, separate them with a semicolon: *Rock; Pop*.
+- **Change cover art...**: a JPEG or PNG image for all the selected ones (ideally square and about 500-1000 pixels). **Remove cover art** and **Save image...** to export it to a file.
+- The amber dot marks the files with changes. Nothing is written until you press **Save** (Ctrl+S). **Undo changes** goes back to what is saved.
+## Tools
+- **Number tracks**: 1, 2, 3... in list order, and the total.
+- **Fill in from the file name**: if your files are called, for example, *03 - My song*, the pattern *{track} - {title}* fills in the track and title.
+- **Rename files from the tags**: the pattern *{track} - {artist} - {title}* gives *03 - Artist - My song.mp3*. This does change the name on disk immediately.
+- Pattern keys: {title} {artist} {album} {albumartist} {year} {track} {disc} {genre} {composer}. The Spanish keys ({titulo}, {artista}...) also work.
+## Safety
+- Each file is first saved to a copy, checked by reading it back and only then replaces the original: if something fails (disk full, file open in another program), the original stays as it was.
+- Only the fields you change are touched: the rest of the tags (MusicBrainz, ReplayGain...) are kept.
+- MP3s are saved with ID3v2.3, which Windows Explorer, cars and older phones read.
+
+# Using it with an AI
+Next to the program there is **AudioMasterToolCLI.exe**: windowless tools so an AI assistant (or a script) can analyse, measure, master, convert and tag your files, and **compose a whole song** in a Studio project. It answers in JSON.
+## Composing a song with an AI
+Connect the server to your assistant (below) and ask it for whatever you want, for example: *"Make me a pop ballad in C major at 92 BPM with piano, bass, strings and drums, with an intro, verse and chorus, and export the mastered mix"*. The AI works as you would in the Studio:
+- **It creates the project** with its tempo and time signature, and **adds tracks** (MIDI, drums or audio) with their instrument.
+- **It writes the parts**: chords in eight styles (block, pad, eighth notes, offbeat, arpeggios, guitar strum, ballad piano) with voice leading, bass in seven styles (sustained, quarter notes, eighth notes, root and fifth, octaves, walking, syncopated), drums with the drum machine's 42 beats or a pattern of its own, with fills and cymbals, and melodies note by note.
+- **It builds the structure** by copying bars (the verse twice, the chorus at the end) and clearing what is not needed.
+- **It mixes**: volume, pan, pedals and presets for each track and for the master.
+- **It exports and checks**: it listens to the mix with **Analyze** (tempo, key and chords of what actually sounds) and masters it.
+If you have the project open in the **Studio** while the AI works, you will see each change appear: the Studio reloads it by itself. If you have unsaved changes, it asks before loading the AI's. When it finishes, the project is yours: listen to it, change notes in the piano roll, change instruments or record your voice on top.
+To make it sound like real instruments, download **GeneralUser GS** in **Library** (piano, bass, strings, winds, guitars, drums...). Without it, the AI only has the built-in synth and drums. The AI cannot load VST3 plugins: change them yourself afterwards in the Studio.
+Sung vocals are not generated yet: the AI can leave the vocal melody as a guide on a track and the lyrics saved with the project (*cancion.json*), for you to record.
+## Tools
+- **Audio**: **audio_info** · **analyze_audio** (tempo, time signature, key, tuning, chords and loudness) · **measure_loudness** (LUFS, LRA and true peak) · **list_mastering_presets** · **master_audio** · **convert_audio** (WAV, FLAC or MP3) · **read_tags** · **write_tags**.
+- **Compose**: **list_instruments** · **list_effects** · **list_styles** · **create_project** · **get_project** · **set_project** (tempo, time signature, title, key, notes and lyrics) · **add_track** · **set_track** · **remove_track** · **write_chords** · **write_bass** · **write_drums** · **write_notes** · **read_notes** · **copy_bars** · **clear_bars** · **set_master** · **import_audio** · **render_mix**.
+- The tool names, their arguments and the names of instruments, styles and presets are the same in both languages. Tool messages follow the program language (or **--lang**).
+## Connecting it to an assistant (MCP)
+If you installed the program with **AudioMasterTool-Setup.exe**, just tick the *Connect with Claude Desktop* box when installing (you can repeat it by installing again). Otherwise, on Windows the easiest way: close Claude and run **conectar-con-claude.ps1** (it is next to the program) with `powershell -ExecutionPolicy Bypass -File conectar-con-claude.ps1`. It adds AudioMasterTool to the Claude Desktop configuration without touching anything else, with the **Music\IA** folder as the only allowed folder. If you prefer to do it by hand:
+The program speaks the **MCP** protocol (Model Context Protocol) over standard input and output, in its older versions (with the *initialize* handshake) and in the 2026-07-28 version. In your assistant's MCP server configuration (in Claude Desktop: *Settings → Developer → Edit config*, the *claude_desktop_config.json* file) add something like this, with your paths, and restart the assistant:
+```
+{ "mcpServers": { "audiomastertool": {
+    "command": "C:\\Program Files\\AudioMasterTool\\AudioMasterToolCLI.exe",
+    "args": ["--mcp", "--allow", "C:\\Users\\Your name\\Music\\IA"] } } }
+```
+## Safety
+- With **--allow** (it can be repeated) the assistant only reads and writes inside those folders. **Without --allow** it can read anywhere, but it writes nothing: mastering, converting, changing tags and composing are disabled.
+- A file is never overwritten and the original is never touched: if the destination exists, it is saved with another name (*song (2).wav*) and the answer says which. The only tool that changes an audio file is **write_tags** (only its tags, and on a copy that is checked before replacing the original). New projects are only created in folders that do not exist.
+- It only uses the SoundFont and SFZ instruments you have in the program's **Library**.
+- It does not connect to the Internet. Between requests it only remembers the project it is composing (and reads it again if it changes on disk).
+## From the command line
+- `AudioMasterToolCLI analyze "C:\Music\song.mp3"` (also **info**, **loudness**, **tags** and **presets**).
+- `AudioMasterToolCLI --allow "C:\Music" call master_audio "{\"input\": \"...\", \"output\": \"...\", \"preset\": \"pop-rock\"}"`
+- `--list-tools` shows all the tools with their arguments; `--help`, the help; `--lang en` or `--lang es`, the language of the messages. FFmpeg is found as in the **Converter** (or with **--ffmpeg** *folder*), and the instrument library is the program's (or **--library** *file*).
+
+# Updates
+In **About** you can check whether there is a new version (and, if you leave it checked, once a day when the program opens).
+- With **Download new versions and install them automatically** (checked by default), when the daily check finds a new version it downloads it in the background, checks its SHA-256 fingerprint and installs it **when you close the program**. The next time you open it, it will be up to date.
+- **Download and install** (or **Install now**, if it is already downloaded) installs it straight away: the program closes, updates and opens again.
+- If something fails during installation, the previous files are restored and everything is left as it was (the log is in *%APPDATA%\AudioMasterTool\Actualizaciones\actualizacion.log*).
+- Your projects, settings, beats, presets and libraries are not touched.
+- If the program is in a protected folder (for example *Program Files*), it cannot update itself: put it in a folder of your own.
+
+# Keyboard shortcuts
+Each tool's keys work when its page is open and you are not typing in a text box.
+## Throughout the program
+- **Alt** (hold) + mouse: help for what is underneath. **F1**: sticky help.
+## Studio
+- **Space** play or stop · **R** record · **Home** to the start · **Del** delete the take · **S** split · **L** loop · **Ctrl+Z / Ctrl+Y** undo and redo.
+## Metronome
+- **Space** start or stop · **↑↓** ±1 BPM · **Page Up / Page Down** ±5 BPM · **T** tap tempo.
+## Practice
+- **Space** play · **←→** 5 s · **↑↓** tempo · **+ / -** semitone · **[ ]** A and B points · **L** loop · **Home** to the start.
+## Piano roll
+- Double-click: add or delete a note · **P** pencil · **Del** delete · **Q** quantize · **↑↓** semitone (**Shift**: octave) · **←→** one step · **Ctrl+C/V/D** copy, paste, duplicate · **Ctrl+A** all · **Space** listen · **0** the whole take.
+## Audio editor
+- **Space** play · **Shift+Space** the selection · **Ctrl+X/C/V** cut, copy, paste · **Del** delete · **Ctrl+T** trim · **Ctrl+Z / Ctrl+Y** undo and redo · **Ctrl+S** save.
+## Compose
+- **Space** listen or stop.
+## DJ decks
+- **Z** / **M** play A / B · **X** / **N** CUE of A / B · **T** automatic mix.
+## Tags
+- **Ctrl+S** save · **Ctrl+A** select all · **Del** remove from the list.
+## Drum machine
+- **Space** play or stop.
+## Scores
+- **N** write · **A–G** notes · **1–7** note values · **.** dot · **0** rest · **↑↓** semitone · **Ctrl+Z / Ctrl+Y** undo and redo · **Space** play.
+
+# Troubleshooting
+Solutions to what most often goes wrong. If it is not fixed, also look at the topic of the tool that fails.
+## Nothing can be heard
+- Check in **Settings** that the output is the right one and that the Windows volume is not at zero.
+- In the studio, check that the track is not muted (**M**) and that no other track is soloed (**S**).
+## There is a delay when playing
+- Choose **ASIO** in *Settings* and lower the buffer size.
+- Auto-tune and the harmonizer add about 30-40 ms live. When playing back what you recorded, it is compensated automatically.
+## Clicks or dropouts
+- Raise the buffer size in *Settings*. Close other programs that use audio.
+## The tuned voice sounds strange
+- Check the key (or use *I don't know*), raise the auto-tune speed and choose the right voice type. With several voices at once it cannot work well.
+## The separator is very slow or warns about the graphics card
+- Without a compatible graphics card it separates with the processor: it takes several minutes per song, but the result is the same.
+## A download from a website fails
+- Press **Update yt-dlp** and try again. Check that the address is complete and starts with https://.
+## The converter or practice cannot open a file
+- Some formats (M4A, videos…) need FFmpeg, which comes with the program in the *ffmpeg* folder. If it is missing, the converter lets you say where it is.
+## Reporting a bug
+- In **About → Report a bug** you describe what happened and send the report by **email** (your email program opens and the full report is left in *Documents\AudioMasterTool\Informes* to attach) or as a **GitHub issue** (public, needs an account).
+- If the program closes unexpectedly, when you open it again it offers to send the report of that session. With **Not now** you can send it later from *About*; with **Don't send** it is discarded.
+- Before sending you see exactly what goes: version, system, language, your description and the program's log (pages opened, audio device, error messages). The paths of your personal folder, your user name and the computer's name are removed.
+- The computer details (processor, cores, memory, screen and sound card) are only included if you tick **Include the computer details**. Nothing is sent unless you send it yourself.
+- The logs are in *%APPDATA%\AudioMasterTool\Registros* (the last five unexpected closes and the last two sessions).
+
+# Where everything is saved
+Your files and the program's go into two different folders, so updating or reinstalling does not delete your work.
+- **Documents\AudioMasterTool**: studio projects, scores, beats, pedalboard presets, exports, separations, downloads, library and downloaded plugins. The folder names inside it (*Proyectos*, *Separaciones*, *Exportaciones*...) are the same in both languages.
+- **%APPDATA%\AudioMasterTool**: the program settings, the separator model, yt-dlp, downloaded updates and the logs for bug reports (*Registros*).
+- To go back to the initial configuration, just delete the settings file *AudioMasterTool.settings* from that folder.
+
+# Licenses
+AudioMasterTool is free software under the **GNU AGPL v3** license (*LICENSE* file): you can use, study, modify and share it, and whoever receives it is entitled to its source code. The music you make with it is yours: the license covers the program, not your recordings.
+- The authors of everything it uses (libraries, AI models, fonts and instruments) are listed in *CREDITS.md*, next to the program.
+- Next to the program are the license texts of everything it includes: *LICENCIAS-TERCEROS.txt*, *ONNXRUNTIME-TERCEROS.txt* and *DIRECTML-LICENCIA.txt*.
+- The Basic Pitch transcription model (Spotify, Apache-2.0) is included. The separator model (HT-Demucs, MIT) and yt-dlp are downloaded separately from within the program.
+- FFmpeg is included as a separate program under LGPLv3.

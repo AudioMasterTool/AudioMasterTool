@@ -6,18 +6,27 @@
 
 namespace amt::modules
 {
-    /** Selección de controlador, dispositivo, canales, frecuencia y búfer. */
+    /**
+        Ajustes: idioma de la interfaz (se aplica al reiniciar) y selección de controlador,
+        dispositivo, canales, frecuencia y búfer.
+    */
     class AudioSettingsComponent final : public juce::Component
     {
     public:
-        explicit AudioSettingsComponent (AudioEngine& engine);
+        AudioSettingsComponent (AudioEngine& engine, juce::PropertiesFile& settings);
 
         void paint (juce::Graphics&) override;
         void resized() override;
 
     private:
+        void languageChanged();
+
+        juce::PropertiesFile& settings;
+        juce::Label languageCaption, languageNote;
+        juce::ComboBox languageBox;
+        juce::TextButton restartButton;
         juce::Label help;
-        juce::Rectangle<int> plateBounds, helpBounds;
+        juce::Rectangle<int> languageBounds, plateBounds, helpBounds;
         juce::AudioDeviceSelectorComponent selector;
         juce::Viewport viewport;
 

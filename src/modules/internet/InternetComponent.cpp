@@ -1,4 +1,5 @@
 #include "modules/internet/InternetComponent.h"
+#include "i18n/I18n.h"
 
 #include "core/Paths.h"
 #include "ui/AmtLookAndFeel.h"
@@ -8,7 +9,7 @@ namespace amt::modules
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         constexpr const char* recentKey = "internet.recent";
         constexpr const char* webFormatKey = "internet.webFormat";
@@ -49,7 +50,7 @@ namespace amt::modules
         {
             if (cancelled && outcome.error.isEmpty())
             {
-                outcome.error = juce::String::fromUTF8 ("Cancelado.");
+                outcome.error = juce::String::fromUTF8 (amt::i18n::tr ("Cancelado."));
                 outcome.file = juce::File();
             }
             if (done)
@@ -85,7 +86,7 @@ namespace amt::modules
         legalLabel.setColour (juce::Label::textColourId, ui::Colours::warning);
         legalLabel.setJustificationType (juce::Justification::topLeft);
         legalLabel.setText (u ("Descarga solo lo que tengas derecho a descargar: contenido tuyo, con licencia libre o con permiso "
-                               "del autor. Las condiciones de YouTube y de otras webs prohíben descargar sin un botón de descarga "
+                               "del autor. Las condiciones de muchas webs prohíben descargar sin un botón de descarga "
                                "autorizado; la responsabilidad del uso es tuya."), juce::dontSendNotification);
         localLabel.setText (u ("Elige o arrastra aquí un vídeo (MP4, MKV, MOV, AVI, WebM...). El vídeo original no se toca."),
                             juce::dontSendNotification);

@@ -86,6 +86,35 @@ namespace amt::dsp
         if (bestTau < 0)
             return result;
 
+        // --- Paso 4 bis: error de octava hacia arriba -------------------------
+        // Con un armónico muy reforzado (la "i" o la "u" de una voz grave tienen el primer
+        // formante sobre el segundo armónico) el primer mínimo que pasa el umbral puede ser
+        // medio periodo. Si en el doble (o el triple) hay un mínimo mucho más hondo, el periodo
+        // es ese. En una nota de verdad aguda el mínimo del doble es igual de hondo, no más.
+        {
+            int chosen = bestTau;
+            double chosenValue = difference[static_cast<size_t> (bestTau)];
+            for (int multiple = 2; multiple <= 3; ++multiple)
+            {
+                const int centre = multiple * bestTau;
+                const int radius = std::max (2, centre / 50);
+                if (centre + radius > last)
+                    break;
+                int local = centre;
+                for (int tau = centre - radius; tau <= centre + radius; ++tau)
+                    if (difference[static_cast<size_t> (tau)] < difference[static_cast<size_t> (local)])
+                        local = tau;
+                const double value = difference[static_cast<size_t> (local)];
+                if (value < 0.25 * difference[static_cast<size_t> (bestTau)] && value < chosenValue
+                    && chosenValue > 0.02 && local > 1 && local < last)
+                {
+                    chosen = local;
+                    chosenValue = value;
+                }
+            }
+            bestTau = chosen;
+        }
+
         // --- Paso 5: interpolación parabólica -------------------------------
         double refinedTau = bestTau;
         if (bestTau > 1 && bestTau < last)

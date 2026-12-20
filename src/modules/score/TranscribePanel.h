@@ -38,13 +38,15 @@ namespace amt::modules
         const std::vector<transcription::NoteEvent>& getNotes() const noexcept { return notes; }
         void redecode();
 
+        /** "Do mayor / La menor (sin alteraciones)"... para elegir armadura. */
+        static juce::String fifthsLabel (int fifths);
+
     private:
         void timerCallback() override;
         void scheduleDecode();
         void updateSummary();
         void setTempo (double bpm);
         void saveMidi();
-        static juce::String fifthsLabel (int fifths);
 
         std::shared_ptr<const transcription::Analysis> analysis;
         double scoreTempo;

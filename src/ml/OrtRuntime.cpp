@@ -1,4 +1,5 @@
 #include "ml/OrtRuntime.h"
+#include "i18n/I18n.h"
 
 
 namespace amt::ml
@@ -6,7 +7,7 @@ namespace amt::ml
 #if AMT_HAS_ONNXRUNTIME
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         struct Loader
         {
@@ -89,14 +90,14 @@ namespace amt::ml
             return rt.error;
         juce::String text = juce::String ("ONNX Runtime ") + rt.version;
         if (rt.appendDml != nullptr)
-            text << (rt.bundledDirectML ? " (DirectML 1.15.4 incluido)" : " (DirectML de Windows)");
+            text << (rt.bundledDirectML ? juce::String::fromUTF8 (amt::i18n::tr (" (DirectML 1.15.4 incluido)")) : juce::String::fromUTF8 (amt::i18n::tr (" (DirectML de Windows)")));
         return text;
     }
 #else
     juce::String runtimeStatus (bool& available)
     {
         available = false;
-        return juce::String::fromUTF8 ("La IA no está disponible en este sistema (falta ONNX Runtime).");
+        return juce::String::fromUTF8 (amt::i18n::tr ("La IA no está disponible en este sistema (falta ONNX Runtime)."));
     }
 #endif
 }

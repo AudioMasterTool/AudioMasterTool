@@ -1,18 +1,21 @@
 #include "transcription/Transcriber.h"
+#include "i18n/I18n.h"
 
 #include "core/ErrorText.h"
+#include "dsp/BeatTracker.h"
 
 #include "AmtBinaryData.h"
 #include "ml/OrtRuntime.h"
 #include "separation/StemSeparator.h"
 
 #include <array>
+#include <cmath>
 
 namespace amt::transcription
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
         constexpr int batchSize = 8;   // ventanas por llamada al modelo
     }
 
@@ -149,6 +152,24 @@ namespace amt::transcription
     }
 #endif
 
+    void detectTempo (const std::vector<float>& mono, dsp::TempoEstimate& tempo, std::vector<double>& beats)
+    {
+        tempo = {};
+        beats.clear();
+        if (mono.empty())
+            return;
+        const auto grid = dsp::detectBeats (mono.data(), mono.size(), transcription::sampleRate);
+        if (grid.bpm > 0.0 && ! grid.beats.empty())
+        {
+            tempo.bpm = grid.bpm;
+            tempo.confidence = grid.confidence;
+            tempo.firstBeat = std::fmod (grid.beats.front(), 60.0 / grid.bpm);
+            beats = grid.beats;
+        }
+        else
+            tempo = dsp::estimateTempo (mono.data(), mono.size(), transcription::sampleRate);
+    }
+
     juce::String analyse (const juce::AudioBuffer<float>& audio, double rate, Transcriber& transcriber, Analysis& out,
                           const std::function<bool (double)>& keepGoing)
     {
@@ -156,7 +177,7 @@ namespace amt::transcription
         if (mono.empty())
             return u ("No hay audio que transcribir.");
         out.seconds = static_cast<double> (mono.size()) / transcription::sampleRate;
-        out.tempo = dsp::estimateTempo (mono.data(), mono.size(), transcription::sampleRate);
+        detectTempo (mono, out.tempo, out.beats);
         if (keepGoing && ! keepGoing (0.05))
             return u ("Cancelado.");
         if (auto error = transcriber.load(); error.isNotEmpty())

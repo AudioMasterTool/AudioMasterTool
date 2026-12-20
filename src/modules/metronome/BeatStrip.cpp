@@ -9,7 +9,7 @@ namespace amt::modules
         accents.fill (dsp::BeatAccent::Normal);
         accents[0] = dsp::BeatAccent::Accent;
         setRepaintsOnMouseActivity (true);
-        setTooltip ("Haz clic en un tiempo para cambiar entre acento, normal y silencio");
+        setTooltip (ui::utf8 ("Haz clic en un tiempo para cambiar entre acento, normal y silencio"));
     }
 
     void BeatStrip::setNumBeats (int beats)

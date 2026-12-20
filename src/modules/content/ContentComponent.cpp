@@ -1,4 +1,5 @@
 #include "modules/content/ContentComponent.h"
+#include "i18n/I18n.h"
 
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Drawing.h"
@@ -10,8 +11,8 @@ namespace amt::modules
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
-        juce::String u (const std::string& text) { return juce::String::fromUTF8 (text.c_str()); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
+        juce::String u (const std::string& text) { return juce::String::fromUTF8 (amt::i18n::tr (text).c_str()); }
 
         constexpr int rowHeight = 112;
 

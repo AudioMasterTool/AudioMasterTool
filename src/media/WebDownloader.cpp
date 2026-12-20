@@ -1,4 +1,5 @@
 #include "media/WebDownloader.h"
+#include "i18n/I18n.h"
 
 #include "core/ErrorText.h"
 #include "library/ContentCatalog.h"
@@ -13,7 +14,7 @@ namespace amt::media
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
        #if JUCE_WINDOWS
         constexpr const char* assetName = "yt-dlp.exe";
@@ -399,7 +400,7 @@ namespace amt::media
         const auto result = conv::runConversion (request, registry, [&progress] (double fraction, double)
         {
             if (progress)
-                progress (fraction, juce::String::fromUTF8 ("Sacando el audio..."));
+                progress (fraction, juce::String::fromUTF8 (amt::i18n::tr ("Sacando el audio...")));
         });
         if (cancelled.load() || result.result == conv::ConversionOutcome::Result::cancelled)
         {

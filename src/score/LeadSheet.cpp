@@ -1,4 +1,5 @@
 #include "score/LeadSheet.h"
+#include "i18n/I18n.h"
 
 #include <algorithm>
 #include <cmath>
@@ -48,7 +49,7 @@ namespace amt::score
             c.chord = c.chord.transposed (o.transpose);
 
         std::vector<Part> parts { makePart (PartPreset::piano) };
-        parts[0].name = "Acordes";
+        parts[0].name = amt::i18n::tr (std::string ("Acordes"));
         if (o.withBass)
             parts.push_back (makePart (PartPreset::bass));
 

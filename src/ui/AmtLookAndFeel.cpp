@@ -1,5 +1,6 @@
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Drawing.h"
+#include "support/AppLog.h"
 
 #include "AmtBinaryData.h"
 
@@ -185,6 +186,16 @@ namespace amt::ui
 
         setColour (juce::GroupComponent::outlineColourId, outline);
         setColour (juce::GroupComponent::textColourId, brass);
+    }
+
+    juce::AlertWindow* AmtLookAndFeel::createAlertWindow (const juce::String& title, const juce::String& message,
+                                                          const juce::String& button1, const juce::String& button2,
+                                                          const juce::String& button3, juce::MessageBoxIconType iconType,
+                                                          int numButtons, juce::Component* associatedComponent)
+    {
+        if (iconType == juce::MessageBoxIconType::WarningIcon)
+            support::AppLog::write ("Aviso: " + title + juce::String::fromUTF8 (" · ") + message);
+        return LookAndFeel_V4::createAlertWindow (title, message, button1, button2, button3, iconType, numButtons, associatedComponent);
     }
 
     juce::Typeface::Ptr AmtLookAndFeel::getTypefaceForFont (const juce::Font& font)

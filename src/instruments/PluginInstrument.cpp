@@ -1,4 +1,5 @@
 #include "instruments/Instrument.h"
+#include "i18n/I18n.h"
 
 namespace amt::instruments
 {
@@ -63,7 +64,7 @@ namespace amt::instruments
                     return names;
                 for (int i = 0; i < count; ++i)
                     names.add (plugin->getProgramName (i).isNotEmpty() ? plugin->getProgramName (i)
-                                                                       : "Programa " + juce::String (i + 1));
+                                                                       : juce::String::fromUTF8 (amt::i18n::tr ("Programa ")) + juce::String (i + 1));
                 return names;
             }
 

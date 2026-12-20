@@ -1,4 +1,5 @@
 #include "theory/MusicTheory.h"
+#include "i18n/I18n.h"
 
 #include "score/MidiFile.h"
 
@@ -362,7 +363,7 @@ namespace amt::theory
 
     std::string keyName (const Key& key, NoteNaming naming)
     {
-        return pitchName (key.tonic, naming, key.usesFlats()) + (key.minor ? " menor" : " mayor");
+        return pitchName (key.tonic, naming, key.usesFlats()) + i18n::tr (key.minor ? " menor" : " mayor");
     }
 
     std::string keySignatureText (const Key& key, NoteNaming naming)
@@ -372,8 +373,8 @@ namespace amt::theory
             return "Sin alteraciones";
         static const int sharpLetters[7] = { 3, 0, 4, 1, 5, 2, 6 };   // Fa Do Sol Re La Mi Si
         static const int flatLetters[7] = { 6, 2, 5, 1, 4, 0, 3 };    // Si Mi La Re Sol Do Fa
-        std::string out = std::to_string (std::abs (f)) + (f > 0 ? (std::abs (f) == 1 ? " sostenido: " : " sostenidos: ")
-                                                                 : (std::abs (f) == 1 ? " bemol: " : " bemoles: "));
+        std::string out = std::to_string (std::abs (f)) + (f > 0 ? (std::abs (f) == 1 ? amt::i18n::tr (std::string (" sostenido: ")) : amt::i18n::tr (std::string (" sostenidos: ")))
+                                                                 : (std::abs (f) == 1 ? amt::i18n::tr (std::string (" bemol: ")) : amt::i18n::tr (std::string (" bemoles: "))));
         for (int i = 0; i < std::abs (f); ++i)
         {
             const int letter = f > 0 ? sharpLetters[i] : flatLetters[i];
@@ -697,7 +698,7 @@ namespace amt::theory
         m.keySigs.push_back ({ 0, key.fifths() });
         score::MidiImport::TrackNotes piano, bass;
         piano.name = "Piano";
-        bass.name = "Bajo";
+        bass.name = amt::i18n::tr (std::string ("Bajo"));
         bass.channel = 1;
         bass.program = 33;
         int tick = 0;

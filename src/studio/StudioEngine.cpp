@@ -1,4 +1,5 @@
 #include "studio/StudioEngine.h"
+#include "i18n/I18n.h"
 
 #include "dsp/ClickSynth.h"
 #include "dsp/Mastering.h"
@@ -16,7 +17,7 @@ namespace amt::studio
     {
         constexpr int projectVersion = 1;
 
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         const char* sourceKey (TrackSource s) noexcept
         {
@@ -2275,7 +2276,7 @@ namespace amt::studio
                 mi->pendingState.reset();
                 if (instrument == nullptr)
                 {
-                    warnings.add (u ("No se pudo cargar el instrumento «") + ref.name + "»: " + error + u (". Suena el incluido."));
+                    warnings.add (u ("No se pudo cargar el instrumento «") + ref.name + juce::String::fromUTF8 (amt::i18n::tr ("»: ")) + error + u (". Suena el incluido."));
                     sendChangeMessage();
                     return;
                 }

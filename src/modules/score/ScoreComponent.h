@@ -53,6 +53,22 @@ namespace amt::modules
         */
         void transcribeFile (const juce::File& file, transcription::Instrument instrument);
 
+        /** Una pista (WAV) de una canción separada. */
+        struct StemFile
+        {
+            juce::File file;
+            juce::String name;
+            transcription::Instrument instrument = transcription::Instrument::piano;
+            bool drums = false;
+        };
+
+        /**
+            Transcribe a la vez varias pistas de una canción (las del separador): analiza todas
+            en segundo plano (la batería con su detector propio) y abre el panel para crear
+            una partitura con una parte por pista o añadirlas a la actual.
+        */
+        void transcribeStems (const juce::String& songName, std::vector<StemFile> stems);
+
     private:
         class Canvas;
         class PartRow;
@@ -92,6 +108,9 @@ namespace amt::modules
         void importFromDrums();
         void chooseTranscription();
         void showTranscribePanel (std::shared_ptr<const transcription::Analysis> analysis, transcription::Instrument instrument);
+        void showMultiTranscribePanel (std::shared_ptr<const transcription::MultiAnalysis> analysis);
+        void closeTranscribePanel();
+        void launchTranscribeDialog (juce::Component* panel);
         void addTranscribedParts (std::vector<score::Part> parts, std::vector<std::vector<score::RawNote>> notes);
         void chordSymbolDialog();
         void timeSignatureDialog();

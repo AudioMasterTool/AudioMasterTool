@@ -1,4 +1,5 @@
 #include "modules/separator/SeparatorComponent.h"
+#include "i18n/I18n.h"
 
 #include "core/Paths.h"
 #include "practice/TrackLoader.h"
@@ -11,7 +12,7 @@ namespace amt::modules
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
         constexpr const char* gpuKey = "separator.gpu";
 
         juce::File separationsFolder()
@@ -26,14 +27,14 @@ namespace amt::modules
     public:
         SeparateJob (juce::File f, juce::File ffmpeg, std::shared_ptr<separation::StemSeparator> s, bool reload, bool gpu,
                      int passesToUse, std::function<void (std::unique_ptr<Result>, juce::String)> d)
-            : juce::ThreadWithProgressWindow (juce::String::fromUTF8 ("Separando pistas..."), true, true),
+            : juce::ThreadWithProgressWindow (juce::String::fromUTF8 (amt::i18n::tr ("Separando pistas...")), true, true),
               file (std::move (f)), ffmpegFolder (std::move (ffmpeg)), separator (std::move (s)), reloadModel (reload),
               useGpu (gpu), passes (passesToUse), done (std::move (d)) {}
 
         void run() override
         {
             const auto started = juce::Time::getMillisecondCounterHiRes();
-            setStatusMessage (juce::String::fromUTF8 ("Leyendo la canción..."));
+            setStatusMessage (juce::String::fromUTF8 (amt::i18n::tr ("Leyendo la canción...")));
             setProgress (-1.0);
             auto track = practice::loadTrack (file, ffmpegFolder, error, [this] { return threadShouldExit(); });
             if (track == nullptr)
@@ -44,22 +45,22 @@ namespace amt::modules
             const bool reloaded = reloadModel || ! separator->isLoaded();
             if (reloaded)
             {
-                setStatusMessage (juce::String::fromUTF8 ("Cargando el modelo de IA..."));
+                setStatusMessage (juce::String::fromUTF8 (amt::i18n::tr ("Cargando el modelo de IA...")));
                 separation::Options options;
                 options.useGpu = useGpu;
                 error = separator->load (separation::installedModel(), options);
                 if (error.isNotEmpty())
                     return;
             }
-            setStatusMessage (separator->isUsingGpu() ? juce::String::fromUTF8 ("Separando con la tarjeta gráfica...")
-                                                      : juce::String::fromUTF8 ("Separando con el procesador (puede tardar varios minutos)..."));
+            setStatusMessage (separator->isUsingGpu() ? juce::String::fromUTF8 (amt::i18n::tr ("Separando con la tarjeta gráfica..."))
+                                                      : juce::String::fromUTF8 (amt::i18n::tr ("Separando con el procesador (puede tardar varios minutos)...")));
             // Si la sesión ya venía del procesador por un fallo anterior, no se vuelve a avisar
             const bool fellBackBefore = ! reloaded && separator->fellBackToCpu();
             separator->setPasses (passes);
             if (passes > 1)
-                setStatusMessage (juce::String::fromUTF8 ("Separando en alta calidad (") + juce::String (passes)
-                                  + juce::String::fromUTF8 (" pasadas)") + (separator->isUsingGpu() ? juce::String::fromUTF8 (" con la tarjeta gráfica...")
-                                                                                                     : juce::String::fromUTF8 (" con el procesador: tardará bastante...")));
+                setStatusMessage (juce::String::fromUTF8 (amt::i18n::tr ("Separando en alta calidad (")) + juce::String (passes)
+                                  + juce::String::fromUTF8 (amt::i18n::tr (" pasadas)")) + (separator->isUsingGpu() ? juce::String::fromUTF8 (amt::i18n::tr (" con la tarjeta gráfica..."))
+                                                                                                     : juce::String::fromUTF8 (amt::i18n::tr (" con el procesador: tardará bastante..."))));
             auto r = std::make_unique<Result>();
             error = separator->separate (mix, r->stems, [this] (double p)
             {
@@ -70,12 +71,12 @@ namespace amt::modules
                 return;
 
             // Se guardan solas en Documentos\AudioMasterTool\Separaciones\<canción>
-            setStatusMessage (juce::String::fromUTF8 ("Guardando las pistas..."));
+            setStatusMessage (juce::String::fromUTF8 (amt::i18n::tr ("Guardando las pistas...")));
             r->name = file.getFileNameWithoutExtension();
             r->folder = separationsFolder().getChildFile (juce::File::createLegalFileName (r->name));
             if (! r->folder.createDirectory())
             {
-                error = juce::String::fromUTF8 ("No se puede crear ") + r->folder.getFullPathName();
+                error = juce::String::fromUTF8 (amt::i18n::tr ("No se puede crear ")) + r->folder.getFullPathName();
                 return;
             }
             for (int s = 0; s < separation::numStems; ++s)
@@ -95,7 +96,7 @@ namespace amt::modules
         void threadComplete (bool cancelled) override
         {
             if (cancelled && error.isEmpty())
-                error = juce::String::fromUTF8 ("Cancelado.");
+                error = juce::String::fromUTF8 (amt::i18n::tr ("Cancelado."));
             if (done)
                 done (std::move (result), error);
             delete this;
@@ -115,7 +116,7 @@ namespace amt::modules
     {
     public:
         explicit DownloadJob (std::function<void (juce::String)> d)
-            : juce::ThreadWithProgressWindow (juce::String::fromUTF8 ("Descargando el modelo de separación..."), true, true),
+            : juce::ThreadWithProgressWindow (juce::String::fromUTF8 (amt::i18n::tr ("Descargando el modelo de separación...")), true, true),
               done (std::move (d)) {}
 
         void run() override
@@ -131,7 +132,7 @@ namespace amt::modules
         void threadComplete (bool cancelled) override
         {
             if (cancelled && error.isEmpty())
-                error = juce::String::fromUTF8 ("Cancelado.");
+                error = juce::String::fromUTF8 (amt::i18n::tr ("Cancelado."));
             if (done)
                 done (error);
             delete this;
@@ -228,11 +229,19 @@ namespace amt::modules
 
             auto& sb = stemScoreButtons[static_cast<size_t> (i)];
             sb.setButtonText (u ("A partitura..."));
-            sb.setTooltip (u ("Transcribe esta pista a notas con IA"));
-            sb.setVisible (i != separation::drums);   // Basic Pitch no transcribe percusión
+            sb.setTooltip (i == separation::drums ? u ("Transcribe la batería a golpes (bombo, caja, charles y platos)")
+                                                  : u ("Transcribe esta pista a notas con IA"));
             sb.onClick = [this, i]
             {
-                if (result == nullptr || ! onTranscribe)
+                if (result == nullptr)
+                    return;
+                // La batería va por el detector de golpes (panel de varias pistas); el resto, por Basic Pitch
+                if (i == separation::drums)
+                {
+                    sendToScore ({ i });
+                    return;
+                }
+                if (! onTranscribe)
                     return;
                 const auto file = result->folder.getChildFile (juce::String (separation::stemFileName (i)) + ".wav");
                 if (file.existsAsFile())
@@ -240,7 +249,7 @@ namespace amt::modules
                 else
                     showMessage (u ("A partitura"), u ("No se encuentra ") + file.getFullPathName(), true);
             };
-            addChildComponent (sb);
+            addAndMakeVisible (sb);
         }
         presetBox.addItem (u ("Todas"), 1);
         presetBox.addItem (u ("Sin voz (karaoke)"), 2);
@@ -259,12 +268,25 @@ namespace amt::modules
         studioButton.setButtonText (u ("Al estudio"));
         studioButton.setTooltip (u ("Añade cada pista marcada como pista del estudio"));
         studioButton.onClick = [this] { sendToStudio(); };
+        scoreButton.setButtonText (u ("A partitura las marcadas"));
+        scoreButton.setTooltip (u ("Transcribe juntas las pistas marcadas (batería incluida) a una sola partitura, con una parte por pista"));
+        scoreButton.onClick = [this]
+        {
+            juce::Array<int> stems;
+            for (int i = 0; i < separation::numStems; ++i)
+                if (stemToggles[static_cast<size_t> (i)].getToggleState())
+                    stems.add (i);
+            if (stems.isEmpty())
+                showMessage (u ("A partitura"), u ("No hay pistas marcadas."));
+            else
+                sendToScore (stems);
+        };
         mixButton.setButtonText (u ("Guardar mezcla..."));
         mixButton.setTooltip (u ("Guarda en un WAV la mezcla de las pistas marcadas"));
         mixButton.onClick = [this] { saveMix(); };
         folderButton.setButtonText (u ("Abrir carpeta"));
         folderButton.onClick = [this] { if (result != nullptr) result->folder.revealToUser(); };
-        for (auto* b : { &practiceButton, &studioButton, &mixButton, &folderButton })
+        for (auto* b : { &practiceButton, &studioButton, &scoreButton, &mixButton, &folderButton })
             addAndMakeVisible (*b);
 
         refresh();
@@ -448,6 +470,24 @@ namespace amt::modules
                                                        : u ("Añadidas al proyecto: ") + added.joinIntoString (", ") + ".");
     }
 
+    void SeparatorComponent::sendToScore (const juce::Array<int>& stems)
+    {
+        if (result == nullptr || ! onTranscribeStems)
+            return;
+        juce::Array<juce::File> files;
+        for (int i : stems)
+        {
+            const auto file = result->folder.getChildFile (juce::String (separation::stemFileName (i)) + ".wav");
+            if (! file.existsAsFile())
+            {
+                showMessage (u ("A partitura"), u ("No se encuentra ") + file.getFullPathName(), true);
+                return;
+            }
+            files.add (file);
+        }
+        onTranscribeStems (result->name, files, stems);
+    }
+
     void SeparatorComponent::saveMix()
     {
         if (result == nullptr)
@@ -491,7 +531,9 @@ namespace amt::modules
         const bool has = result != nullptr;
         for (auto& t : stemToggles) t.setEnabled (has);
         for (auto& b : stemSaveButtons) b.setEnabled (has);
-        for (auto& b : stemScoreButtons) b.setEnabled (has && onTranscribe != nullptr);
+        for (int i = 0; i < separation::numStems; ++i)
+            stemScoreButtons[static_cast<size_t> (i)].setEnabled (has && (i == separation::drums ? onTranscribeStems != nullptr : onTranscribe != nullptr));
+        scoreButton.setEnabled (has && onTranscribeStems != nullptr);
         for (auto* b : std::initializer_list<juce::Component*> { &presetBox, &practiceButton, &studioButton, &mixButton, &folderButton })
             b->setEnabled (has);
         if (has)
@@ -564,8 +606,8 @@ namespace amt::modules
         auto actions = area.removeFromTop (34);
         presetBox.setBounds (actions.removeFromLeft (std::min (260, actions.getWidth() / 4)));
         actions.removeFromLeft (10);
-        const int w = (actions.getWidth() - 3 * 6) / 4;
-        for (auto* b : { &practiceButton, &studioButton, &mixButton, &folderButton })
+        const int w = (actions.getWidth() - 4 * 6) / 5;
+        for (auto* b : { &practiceButton, &studioButton, &scoreButton, &mixButton, &folderButton })
         {
             b->setBounds (actions.removeFromLeft (w));
             actions.removeFromLeft (6);

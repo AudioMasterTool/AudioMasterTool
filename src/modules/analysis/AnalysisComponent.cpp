@@ -1,4 +1,5 @@
 #include "modules/analysis/AnalysisComponent.h"
+#include "i18n/I18n.h"
 
 #include "core/Paths.h"
 #include "practice/TrackLoader.h"
@@ -15,7 +16,7 @@ namespace amt::modules
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
         juce::String s8 (const std::string& text) { return juce::String::fromUTF8 (text.c_str()); }
 
         namespace Keys
@@ -324,18 +325,18 @@ namespace amt::modules
         using Done = std::function<void (std::unique_ptr<practice::Track>, std::unique_ptr<dsp::SongAnalysis>, juce::String, bool)>;
 
         AnalyseJob (juce::File f, juce::File ffmpeg, dsp::ChordDetail d, Done done)
-            : juce::ThreadWithProgressWindow (juce::String::fromUTF8 ("Analizando la canción..."), true, true),
+            : juce::ThreadWithProgressWindow (juce::String::fromUTF8 (amt::i18n::tr ("Analizando la canción...")), true, true),
               file (std::move (f)), ffmpegFolder (std::move (ffmpeg)), detail (d), onDone (std::move (done)) {}
 
         void run() override
         {
-            setStatusMessage (juce::String::fromUTF8 ("Leyendo ") + file.getFileName() + "...");
+            setStatusMessage (juce::String::fromUTF8 (amt::i18n::tr ("Leyendo ")) + file.getFileName() + "...");
             setProgress (0.02);
             track = practice::loadTrack (file, ffmpegFolder, error, [this] { return threadShouldExit(); });
             if (track == nullptr || threadShouldExit())
                 return;
 
-            setStatusMessage (juce::String::fromUTF8 ("Escuchando tempo, acordes y sonoridad..."));
+            setStatusMessage (juce::String::fromUTF8 (amt::i18n::tr ("Escuchando tempo, acordes y sonoridad...")));
             const auto& audio = track->audio;
             // Un archivo mono se carga duplicado en dos canales; para la sonoridad (BS.1770) cuenta como uno
             std::vector<const float*> channels;
@@ -355,7 +356,7 @@ namespace amt::modules
                 return;
             if (! analysed.valid)
             {
-                error = juce::String::fromUTF8 ("No se ha podido analizar el audio (¿está vacío o es demasiado corto?).");
+                error = juce::String::fromUTF8 (amt::i18n::tr ("No se ha podido analizar el audio (¿está vacío o es demasiado corto?)."));
                 return;
             }
             result = std::make_unique<dsp::SongAnalysis> (std::move (analysed));
@@ -830,7 +831,7 @@ namespace amt::modules
         {
             if (engine.getStudio().getSampleRate() <= 0.0)
             {
-                showMessage (u ("Analizar"), u ("No hay dispositivo de audio activo. Elige uno en «Ajustes de audio»."));
+                showMessage (u ("Analizar"), u ("No hay dispositivo de audio activo. Elige uno en «Ajustes»."));
                 return;
             }
             player.play();
@@ -1019,7 +1020,7 @@ namespace amt::modules
             if (rel < 0)
                 where = u ("Anacrusa");
             else
-                where << u ("Compás ") << (rel / m + 1) << u (" · tiempo ") << (rel % m + 1) << " de " << m;
+                where << u ("Compás ") << (rel / m + 1) << u (" · tiempo ") << (rel % m + 1) << juce::String::fromUTF8 (amt::i18n::tr (" de ")) << m;
         }
         positionLabel.setText (where, juce::dontSendNotification);
     }

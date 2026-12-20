@@ -1,4 +1,5 @@
 #include "modules/about/AboutComponent.h"
+#include "i18n/I18n.h"
 
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Drawing.h"
@@ -7,7 +8,7 @@ namespace amt::modules
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
         constexpr const char* autoKey = "update.autoCheck";
         constexpr const char* lastKey = "update.lastCheck";
         constexpr const char* autoInstallKey = "update.autoInstall";
@@ -16,7 +17,7 @@ namespace amt::modules
         {
         public:
             InstallJob (update::ReleaseInfo r, std::function<void (juce::String, juce::File)> f)
-                : juce::ThreadWithProgressWindow (juce::String::fromUTF8 ("Preparando la actualización..."), true, true),
+                : juce::ThreadWithProgressWindow (juce::String::fromUTF8 (amt::i18n::tr ("Preparando la actualización...")), true, true),
                   release (std::move (r)), done (std::move (f)) {}
 
             void run() override
@@ -32,7 +33,7 @@ namespace amt::modules
             void threadComplete (bool cancelled) override
             {
                 if (cancelled && error.isEmpty())
-                    error = juce::String::fromUTF8 ("Cancelado.");
+                    error = juce::String::fromUTF8 (amt::i18n::tr ("Cancelado."));
                 if (done)
                     done (error, prepared);
                 delete this;
@@ -113,7 +114,8 @@ namespace amt::modules
             m.addItem (3, u ("Licencias de las bibliotecas incluidas (LICENCIAS-TERCEROS.txt)"));
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&licencesButton), [] (int r)
             {
-                const char* names[] = { "", "CREDITOS.md", "LICENSE", "LICENCIAS-TERCEROS.txt" };
+                // Los créditos, en el idioma del programa (CREDITS.md en inglés)
+                const char* names[] = { "", amt::i18n::isEnglish() ? "CREDITS.md" : "CREDITOS.md", "LICENSE", "LICENCIAS-TERCEROS.txt" };
                 if (r < 1 || r > 3)
                     return;
                 const auto file = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory().getChildFile (names[r]);
@@ -150,7 +152,11 @@ namespace amt::modules
             folder.createDirectory();
             folder.revealToUser();
         };
-        for (auto* b : { &licencesButton, &settingsFolderButton, &documentsFolderButton })
+        reportButton.setButtonText (u ("Informar de un error"));
+        reportButton.setTooltip (u ("Envía un informe de errores con el registro del programa (y, si quieres, los datos del equipo). "
+                                    "Antes de enviarlo ves exactamente qué contiene."));
+        reportButton.onClick = [this] { if (onReportError) onReportError(); };
+        for (auto* b : { &licencesButton, &settingsFolderButton, &documentsFolderButton, &reportButton })
             addAndMakeVisible (*b);
     }
 
@@ -348,10 +354,11 @@ namespace amt::modules
             auto r = dataArea.reduced (20, 12);
             dataCaption.setBounds (r.removeFromTop (20));
             r.removeFromTop (6);
-            const int w = std::min (240, r.getWidth() / 3);
+            const int w = std::min (240, r.getWidth() / 4);
             licencesButton.setBounds (r.removeFromLeft (w).reduced (3, 0));
             settingsFolderButton.setBounds (r.removeFromLeft (w).reduced (3, 0));
             documentsFolderButton.setBounds (r.removeFromLeft (w).reduced (3, 0));
+            reportButton.setBounds (r.removeFromLeft (w).reduced (3, 0));
         }
         area.removeFromBottom (10);
         updateArea = area;

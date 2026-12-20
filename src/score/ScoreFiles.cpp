@@ -1,4 +1,5 @@
 #include "score/ScoreFiles.h"
+#include "i18n/I18n.h"
 
 #include "score/MidiFile.h"
 
@@ -11,7 +12,7 @@ namespace amt::score
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
         juce::String s8 (const std::string& s) { return juce::String::fromUTF8 (s.c_str()); }
         std::string toStd (const juce::String& s) { return s.toStdString(); }
 

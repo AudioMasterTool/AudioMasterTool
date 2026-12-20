@@ -1,4 +1,5 @@
 #include "modules/mastering/MasteringComponent.h"
+#include "i18n/I18n.h"
 
 #include "core/Paths.h"
 #include "media/AudioFileWriter.h"
@@ -16,7 +17,7 @@ namespace amt::modules
 
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         namespace Keys
         {
@@ -1106,7 +1107,7 @@ namespace amt::modules
         {
             if (engine.getStudio().getSampleRate() <= 0.0)
             {
-                showMessage (u ("Masterizar"), u ("No hay dispositivo de audio activo. Elige uno en «Ajustes de audio»."));
+                showMessage (u ("Masterizar"), u ("No hay dispositivo de audio activo. Elige uno en «Ajustes»."));
                 return;
             }
             player.play();
@@ -1195,7 +1196,7 @@ namespace amt::modules
         juce::StringArray warnings;
         if (processed != nullptr)
             for (const auto& w : report.warnings)
-                warnings.add (juce::String::fromUTF8 (w.c_str()));
+                warnings.add (juce::String::fromUTF8 (amt::i18n::tr (w).c_str()));
         warningsLabel.setText (warnings.joinIntoString ("\n"), juce::dontSendNotification);
         reportPanel->repaint();
         waveform->repaint();

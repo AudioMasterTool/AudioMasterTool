@@ -1,4 +1,5 @@
 #include "modules/studio/PedalboardComponent.h"
+#include "i18n/I18n.h"
 
 #include "modules/studio/VoiceAssistant.h"
 
@@ -20,7 +21,10 @@ namespace amt::modules
         constexpr int titleHeight = 26;
         constexpr int footHeight = 46;
 
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
+
+        // Nombres de mandos y categorías de los pedales: «Tiempo» o «Tono» significan otra cosa en el resto del programa.
+        juce::String fxText (const char* text) { return juce::String::fromUTF8 (amt::i18n::trc ("efecto", text)); }
 
         juce::String formatValue (const dsp::fx::ParamInfo& p, double v)
         {
@@ -97,13 +101,13 @@ namespace amt::modules
                 {
                     const auto& info = d.params[static_cast<size_t> (p)];
                     auto control = std::make_unique<Control>();
-                    control->label.setText (u (info.name), juce::dontSendNotification);
+                    control->label.setText (fxText (info.name), juce::dontSendNotification);
                     control->label.setFont (ui::makeFont (11.5f));
                     control->label.setJustificationType (juce::Justification::centred);
                     control->label.setColour (juce::Label::textColourId, ui::Colours::text);
                     control->label.setMinimumHorizontalScale (0.6f);
                     addAndMakeVisible (control->label);
-                    auto controlHelp = u (info.name) + " (" + u (d.name) + ")";
+                    auto controlHelp = fxText (info.name) + " (" + u (d.name) + ")";
                     if (const auto explained = ui::paramHelp (d.id, info.id); explained.isNotEmpty())
                         controlHelp << "\n" << explained;
                     ui::setHelp (control->label, controlHelp);
@@ -115,7 +119,7 @@ namespace amt::modules
                         for (size_t c = 0; c < info.choices.size(); ++c)
                             box.addItem (u (info.choices[c]), static_cast<int> (c) + 1);
                         box.setSelectedId (static_cast<int> (std::lround (effect.getParam (p))) + 1, juce::dontSendNotification);
-                        box.setTooltip (u (info.name));
+                        box.setTooltip (fxText (info.name));
                         ui::setHelp (box, controlHelp);
                         box.onChange = [this, &effect, p, &box]
                         {
@@ -153,7 +157,7 @@ namespace amt::modules
                         k.setDoubleClickReturnValue (true, info.defaultValue);
                         k.textFromValueFunction = [info] (double v) { return formatValue (info, v); };
                         k.setPopupDisplayEnabled (true, true, this);
-                        k.setTooltip (u (info.name) + u (" (doble clic: valor inicial)"));
+                        k.setTooltip (fxText (info.name) + u (" (doble clic: valor inicial)"));
                         ui::setHelp (k, controlHelp + u ("\nArrastra arriba o abajo para girarlo; doble clic lo devuelve a su valor inicial."));
                         k.onValueChange = [this, &effect, p, &k]
                         {
@@ -616,7 +620,7 @@ namespace amt::modules
 
         for (const auto& d : dsp::fx::effectCatalog())
         {
-            const auto category = u (d.category);
+            const auto category = fxText (d.category);
             if (byCategory.find (category) == byCategory.end())
                 order.push_back (category);
             ids.push_back (d.id);
@@ -815,15 +819,15 @@ namespace amt::modules
         std::vector<Category> categories;
         for (size_t i = 0; i < factory.size(); ++i)
         {
-            const auto categoryName = juce::String::fromUTF8 (factory[i].category.c_str());
+            const auto categoryName = juce::String::fromUTF8 (amt::i18n::tr (factory[i].category).c_str());
             auto it = std::find_if (categories.begin(), categories.end(), [&] (const Category& c) { return c.name == categoryName; });
             if (it == categories.end())
             {
                 categories.push_back ({ categoryName, {}, {} });
                 it = categories.end() - 1;
             }
-            const auto itemName = juce::String::fromUTF8 (factory[i].name.c_str());
-            const auto groupName = juce::String::fromUTF8 (factory[i].group.c_str());
+            const auto itemName = juce::String::fromUTF8 (amt::i18n::tr (factory[i].name).c_str());
+            const auto groupName = juce::String::fromUTF8 (amt::i18n::tr (factory[i].group).c_str());
             if (groupName.isEmpty())
             {
                 it->direct.addItem (static_cast<int> (i + 1), itemName);

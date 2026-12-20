@@ -5,6 +5,8 @@
 #include <cmath>
 #include <functional>
 #include <numbers>
+#include <random>
+#include <tuple>
 
 using namespace amt::dsp;
 
@@ -143,4 +145,98 @@ TEST_CASE ("Afinación a mano: mover una nota, aplanar el vibrato y no tocar lo 
     std::cout << "    vibrato: " << worstBefore << " cents antes, " << worst << " después de aplanar\n";
     CHECK (worstBefore > 35.0);
     CHECK (worst < 8.0);
+}
+
+
+namespace
+{
+    /** Voz con formantes (vocal), vibrato, temblor y aire: más parecida a una voz real que una suma de armónicos. */
+    struct Vowel { double f1, f2, f3; };
+
+    std::vector<float> sungVowel (double seconds, double f0, const Vowel& v, double vibratoCents, double breath, unsigned seed)
+    {
+        std::vector<float> out (static_cast<size_t> (seconds * sr), 0.0f);
+        std::minstd_rand rng (seed);
+        std::normal_distribution<double> noise (0.0, 1.0);
+        auto formantGain = [&v] (double f)
+        {
+            double g = 0.0;
+            for (const auto& [centre, width, level] : { std::tuple { v.f1, 80.0, 1.0 }, std::tuple { v.f2, 100.0, 0.5 }, std::tuple { v.f3, 140.0, 0.25 } })
+                g += level / (1.0 + std::pow ((f - centre) / (0.5 * width), 2.0));
+            return 0.05 + g;
+        };
+        double phase = 0.0, jitter = 0.0, breathState = 0.0;
+        const int harmonics = static_cast<int> (5000.0 / f0);
+        std::vector<double> voiced (out.size()), air (out.size());
+        for (size_t i = 0; i < out.size(); ++i)
+        {
+            const double t = static_cast<double> (i) / sr;
+            jitter = 0.999 * jitter + 0.001 * noise (rng) * 8.0;                       // deriva lenta de ±unos cents
+            const double cents = vibratoCents * std::sin (2.0 * std::numbers::pi * 5.5 * t) + jitter;
+            const double f = f0 * std::pow (2.0, cents / 1200.0);
+            phase += f / sr;
+            phase -= std::floor (phase);
+            double x = 0.0;
+            for (int h = 1; h <= harmonics; ++h)
+                x += formantGain (h * f) / h * std::sin (2.0 * std::numbers::pi * h * phase);
+            breathState = 0.7 * breathState + 0.3 * noise (rng);                       // aire: ruido algo filtrado
+            voiced[i] = x;
+            air[i] = breathState;
+        }
+        // El aire, 'breath' veces el nivel (RMS) de la parte con tono
+        double voicedEnergy = 0.0, airEnergy = 0.0;
+        for (size_t i = 0; i < out.size(); ++i)
+        {
+            voicedEnergy += voiced[i] * voiced[i];
+            airEnergy += air[i] * air[i];
+        }
+        const double voicedGain = 0.1 / std::sqrt (voicedEnergy / static_cast<double> (out.size()));
+        const double airGain = breath * 0.1 / std::sqrt (airEnergy / static_cast<double> (out.size()));
+        for (size_t i = 0; i < out.size(); ++i)
+        {
+            const double t = static_cast<double> (i) / sr;
+            const double env = std::min (1.0, t / 0.03) * std::min (1.0, (seconds - t) / 0.03);
+            out[i] = static_cast<float> (env * (voicedGain * voiced[i] + airGain * air[i]));
+        }
+        return out;
+    }
+}
+
+TEST_CASE ("Afinación a mano: voces con formantes, vibrato y aire sin errores de octava")
+{
+    const Vowel a { 750.0, 1200.0, 2600.0 }, i { 300.0, 2300.0, 3000.0 }, u { 320.0, 800.0, 2400.0 };
+    struct Case { double f0; Vowel vowel; VoiceType voice; double breath; };
+    int total = 0, right = 0, octave = 0, unvoiced = 0;
+    // Aire de -20 dB a -10 dB respecto a la voz
+    for (const auto& c : { Case { 98.0, a, VoiceType::low, 0.1 }, Case { 110.0, u, VoiceType::low, 0.2 },
+                           Case { 147.0, i, VoiceType::low, 0.15 }, Case { 110.0, i, VoiceType::low, 0.1 }, Case { 131.0, u, VoiceType::low, 0.2 }, Case { 165.0, i, VoiceType::medium, 0.15 }, Case { 196.0, a, VoiceType::medium, 0.2 },
+                           Case { 262.0, i, VoiceType::medium, 0.15 }, Case { 330.0, u, VoiceType::medium, 0.3 },
+                           Case { 440.0, a, VoiceType::high, 0.2 }, Case { 587.0, i, VoiceType::high, 0.2 },
+                           Case { 784.0, a, VoiceType::high, 0.15 } })
+    {
+        const auto x = sungVowel (1.2, c.f0, c.vowel, 40.0, c.breath, static_cast<unsigned> (c.f0));
+        const auto track = analysePitch (x.data(), x.size(), sr, c.voice);
+        int caseTotal = 0, caseRight = 0;
+        // Solo la parte estable (sin los 50 ms de los bordes)
+        const auto from = static_cast<size_t> (0.05 * sr / track.hop), to = static_cast<size_t> (1.15 * sr / track.hop);
+        const double target = 69.0 + 12.0 * std::log2 (c.f0 / 440.0);
+        for (size_t k = from; k < std::min (to, track.midi.size()); ++k)
+        {
+            ++caseTotal;
+            const float m = track.midi[k];
+            if (m < 0.0f)
+                ++unvoiced;
+            else if (std::abs (m - target) <= 0.6)      // vibrato de ±40 cents incluido
+                ++caseRight;
+            else if (std::abs (std::abs (m - target) - 12.0) < 1.0 || std::abs (std::abs (m - target) - 19.0) < 1.0)
+                ++octave;
+        }
+        std::cout << "    " << c.f0 << " Hz: " << 100.0 * caseRight / std::max (1, caseTotal) << " % de tramas bien\n";
+        total += caseTotal;
+        right += caseRight;
+    }
+    std::cout << "    total " << 100.0 * right / total << " % bien, " << octave << " tramas con error de octava, "
+              << unvoiced << " sin tono\n";
+    CHECK (right > 0.97 * total);
+    CHECK (octave < total / 100);
 }

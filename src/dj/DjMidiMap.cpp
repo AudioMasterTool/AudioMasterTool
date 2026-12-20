@@ -1,4 +1,5 @@
 #include "dj/DjMidiMap.h"
+#include "i18n/I18n.h"
 
 #include <algorithm>
 #include <map>
@@ -92,10 +93,10 @@ namespace amt::dj
 
     juce::String Binding::describe() const
     {
-        return (type == 0x90 ? juce::String ("Nota ") : juce::String ("CC ")) + juce::String (number)
-               + juce::String::fromUTF8 (" · canal ") + juce::String (channel + 1)
-               + (relative ? juce::String::fromUTF8 (" · relativo") : juce::String())
-               + (invert ? juce::String::fromUTF8 (" · invertido") : juce::String());
+        return (type == 0x90 ? juce::String::fromUTF8 (amt::i18n::tr ("Nota ")) : juce::String ("CC ")) + juce::String (number)
+               + juce::String::fromUTF8 (amt::i18n::tr (" · canal ")) + juce::String (channel + 1)
+               + (relative ? juce::String::fromUTF8 (amt::i18n::tr (" · relativo")) : juce::String())
+               + (invert ? juce::String::fromUTF8 (amt::i18n::tr (" · invertido")) : juce::String());
     }
 
     void MidiMap::add (const Binding& b)

@@ -1,4 +1,5 @@
 #include "ai/ToolSupport.h"
+#include "i18n/I18n.h"
 
 #include "core/Paths.h"
 
@@ -6,7 +7,7 @@
 
 namespace amt::ai::support
 {
-    juce::String u (const char* s) { return juce::String::fromUTF8 (s); }
+    juce::String u (const char* s) { return juce::String::fromUTF8 (amt::i18n::tr (s)); }
 
     /** Número finito para JSON (NaN o infinito no son JSON válido). */
     juce::var num (double v, int decimals)

@@ -1,4 +1,5 @@
 #include "score/PdfWriter.h"
+#include "i18n/I18n.h"
 
 #include <cmath>
 
@@ -270,7 +271,7 @@ namespace amt::score
         juce::TemporaryFile temp (file);
         if (! temp.getFile().replaceWithData (pdf.getData(), pdf.getDataSize()) || ! temp.overwriteTargetFileWithTemporary())
         {
-            error = juce::String::fromUTF8 ("No se pudo guardar ") + file.getFullPathName();
+            error = juce::String::fromUTF8 (amt::i18n::tr ("No se pudo guardar ")) + file.getFullPathName();
             return false;
         }
         return true;

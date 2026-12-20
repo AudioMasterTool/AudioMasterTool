@@ -1,4 +1,5 @@
 #include "ai/ComposeTools.h"
+#include "i18n/I18n.h"
 
 #include "ai/ToolSupport.h"
 #include "compose/Composer.h"
@@ -56,6 +57,8 @@ namespace amt::ai
         }
 
         juce::String str (const std::string& s) { return juce::String::fromUTF8 (s.c_str()); }
+        /** Texto para leer (descripciones): en el idioma elegido. Los nombres se quedan con str(). */
+        juce::String readable (const std::string& s) { return juce::String::fromUTF8 (amt::i18n::tr (s).c_str()); }
 
         std::unique_ptr<instruments::Instrument> loadLibraryInstrument (const library::LibraryEntry& entry, juce::String& error)
         {
@@ -609,8 +612,8 @@ namespace amt::ai
             for (const auto& n : kept)
             {
                 const double length = std::max (studio::minNoteLength, n.length * spb);
-                const double start = std::min (n.start * spb, std::max (0.0, clipSeconds - studio::minNoteLength));
-                seq.notes.push_back ({ start, std::max (studio::minNoteLength, std::min (length, clipSeconds - start)), n.pitch, n.velocity });
+                const double noteStart = std::min (n.start * spb, std::max (0.0, clipSeconds - studio::minNoteLength));
+                seq.notes.push_back ({ noteStart, std::max (studio::minNoteLength, std::min (length, clipSeconds - noteStart)), n.pitch, n.velocity });
             }
             seq.length = clipSeconds;
             seq.normalise();
@@ -1208,7 +1211,7 @@ namespace amt::ai
                 if (! p.group.empty())
                     preset->setProperty ("group", str (p.group));
                 if (! p.description.empty())
-                    preset->setProperty ("description", str (p.description));
+                    preset->setProperty ("description", readable (p.description));
                 juce::Array<juce::var> chain;
                 for (const auto& pedal : p.pedals)
                     chain.add (juce::String (pedal.effectId));
@@ -1217,7 +1220,7 @@ namespace amt::ai
             }
             o->setProperty ("presets", presets);
             o->setProperty ("note", u ("Los mandos en % se escriben de 0 a 1; los de opciones, con su número (desde 0) o el texto de la opción."));
-            return ok (o, juce::String (pedals.size()) + " pedales y " + juce::String (presets.size()) + " presets");
+            return ok (o, juce::String (pedals.size()) + readable (" pedales y ") + juce::String (presets.size()) + " presets");
         }
 
         ToolOutcome listStyles (const juce::var& args)
@@ -1232,7 +1235,7 @@ namespace amt::ai
                 {
                     auto item = obj();
                     item->setProperty ("id", juce::String (s.id));
-                    item->setProperty ("description", str (s.description));
+                    item->setProperty ("description", readable (s.description));
                     list.add (juce::var (item.get()));
                 }
                 return list;

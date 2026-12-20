@@ -1,5 +1,7 @@
 #include "dsp/NoteUtils.h"
 
+#include "i18n/I18n.h"
+
 #include <array>
 #include <cmath>
 
@@ -57,5 +59,10 @@ namespace amt::dsp
     std::string noteNameWithOctave (int midiNote, NoteNaming naming)
     {
         return noteName (midiNote, naming) + std::to_string (octaveOf (midiNote));
+    }
+
+    NoteNaming defaultNaming() noexcept
+    {
+        return i18n::isEnglish() ? NoteNaming::English : NoteNaming::Solfege;
     }
 }

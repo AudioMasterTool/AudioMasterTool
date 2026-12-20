@@ -1,4 +1,5 @@
 #include "drums/DrumPattern.h"
+#include "i18n/I18n.h"
 
 #include "dsp/DrumSynth.h"
 
@@ -123,7 +124,7 @@ namespace amt::drums
         for (auto s : order)
         {
             Lane lane;
-            lane.name = dsp::drumSoundName (s);
+            lane.name = i18n::tr (dsp::drumSoundName (s));
             lane.sound = static_cast<int> (s);
             lane.note = dsp::generalMidiNote (s);
             result.push_back (lane);
@@ -295,7 +296,7 @@ namespace amt::drums
                 if (! sound.has_value() || lanes.size() >= static_cast<size_t> (maxLanes))
                     continue;
                 Lane lane;
-                lane.name = dsp::drumSoundName (*sound);
+                lane.name = i18n::tr (dsp::drumSoundName (*sound));
                 lane.sound = static_cast<int> (*sound);
                 lane.note = note;
                 lanes.push_back (lane);

@@ -1,4 +1,5 @@
 #include "TestFramework.h"
+#include "dsp/BeatTracker.h"
 #include "dsp/TempoEstimator.h"
 #include "dsp/Fft.h"
 #include "score/MidiFile.h"
@@ -197,7 +198,7 @@ TEST_CASE ("Transcripcion: tonalidad (Krumhansl)")
     for (auto& n : cMajor) n.pitch += 3;
     k = estimateKey (cMajor);
     CHECK (k.tonic == 3 && ! k.minor && k.fifths == -3 && keyName (k) == "Mib mayor");
-    CHECK (estimateKey ({}).confidence == 0.0);
+    CHECK (estimateKey (std::vector<NoteEvent> {}).confidence == 0.0);
 }
 
 TEST_CASE ("Transcripcion: a partitura con tempo, primer tiempo y manos del piano")
@@ -351,4 +352,142 @@ TEST_CASE ("Tempo: la octava es ambigua (semicorcheas a 72 BPM dan 72 o 144) per
     const bool twice = std::abs (est.bpm - 144.0) < 1.44;
     CHECK (same || twice);
     CHECK (phaseError (est.firstBeat, 0.2, 60.0 / est.bpm) < 0.02);
+}
+
+TEST_CASE ("Transcripcion: varias pistas a la vez (bajo, voz y batería)")
+{
+    std::vector<SourceNotes> sources (3);
+    sources[0].name = "Bajo";
+    sources[0].instrument = Instrument::bass;
+    sources[0].notes = { note (0.6, 1.2, 40), note (1.2, 1.8, 43) };
+    sources[1].name = "Voz";
+    sources[1].instrument = Instrument::voice;
+    sources[1].notes = { note (0.6, 1.8, 69) };
+    sources[2].name = "Batería";
+    sources[2].drums = true;
+    sources[2].hits = { { 0.6, DrumClass::kick, 0.9f }, { 0.6, DrumClass::hatClosed, 0.6f }, { 1.2, DrumClass::snare, 0.8f } };
+
+    CHECK_NEAR (earliestSound (sources), 0.6, 1e-9);
+    ScoreOptions o;
+    o.bpm = 100.0;           // negra = 0,6 s
+    o.firstBeat = 0.0;
+    int skipped = -1;
+    const auto s = sourcesToScore (sources, o, &skipped);
+    CHECK (skipped == 0);
+    REQUIRE (s.parts.size() == 3);
+    CHECK (s.parts[0].transpose == -12);
+    CHECK (s.parts[2].kind == score::StaffKind::percussion);
+    const auto played = score::playNotes (s);
+    int kicks = 0, snares = 0, hats = 0, bass = 0;
+    for (const auto& p : played)
+    {
+        if (p.part == 2 && p.midi == 36) { CHECK (p.start == 480); ++kicks; }
+        if (p.part == 2 && p.midi == 38) { CHECK (p.start == 960); ++snares; }
+        if (p.part == 2 && p.midi == 42) ++hats;
+        if (p.part == 0) ++bass;
+    }
+    CHECK (kicks == 1 && snares == 1 && hats == 1 && bass == 2);
+
+    // Sin sitio: el piano ocupa dos partes y no cabe si solo queda una
+    std::vector<SourceNotes> pianos (9);
+    for (auto& p : pianos)
+        p.notes = { note (0.0, 0.5, 40), note (0.0, 0.5, 76) };
+    const auto mapper = makeTickMapper (0.0, o);
+    const auto built = partsForSources (pianos, mapper, 60);
+    CHECK (built.parts.size() == 16 && built.skippedSources == 1);
+
+    // MIDI tipo 1: pista de tempo + una por fuente; la batería en el canal 10
+    const auto bytes = writeSourcesMidi (sources, 100.0, true);
+    score::MidiImport imported;
+    std::string error;
+    REQUIRE (score::readMidiFile (bytes.data(), bytes.size(), imported, error));
+    int drumTracks = 0, noteTracks = 0;
+    for (const auto& t : imported.tracks)
+    {
+        if (t.notes.empty())
+            continue;
+        if (t.channel == 9) { ++drumTracks; CHECK (t.notes.size() == 3); }
+        else ++noteTracks;
+    }
+    CHECK (drumTracks == 1 && noteTracks == 2);
+    REQUIRE (! imported.tempos.empty());
+    CHECK_NEAR (imported.tempos[0].bpm, 100.0, 0.01);
+
+    // La batería no cuenta para la tonalidad
+    CHECK (estimateKey (sources).tonic == estimateKey (std::vector<NoteEvent> { note (0.6, 1.2, 40), note (1.2, 1.8, 43), note (0.6, 1.8, 69) }).tonic);
+}
+
+
+TEST_CASE ("Transcripcion: con un tempo que acelera, las notas siguen los pulsos reales")
+{
+    // Clics que aceleran de 90 a 104 BPM en 40 s, con notas justo en cada pulso
+    const double sr = 22050.0;
+    std::vector<double> beats;
+    for (double t = 0.4, bpm = 90.0; t < 40.0; t += 60.0 / bpm, bpm += 0.25)
+        beats.push_back (t);
+    std::vector<float> audio (static_cast<size_t> (41.0 * sr), 0.0f);
+    std::mt19937 rng (3);
+    std::normal_distribution<float> noise (0.0f, 0.005f);
+    for (auto& v : audio) v = noise (rng);
+    for (size_t k = 0; k < beats.size(); ++k)
+    {
+        const auto start = static_cast<size_t> (beats[k] * sr);
+        const float level = k % 4 == 0 ? 0.8f : 0.5f;
+        for (size_t i = 0; i < static_cast<size_t> (0.03 * sr) && start + i < audio.size(); ++i)
+            audio[start + i] += static_cast<float> (level * std::exp (-static_cast<double> (i) / (0.006 * sr))
+                                                    * std::sin (2.0 * 3.141592653589793 * 1500.0 * static_cast<double> (i) / sr));
+    }
+
+    const auto grid = dsp::detectBeats (audio.data(), audio.size(), sr);
+    std::cout << "    acelerando 90 -> " << 90.0 + 0.25 * static_cast<double> (beats.size()) << ": " << grid.bpm
+              << " BPM, " << grid.beats.size() << " pulsos\n";
+    CHECK (grid.bpm > 88.0 && grid.bpm < 106.0);
+
+    std::vector<NoteEvent> notes;
+    for (double b : beats)
+        notes.push_back (note (b, b + 0.2, 60));
+    ScoreOptions o;
+    o.bpm = grid.bpm;
+    o.firstBeat = beats.front();
+    o.beatTimes = alignBeats (grid.beats, o.bpm, o.firstBeat);
+    CHECK (o.beatTimes.size() > beats.size() / 2);
+    const auto real = makeTickMapper (notes, o);
+    ScoreOptions constant = o;
+    constant.beatTimes.clear();
+    const auto linear = makeTickMapper (notes, constant);
+
+    // Con los pulsos reales cada nota cae en su negra (±1/16); con tempo constante se desplazan
+    int onBeat = 0, linearOnBeat = 0;
+    for (size_t k = 0; k < notes.size(); ++k)
+    {
+        const int want = static_cast<int> (k) * 480 + static_cast<int> (std::lround (real.leadQuarters * 480.0));
+        onBeat += std::abs (real.ticks (notes[k].start) - want) <= 120 ? 1 : 0;
+        const int wantLinear = static_cast<int> (k) * 480 + static_cast<int> (std::lround (linear.leadQuarters * 480.0));
+        linearOnBeat += std::abs (linear.ticks (notes[k].start) - wantLinear) <= 120 ? 1 : 0;
+    }
+    std::cout << "    notas en su negra: con los pulsos " << onBeat << " de " << notes.size() << ", con tempo constante "
+              << linearOnBeat << "\n";
+    CHECK (onBeat >= static_cast<int> (notes.size()) - 1);
+    CHECK (linearOnBeat < static_cast<int> (notes.size()) * 3 / 4);
+
+    // Doble y mitad: la rejilla se adapta; otro tempo cualquiera: tempo constante
+    CHECK (alignBeats (grid.beats, 2.0 * grid.bpm, o.firstBeat).size() >= 2 * grid.beats.size() - 2);
+    const auto half = alignBeats (grid.beats, 0.5 * grid.bpm, o.firstBeat);
+    CHECK (half.size() >= grid.beats.size() / 2 - 1 && half.size() <= grid.beats.size() / 2 + 1);
+    CHECK (alignBeats (grid.beats, 1.3 * grid.bpm, o.firstBeat).empty());
+    CHECK (alignBeats ({}, 100.0, 0.0).empty());
+    // Con rejilla regular, lo mismo que con tempo constante
+    std::vector<double> regular;
+    for (int k = 0; k < 40; ++k)
+        regular.push_back (0.25 + 0.5 * k);
+    ScoreOptions r;
+    r.bpm = 120.0;
+    r.firstBeat = 0.25;
+    r.beatTimes = alignBeats (regular, 120.0, 0.25);
+    const auto withGrid = makeTickMapper (0.0, r);
+    r.beatTimes.clear();
+    const auto plain = makeTickMapper (0.0, r);
+    for (double t : { 0.0, 0.25, 1.1, 7.3, 19.9, 25.0 })
+        CHECK (withGrid.ticks (t) == plain.ticks (t));
+    CHECK_NEAR (withGrid.leadQuarters, plain.leadQuarters, 1e-9);
 }

@@ -18,6 +18,9 @@ namespace amt::dsp
         Solfege   ///< Do, Do#, Re...
     };
 
+    /** Notación por defecto según el idioma de la interfaz: Do Re Mi en español, C D E en inglés. */
+    NoteNaming defaultNaming() noexcept;
+
     double   frequencyToMidi (double frequencyHz, double a4Hz) noexcept;
     double   midiToFrequency (double midiNote, double a4Hz) noexcept;
     NoteInfo analyseFrequency (double frequencyHz, double a4Hz) noexcept;

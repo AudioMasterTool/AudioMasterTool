@@ -17,8 +17,10 @@ using namespace amt::dsp;
 
 namespace
 {
-    /** Acorde de la canción de prueba. */
-    struct TestChord { int root; ChordQuality quality; };
+    /** Acorde de la canción de prueba (bass >= 0: inversión, esa nota en el bajo). */
+    struct TestChord { int root; ChordQuality quality; int bass = -1; };
+
+    enum class Accompaniment { block, arpeggio, pad, power };
 
     struct SongSpec
     {
@@ -31,6 +33,13 @@ namespace
         std::vector<int> melodyScale { 0, 2, 4, 5, 7, 9, 11 };
         int melodyTonic = 0;
         unsigned seed = 1;
+        // Casos difíciles
+        bool drums = true;
+        int barsWithoutDrums = 0;                    // introducción sin batería
+        double melodyGain = 1.0;                     // voz más fuerte que el acompañamiento
+        double drift = 0.0;                          // tempo que respira: ±drift (fracción) en ciclos de 8 compases
+        double swing = 0.5;                          // posición de la corchea par (0,5 recto, 0,66 ternario)
+        Accompaniment accompaniment = Accompaniment::block;
     };
 
     struct Song
@@ -62,50 +71,121 @@ namespace
         }
     }
 
+    /** Nota "distorsionada": diente de sierra recortado (rica en armónicos, como una guitarra saturada). */
+    void addDistorted (std::vector<float>& out, double sr, double start, double length, double frequency, double amplitude)
+    {
+        const auto from = static_cast<size_t> (start * sr);
+        const auto to = std::min (out.size(), static_cast<size_t> ((start + length) * sr));
+        double phase = 0.0;
+        for (size_t i = from; i < to; ++i)
+        {
+            const double t = static_cast<double> (i - from) / sr;
+            const double env = std::min (1.0, t / 0.003) * std::min (1.0, (start + length - static_cast<double> (i) / sr) / 0.01);
+            phase += frequency / sr;
+            phase -= std::floor (phase);
+            const double saw = 2.0 * phase - 1.0;
+            out[i] += static_cast<float> (amplitude * env * std::tanh (3.0 * saw));
+        }
+    }
+
     Song makeSong (const SongSpec& spec)
     {
         Song song;
         const double sr = spec.sampleRate;
-        const double beat = 60.0 / spec.bpm;
-        const double total = spec.leadIn + static_cast<double> (spec.bars.size()) * spec.beatsPerBar * beat + 1.0;
-        song.left.assign (static_cast<size_t> (total * sr), 0.0f);
+        const double nominal = 60.0 / spec.bpm;
+        const auto totalBeats = spec.bars.size() * static_cast<size_t> (spec.beatsPerBar);
+
+        // Pulsos (con el tempo que respira, si se pide)
+        std::vector<double> beatTimes;
+        double t0 = spec.leadIn;
+        for (size_t k = 0; k <= totalBeats; ++k)
+        {
+            beatTimes.push_back (t0);
+            const double cycle = 8.0 * spec.beatsPerBar;
+            t0 += nominal * (1.0 + spec.drift * std::sin (2.0 * std::numbers::pi * static_cast<double> (k) / cycle));
+        }
+        song.left.assign (static_cast<size_t> ((beatTimes.back() + 1.5) * sr), 0.0f);
+
         std::mt19937 rng (spec.seed);
         std::uniform_real_distribution<double> noise (-1.0, 1.0);
         std::uniform_int_distribution<int> pick (0, static_cast<int> (spec.melodyScale.size()) - 1);
 
         for (size_t bar = 0; bar < spec.bars.size(); ++bar)
         {
-            const double barStart = spec.leadIn + static_cast<double> (bar) * spec.beatsPerBar * beat;
-            song.downbeats.push_back (barStart);
+            const size_t barBeat = bar * static_cast<size_t> (spec.beatsPerBar);
+            song.downbeats.push_back (beatTimes[barBeat]);
             const auto& chords = spec.bars[bar];
             const int beatsPerChord = spec.beatsPerBar / static_cast<int> (chords.size());
+            const bool drumsHere = spec.drums && static_cast<int> (bar) >= spec.barsWithoutDrums;
             for (int b = 0; b < spec.beatsPerBar; ++b)
             {
-                const double t = barStart + b * beat;
+                const size_t k = barBeat + static_cast<size_t> (b);
+                const double t = beatTimes[k];
+                const double beat = beatTimes[k + 1] - t;
                 song.beats.push_back (t);
                 const auto& c = chords[static_cast<size_t> (std::min<int> (b / beatsPerChord, static_cast<int> (chords.size()) - 1))];
+                const int bassNote = c.bass >= 0 ? c.bass : c.root;
                 if (b % beatsPerChord == 0)
                 {
                     ChordSpan span;
                     span.start = t;
-                    span.end = t + beatsPerChord * beat;
+                    span.end = beatTimes[k + static_cast<size_t> (beatsPerChord)];
                     span.chord.none = false;
                     span.chord.root = c.root;
                     span.chord.quality = c.quality;
+                    span.chord.bass = c.bass;
                     song.truth.push_back (span);
                 }
-                // Acompañamiento: el acorde en cada pulso (Do4..Si4)
-                for (int interval : chordIntervals (c.quality))
-                    addTone (song.left, sr, t, beat, hz (60 + (c.root + interval) % 12, spec.tuningCents), 0.06, 6, 3.0);
+                const double eighth = spec.swing * beat;            // dónde cae la corchea par
+                // Acompañamiento (Do4..Si4)
+                switch (spec.accompaniment)
+                {
+                    case Accompaniment::block:
+                        for (int interval : chordIntervals (c.quality))
+                            addTone (song.left, sr, t, beat, hz (60 + (c.root + interval) % 12, spec.tuningCents), 0.06, 6, 3.0);
+                        break;
+                    case Accompaniment::arpeggio:
+                    {
+                        const auto& iv = chordIntervals (c.quality);
+                        for (int e = 0; e < 2; ++e)
+                        {
+                            const int interval = iv[static_cast<size_t> ((2 * b + e) % static_cast<int> (iv.size()))];
+                            addTone (song.left, sr, t + e * eighth, e == 0 ? eighth : beat - eighth,
+                                     hz (60 + (c.root + interval) % 12, spec.tuningCents), 0.09, 6, 2.0);
+                        }
+                        break;
+                    }
+                    case Accompaniment::pad:
+                        if (b % beatsPerChord == 0)
+                            for (int interval : chordIntervals (c.quality))
+                                addTone (song.left, sr, t, beatsPerChord * beat, hz (60 + (c.root + interval) % 12, spec.tuningCents), 0.05, 5, 0.3);
+                        break;
+                    case Accompaniment::power:
+                        // Quinta sin tercera, distorsionada, en corcheas; la tercera la da un teclado suave
+                        for (int e = 0; e < 2; ++e)
+                        {
+                            const double at = t + e * eighth;
+                            const double len = e == 0 ? eighth : beat - eighth;
+                            addDistorted (song.left, sr, at, len, hz (48 + c.root, spec.tuningCents), 0.05);
+                            addDistorted (song.left, sr, at, len, hz (55 + c.root, spec.tuningCents), 0.04);
+                        }
+                        if (b % beatsPerChord == 0)
+                            for (int interval : chordIntervals (c.quality))
+                                addTone (song.left, sr, t, beatsPerChord * beat, hz (72 + (c.root + interval) % 12, spec.tuningCents), 0.015, 4, 0.5);
+                        break;
+                }
                 // Bajo en el 1 y el 3 (o en el 1 en 3/4)
                 if (b == 0 || (spec.beatsPerBar == 4 && b == 2))
-                    addTone (song.left, sr, t, 2.0 * beat, hz (36 + c.root, spec.tuningCents), 0.18, 8, 2.0);
+                    addTone (song.left, sr, t, 2.0 * beat, hz (36 + bassNote, spec.tuningCents), 0.18, 8, 2.0);
                 // Melodía: notas de la escala (no siempre del acorde) en corcheas
                 for (int e = 0; e < 2; ++e)
                 {
                     const int degree = spec.melodyScale[static_cast<size_t> (pick (rng))];
-                    addTone (song.left, sr, t + e * beat / 2, beat / 2, hz (72 + (spec.melodyTonic + degree) % 12, spec.tuningCents), 0.04, 4, 4.0);
+                    addTone (song.left, sr, t + e * eighth, e == 0 ? eighth : beat - eighth,
+                             hz (72 + (spec.melodyTonic + degree) % 12, spec.tuningCents), 0.04 * spec.melodyGain, 4, 4.0);
                 }
+                if (! drumsHere)
+                    continue;
                 // Batería: bombo en el 1 (y 3), caja en 2 y 4, charles en corcheas
                 const auto at = static_cast<size_t> (t * sr);
                 const bool kick = b == 0 || (spec.beatsPerBar == 4 && b == 2);
@@ -119,7 +199,7 @@ namespace
                 }
                 for (int e = 0; e < 2; ++e)
                 {
-                    const auto h = static_cast<size_t> ((t + e * beat / 2) * sr);
+                    const auto h = static_cast<size_t> ((t + e * eighth) * sr);
                     for (size_t i = 0; i < static_cast<size_t> (0.04 * sr) && h + i < song.left.size(); ++i)
                     {
                         const double s = static_cast<double> (i) / sr;
@@ -507,4 +587,142 @@ TEST_CASE ("Análisis: silencio, ruido, audio muy corto y cancelación")
     int calls = 0;
     const auto d = analyseSong (nc, 1, noise.size(), sr, {}, [&calls] (double) { return ++calls < 3; });
     CHECK (! d.valid);
+}
+
+
+TEST_CASE ("Análisis: casos difíciles (sin batería, tempo que respira, quintas distorsionadas, blues, inversiones)")
+{
+    struct Case
+    {
+        const char* name;
+        SongSpec spec;
+        Key key;
+        double minChords;          // fundamental y tipo
+        bool tempoOrOctave;        // tempo correcto o al doble (las baladas lentas son ambiguas)
+    };
+    std::vector<Case> cases;
+    auto base = [] (double bpm, unsigned seed) { SongSpec s; s.bpm = bpm; s.seed = seed; return s; };
+    {
+        auto s = base (72.0, 21);
+        s.drums = false;
+        s.accompaniment = Accompaniment::arpeggio;
+        s.bars = repeat ({ { { 0, Q::major } }, { { 9, Q::minor } }, { { 5, Q::major } }, { { 7, Q::major } } }, 4);
+        cases.push_back ({ "balada sin batería, arpegios, 72 BPM", s, { 0, false }, 0.9, true });
+    }
+    {
+        auto s = base (84.0, 22);
+        s.drums = false;
+        s.accompaniment = Accompaniment::pad;
+        s.melodyGain = 3.0;
+        s.melodyTonic = 9;
+        s.melodyScale = { 0, 2, 3, 5, 7, 8, 11 };
+        s.bars = repeat ({ { { 9, Q::minor } }, { { 2, Q::minor } }, { { 4, Q::dominant7 } }, { { 9, Q::minor } } }, 4);
+        cases.push_back ({ "acordes tenidos y voz tres veces más fuerte, Lam", s, { 9, true }, 0.9, true });
+    }
+    {
+        auto s = base (118.0, 23);
+        s.drift = 0.04;
+        s.melodyTonic = 2;
+        s.bars = repeat ({ { { 2, Q::major } }, { { 7, Q::major } }, { { 11, Q::minor } }, { { 9, Q::major } } }, 6);
+        cases.push_back ({ "tempo que respira ±4 %, Re mayor", s, { 2, false }, 0.95, false });
+    }
+    {
+        auto s = base (128.0, 24);
+        s.accompaniment = Accompaniment::power;
+        s.melodyTonic = 4;
+        s.melodyScale = { 0, 2, 3, 5, 7, 8, 10 };
+        s.bars = repeat ({ { { 4, Q::minor } }, { { 0, Q::major } }, { { 9, Q::minor } }, { { 11, Q::dominant7 } } }, 4);
+        cases.push_back ({ "rock con quintas distorsionadas, Mim", s, { 4, true }, 0.7, false });   // la saturación pone terceras mayores
+    }
+    {
+        auto s = base (96.0, 25);
+        s.swing = 0.66;
+        s.melodyTonic = 7;
+        s.melodyScale = { 0, 3, 5, 6, 7, 10 };
+        s.bars = repeat ({ { { 7, Q::dominant7 } }, { { 0, Q::dominant7 } }, { { 7, Q::dominant7 } }, { { 2, Q::dominant7 } } }, 4);
+        cases.push_back ({ "shuffle de blues con séptimas, Sol", s, { 7, false }, 0.95, false });
+    }
+    {
+        auto s = base (100.0, 26);
+        s.barsWithoutDrums = 4;
+        s.bars = repeat ({ { { 0, Q::major } }, { { 7, Q::major, 11 } }, { { 9, Q::minor } }, { { 5, Q::major, 9 } } }, 4);
+        cases.push_back ({ "introducción sin batería e inversiones (Sol/Si, Fa/La)", s, { 0, false }, 0.9, false });
+    }
+    {
+        auto s = base (140.0, 27);
+        s.melodyTonic = 7;
+        s.melodyScale = { 0, 2, 4, 5, 7, 9, 10 };
+        s.bars = repeat ({ { { 7, Q::major } }, { { 5, Q::major } }, { { 0, Q::major } }, { { 7, Q::major } } }, 4);
+        cases.push_back ({ "mixolidio (Sol Fa Do Sol), 140 BPM", s, { 7, false }, 0.95, false });
+    }
+
+    for (const auto& c : cases)
+    {
+        const auto song = makeSong (c.spec);
+        const auto a = analyse (song, c.spec.sampleRate);
+        const double ratio = a.bpm / c.spec.bpm;
+        const double chords = chordAccuracy (song.truth, a.chords, false);
+        std::cout << "    " << c.name << ": tempo " << a.bpm << ", pulsos " << beatHitRate (song.beats, a.beats) * 100.0
+                  << " %, tonalidad " << keyName (a.key.key) << ", acordes " << chords * 100.0 << " %\n";
+        CHECK (a.valid);
+        if (c.tempoOrOctave)
+            CHECK (std::abs (ratio - 1.0) < 0.02 || std::abs (ratio - 2.0) < 0.04);
+        else
+            CHECK (std::abs (ratio - 1.0) < 0.02);
+        CHECK (beatHitRate (song.beats, a.beats) > 0.95);
+        CHECK (a.key.key == c.key);
+        CHECK (chords > c.minChords);
+    }
+
+    // Las inversiones se nombran con su bajo
+    SongSpec inv;
+    inv.bpm = 100.0;
+    inv.seed = 26;
+    inv.bars = repeat ({ { { 0, Q::major } }, { { 7, Q::major, 11 } }, { { 9, Q::minor } }, { { 5, Q::major, 9 } } }, 4);
+    const auto invSong = makeSong (inv);
+    const auto ia = analyse (invSong, inv.sampleRate);
+    int slashG = 0, slashF = 0;
+    for (const auto& span : ia.chords)
+    {
+        slashG += span.chord.root == 7 && span.chord.bass == 11 ? 1 : 0;
+        slashF += span.chord.root == 5 && span.chord.bass == 9 ? 1 : 0;
+    }
+    CHECK (slashG >= 3);
+    CHECK (slashF >= 3);
+}
+
+
+TEST_CASE ("Pulsos: posición en pulsos y alinear dos canciones (también al doble o a la mitad)")
+{
+    std::vector<double> other, own, half;
+    for (int k = 0; k < 64; ++k)
+    {
+        other.push_back (0.3 + 0.5 * k);       // 120 BPM
+        own.push_back (0.1 + 0.5 * k);         // 120 BPM, otra fase
+        half.push_back (0.2 + 1.0 * k);        // 60 BPM: un pulso cada dos de la otra
+    }
+    CHECK_NEAR (beatIndexAt (other, 0.3), 0.0, 1e-12);
+    CHECK_NEAR (beatIndexAt (other, 1.55), 2.5, 1e-12);
+    CHECK_NEAR (beatIndexAt (other, 0.05), -0.5, 1e-12);       // antes de la rejilla, con su periodo
+    CHECK_NEAR (beatTimeAt (other, 2.5), 1.55, 1e-12);
+    CHECK_NEAR (beatTimeAt (other, beatIndexAt (other, 40.0)), 40.0, 1e-9);
+
+    // Misma velocidad: la otra va a un cuarto de pulso (10,425 s); la propia se mueve lo mínimo
+    const double aligned = phaseAlignedPosition (other, 10.425, own, 5.0, 1.0);
+    CHECK_NEAR (beatIndexAt (own, aligned) - std::floor (beatIndexAt (own, aligned)), 0.25, 1e-9);
+    CHECK (std::abs (aligned - 5.0) <= 0.25 + 1e-9);
+
+    // La propia a la mitad: un pulso suyo son dos de la otra. La fase sale de los pulsos de la otra
+    // contados de dos en dos (pulso 20,25 de la otra -> 10,125 propios)
+    const double h = phaseAlignedPosition (other, beatTimeAt (other, 20.25), half, 7.0, 0.5);
+    const double hi = beatIndexAt (half, h);
+    CHECK_NEAR (hi - std::floor (hi), 0.125, 1e-9);
+    CHECK (std::abs (h - 7.0) <= 0.5 + 1e-9);
+    // Y al revés: la propia al doble (dos pulsos por cada uno de la otra)
+    const double d = phaseAlignedPosition (half, beatTimeAt (half, 3.3), other, 12.0, 2.0);
+    const double di = beatIndexAt (other, d);
+    CHECK_NEAR (di - std::floor (di), 0.6, 1e-9);
+
+    // Sin rejilla: no se mueve
+    CHECK_NEAR (phaseAlignedPosition ({}, 1.0, own, 3.0, 1.0), 3.0, 1e-12);
 }

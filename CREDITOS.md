@@ -1,5 +1,7 @@
 # Créditos y agradecimientos
 
+[English](CREDITS.md) · **Español**
+
 AudioMasterTool existe gracias a mucha gente que ha publicado su trabajo para que otros puedan usarlo. Esta página reconoce a todos: quién hizo cada parte, de dónde viene y con qué licencia se usa. Los textos completos de las licencias van junto al programa en `LICENCIAS-TERCEROS.txt` (se genera al compilar).
 
 ## El proyecto
@@ -103,6 +105,7 @@ El código de AudioMasterTool es propio, pero se apoya en trabajos publicados po
 - **Tempo y pulsos**: seguimiento de pulsos por programación dinámica de Daniel P. W. Ellis, tal como lo implementa librosa.
 - **Tonalidad**: perfiles de Carol L. Krumhansl y Edward J. Kessler.
 - **Transcripción**: decodificación de notas portada de la implementación de referencia de Basic Pitch (Spotify).
+- **Transcripción de batería**: factorización no negativa semiadaptativa (NMF) de Christian Dittmar y Daniel Gärtner (2014).
 - **Reverb**: estructura del Freeverb de Jezar at Dreampoint (dominio público).
 - **Filtros de cruce**: Linkwitz-Riley (Siegfried Linkwitz y Russ Riley).
 - **Reducción de ruido**: filtrado de Wiener con perfil de ruido.

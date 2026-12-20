@@ -1,4 +1,5 @@
 #include "ui/Help.h"
+#include "i18n/I18n.h"
 
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Drawing.h"
@@ -86,7 +87,7 @@ namespace amt::ui
             s.append (text, makeFont (13.5f), Colours::text);
         }
         if (sticky)
-            s.append (juce::String::fromUTF8 ("\n\nAyuda fija: F1 o Esc para quitarla"), makeFont (11.5f), Colours::textDim);
+            s.append (juce::String::fromUTF8 (amt::i18n::tr ("\n\nAyuda fija: F1 o Esc para quitarla")), makeFont (11.5f), Colours::textDim);
         juce::TextLayout layout;
         layout.createLayout (s, width);
         return layout;

@@ -1,5 +1,7 @@
 #include "dsp/BeatTracker.h"
 
+#include "dsp/TempoEstimator.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -192,11 +194,83 @@ namespace amt::dsp
         return out;
     }
 
+    double beatIndexAt (const std::vector<double>& beats, double seconds) noexcept
+    {
+        const size_t n = beats.size();
+        if (n < 2)
+            return 0.0;
+        if (seconds <= beats.front())
+            return (seconds - beats.front()) / std::max (1.0e-6, beats[1] - beats[0]);
+        if (seconds >= beats.back())
+            return static_cast<double> (n - 1) + (seconds - beats.back()) / std::max (1.0e-6, beats[n - 1] - beats[n - 2]);
+        const auto k = static_cast<size_t> (std::upper_bound (beats.begin(), beats.end(), seconds) - beats.begin()) - 1;
+        return static_cast<double> (k) + (seconds - beats[k]) / std::max (1.0e-6, beats[k + 1] - beats[k]);
+    }
+
+    double beatTimeAt (const std::vector<double>& beats, double index) noexcept
+    {
+        const size_t n = beats.size();
+        if (n < 2)
+            return n == 1 ? beats.front() : 0.0;
+        if (index <= 0.0)
+            return beats.front() + index * (beats[1] - beats[0]);
+        if (index >= static_cast<double> (n - 1))
+            return beats.back() + (index - static_cast<double> (n - 1)) * (beats[n - 1] - beats[n - 2]);
+        const auto k = static_cast<size_t> (index);
+        return beats[k] + (index - static_cast<double> (k)) * (beats[k + 1] - beats[k]);
+    }
+
+    double phaseAlignedPosition (const std::vector<double>& otherBeats, double otherPosition,
+                                 const std::vector<double>& ownBeats, double ownPosition, double ownBeatsPerOtherBeat)
+    {
+        if (otherBeats.size() < 2 || ownBeats.size() < 2 || ! (ownBeatsPerOtherBeat > 0.0))
+            return ownPosition;
+        // Fase que debe tener la canción propia: lo que lleva sonado la otra, en pulsos propios
+        const double otherIndex = beatIndexAt (otherBeats, otherPosition);
+        const double scaled = otherIndex * ownBeatsPerOtherBeat;
+        const double phase = scaled - std::floor (scaled);
+        const double ownIndex = beatIndexAt (ownBeats, ownPosition);
+        const double base = std::floor (ownIndex);
+        double best = ownPosition, bestDistance = 1.0e300;
+        for (double k : { base - 1.0, base, base + 1.0 })
+        {
+            const double t = beatTimeAt (ownBeats, k + phase);
+            if (std::abs (t - ownPosition) < bestDistance)
+            {
+                bestDistance = std::abs (t - ownPosition);
+                best = t;
+            }
+        }
+        return best;
+    }
+
+    BeatGrid detectBeats (const float* mono, std::size_t length, double sampleRate)
+    {
+        BeatGrid grid;
+        if (mono == nullptr || length == 0 || sampleRate <= 0.0)
+            return grid;
+        double fps = 0.0;
+        const auto envelope = onsetEnvelope (mono, length, sampleRate, fps);
+        const auto tempo = estimateTempoFromEnvelope (envelope, fps);
+        if (tempo.bpm <= 0.0)
+            return grid;
+        const auto tracked = trackBeats (envelope, fps, tempo.bpm);
+        if (tracked.size() < 4)
+            return grid;
+        grid.bpm = beatsTempo (tracked);
+        grid.confidence = tempo.confidence;
+        grid.beats = extendBeatGrid (tracked, static_cast<double> (length) / sampleRate);
+        return grid;
+    }
+
     std::vector<double> rescaleBeats (const std::vector<double>& beats, double factor, int phase)
     {
-        if (beats.size() < 2)
-            return beats;
         std::vector<double> out;
+        if (beats.size() < 2)
+        {
+            out.assign (beats.begin(), beats.end());
+            return out;
+        }
         if (std::abs (factor - 2.0) < 1e-9)
         {
             for (size_t i = 0; i + 1 < beats.size(); ++i)

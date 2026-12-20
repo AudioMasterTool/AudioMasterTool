@@ -1,4 +1,5 @@
 #include "library/DownloadManager.h"
+#include "i18n/I18n.h"
 
 #include "core/Paths.h"
 #include "library/OnlineSearch.h"
@@ -13,7 +14,9 @@ namespace amt::library
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
+        /** Datos del catálogo (rutas, direcciones, nombres): sin traducir. */
+        juce::String raw (const std::string& text) { return juce::String::fromUTF8 (text.c_str()); }
         juce::String u (const std::string& text) { return juce::String::fromUTF8 (text.c_str()); }
 
         const char* const markerName = ".amt-contenido.xml";
@@ -137,7 +140,7 @@ namespace amt::library
 
     juce::File DownloadManager::installFolder (const ContentItem& item)
     {
-        return (item.kind == ContentKind::pluginArchive ? pluginRoot() : contentRoot()).getChildFile (u (item.id));
+        return (item.kind == ContentKind::pluginArchive ? pluginRoot() : contentRoot()).getChildFile (raw (item.id));
     }
 
     const ContentItem* DownloadManager::contentForFile (const juce::File& file)
@@ -385,8 +388,8 @@ namespace amt::library
 
         const auto downloads = contentRoot().getChildFile (".descargas");
         downloads.createDirectory();
-        const auto downloaded = downloads.getChildFile (u (item.id) + ".part");
-        const auto staging = parent.getChildFile (u (item.id) + ".instalando");
+        const auto downloaded = downloads.getChildFile (raw (item.id) + ".part");
+        const auto staging = parent.getChildFile (raw (item.id) + ".instalando");
 
         auto cleanUp = [&]
         {
@@ -450,7 +453,7 @@ namespace amt::library
                                  .withStatusCode (&statusCode)
                                  .withResponseHeaders (&headers);
 
-        auto stream = juce::URL (u (item.url)).createInputStream (options);
+        auto stream = juce::URL (raw (item.url)).createInputStream (options);
         if (stream == nullptr)
             return u ("No se pudo conectar. Comprueba la conexión a Internet.");
         if (statusCode != 200)
@@ -547,7 +550,7 @@ namespace amt::library
 
         if (item.kind == ContentKind::soundFontFile)
         {
-            const auto name = juce::File::createLegalFileName (u (item.fileName));
+            const auto name = juce::File::createLegalFileName (raw (item.fileName));
             return downloaded.copyFileTo (staging.getChildFile (name)) ? juce::String()
                                                                        : u ("No se pudo copiar el archivo descargado.");
         }
@@ -567,7 +570,7 @@ namespace amt::library
             if (relative.empty())
                 continue;
 
-            const auto target = staging.getChildFile (u (relative));
+            const auto target = staging.getChildFile (raw (relative));
             if (! target.isAChildOf (staging))
                 continue;   // nunca fuera de la carpeta de instalación
 
@@ -651,37 +654,37 @@ namespace amt::library
     void DownloadManager::writeLicence (const ContentItem& item, const juce::File& folder)
     {
         juce::String text;
-        text << u (item.name) << "\n"
-             << u ("Autor: ") << u (item.author) << "\n"
-             << u ("Licencia: ") << u (item.license) << "  (" << u (item.licenseUrl) << ")\n"
+        text << raw (item.name) << "\n"
+             << u ("Autor: ") << raw (item.author) << "\n"
+             << u ("Licencia: ") << raw (item.license) << "  (" << raw (item.licenseUrl) << ")\n"
              << u ("Uso: ") << u (licenseUseLabel (item.use)) << u (". ") << u (licenseUseExplanation (item.use)) << "\n";
         if (! item.licenseNotes.empty())
-            text << u ("Condiciones: ") << u (item.licenseNotes) << "\n";
+            text << u ("Condiciones: ") << raw (item.licenseNotes) << "\n";
         if (item.use == LicenseUse::attribution || item.use == LicenseUse::conditions)
             text << u ("Atribución: ") << u (attributionText (item)) << "\n";
-        text << u ("Origen: ") << u (item.homepage) << "\n"
-             << u ("Descargado de: ") << u (item.url) << "\n"
+        text << u ("Origen: ") << raw (item.homepage) << "\n"
+             << u ("Descargado de: ") << raw (item.url) << "\n"
              << u ("Esto es una guía; el texto completo de la licencia es el que vale.") << "\n";
         folder.getChildFile ("LICENCIA.txt").replaceWithText (text, false, false, "\r\n");
 
         juce::XmlElement marker ("AMTCONTENT");
-        marker.setAttribute ("id", u (item.id));
-        marker.setAttribute ("name", u (item.name));
-        marker.setAttribute ("license", u (item.license));
+        marker.setAttribute ("id", raw (item.id));
+        marker.setAttribute ("name", raw (item.name));
+        marker.setAttribute ("license", raw (item.license));
         marker.setAttribute ("use", u (licenseUseLabel (item.use)));
-        marker.setAttribute ("url", u (item.url));
+        marker.setAttribute ("url", raw (item.url));
         marker.setAttribute ("installed", juce::Time::getCurrentTime().toISO8601 (true));
         marker.setAttribute ("useCode", static_cast<int> (item.use));
         marker.setAttribute ("kind", static_cast<int> (item.kind));
-        marker.setAttribute ("category", u (item.category));
-        marker.setAttribute ("description", u (item.description));
-        marker.setAttribute ("author", u (item.author));
-        marker.setAttribute ("licenseUrl", u (item.licenseUrl));
-        marker.setAttribute ("notes", u (item.licenseNotes));
-        marker.setAttribute ("homepage", u (item.homepage));
-        marker.setAttribute ("repository", u (item.repository));
-        marker.setAttribute ("branch", u (item.branch));
-        marker.setAttribute ("commit", u (item.commit));
+        marker.setAttribute ("category", raw (item.category));
+        marker.setAttribute ("description", raw (item.description));
+        marker.setAttribute ("author", raw (item.author));
+        marker.setAttribute ("licenseUrl", raw (item.licenseUrl));
+        marker.setAttribute ("notes", raw (item.licenseNotes));
+        marker.setAttribute ("homepage", raw (item.homepage));
+        marker.setAttribute ("repository", raw (item.repository));
+        marker.setAttribute ("branch", raw (item.branch));
+        marker.setAttribute ("commit", raw (item.commit));
         marker.setAttribute ("fromSearch", item.fromSearch);
         marker.setAttribute ("bytes", juce::String (static_cast<juce::int64> (item.approxBytes)));
         marker.writeTo (folder.getChildFile (markerName));

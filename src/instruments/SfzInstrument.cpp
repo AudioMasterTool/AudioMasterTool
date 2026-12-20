@@ -1,4 +1,5 @@
 #include "instruments/Instrument.h"
+#include "i18n/I18n.h"
 
 #include <sfizz.hpp>
 
@@ -16,13 +17,13 @@ namespace amt::instruments
                 // sfizz trabaja con rutas UTF-8 (también en Windows).
                 if (! synth.loadSfzFile (file.getFullPathName().toStdString()))
                 {
-                    error = juce::String::fromUTF8 ("No se pudo leer el archivo SFZ.");
+                    error = juce::String::fromUTF8 (amt::i18n::tr ("No se pudo leer el archivo SFZ."));
                     return false;
                 }
 
                 if (synth.getNumRegions() <= 0)
                 {
-                    error = juce::String::fromUTF8 ("El archivo SFZ no contiene ninguna región con sonido.");
+                    error = juce::String::fromUTF8 (amt::i18n::tr ("El archivo SFZ no contiene ninguna región con sonido."));
                     return false;
                 }
 
@@ -80,7 +81,7 @@ namespace amt::instruments
     {
         if (! file.existsAsFile())
         {
-            error = "No existe el archivo " + file.getFullPathName();
+            error = juce::String::fromUTF8 (amt::i18n::tr ("No existe el archivo ")) + file.getFullPathName();
             return nullptr;
         }
 

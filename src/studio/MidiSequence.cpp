@@ -1,4 +1,5 @@
 #include "studio/MidiSequence.h"
+#include "i18n/I18n.h"
 
 #include "score/MidiFile.h"
 
@@ -410,14 +411,14 @@ namespace amt::studio
                     ++drums;
                 if (out.notes.size() > maxNotes)
                 {
-                    error = "El archivo tiene demasiadas notas.";
+                    error = amt::i18n::tr (std::string ("El archivo tiene demasiadas notas."));
                     out = {};
                     return false;
                 }
             }
         if (out.notes.empty())
         {
-            error = "El archivo MIDI no tiene notas.";
+            error = amt::i18n::tr (std::string ("El archivo MIDI no tiene notas."));
             return false;
         }
         out.length = toSeconds (std::max (lastTick, lastEventTick (data, size)));

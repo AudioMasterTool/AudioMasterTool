@@ -1,4 +1,5 @@
 #include "score/ScorePlayer.h"
+#include "i18n/I18n.h"
 
 #include <algorithm>
 #include <cmath>
@@ -8,7 +9,7 @@ namespace amt::score
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
         constexpr double notHeld = -1.0e9;
         constexpr double clickSeconds = 0.03;
     }

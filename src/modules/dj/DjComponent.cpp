@@ -1,7 +1,9 @@
 #include "modules/dj/DjComponent.h"
+#include "i18n/I18n.h"
 
 #include "core/Paths.h"
 #include "dsp/Loudness.h"
+#include "dsp/BeatTracker.h"
 #include "dsp/SongAnalysis.h"
 #include "dsp/fx/Effect.h"
 #include "practice/TrackLoader.h"
@@ -16,7 +18,7 @@ namespace amt::modules
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         namespace Keys
         {
@@ -133,7 +135,7 @@ namespace amt::modules
         {
         public:
             PolishJob (juce::File in, juce::File out, double lufs, std::function<void (juce::String)> f)
-                : juce::ThreadWithProgressWindow (juce::String::fromUTF8 ("Puliendo la grabación..."), true, true),
+                : juce::ThreadWithProgressWindow (juce::String::fromUTF8 (amt::i18n::tr ("Puliendo la grabación...")), true, true),
                   source (std::move (in)), target (std::move (out)), targetLufs (lufs), done (std::move (f)) {}
 
             void run() override { error = polish(); }
@@ -141,7 +143,7 @@ namespace amt::modules
             void threadComplete (bool cancelled) override
             {
                 if (cancelled && error.isEmpty())
-                    error = juce::String::fromUTF8 ("Cancelado.");
+                    error = juce::String::fromUTF8 (amt::i18n::tr ("Cancelado."));
                 if (error.isNotEmpty())
                     target.deleteFile();
                 if (done)
@@ -156,16 +158,16 @@ namespace amt::modules
                 formats.registerBasicFormats();
                 std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (source));
                 if (reader == nullptr)
-                    return juce::String::fromUTF8 ("No se puede leer ") + source.getFileName();
+                    return juce::String::fromUTF8 (amt::i18n::tr ("No se puede leer ")) + source.getFileName();
                 const auto total = reader->lengthInSamples;
                 const double sr = reader->sampleRate;
                 if (total <= 0 || sr <= 0.0)
-                    return juce::String::fromUTF8 ("La grabación está vacía.");
+                    return juce::String::fromUTF8 (amt::i18n::tr ("La grabación está vacía."));
                 constexpr int block = 8192;
                 juce::AudioBuffer<float> buffer (2, block);
 
                 // 1) Medir
-                setStatusMessage (juce::String::fromUTF8 ("Midiendo la sonoridad..."));
+                setStatusMessage (juce::String::fromUTF8 (amt::i18n::tr ("Midiendo la sonoridad...")));
                 dsp::LoudnessMeter meter;
                 meter.prepare (sr);
                 for (juce::int64 pos = 0; pos < total; pos += block)
@@ -175,18 +177,18 @@ namespace amt::modules
                     meter.process (buffer.getReadPointer (0), buffer.getReadPointer (1), n);
                     setProgress (0.4 * static_cast<double> (pos + n) / static_cast<double> (total));
                     if (threadShouldExit())
-                        return juce::String::fromUTF8 ("Cancelado.");
+                        return juce::String::fromUTF8 (amt::i18n::tr ("Cancelado."));
                 }
                 const double before = meter.integratedLufs();
                 if (before <= dsp::LoudnessMeter::silence + 1.0)
-                    return juce::String::fromUTF8 ("La grabación está en silencio.");
+                    return juce::String::fromUTF8 (amt::i18n::tr ("La grabación está en silencio."));
                 double gainDb = juce::jlimit (-30.0, 24.0, targetLufs - before);
 
                 // 2) Ganancia + limitador. El limitador mira las muestras; entre muestras la señal puede
                 // subir algo más (pico real). Si el pico real pasa de -1 dB, se repite con el techo más bajo.
                 auto limiter = dsp::fx::createEffect ("limiter");
                 if (limiter == nullptr)
-                    return juce::String::fromUTF8 ("Falta el limitador.");
+                    return juce::String::fromUTF8 (amt::i18n::tr ("Falta el limitador."));
                 // -1 dBTP con un pequeño margen (cada plataforma mide el pico real con su propio filtro)
                 constexpr double truePeakCeiling = -1.2;
                 double ceiling = truePeakCeiling;
@@ -195,8 +197,8 @@ namespace amt::modules
                 for (int attempt = 0; attempt < 4; ++attempt)
                 {
                     const auto gain = static_cast<float> (std::pow (10.0, gainDb / 20.0));
-                    setStatusMessage (attempt == 0 ? juce::String::fromUTF8 ("Aplicando volumen y limitador...")
-                                                   : juce::String::fromUTF8 ("Ajustando el pico real..."));
+                    setStatusMessage (attempt == 0 ? juce::String::fromUTF8 (amt::i18n::tr ("Aplicando volumen y limitador..."))
+                                                   : juce::String::fromUTF8 (amt::i18n::tr ("Ajustando el pico real...")));
                     limiter->setParam (limiter->paramIndex ("gain"), 0.0f);
                     limiter->setParam (limiter->paramIndex ("ceiling"), static_cast<float> (ceiling));
                     limiter->prepare (sr, block);
@@ -206,11 +208,11 @@ namespace amt::modules
                     target.deleteFile();
                     std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (target);
                     if (auto* fos = dynamic_cast<juce::FileOutputStream*> (stream.get()); fos == nullptr || fos->failedToOpen())
-                        return juce::String::fromUTF8 ("No se puede escribir en ") + target.getFullPathName();
+                        return juce::String::fromUTF8 (amt::i18n::tr ("No se puede escribir en ")) + target.getFullPathName();
                     juce::WavAudioFormat wav;
                     writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (sr).withNumChannels (2).withBitsPerSample (24));
                     if (writer == nullptr)
-                        return juce::String::fromUTF8 ("No se puede crear el WAV.");
+                        return juce::String::fromUTF8 (amt::i18n::tr ("No se puede crear el WAV."));
 
                     after.prepare (sr);
                     after.setTruePeakEnabled (true);
@@ -232,11 +234,11 @@ namespace amt::modules
                             after.process (buffer.getReadPointer (0, drop), buffer.getReadPointer (1, drop), n - drop);
                             const float* data[2] = { buffer.getReadPointer (0, drop), buffer.getReadPointer (1, drop) };
                             if (! writer->writeFromFloatArrays (data, 2, n - drop))
-                                return juce::String::fromUTF8 ("Error al escribir (¿disco lleno?).");
+                                return juce::String::fromUTF8 (amt::i18n::tr ("Error al escribir (¿disco lleno?)."));
                         }
                         setProgress (std::min (0.99, base + (attempt == 0 ? 0.6 : 0.15) * static_cast<double> (pos + n) / static_cast<double> (total + latency)));
                         if (threadShouldExit())
-                            return juce::String::fromUTF8 ("Cancelado.");
+                            return juce::String::fromUTF8 (amt::i18n::tr ("Cancelado."));
                     }
                     // Se repite si el pico real pasa del techo o si el limitador ha bajado la sonoridad
                     const double peak = after.truePeakDb(), loud = after.integratedLufs();
@@ -251,8 +253,8 @@ namespace amt::modules
                 }
                 writer.reset();
                 auto num = [] (double v) { return juce::String (v, 1).replaceCharacter ('.', ','); };
-                summary = juce::String::fromUTF8 ("Guardada: ") + target.getFileName() + juce::String::fromUTF8 (" · sonoridad ")
-                          + num (before) + " → " + num (after.integratedLufs()) + juce::String::fromUTF8 (" LUFS · pico real ")
+                summary = juce::String::fromUTF8 (amt::i18n::tr ("Guardada: ")) + target.getFileName() + juce::String::fromUTF8 (amt::i18n::tr (" · sonoridad "))
+                          + num (before) + " → " + num (after.integratedLufs()) + juce::String::fromUTF8 (amt::i18n::tr (" LUFS · pico real "))
                           + num (after.truePeakDb()) + " dB";
                 return {};
             }
@@ -1270,7 +1272,7 @@ namespace amt::modules
                 owner.settings.setValue (Keys::cueMode, cueModeBox.getSelectedId());
                 owner.dj.setCueMode (cueModeBox.getSelectedId() == 2 ? dj::DjEngine::CueMode::split : dj::DjEngine::CueMode::outputs34);
             };
-            ui::setHelp (cueModeBox, u ("Auriculares\nCon una interfaz de 4 salidas, los auriculares van por la 3-4 (actívalas en «Ajustes de audio»). "
+            ui::setHelp (cueModeBox, u ("Auriculares\nCon una interfaz de 4 salidas, los auriculares van por la 3-4 (actívalas en «Ajustes»). "
                                         "Con una sola salida estéreo, «Dividido» manda la sala en mono por la izquierda y los auriculares por la derecha (con un cable divisor)."));
             cueModeBox.onChange();
             limiter.setButtonText (u ("Limitador"));
@@ -2097,6 +2099,10 @@ namespace amt::modules
                 {
                     info->bpm = result.bpm;
                     info->beats = result.beats;
+                    // La mesa cuenta los compases de 4 en 4 desde el primer pulso de la rejilla: que sea un "1"
+                    if (result.meter.beatsPerBar == 4 && result.meter.downbeat > 0
+                        && info->beats.size() > static_cast<size_t> (result.meter.downbeat) + 8)
+                        info->beats.erase (info->beats.begin(), info->beats.begin() + result.meter.downbeat);
                     fitBeatGrid (info->beats, info->bpm);
                     info->key = juce::String::fromUTF8 (dsp::keyName (result.key.key).c_str());
                     info->camelot = camelot (result.key.key.tonic, result.key.key.minor);
@@ -2140,7 +2146,7 @@ namespace amt::modules
         else
         {
             if (engine.getDeviceSampleRate() <= 0.0)
-                showMessage (u ("No hay dispositivo de audio activo. Elige uno en «Ajustes de audio»."));
+                showMessage (u ("No hay dispositivo de audio activo. Elige uno en «Ajustes»."));
             p.play();
             logTrack (deck);
         }
@@ -2231,22 +2237,15 @@ namespace amt::modules
         if (! matchTempo (deck, false))
             return false;
 
-        // Fase: este plato se coloca en el mismo punto del pulso que el otro
+        // Fase: este plato se coloca en el mismo punto del pulso que el otro (también si uno va al
+        // doble o a la mitad: entonces un pulso de uno son dos del otro)
         const auto& ob = them.info->beats;
         const auto& mb = me.info->beats;
-        if (ob.size() > 1 && mb.size() > 1)
+        if (ob.size() > 1 && mb.size() > 1 && currentBpm (other) > 0.0)
         {
-            const double otherPos = dj.player (other).getPosition();
-            const int oi = std::clamp (beatIndexAt (ob, otherPos), 0, static_cast<int> (ob.size()) - 2);
-            const double fraction = juce::jlimit (0.0, 1.0, (otherPos - ob[static_cast<size_t> (oi)])
-                                                                / (ob[static_cast<size_t> (oi) + 1] - ob[static_cast<size_t> (oi)]));
-            const double myPos = dj.player (deck).getPosition();
-            int mi = std::clamp (beatIndexAt (mb, myPos), 0, static_cast<int> (mb.size()) - 2);
-            const double period = mb[static_cast<size_t> (mi) + 1] - mb[static_cast<size_t> (mi)];
-            double aligned = mb[static_cast<size_t> (mi)] + fraction * period;
-            if (aligned - myPos > period * 0.5) aligned -= period;
-            if (myPos - aligned > period * 0.5) aligned += period;
-            dj.player (deck).seek (std::max (0.0, aligned));
+            const double aligned = dsp::phaseAlignedPosition (ob, dj.player (other).getPosition(), mb, dj.player (deck).getPosition(),
+                                                              currentBpm (deck) / currentBpm (other));
+            dj.player (deck).seek (juce::jlimit (0.0, me.info->duration, aligned));
         }
         showMessage (u ("Plato ") + juce::String::charToString (static_cast<juce::juce_wchar> ('A' + deck)) + u (" a ") + number (currentBpm (deck), 1)
                      + u (" BPM, con los pulsos alineados."));
@@ -2775,7 +2774,7 @@ namespace amt::modules
             {
                 cueWarned = true;
                 showMessage (u ("Aviso: los auriculares van por las salidas 3-4, pero solo hay ") + juce::String (outputs)
-                             + u (" salidas activas. Actívalas en «Ajustes de audio» o elige «Dividido» en «Opciones» del mezclador."));
+                             + u (" salidas activas. Actívalas en «Ajustes» o elige «Dividido» en «Opciones» del mezclador."));
             }
         }
         else
@@ -3397,11 +3396,13 @@ namespace amt::modules
                         ++i;
                     startIndex = i < static_cast<int> (tb.size()) ? i : 0.0;
                 }
-                double startAt = beatTime (tb, startIndex - wait);
+                // La espera va en pulsos del que suena; el que entra puede ir al doble o a la mitad
+                const double toWait = currentBpm (from) > 0.0 ? wait * currentBpm (to) / currentBpm (from) : wait;
+                double startAt = beatTime (tb, startIndex - toWait);
                 for (int guard = 0; startAt < 0.0 && guard < 64; ++guard)
                 {
                     startIndex += 4.0;
-                    startAt = beatTime (tb, startIndex - wait);
+                    startAt = beatTime (tb, startIndex - toWait);
                 }
                 ch[static_cast<size_t> (to)].fader.setValue (0.0, juce::sendNotificationSync);
                 tp.setLoop (0.0, 0.0, false);
@@ -3633,7 +3634,7 @@ namespace amt::modules
         if (p.getPosition() < 0.05 && st.cuePoint <= 0.05)
             p.seek (audioStart (*st.info));
         if (engine.getDeviceSampleRate() <= 0.0)
-            showMessage (u ("No hay dispositivo de audio activo. Elige uno en «Ajustes de audio»."));
+            showMessage (u ("No hay dispositivo de audio activo. Elige uno en «Ajustes»."));
         p.play();
         logTrack (deck);
         autoDjPlayed.addIfNotAlreadyThere (st.info->file.getFullPathName());

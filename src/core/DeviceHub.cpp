@@ -1,4 +1,5 @@
 #include "core/DeviceHub.h"
+#include "i18n/I18n.h"
 #include "dsp/NoteUtils.h"
 
 namespace amt
@@ -22,18 +23,18 @@ namespace amt
 
     juce::String describeMidiMessage (const juce::MidiMessage& m)
     {
-        const auto note = [] (int n) { return fromUtf8 (dsp::noteNameWithOctave (n, dsp::NoteNaming::Solfege)); };
-        const auto channel = m.getChannel() > 0 ? juce::String::fromUTF8 ("  ·  canal ") + juce::String (m.getChannel())
+        const auto note = [] (int n) { return fromUtf8 (dsp::noteNameWithOctave (n, dsp::defaultNaming())); };
+        const auto channel = m.getChannel() > 0 ? juce::String::fromUTF8 (amt::i18n::tr ("  ·  canal ")) + juce::String (m.getChannel())
                                                 : juce::String();
 
         if (m.isNoteOn())
-            return "Nota " + note (m.getNoteNumber()) + juce::String::fromUTF8 ("  ·  vel. ") + juce::String (m.getVelocity()) + channel;
+            return juce::String::fromUTF8 (amt::i18n::tr ("Nota ")) + note (m.getNoteNumber()) + juce::String::fromUTF8 (amt::i18n::tr ("  ·  vel. ")) + juce::String (m.getVelocity()) + channel;
         if (m.isNoteOff())
-            return "Suelta " + note (m.getNoteNumber()) + channel;
+            return juce::String::fromUTF8 (amt::i18n::tr ("Suelta ")) + note (m.getNoteNumber()) + channel;
         if (m.isSustainPedalOn())
-            return "Pedal de sustain pisado" + channel;
+            return juce::String::fromUTF8 (amt::i18n::tr ("Pedal de sustain pisado")) + channel;
         if (m.isSustainPedalOff())
-            return "Pedal de sustain soltado" + channel;
+            return juce::String::fromUTF8 (amt::i18n::tr ("Pedal de sustain soltado")) + channel;
 
         if (m.isController())
         {
@@ -41,10 +42,10 @@ namespace amt
             juce::String label;
             switch (cc)
             {
-                case 1:  label = juce::String::fromUTF8 ("Rueda de modulación"); break;
-                case 7:  label = "Volumen"; break;
-                case 10: label = "Panorama"; break;
-                case 11: label = juce::String::fromUTF8 ("Expresión"); break;
+                case 1:  label = juce::String::fromUTF8 (amt::i18n::tr ("Rueda de modulación")); break;
+                case 7:  label = juce::String::fromUTF8 (amt::i18n::tr ("Volumen")); break;
+                case 10: label = juce::String::fromUTF8 (amt::i18n::tr ("Panorama")); break;
+                case 11: label = juce::String::fromUTF8 (amt::i18n::tr ("Expresión")); break;
                 default: label = "Control " + juce::String (cc); break;
             }
             return label + " = " + juce::String (m.getControllerValue()) + channel;
@@ -56,13 +57,13 @@ namespace amt
             return "Pitch bend " + juce::String (bend > 0 ? "+" : "") + juce::String (bend) + channel;
         }
         if (m.isProgramChange())
-            return "Programa " + juce::String (m.getProgramChangeNumber() + 1) + channel;
+            return juce::String::fromUTF8 (amt::i18n::tr ("Programa ")) + juce::String (m.getProgramChangeNumber() + 1) + channel;
         if (m.isChannelPressure() || m.isAftertouch())
             return "Aftertouch" + channel;
         if (m.isSysEx())
             return "SysEx (" + juce::String (m.getSysExDataSize()) + " bytes)";
 
-        return "Mensaje MIDI";
+        return juce::String::fromUTF8 (amt::i18n::tr ("Mensaje MIDI"));
     }
 
     // =========================================================================
@@ -135,13 +136,13 @@ namespace amt
                 deviceManager.setMidiInputDeviceEnabled (info.identifier, true);
 
             if (isNew && announce && onDeviceEvent)
-                onDeviceEvent (juce::String::fromUTF8 ("Dispositivo MIDI conectado: ") + info.name, true);
+                onDeviceEvent (juce::String::fromUTF8 (amt::i18n::tr ("Dispositivo MIDI conectado: ")) + info.name, true);
         }
 
         if (announce && onDeviceEvent)
             for (const auto& old : knownMidiInputs)
                 if (! available.contains (old))
-                    onDeviceEvent (juce::String::fromUTF8 ("Dispositivo MIDI desconectado: ") + old.name, false);
+                    onDeviceEvent (juce::String::fromUTF8 (amt::i18n::tr ("Dispositivo MIDI desconectado: ")) + old.name, false);
 
         knownMidiInputs = available;
 
@@ -335,7 +336,7 @@ namespace amt
             {
                 changed = true;
                 if (announce && onDeviceEvent)
-                    onDeviceEvent ("Audio conectado: " + n, true);
+                    onDeviceEvent (juce::String::fromUTF8 (amt::i18n::tr ("Audio conectado: ")) + n, true);
             }
         }
 
@@ -345,7 +346,7 @@ namespace amt
             {
                 changed = true;
                 if (announce && onDeviceEvent)
-                    onDeviceEvent ("Audio desconectado: " + n, false);
+                    onDeviceEvent (juce::String::fromUTF8 (amt::i18n::tr ("Audio desconectado: ")) + n, false);
             }
         }
 
@@ -432,7 +433,7 @@ namespace amt
         const auto error = deviceManager.setAudioDeviceSetup (setup, true);
 
         if (error.isEmpty() && onDeviceEvent)
-            onDeviceEvent ("Se ha vuelto a usar " + (outputName.isNotEmpty() ? outputName : inputName), true);
+            onDeviceEvent (juce::String::fromUTF8 (amt::i18n::tr ("Se ha vuelto a usar ")) + (outputName.isNotEmpty() ? outputName : inputName), true);
     }
 
     std::unique_ptr<juce::XmlElement> DeviceHub::createPreferredAudioStateXml() const

@@ -39,6 +39,8 @@ namespace amt::modules
         std::function<void (std::unique_ptr<practice::Track>)> onPractice;
         /** Se llama con el WAV de una pista (no la batería) para transcribirla a partitura. */
         std::function<void (const juce::File&, int stem)> onTranscribe;
+        /** Se llama con los WAV de varias pistas (o de la batería) para transcribirlas juntas a una partitura. */
+        std::function<void (const juce::String& song, const juce::Array<juce::File>& files, const juce::Array<int>& stems)> onTranscribeStems;
 
         bool hasResult() const noexcept { return result != nullptr; }
         const separation::StemSeparator::Stems* getStems() const noexcept { return result != nullptr ? &result->stems : nullptr; }
@@ -65,6 +67,7 @@ namespace amt::modules
         juce::AudioBuffer<float> mixChecked() const;
         void sendToPractice();
         void sendToStudio();
+        void sendToScore (const juce::Array<int>& stems);
         void saveMix();
         void showMessage (const juce::String& title, const juce::String& text, bool warning = false);
 
@@ -85,7 +88,7 @@ namespace amt::modules
         std::array<juce::ToggleButton, separation::numStems> stemToggles;
         std::array<juce::TextButton, separation::numStems> stemSaveButtons, stemScoreButtons;
         juce::ComboBox presetBox;
-        juce::TextButton practiceButton, studioButton, mixButton, folderButton;
+        juce::TextButton practiceButton, studioButton, scoreButton, mixButton, folderButton;
         std::unique_ptr<juce::FileChooser> chooser;
         std::shared_ptr<bool> alive = std::make_shared<bool> (true);
 

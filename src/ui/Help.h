@@ -1,5 +1,7 @@
 #pragma once
 
+#include "i18n/I18n.h"
+
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <functional>
@@ -11,6 +13,11 @@ namespace amt::ui
         Si tiene varias líneas, la primera se muestra como título.
     */
     void setHelp (juce::Component& component, const juce::String& text);
+    /** Con un literal: se traduce. */
+    inline void setHelp (juce::Component& component, const char* text)
+    {
+        setHelp (component, juce::String::fromUTF8 (amt::i18n::tr (text)));
+    }
     juce::String getHelp (const juce::Component& component);
 
     /** Ayuda de lo que hay en ese punto: la del componente, su tooltip o la de sus contenedores. */

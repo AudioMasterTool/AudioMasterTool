@@ -11,8 +11,8 @@
 namespace amt::modules
 {
     /**
-        Descargas: baja el audio o el vídeo de una página (YouTube, Vimeo, SoundCloud,
-        Bandcamp... con yt-dlp) y saca el audio de los vídeos que ya tienes en el equipo.
+        Descargas: baja el audio o el vídeo de una página de internet (con yt-dlp) y saca el
+        audio de los vídeos que ya tienes en el equipo.
         Lo descargado se puede abrir directamente en Práctica o en el Separador.
     */
     class InternetComponent final : public juce::Component,

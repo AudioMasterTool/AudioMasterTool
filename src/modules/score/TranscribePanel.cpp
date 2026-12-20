@@ -1,4 +1,5 @@
 #include "modules/score/TranscribePanel.h"
+#include "i18n/I18n.h"
 
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Drawing.h"
@@ -9,7 +10,7 @@ namespace amt::modules
 
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         struct Meter { int beats, beatType; const char* label; };
         constexpr Meter meters[] { { 4, 4, "4/4" }, { 3, 4, "3/4" }, { 2, 4, "2/4" }, { 6, 8, "6/8" },
@@ -40,19 +41,6 @@ namespace amt::modules
             }
         }
 
-        int gmProgram (Instrument i)
-        {
-            switch (i)
-            {
-                case Instrument::guitar: return 25;   // guitarra acústica (acero)
-                case Instrument::bass:   return 33;   // bajo eléctrico (dedos)
-                case Instrument::voice:  return 53;   // voz "oh"
-                case Instrument::piano:
-                case Instrument::other:  return 0;
-            }
-            return 0;
-        }
-
         void styleLabel (juce::Label& l, const juce::String& text, bool dim = false)
         {
             l.setText (text, juce::dontSendNotification);
@@ -80,8 +68,9 @@ namespace amt::modules
         styleLabel (firstBeatLabel, u ("Primer tiempo (s)"));
         styleLabel (meterLabel, u ("Compás"));
         styleLabel (keyLabel, u ("Armadura"));
-        styleLabel (noteLabel, u ("El tempo y el primer tiempo deciden dónde caen las notas en los compases. "
-                                  "Al añadir partes a la partitura actual se usa su tempo. "
+        styleLabel (noteLabel, u ("El tempo y el primer tiempo deciden dónde caen las notas en los compases. Con el tempo "
+                                  "detectado (o su doble o su mitad), las notas siguen los pulsos reales aunque la grabación "
+                                  "acelere o frene. Al añadir partes a la partitura actual se usa su tempo. "
                                   "Basic Pitch (Spotify, Apache-2.0) funciona mejor con un solo instrumento: "
                                   "separa antes la pista si la canción tiene varios."), true);
         noteLabel.setFont (ui::makeFont (13.0f));
@@ -166,6 +155,7 @@ namespace amt::modules
                 return;
             auto options = scoreOptions();
             options.bpm = scoreTempo;
+            options.beatTimes = transcription::alignBeats (analysis->beats, options.bpm, options.firstBeat);
             const auto mapper = transcription::makeTickMapper (notes, options);
             onAddParts (transcription::partsFor (options.instrument, notes, options.splitPitch),
                         transcription::rawNotesFor (options.instrument, notes, mapper, options.splitPitch));
@@ -227,19 +217,8 @@ namespace amt::modules
 
     transcription::DecodeOptions TranscribePanel::decodeOptions() const
     {
-        transcription::DecodeOptions o;
-        o.frameThreshold = 0.6 - 0.5 * sensitivitySlider.getValue() / 100.0;
-        o.onsetThreshold = 0.8 - 0.6 * onsetSlider.getValue() / 100.0;
-        o.minNoteMs = minLengthSlider.getValue();
-        switch (instrumentFromId (instrumentBox.getSelectedId()))
-        {
-            case Instrument::guitar: o.minFrequency = 75.0;  o.maxFrequency = 1400.0; break;   // Mi2..Fa6
-            case Instrument::bass:   o.minFrequency = 28.0;  o.maxFrequency = 420.0;  break;   // La0 (5 cuerdas) ..
-            case Instrument::voice:  o.minFrequency = 75.0;  o.maxFrequency = 1100.0; break;
-            case Instrument::piano:
-            case Instrument::other:  break;
-        }
-        return o;
+        return transcription::decodeOptionsFor (instrumentFromId (instrumentBox.getSelectedId()), sensitivitySlider.getValue(),
+                                                onsetSlider.getValue(), minLengthSlider.getValue());
     }
 
     transcription::ScoreOptions TranscribePanel::scoreOptions() const
@@ -249,6 +228,7 @@ namespace amt::modules
         o.instrument = instrumentFromId (instrumentBox.getSelectedId());
         o.bpm = tempoSlider.getValue();
         o.firstBeat = firstBeatSlider.getValue();
+        o.beatTimes = transcription::alignBeats (analysis->beats, o.bpm, o.firstBeat);
         const auto& m = meters[static_cast<size_t> (juce::jlimit (1, static_cast<int> (std::size (meters)), meterBox.getSelectedId()) - 1)];
         o.beats = m.beats;
         o.beatType = m.beatType;
@@ -334,7 +314,7 @@ namespace amt::modules
                     return;
                 file = file.withFileExtension (".mid");
                 const auto bytes = transcription::writeNotesMidi (notes, tempoSlider.getValue(),
-                                                                  gmProgram (instrumentFromId (instrumentBox.getSelectedId())),
+                                                                  transcription::generalMidiProgram (instrumentFromId (instrumentBox.getSelectedId())),
                                                                   bendsToggle.getToggleState());
                 const bool ok = file.replaceWithData (bytes.data(), bytes.size());
                 juce::AlertWindow::showMessageBoxAsync (ok ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon,

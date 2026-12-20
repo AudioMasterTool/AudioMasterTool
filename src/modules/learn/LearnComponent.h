@@ -10,8 +10,15 @@
 
 namespace amt::modules
 {
-    /** Las lecciones del curso de autoproducción (incluidas en el ejecutable). */
+    /** Las lecciones del curso de autoproducción en el idioma elegido (incluidas en el ejecutable). */
     const std::vector<help::Topic>& learnLessons();
+
+    /**
+        Clave con la que se guarda si una lección está aprendida y cuál se leyó la última: su
+        título en español (los dos documentos tienen las mismas lecciones en el mismo orden),
+        para no perder el progreso al cambiar de idioma.
+    */
+    juce::String lessonKey (int index);
 
     /**
         Página «Aprender»: un curso de autoproducción por bloques y lecciones, con buscador,
@@ -54,6 +61,7 @@ namespace amt::modules
         void saveProgress();
 
         juce::PropertiesFile& settings;
+        bool deeperOpen = false;            // «Para saber más» desplegado (se recuerda entre lecciones)
         juce::StringArray learned;          // títulos de las lecciones aprendidas
         std::vector<int> visible;           // índices de learnLessons() que cumplen la búsqueda
         int current = -1;

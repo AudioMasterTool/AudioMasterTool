@@ -19,6 +19,7 @@ Las herramientas están pensadas para trabajar juntas: lo que sale de una entra 
 1. **Analizar**: tempo, compás, tonalidad y acordes, con los acordes en pantalla mientras suena.
 2. **Práctica**: escucha despacio los pasajes complicados.
 3. **Partituras**: lleva los acordes a una hoja de acordes o transcribe una grabación a notas con IA, y corrígela a mano.
+4. **Separar pistas** y **A partitura las marcadas**: cada pista separada, batería incluida, pasa a su parte de una misma partitura.
 
 ## Componer y escribir música
 1. **Composición**: progresiones por estilo, círculo de quintas, diccionario de acordes con posiciones de guitarra y piano, escalas.

@@ -1,7 +1,10 @@
 #include "MainComponent.h"
+#include "i18n/I18n.h"
 
 #include "modules/content/ContentComponent.h"
 #include "modules/about/AboutComponent.h"
+#include "support/AppLog.h"
+#include "support/ErrorReportDialog.h"
 #include "modules/analysis/AnalysisComponent.h"
 #include "modules/mastering/MasteringComponent.h"
 #include "modules/editor/EditorComponent.h"
@@ -166,7 +169,7 @@ namespace amt
               "Separa una canción en voz, batería, bajo y el resto para quitar la voz, practicar sin un instrumento o remezclar.",
               ui::Icon::stems },
             { "internet", "Descargas", "Audio y vídeo de webs, y el audio de tus vídeos",
-              "Baja audio o vídeo de YouTube, Vimeo, SoundCloud y más webs, o saca el audio de un vídeo de tu equipo.",
+              "Baja el audio o el vídeo de una página de internet y sepáralo, o saca el audio de un vídeo de tu equipo.",
               ui::Icon::globe },
             { "instruments", "Instrumentos", "Toca bibliotecas SFZ, SoundFont y plugins VST3",
               "Carga instrumentos de tu biblioteca y tócalos con tu teclado MIDI, el ratón o el teclado del ordenador.",
@@ -186,8 +189,8 @@ namespace amt
             { "devices", "Dispositivos", "Teclados MIDI e instrumentos conectados al PC",
               "Detecta teclados MIDI (USB, Bluetooth) y muestra en qué entrada está cada instrumento.",
               ui::Icon::plug },
-            { "audio", "Ajustes de audio", "Dispositivo, canales, frecuencia y latencia",
-              "Elige la tarjeta de sonido, las entradas y salidas y el tamaño de búfer.",
+            { "audio", "Ajustes", "Idioma, tarjeta de sonido, canales y latencia",
+              "Elige el idioma del programa (español o inglés), la tarjeta de sonido, las entradas y salidas y el tamaño de búfer.",
               ui::Icon::gear },
             { "about", "Acerca de", "Versión, actualizaciones y licencias",
               "Comprueba si hay una versión nueva e instálala sin perder tus ajustes ni proyectos.",
@@ -208,7 +211,7 @@ namespace amt
 
         auto home = std::make_unique<modules::HomeComponent> (std::move (entries));
         home->onOpen = [this] (const juce::String& id) { showModule (indexOf (id)); };
-        addModule ("home", "Inicio", {}, ui::Icon::home, std::move (home));
+        addModule ("home", ui::utf8 ("Inicio"), {}, ui::Icon::home, std::move (home));
 
         for (const auto& t : tools)
         {
@@ -314,6 +317,27 @@ namespace amt
                         scorePageComponent->transcribeFile (file, instrument);
                     }
                 };
+                separator->onTranscribeStems = [this] (const juce::String& song, const juce::Array<juce::File>& files, const juce::Array<int>& stems)
+                {
+                    if (auto* scorePageComponent = dynamic_cast<modules::ScoreComponent*> (scorePage))
+                    {
+                        std::vector<modules::ScoreComponent::StemFile> list;
+                        for (int i = 0; i < files.size() && i < stems.size(); ++i)
+                        {
+                            const int stem = stems[i];
+                            modules::ScoreComponent::StemFile f;
+                            f.file = files[i];
+                            f.name = ui::utf8 (separation::stemName (stem));
+                            f.drums = stem == separation::drums;
+                            f.instrument = stem == separation::bass   ? transcription::Instrument::bass
+                                         : stem == separation::vocals ? transcription::Instrument::voice
+                                                                      : transcription::Instrument::piano;
+                            list.push_back (std::move (f));
+                        }
+                        showModule (indexOf ("score"));
+                        scorePageComponent->transcribeStems (song, std::move (list));
+                    }
+                };
                 separatorPage = separator.get();
                 content = std::move (separator);
             }
@@ -342,6 +366,7 @@ namespace amt
             {
                 auto about = std::make_unique<modules::AboutComponent> (settings);
                 about->onUpdateAvailable = [this] (const juce::String& message) { toast.show (message, true); };
+                about->onReportError = [this] { support::ErrorReportDialog::show (engine, false); };
                 aboutPage = about.get();
                 content = std::move (about);
             }
@@ -364,7 +389,7 @@ namespace amt
             else if (id == "metronome") content = std::make_unique<modules::MetronomeComponent> (engine, settings);
             else if (id == "tuner")     content = std::make_unique<modules::TunerComponent> (engine, settings);
             else if (id == "converter") content = std::make_unique<modules::ConverterComponent> (settings);
-            else if (id == "audio")     content = std::make_unique<modules::AudioSettingsComponent> (engine);
+            else if (id == "audio")     content = std::make_unique<modules::AudioSettingsComponent> (engine, settings);
 
             jassert (content != nullptr);
             addModule (id, ui::utf8 (t.title), ui::utf8 (t.subtitle), t.icon, std::move (content));
@@ -373,8 +398,9 @@ namespace amt
         // --- Ayuda: cada página y cada botón de la barra explican qué hacen ---------
         for (auto& m : modules)
         {
-            const auto topicTitle = topicFor (m.id);
-            const auto* topic = help::findTopic (modules::helpTopics(), topicTitle.toStdString());
+            const int topicIndex = modules::helpTopicIndex (topicFor (m.id));
+            const auto* topic = topicIndex >= 0 ? &modules::helpTopics()[static_cast<size_t> (topicIndex)] : nullptr;
+            const auto topicTitle = topic != nullptr ? juce::String::fromUTF8 (topic->title.c_str()) : topicFor (m.id);
             juce::String pageHelp = m.title;
             if (topic != nullptr)
                 pageHelp << "\n" << juce::String::fromUTF8 (help::summary (*topic).c_str());
@@ -588,7 +614,7 @@ namespace amt
             { "internet", "Descargas" },          { "instruments", "Instrumentos" },
             { "content", "Biblioteca descargable" }, { "metronome", "Metrónomo" },
             { "tuner", "Afinador" },              { "converter", "Conversor" },
-            { "devices", "Dispositivos" },        { "audio", "Ajustes de audio" },
+            { "devices", "Dispositivos" },        { "audio", "Ajustes" },
             { "about", "Actualizaciones" },       { "help", "Ayuda con Alt y F1" },
             { "learn", "Aprender" },
         };
@@ -643,6 +669,8 @@ namespace amt
         for (size_t i = 0; i < modules.size(); ++i)
             modules[i].content->setVisible (static_cast<int> (i) == index);
 
+        if (current != index)
+            support::AppLog::write (juce::String::fromUTF8 ("Página: ") + modules[static_cast<size_t> (index)].id);
         current = index;
         modules[static_cast<size_t> (index)].nav->setToggleState (true, juce::dontSendNotification);
         settings.setValue (lastPageKey, modules[static_cast<size_t> (index)].id);
@@ -660,8 +688,8 @@ namespace amt
             m.nav->setCollapsed (collapsed);
 
         collapseButton.setIcon (collapsed ? ui::Icon::chevronRight : ui::Icon::chevronLeft);
-        collapseButton.setButtonText (collapsed ? juce::String() : juce::String ("Plegar"));
-        collapseButton.setTooltip (collapsed ? "Mostrar los nombres" : "Dejar solo los iconos");
+        collapseButton.setButtonText (collapsed ? juce::String() : juce::String::fromUTF8 (amt::i18n::tr ("Plegar")));
+        collapseButton.setTooltip (collapsed ? ui::utf8 ("Mostrar los nombres") : ui::utf8 ("Dejar solo los iconos"));
 
         resized();
         repaint();
@@ -700,13 +728,13 @@ namespace amt
             const auto sep = ui::utf8 ("   ·   ");
             text << dm.getCurrentAudioDeviceType() << sep << device->getName()
                  << sep << juce::String (sr / 1000.0, 1).replaceCharacter ('.', ',') << " kHz"
-                 << sep << juce::String (buffer) << " muestras (" << juce::String (latencyMs, 1).replaceCharacter ('.', ',') << " ms)"
+                 << sep << juce::String (buffer) << juce::String::fromUTF8 (amt::i18n::tr (" muestras (")) << juce::String (latencyMs, 1).replaceCharacter ('.', ',') << " ms)"
                  << sep << "CPU " << juce::String (dm.getCpuUsage() * 100.0, 1).replaceCharacter ('.', ',') << " %";
 
             int midiInputs = 0;
             for (const auto& d : devices.getMidiInputs())
                 midiInputs += d.enabled ? 1 : 0;
-            text << sep << "MIDI: " << midiInputs << (midiInputs == 1 ? " dispositivo" : " dispositivos");
+            text << sep << juce::String::fromUTF8 (amt::i18n::tr ("MIDI: ")) << midiInputs << (midiInputs == 1 ? juce::String::fromUTF8 (amt::i18n::tr (" dispositivo")) : juce::String::fromUTF8 (amt::i18n::tr (" dispositivos")));
 
             // Cortes del audio (el búfer se quedó corto) y salida recortada por pasar de 0 dB
             const int xruns = device->getXRunCount();
@@ -725,7 +753,7 @@ namespace amt
         }
         else
         {
-            text = "Sin dispositivo de audio. Ve a \"Ajustes de audio\" para elegir uno.";
+            text = juce::String::fromUTF8 (amt::i18n::tr ("Sin dispositivo de audio. Ve a \"Ajustes\" para elegir uno."));
             statusLabel.setColour (juce::Label::textColourId, ui::Colours::warning);
             audioOk = false;
         }

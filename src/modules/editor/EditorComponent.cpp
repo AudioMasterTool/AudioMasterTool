@@ -1,4 +1,5 @@
 #include "modules/editor/EditorComponent.h"
+#include "i18n/I18n.h"
 
 #include "core/Paths.h"
 #include "practice/TrackLoader.h"
@@ -16,7 +17,7 @@ namespace amt::modules
 
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         namespace Keys
         {
@@ -429,8 +430,8 @@ namespace amt::modules
         for (const auto& t : tools)
         {
             if (t.text != nullptr)
-                t.b->setButtonText (juce::String::fromUTF8 (t.text));
-            t.b->setTooltip (juce::String::fromUTF8 (t.tip));
+                t.b->setButtonText (juce::String::fromUTF8 (amt::i18n::tr (t.text)));
+            t.b->setTooltip (juce::String::fromUTF8 (amt::i18n::tr (t.tip)));
             t.b->onClick = t.action;
             t.b->setWantsKeyboardFocus (false);
             addAndMakeVisible (*t.b);
@@ -1439,7 +1440,7 @@ namespace amt::modules
         }
         if (succeeded != nullptr)
             *succeeded = ok;
-        return juce::String (ok) + " de " + juce::String (files.size()) + u (" archivos en ") + outputFolder.getFullPathName() + "\n" + summary;
+        return juce::String (ok) + juce::String::fromUTF8 (amt::i18n::tr (" de ")) + juce::String (files.size()) + u (" archivos en ") + outputFolder.getFullPathName() + "\n" + summary;
     }
 
     void EditorComponent::askBatch()
@@ -1535,7 +1536,7 @@ namespace amt::modules
         }
         if (engine.getStudio().getSampleRate() <= 0.0)
         {
-            showMessage (u ("Editor de audio"), u ("No hay dispositivo de audio activo. Elige uno en «Ajustes de audio»."));
+            showMessage (u ("Editor de audio"), u ("No hay dispositivo de audio activo. Elige uno en «Ajustes»."));
             return;
         }
         playStop = -1;
@@ -1553,7 +1554,7 @@ namespace amt::modules
         }
         if (engine.getStudio().getSampleRate() <= 0.0)
         {
-            showMessage (u ("Editor de audio"), u ("No hay dispositivo de audio activo. Elige uno en «Ajustes de audio»."));
+            showMessage (u ("Editor de audio"), u ("No hay dispositivo de audio activo. Elige uno en «Ajustes»."));
             return;
         }
         player.seek (static_cast<double> (selection.start) / sampleRate);

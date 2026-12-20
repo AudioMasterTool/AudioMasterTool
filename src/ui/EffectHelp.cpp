@@ -1,4 +1,5 @@
 #include "ui/EffectHelp.h"
+#include "i18n/I18n.h"
 
 #include <map>
 #include <string>
@@ -134,8 +135,8 @@ namespace amt::ui
         const auto it = t.find (effectId.toStdString());
         if (it == t.end())
             return {};
-        return juce::String::fromUTF8 (it->second.text)
-             + juce::String::fromUTF8 ("\nConmutador de abajo: encender o apagar. Flechas: mover el pedal en la cadena. X: quitarlo.");
+        return juce::String::fromUTF8 (amt::i18n::tr (it->second.text))
+             + juce::String::fromUTF8 (amt::i18n::tr ("\nConmutador de abajo: encender o apagar. Flechas: mover el pedal en la cadena. X: quitarlo."));
     }
 
     juce::String paramHelp (const juce::String& effectId, const juce::String& paramId)
@@ -147,6 +148,6 @@ namespace amt::ui
         const auto p = it->second.params.find (paramId.toStdString());
         if (p == it->second.params.end())
             return {};
-        return juce::String::fromUTF8 (p->second);
+        return juce::String::fromUTF8 (amt::i18n::tr (p->second));
     }
 }

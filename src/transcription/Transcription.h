@@ -1,6 +1,7 @@
 #pragma once
 
 #include "score/Score.h"
+#include "transcription/DrumTranscription.h"
 
 #include <cstdint>
 #include <string>
@@ -80,6 +81,16 @@ namespace amt::transcription
         std::vector<int> bends;          // tercios de semitono por trama (vacío = sin inflexiones)
     };
 
+    // --- Partitura y MIDI: el instrumento (se usa antes de decodificar) -----------------------
+    enum class Instrument { piano, guitar, bass, voice, other };
+
+    /**
+        Opciones de decodificación para un instrumento (rango de frecuencias). Sensibilidad y
+        ataques van de 0 a 100: 60 y 50 son los valores por defecto de Basic Pitch (umbrales
+        de nota 0,3 y de inicio 0,5).
+    */
+    DecodeOptions decodeOptionsFor (Instrument instrument, double sensitivity, double attacks, double minNoteMs);
+
     int minNoteFrames (double ms) noexcept;
     /** Segundo de cada trama (model_frames_to_time, con su corrección por ventana). */
     double frameTime (int frame) noexcept;
@@ -109,7 +120,6 @@ namespace amt::transcription
     std::string keyName (const KeyEstimate& key);
 
     // --- Partitura y MIDI ------------------------------------------------------------------
-    enum class Instrument { piano, guitar, bass, voice, other };
 
     struct ScoreOptions
     {
@@ -117,6 +127,9 @@ namespace amt::transcription
         Instrument instrument = Instrument::piano;
         double bpm = 120.0;              // negras por minuto
         double firstBeat = 0.0;          // segundo en el que cae el primer tiempo de un compás
+        // Pulsos reales de la grabación (alignBeats), uno por negra: con ellos las notas se
+        // colocan siguiendo el tempo aunque la grabación acelere o frene. Vacío: tempo constante.
+        std::vector<double> beatTimes;
         int beats = 4;
         int beatType = 4;
         int keyFifths = 0;
@@ -130,9 +143,22 @@ namespace amt::transcription
         double bpm = 120.0;
         double firstBeat = 0.0;
         double leadQuarters = 0.0;       // compás de entrada si hay notas antes del primer tiempo
+        std::vector<double> beatTimes;   // si hay dos o más: se sigue la rejilla real en vez del tempo
         int ticks (double seconds) const noexcept;
+        /** Negras desde el primer tiempo (sin el compás de entrada). */
+        double quarters (double seconds) const noexcept;
     };
+
+    /**
+        Rejilla de pulsos detectados adaptada al tempo y al primer tiempo elegidos: si el tempo
+        elegido es el detectado, su doble o su mitad (±3 %), los pulsos se doblan o se toma uno
+        de cada dos, y se desplazan para que uno caiga en firstBeat. Si el tempo elegido no tiene
+        que ver con el detectado (o no hay pulsos), devuelve una lista vacía: tempo constante.
+    */
+    std::vector<double> alignBeats (const std::vector<double>& detectedBeats, double bpm, double firstBeat);
     TickMapper makeTickMapper (const std::vector<NoteEvent>& notes, const ScoreOptions& options);
+    /** Lo mismo sabiendo solo el primer instante con sonido (segundos). */
+    TickMapper makeTickMapper (double earliest, const ScoreOptions& options);
 
     /** Partitura nueva con las notas (piano: dos partes, mano derecha e izquierda). */
     score::Score notesToScore (const std::vector<NoteEvent>& notes, const ScoreOptions& options);
@@ -142,6 +168,54 @@ namespace amt::transcription
     /** Notas en ticks de cada parte de partsFor. */
     std::vector<std::vector<score::RawNote>> rawNotesFor (Instrument instrument, const std::vector<NoteEvent>& notes,
                                                           const TickMapper& mapper, int splitPitch);
+
+    // --- Varias pistas a la vez (las del separador) -----------------------------------------
+    /** Lo transcrito de una pista: notas (instrumentos con altura) o golpes (batería). */
+    struct SourceNotes
+    {
+        std::string name;                // para el MIDI ("Bajo", "Voz"...)
+        Instrument instrument = Instrument::piano;
+        bool drums = false;
+        std::vector<NoteEvent> notes;    // si no es batería
+        std::vector<DrumHit> hits;       // si es batería
+    };
+
+    /** Parte de batería (pentagrama de percusión, canal 10). */
+    score::Part drumPart();
+    /** Golpes en ticks (nota General MIDI de cada clase). */
+    std::vector<score::RawNote> drumRawNotes (const std::vector<DrumHit>& hits, const TickMapper& mapper);
+
+    /** Primer instante con sonido de todas las pistas (segundos; 0 si no hay nada). */
+    double earliestSound (const std::vector<SourceNotes>& sources);
+
+    /** Tonalidad con las notas de todas las pistas menos la batería. */
+    KeyEstimate estimateKey (const std::vector<SourceNotes>& sources);
+
+    struct SourceParts
+    {
+        std::vector<score::Part> parts;
+        std::vector<std::vector<score::RawNote>> notes;   // una lista por parte
+        int skippedSources = 0;                           // pistas que no cupieron (máximo de partes)
+    };
+
+    /**
+        Partes y notas de todas las pistas, en orden, sin pasar de maxParts partes en total
+        (el piano ocupa dos). Las pistas sin notas no crean partes.
+    */
+    SourceParts partsForSources (const std::vector<SourceNotes>& sources, const TickMapper& mapper, int splitPitch,
+                                 int maxParts = score::maxParts);
+
+    /** Partitura nueva con todas las pistas (tempo, compás, armadura y primer tiempo comunes). */
+    score::Score sourcesToScore (const std::vector<SourceNotes>& sources, const ScoreOptions& options, int* skippedSources = nullptr);
+
+    /**
+        MIDI sin cuantizar (tipo 1, 480 PPQ): una pista por cada fuente con notas, con su
+        nombre y su programa General MIDI; la batería en el canal 10.
+    */
+    std::vector<std::uint8_t> writeSourcesMidi (const std::vector<SourceNotes>& sources, double bpm, bool pitchBends);
+
+    /** Programa General MIDI que suena parecido a cada instrumento. */
+    int generalMidiProgram (Instrument instrument) noexcept;
 
     /**
         MIDI sin cuantizar (tipo 0, 480 PPQ), con los tiempos reales y, si se piden, las

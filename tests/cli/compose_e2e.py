@@ -17,7 +17,7 @@ allowed = os.path.join(root, "permitida"); outside = os.path.join(root, "fuera")
 os.makedirs(allowed); os.makedirs(outside)
 PROJECT = os.path.join(allowed, "Canción de prueba")
 
-args = [C, "--mcp", "--allow", allowed]
+args = [C, "--lang", "es", "--mcp", "--allow", allowed]   # mensajes en español
 if library:
     args += ["--library", library]
 else:

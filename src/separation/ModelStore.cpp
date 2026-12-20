@@ -1,4 +1,5 @@
 #include "separation/ModelStore.h"
+#include "i18n/I18n.h"
 
 #include "library/ContentCatalog.h"
 
@@ -8,7 +9,7 @@ namespace amt::separation
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
         constexpr juce::int64 maxModelBytes = 1024ll * 1024 * 1024;
 
         bool allowed (const juce::String& url)

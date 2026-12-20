@@ -1,6 +1,8 @@
 // AudioMasterToolCLI: las herramientas de audio sin interfaz, para scripts y para IAs (servidor MCP).
 
+#include "i18n/LanguageSetup.h"
 #include "ai/AudioTools.h"
+#include "i18n/I18n.h"
 #include "ai/ComposeTools.h"
 #include "ai/McpServer.h"
 #include "core/Paths.h"
@@ -30,7 +32,7 @@ namespace
 {
     using namespace amt;
 
-    juce::String u (const char* s) { return juce::String::fromUTF8 (s); }
+    juce::String u (const char* s) { return juce::String::fromUTF8 (amt::i18n::tr (s)); }
 
     /** Argumentos en Unicode (en Windows, argv no trae bien las rutas con acentos). */
     juce::StringArray commandLineArguments (int argc, char* argv[])
@@ -84,6 +86,26 @@ namespace
         return settingsOptions().getDefaultFile().getParentDirectory().getChildFile ("library.xml");
     }
 
+    /** Idioma: --lang es|en, si no el elegido en el programa y, si no hay ajustes, el del sistema. */
+    void setupLanguage (const juce::StringArray& args)
+    {
+        if (const int lang = args.indexOf ("--lang"); lang >= 0 && lang + 1 < args.size())
+        {
+            i18n::applyLanguage (i18n::languageFromCode (args[lang + 1].toStdString()));
+            return;
+        }
+        auto options = settingsOptions();
+        const auto file = options.getDefaultFile();
+        if (! file.existsAsFile())
+        {
+            i18n::applyLanguage (i18n::systemLanguage());
+            return;
+        }
+        options.millisecondsBeforeSaving = -1;          // solo lectura: nunca guarda
+        juce::PropertiesFile settings (file, options);
+        i18n::applyLanguage (i18n::savedLanguage (&settings));
+    }
+
     /** Carpeta de FFmpeg elegida en el conversor del programa (si hay ajustes guardados). */
     juce::File ffmpegFromSettings()
     {
@@ -98,8 +120,8 @@ namespace
 
     void printHelp()
     {
-        writeLine (u (
-            "AudioMasterToolCLI " JUCE_APPLICATION_VERSION_STRING " — herramientas de audio sin interfaz (salida en JSON)\n"
+        writeLine (juce::String ("AudioMasterToolCLI " JUCE_APPLICATION_VERSION_STRING) + u (
+            " — herramientas de audio sin interfaz (salida en JSON)\n"
             "\n"
             "Uso:\n"
             "  AudioMasterToolCLI info <archivo>                Formato y duración\n"
@@ -119,6 +141,7 @@ namespace
             "                      Sin --allow se puede leer en cualquier sitio pero no se escribe nada.\n"
             "  --ffmpeg <carpeta>  Carpeta de ffmpeg y ffprobe (por defecto, la del conversor del programa).\n"
             "  --library <archivo> library.xml con los instrumentos SFZ/SoundFont (por defecto, el del programa).\n"
+            "  --lang es|en        Idioma de los mensajes (por defecto, el del programa).\n"
             "\n"
             "Nunca se sobrescribe un archivo ni se toca el original (salvo las etiquetas con write_tags).\n"
             "Código de salida: 0 si va bien, 1 si la herramienta falla, 2 si los argumentos no son válidos."));
@@ -157,6 +180,7 @@ int main (int argc, char* argv[])
    #endif
 
     const auto args = commandLineArguments (argc, argv);
+    setupLanguage (args);
     ai::ToolContext ctx;
     juce::StringArray rest;
     bool mcp = false, listTools = false;
@@ -190,6 +214,15 @@ int main (int argc, char* argv[])
                 ctx.allowedFolders.add (folder);
             else
                 ffmpeg = folder;
+        }
+        else if (a == "--lang")
+        {
+            if (i + 1 >= args.size() || (args[i + 1] != "es" && args[i + 1] != "en"))
+            {
+                writeError (u ("Después de --lang va es o en."));
+                return 2;
+            }
+            ++i;   // ya aplicado en setupLanguage
         }
         else if (a == "--mcp")                         mcp = true;
         else if (a == "--list-tools")                  listTools = true;

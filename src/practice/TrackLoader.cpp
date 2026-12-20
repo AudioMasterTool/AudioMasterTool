@@ -1,4 +1,5 @@
 #include "practice/TrackLoader.h"
+#include "i18n/I18n.h"
 
 #include "modules/converter/FfmpegTools.h"
 
@@ -6,7 +7,7 @@ namespace amt::practice
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         std::unique_ptr<Track> readWith (juce::AudioFormatReader& reader, juce::String& error)
         {

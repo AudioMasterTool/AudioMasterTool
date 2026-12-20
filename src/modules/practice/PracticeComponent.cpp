@@ -1,4 +1,5 @@
 #include "modules/practice/PracticeComponent.h"
+#include "i18n/I18n.h"
 
 #include "core/Paths.h"
 #include "practice/TrackLoader.h"
@@ -12,7 +13,7 @@ namespace amt::modules
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         namespace Keys
         {
@@ -53,7 +54,7 @@ namespace amt::modules
         };
 
         RenderJob (Request r, std::function<void (juce::AudioBuffer<float>&, juce::String)> f)
-            : juce::ThreadWithProgressWindow (juce::String::fromUTF8 ("Generando el audio..."), true, true),
+            : juce::ThreadWithProgressWindow (juce::String::fromUTF8 (amt::i18n::tr ("Generando el audio...")), true, true),
               request (r), done (std::move (f)) {}
 
         void run() override
@@ -69,7 +70,7 @@ namespace amt::modules
         void threadComplete (bool cancelled) override
         {
             if (cancelled && error.isEmpty())
-                error = juce::String::fromUTF8 ("Cancelado.");
+                error = juce::String::fromUTF8 (amt::i18n::tr ("Cancelado."));
             if (done)
                 done (buffer, error);
             delete this;
@@ -410,7 +411,7 @@ namespace amt::modules
         {
             if (engine.getStudio().getSampleRate() <= 0.0)
             {
-                showMessage (u ("Práctica"), u ("No hay dispositivo de audio activo. Elige uno en «Ajustes de audio»."));
+                showMessage (u ("Práctica"), u ("No hay dispositivo de audio activo. Elige uno en «Ajustes»."));
                 return;
             }
             player.play();

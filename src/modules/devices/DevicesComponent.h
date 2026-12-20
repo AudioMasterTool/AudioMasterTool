@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/AudioEngine.h"
+#include "i18n/I18n.h"
 #include "core/DeviceHub.h"
 #include "ui/Widgets.h"
 
@@ -45,7 +46,7 @@ namespace amt::modules
         private:
             DeviceHub& hub;
             juce::String name;
-            juce::ToggleButton enabledToggle { "Activo" };
+            juce::ToggleButton enabledToggle { juce::String::fromUTF8 (amt::i18n::tr ("Activo")) };
             juce::uint32 lastCount = 0;
             float flash = 0.0f;
             juce::String lastMessage;

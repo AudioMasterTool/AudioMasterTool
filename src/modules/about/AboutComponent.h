@@ -24,6 +24,9 @@ namespace amt::modules
         /** Se llama (hilo de interfaz) si la comprobación automática encuentra una versión nueva. */
         std::function<void (const juce::String& message)> onUpdateAvailable;
 
+        /** «Informar de un error»: abre la ventana del informe. */
+        std::function<void()> onReportError;
+
         /** Comprobación automática al arrancar (como mucho una vez al día, si está activada). */
         void autoCheck();
 
@@ -44,6 +47,7 @@ namespace amt::modules
         ui::IconTextButton licencesButton { {}, ui::Icon::library };
         ui::IconTextButton settingsFolderButton { {}, ui::Icon::folder };
         ui::IconTextButton documentsFolderButton { {}, ui::Icon::folder };
+        ui::IconTextButton reportButton { {}, ui::Icon::help };
 
         update::ReleaseInfo latest;
         bool hasUpdate = false;

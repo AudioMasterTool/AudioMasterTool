@@ -18,10 +18,18 @@ option(AMT_BLUETOOTH_MIDI "Teclados MIDI por Bluetooth en Windows 10/11 (API Win
 # y nombre del paquete .zip que se descarga de cada versión.
 set(AMT_UPDATE_REPOSITORY "ccorderodev/AudioMasterTool" CACHE STRING "Repositorio de GitHub (propietario/nombre) para las actualizaciones")
 set(AMT_UPDATE_PACKAGE "AudioMasterTool-windows-x64.zip" CACHE STRING "Nombre del paquete de cada versión publicada")
+set(AMT_SUPPORT_EMAIL "sondela.soporte@gmail.com" CACHE STRING "Correo al que se envían los informes de errores")
 option(AMT_BUNDLE_FFMPEG "Incluir FFmpeg (LGPL) junto al ejecutable (solo Windows)" ON)
 
 # MSVC: los fuentes están en UTF-8 (textos con tildes). Afecta a todos los targets.
 add_compile_options("$<$<CXX_COMPILER_ID:MSVC>:/utf-8>")
+
+# -----------------------------------------------------------------------------
+# Idioma de la interfaz (C++ puro): traducciones español → inglés.
+# -----------------------------------------------------------------------------
+add_library(amt_i18n STATIC src/i18n/I18n.cpp)
+target_include_directories(amt_i18n PUBLIC src)
+set_target_properties(amt_i18n PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # -----------------------------------------------------------------------------
 # Biblioteca DSP pura (sin dependencias). Se prueba con los tests unitarios.
@@ -55,6 +63,7 @@ add_library(amt_dsp STATIC
 )
 target_include_directories(amt_dsp PUBLIC src)
 set_target_properties(amt_dsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(amt_dsp PUBLIC amt_i18n)
 
 # -----------------------------------------------------------------------------
 # Lógica del conversor (argumentos de FFmpeg, progreso, nombres). Sin JUCE.
@@ -66,6 +75,7 @@ add_library(amt_convert STATIC
 )
 target_include_directories(amt_convert PUBLIC src)
 set_target_properties(amt_convert PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(amt_convert PUBLIC amt_i18n)
 
 # -----------------------------------------------------------------------------
 # MIDI (cola hacia el hilo de audio) y catálogo de la biblioteca. Sin JUCE.
@@ -83,14 +93,16 @@ add_library(amt_core_logic STATIC
     src/score/MidiFile.cpp
     src/score/LeadSheet.cpp
     src/transcription/Transcription.cpp
+    src/transcription/DrumTranscription.cpp
     src/help/HelpDoc.cpp
+    src/support/ReportText.cpp
 )
 target_include_directories(amt_core_logic PUBLIC src)
 set_target_properties(amt_core_logic PROPERTIES POSITION_INDEPENDENT_CODE ON)
 find_package(Threads REQUIRED)
 target_link_libraries(amt_core_logic PUBLIC Threads::Threads amt_dsp)
 
-foreach (lib amt_dsp amt_convert amt_core_logic)
+foreach (lib amt_i18n amt_dsp amt_convert amt_core_logic)
     if (MSVC)
         target_compile_options(${lib} PRIVATE /W4 /permissive-)
     else()
@@ -130,6 +142,8 @@ if (AMT_BUILD_TESTS)
         tests/TestMusicTheory.cpp
         tests/TestDjEq.cpp
         tests/TestComposer.cpp
+        tests/TestReport.cpp
+        tests/TestDrumTranscription.cpp
     )
     target_compile_definitions(amt_tests PRIVATE AMT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(amt_tests PRIVATE amt_dsp amt_convert amt_core_logic)
@@ -166,6 +180,11 @@ if (AMT_BUILD_APP)
     # Se fija aquí para que no herede el C++20 del proyecto al volver a configurar.
     set(AMT_SAVED_CXX_STANDARD ${CMAKE_CXX_STANDARD})
     set(CMAKE_CXX_STANDARD 17)
+    if (NOT MSVC)
+        # Con GCC, Abseil se quedaba en C++14 (su propio string_view) y sfizz en C++17
+        # (std::string_view): el enlazado fallaba. Abseil usa el mismo estándar que sfizz.
+        set(ABSL_PROPAGATE_CXX_STD ON CACHE BOOL "" FORCE)
+    endif()
     FetchContent_MakeAvailable(sfizz)
     set(CMAKE_CXX_STANDARD ${AMT_SAVED_CXX_STANDARD})
     # Algunos targets de sfizz piden C++14 y usan literales flotantes hexadecimales (C++17):
@@ -354,6 +373,7 @@ if (AMT_BUILD_APP)
         src/modules/help/HelpComponent.cpp
         src/modules/learn/LearnComponent.cpp
         src/ui/Translations.cpp
+        src/i18n/LanguageSetup.cpp
         src/modules/home/HomeComponent.cpp
         src/modules/devices/DevicesComponent.cpp
         src/modules/instruments/InstrumentsComponent.cpp
@@ -401,15 +421,25 @@ if (AMT_BUILD_APP)
         src/separation/StemSeparator.cpp
         src/transcription/Transcriber.cpp
         src/modules/score/TranscribePanel.cpp
+        src/modules/score/MultiTranscribePanel.cpp
         src/separation/ModelStore.cpp
         src/media/WebDownloader.cpp
         src/media/AudioFileWriter.cpp
         src/modules/separator/SeparatorComponent.cpp
         src/modules/internet/InternetComponent.cpp
         src/update/Updater.cpp
+        src/support/AppLog.cpp
+        src/support/ErrorReportDialog.cpp
     )
 
     # Tipografías (SIL Open Font License 1.1, ver resources/fonts/OFL-*.txt)
+    # Traducciones de la interfaz (también las usa AudioMasterToolCLI)
+    juce_add_binary_data(amt_i18n_data
+        HEADER_NAME AmtI18nData.h
+        NAMESPACE   AmtI18n
+        SOURCES
+            resources/i18n/en.json)
+
     juce_add_binary_data(amt_resources
         HEADER_NAME AmtBinaryData.h
         NAMESPACE   AmtBinary
@@ -424,7 +454,9 @@ if (AMT_BUILD_APP)
             resources/models/basic-pitch-nmp.onnx
             # Ayuda del programa y curso de autoproducción
             resources/help/ayuda.md
-            resources/learn/aprender.md)
+            resources/help/help-en.md
+            resources/learn/aprender.md
+            resources/learn/learn-en.md)
 
     if (AMT_ORT_INCLUDE)
         target_include_directories(AudioMasterTool SYSTEM PRIVATE "${AMT_ORT_INCLUDE}")
@@ -478,7 +510,8 @@ if (AMT_BUILD_APP)
         JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:AudioMasterTool,JUCE_PRODUCT_NAME>"
         JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:AudioMasterTool,JUCE_VERSION>"
         AMT_UPDATE_REPOSITORY="${AMT_UPDATE_REPOSITORY}"
-        AMT_UPDATE_PACKAGE="${AMT_UPDATE_PACKAGE}")
+        AMT_UPDATE_PACKAGE="${AMT_UPDATE_PACKAGE}"
+        AMT_SUPPORT_EMAIL="${AMT_SUPPORT_EMAIL}")
 
     target_link_libraries(AudioMasterTool
         PRIVATE
@@ -486,6 +519,7 @@ if (AMT_BUILD_APP)
             amt_convert
             amt_core_logic
             amt_resources
+            amt_i18n_data
             tag
             sfizz::sfizz
             juce::juce_audio_utils
@@ -508,7 +542,7 @@ if (AMT_BUILD_APP)
     # -------------------------------------------------------------------------
     add_custom_command(TARGET AudioMasterTool POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${AMT_NOTICES}" "$<TARGET_FILE_DIR:AudioMasterTool>"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_SOURCE_DIR}/CREDITOS.md" "$<TARGET_FILE_DIR:AudioMasterTool>"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_SOURCE_DIR}/CREDITOS.md" "${CMAKE_CURRENT_SOURCE_DIR}/CREDITS.md" "$<TARGET_FILE_DIR:AudioMasterTool>"
         VERBATIM)
 
     if (WIN32 AND AMT_BUNDLE_FFMPEG)
@@ -572,6 +606,7 @@ if (AMT_BUILD_APP)
 
     target_sources(AudioMasterToolCLI PRIVATE
         src/cli/CliMain.cpp
+        src/i18n/LanguageSetup.cpp
         src/ai/AudioTools.cpp
         src/ai/ComposeTools.cpp
         src/ai/McpServer.cpp
@@ -613,6 +648,7 @@ if (AMT_BUILD_APP)
             amt_dsp
             amt_convert
             amt_core_logic
+            amt_i18n_data
             tag
             sfizz::sfizz
             juce::juce_audio_formats
@@ -648,6 +684,25 @@ if (AMT_BUILD_APP)
                 juce::juce_recommended_config_flags
                 juce::juce_recommended_warning_flags)
         add_test(NAME amt_dj_tests COMMAND amt_dj_tests)
+
+        # amt_i18n_tests: idiomas y tabla de traducciones incluida en el programa (necesita JUCE)
+        juce_add_console_app(amt_i18n_tests PRODUCT_NAME "amt_i18n_tests")
+        target_sources(amt_i18n_tests PRIVATE
+            tests/TestMain.cpp
+            tests/TestI18n.cpp
+            src/i18n/LanguageSetup.cpp)
+        target_include_directories(amt_i18n_tests PRIVATE src)
+        target_compile_definitions(amt_i18n_tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+            AMT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+        target_link_libraries(amt_i18n_tests
+            PRIVATE
+                amt_i18n
+                amt_i18n_data
+                juce::juce_data_structures
+            PUBLIC
+                juce::juce_recommended_config_flags
+                juce::juce_recommended_warning_flags)
+        add_test(NAME amt_i18n_tests COMMAND amt_i18n_tests)
     endif()
 
     add_dependencies(AudioMasterTool AudioMasterToolCLI)

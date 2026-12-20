@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <utility>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -63,4 +64,15 @@ namespace amt::help
 
     /** Las lecciones del curso cuyo título empieza por "Bloque" son portadas de bloque (no cuentan en el progreso). */
     bool isSectionTitle (std::string_view title);
+
+    /**
+        Apartado avanzado de una lección: "## Para saber más" ("## Going deeper" en inglés). Va
+        plegado en la página Aprender y llega hasta el apartado de prácticas o el final.
+    */
+    bool isDeeperHeading (std::string_view heading);
+    /** Apartado de prácticas de una lección: "## Practica" ("## Practice"). */
+    bool isPracticeHeading (std::string_view heading);
+
+    /** Bloques de la lección que forman su apartado avanzado: [primero, último) en topic.blocks; vacío si no tiene. */
+    std::pair<size_t, size_t> deeperRange (const Topic& lesson);
 }
