@@ -22,7 +22,8 @@
 #define AppUrl "https://github.com/ccorderodev/AudioMasterTool"
 
 [Setup]
-; Identificador fijo: con él, cada versión nueva se instala encima de la anterior. No cambiarlo nunca.
+; Identificador fijo: con él, cada versión nueva se instala encima de la anterior. No cambiarlo nunca
+; (el actualizador del programa, src/update/Updater.cpp, lo usa para poner la versión nueva en «Aplicaciones»).
 AppId={{6C1E4A72-3B8D-4F5E-9A21-7D0C5B9E8F43}
 AppName={#AppName}
 AppVersion={#AppVersion}
@@ -31,9 +32,19 @@ AppPublisher=Carlos (ccorderodev)
 AppPublisherURL={#AppUrl}
 AppSupportURL={#AppUrl}/issues
 AppUpdatesURL={#AppUrl}/releases
+AppCopyright=Copyright (C) 2025-2026 Carlos (ccorderodev). Licencia AGPLv3.
 VersionInfoVersion={#AppVersion}
 VersionInfoProductName={#AppName}
+VersionInfoProductVersion={#AppVersion}
+VersionInfoCompany=AudioMasterTool
+VersionInfoCopyright=Copyright (C) 2025-2026 Carlos (ccorderodev)
 VersionInfoDescription=Instalador de {#AppName}
+
+; Imagen de marca (packaging\icono\generar-icono.py): icono del instalador y del desinstalador, e imágenes del
+; asistente (con versión a doble resolución para pantallas con escala)
+SetupIconFile=icono\AudioMasterTool.ico
+WizardImageFile=icono\asistente-grande.bmp,icono\asistente-grande@2x.bmp
+WizardSmallImageFile=icono\asistente-pequeno.bmp,icono\asistente-pequeno@2x.bmp
 
 ; Para el usuario, sin administrador ({autopf} = %LOCALAPPDATA%\Programs con PrivilegesRequired=lowest)
 PrivilegesRequired=lowest

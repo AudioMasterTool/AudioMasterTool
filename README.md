@@ -1,3 +1,5 @@
+<img src="packaging/icono/icono-256.png" alt="Icono de AudioMasterTool" width="96" align="right">
+
 # AudioMasterTool
 
 **Taller de audio para Windows: graba, compón, practica, masteriza y pincha en un solo programa.**
@@ -14,7 +16,7 @@ un curso de autoproducción integrado y una interfaz de estudio inspirada en el 
 
 1. [Qué hace](#qué-hace)
 2. [Descargar e instalar](#descargar-e-instalar)
-3. [Estado de cada módulo](#estado-actual--v0251)
+3. [Estado de cada módulo](#estado-actual--v0252)
 4. [Detalles de cada herramienta](#interfaz)
 5. [Componer con una IA](#uso-con-ia-audiomastertoolcli-y-servidor-mcp) · [Compilar](#compilar-en-windows) · [Actualizaciones](#actualizaciones) · [GitHub Actions](#compilación-automática-github-actions)
 6. [Estructura del código](#estructura) · [Datos guardados](#datos-guardados) · [Licencia y créditos](#licencia)
@@ -59,7 +61,7 @@ Usa el trabajo de muchas personas y proyectos libres: JUCE, sfizz, TinySoundFont
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, las tipografías Chakra Petch, Cinzel Decorative, Share Tech Mono y Bravura,
 y los autores de los instrumentos de la biblioteca. La lista completa, con autores y licencias, está en [`CREDITOS.md`](CREDITOS.md).
 
-## Estado actual — v0.25.1
+## Estado actual — v0.25.2
 
 | Módulo | Estado |
 |---|---|
@@ -682,6 +684,10 @@ Con GitHub Actions (recomendado):
    coincide con la versión, compila, pasa los tests, ejecuta `packaging\empaquetar.ps1` y `packaging\crear-instalador.ps1`
    y publica la *Release* con `AudioMasterTool-Setup.exe`, `AudioMasterTool-windows-x64.zip` y `SHA256SUMS.txt`.
    Los programas ya instalados la encuentran solos (se actualizan con el `.zip`).
+
+El icono (ejecutable, instalador y accesos) está en `packaging/icono/`. Para cambiarlo, edita y ejecuta
+`python packaging/icono/generar-icono.py` (necesita `pip install cairocffi pillow`): genera el `.ico`, los PNG del
+ejecutable y las imágenes del asistente del instalador con los colores del programa.
 
 A mano: compila en Release, ejecuta `powershell -ExecutionPolicy Bypass -File packaging\empaquetar.ps1` (deja en
 `dist\` el paquete con el programa, la herramienta de consola, DLL, FFmpeg, licencias, README y manuales, y
