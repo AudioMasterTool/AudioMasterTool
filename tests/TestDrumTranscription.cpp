@@ -3,6 +3,7 @@
 #include "transcription/DrumTranscription.h"
 
 #include <cmath>
+#include <numbers>
 #include <map>
 #include <random>
 
@@ -92,8 +93,8 @@ namespace
             {
                 const double t = static_cast<double> (i) / sampleRate;
                 const double f = static_cast<int> (t / (4 * beat)) % 2 != 0 ? 55.0 : 73.4;
-                r.audio[i] += static_cast<float> (bleed * (std::sin (2.0 * M_PI * f * t) + 0.5 * std::sin (4.0 * M_PI * f * t)
-                                                           + 0.3 * std::sin (2.0 * M_PI * 660.0 * t) * std::sin (M_PI * t)));
+                r.audio[i] += static_cast<float> (bleed * (std::sin (2.0 * std::numbers::pi * f * t) + 0.5 * std::sin (4.0 * std::numbers::pi * f * t)
+                                                           + 0.3 * std::sin (2.0 * std::numbers::pi * 660.0 * t) * std::sin (std::numbers::pi * t)));
             }
         }
         return r;
