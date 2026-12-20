@@ -1,3 +1,5 @@
+<img src="packaging/icono/icono-256.png" alt="AudioMasterTool icon" width="96" align="right">
+
 # AudioMasterTool
 
 **English** · [Español](README.es.md)
@@ -18,7 +20,7 @@ a built-in self-production course and a studio interface inspired by audio hardw
 
 1. [What it does](#what-it-does)
 2. [Download and install](#download-and-install)
-3. [Status of each module](#current-status--v0250)
+3. [Status of each module](#current-status--v0252)
 4. [Details of each tool](#interface)
 5. [Composing with an AI](#using-it-with-ai-audiomastertoolcli-and-mcp-server) · [Building](#building-on-windows) · [Updates](#updates) · [GitHub Actions](#automatic-builds-github-actions)
 6. [Code structure](#structure) · [Saved data](#saved-data) · [License and credits](#license)
@@ -37,13 +39,25 @@ a built-in self-production course and a studio interface inspired by audio hardw
 
 ## Download and install
 
-1. Go to the **Releases** tab of this repository and download `AudioMasterTool-windows-x64.zip` from the latest version.
-2. Unzip it into a folder of your own (for example `Documents\AudioMasterTool-program`; not in *Program Files*, so it can update itself).
-3. Open `AudioMasterTool.exe`. The first time it opens in the Windows language (Spanish if Windows is in Spanish,
-   English otherwise); you can change it in **Settings**. Choose your sound card or interface there too (ASIO if it has it).
+**[⬇ Download AudioMasterTool for Windows](https://github.com/ccorderodev/AudioMasterTool/releases/latest/download/AudioMasterTool-Setup.exe)** (latest version)
+
+1. Open `AudioMasterTool-Setup.exe` and follow the wizard (next, next, install). Nothing else needs to be installed and
+   no administrator rights are needed: it installs for your user (`%LOCALAPPDATA%\Programs\AudioMasterTool`), with a
+   Start menu shortcut and, if you want, one on the desktop. If you have Claude Desktop, a checkbox connects it to
+   compose with AI.
+2. Open AudioMasterTool. The first time it opens in the Windows language (Spanish if Windows is in Spanish, English
+   otherwise); you can change it in **Settings**, where you also choose your sound card or interface (ASIO if it has it).
+
+The program updates itself with each new version. Uninstall it from *Settings → Apps*; your settings, projects and
+libraries stay where they were.
+
+Windows may show "Windows protected your PC" because the installer is not signed yet: press **More info → Run anyway**.
+
+**Portable version** (no installation): download `AudioMasterTool-windows-x64.zip` from the
+[Releases](https://github.com/ccorderodev/AudioMasterTool/releases/latest) tab, unzip it into a folder of your own (not
+in *Program Files*, so it can update itself) and open `AudioMasterTool.exe`.
 
 Requirements: 64-bit Windows 10 or 11. Optional: a DirectX 12 compatible graphics card to separate stems faster.
-If no version has been published yet, build it by following [Building on Windows](#building-on-windows).
 
 ## Authorship
 
@@ -52,7 +66,7 @@ It uses the work of many people and free projects: JUCE, sfizz, TinySoundFont, S
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, the Chakra Petch, Cinzel Decorative, Share Tech Mono and Bravura fonts,
 and the authors of the library instruments. The full list, with authors and licenses, is in [`CREDITS.md`](CREDITS.md).
 
-## Current status — v0.25.0
+## Current status — v0.25.2
 
 | Module | Status |
 |---|---|
@@ -684,7 +698,8 @@ ready; when the program closes it is installed and the next time it opens it is 
    installed are deleted from that folder on start-up.
 
 Settings, projects, beats, presets and libraries are in other folders and are not touched. If the program is in a
-protected folder (for example `Program Files`), it cannot update itself: put it in a folder of your own.
+protected folder (for example `Program Files`), it cannot update itself: put it in a folder of your own. That is why
+the installer puts it in the user's folder (`%LOCALAPPDATA%\Programs\AudioMasterTool`) and does not ask for administrator rights.
 
 ### Publishing a version
 
@@ -693,15 +708,24 @@ Requirements: the repository must be **public** (the check is done without an ac
 
 With GitHub Actions (recommended):
 
-1. Raise the number in `CMakeLists.txt` (`project(AudioMasterTool VERSION x.y.z ...)`) and `push`.
+1. Raise the number in `CMakeLists.txt` (`project(AudioMasterTool VERSION x.y.z ...)`) and write the notes in
+   `packaging/notas/vx.y.z.md`: the first line (`# Title`) is the *Release* title and the rest its description (the
+   program shows it in *About*). Without that file, GitHub generates the notes from the changes. `push`.
 2. Create and push the tag: `git tag vx.y.z` and `git push origin vx.y.z`. The workflow checks that the tag
-   matches the version, builds, runs the tests, runs `packaging\empaquetar.ps1` and publishes the *Release* with
-   `AudioMasterTool-windows-x64.zip` and `SHA256SUMS.txt`. Installed programs find it by themselves.
-3. If you want, edit the *Release* notes on GitHub: the program shows them in *About*.
+   matches the version, builds, runs the tests, runs `packaging\empaquetar.ps1` and `packaging\crear-instalador.ps1`
+   and publishes the *Release* with `AudioMasterTool-Setup.exe`, `AudioMasterTool-windows-x64.zip` and `SHA256SUMS.txt`.
+   Installed programs find it by themselves (they update with the `.zip`).
+
+The icon (executable, installer and shortcuts) is in `packaging/icono/`. To change it, edit and run
+`python packaging/icono/generar-icono.py` (needs `pip install cairocffi pillow`): it generates the `.ico`, the
+executable's PNGs and the installer wizard images in the program's colours.
 
 By hand: build in Release, run `powershell -ExecutionPolicy Bypass -File packaging\empaquetar.ps1` (it leaves in
 `dist\` the package with the program, the command-line tool, DLLs, FFmpeg, licenses, READMEs and manuals, and
-`SHA256SUMS.txt`) and publish a *Release* with the tag `vx.y.z` attaching both files (without ticking *pre-release*).
+`SHA256SUMS.txt`), then `powershell -ExecutionPolicy Bypass -File packaging\crear-instalador.ps1` (needs
+[Inno Setup 6](https://jrsoftware.org/isdl.php), free, only on the machine that builds the installer; it adds
+`AudioMasterTool-Setup.exe` and its checksum) and publish a *Release* with the tag `vx.y.z` attaching the three
+files (without ticking *pre-release*).
 
 The repository and package name can be changed when configuring CMake (`AMT_UPDATE_REPOSITORY`,
 `AMT_UPDATE_PACKAGE`).
@@ -710,7 +734,7 @@ The repository and package name can be changed when configuring CMake (`AMT_UPDA
 
 The `.github/workflows/build-windows.yml` file tells GitHub what to do. Each `push` to `main` and each *pull request*
 starts a Windows machine on GitHub's servers that downloads the code, builds it, runs all the tests
-(`amt_tests`, `amt_dj_tests`, `amt_i18n_tests` and the MCP server ones) and leaves the complete package (`.zip` + `SHA256SUMS.txt`) in the repository's **Actions** tab
+(`amt_tests`, `amt_dj_tests`, `amt_i18n_tests` and the MCP server ones) and leaves the installer and the complete package (`Setup.exe`, `.zip` and `SHA256SUMS.txt`) in the repository's **Actions** tab
 (*Artifacts* section of the run, 30 days). It also tests the MCP server:
 `tests/cli/compose_e2e.py` composes a song with its tools, as an AI would, exports it and checks its
 tempo and key with the analysis. If something does not build or a test fails, the run shows up in

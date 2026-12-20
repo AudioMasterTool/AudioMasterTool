@@ -9,17 +9,27 @@
 #   -Carpeta   Carpeta donde la IA puede leer y escribir (por defecto Música\IA; se crea si no existe).
 #   -Programa  Ruta de AudioMasterToolCLI.exe. Por defecto: el que está junto a este script o, en el código
 #              fuente, el compilado más reciente dentro de build\.
+#   -Pausa     Espera a que se pulse Intro antes de cerrar (lo usa el instalador, que lo abre en su propia ventana).
 
 param(
     [string]$Carpeta = (Join-Path ([Environment]::GetFolderPath('MyMusic')) 'IA'),
-    [string]$Programa = ''
+    [string]$Programa = '',
+    [switch]$Pausa
 )
 
 $ErrorActionPreference = 'Stop'
 
+function Esperar {
+    if ($Pausa) {
+        Write-Host ''
+        Read-Host 'Pulsa Intro para cerrar esta ventana' | Out-Null
+    }
+}
+
 function Fallo ([string]$mensaje) {
     Write-Host ''
     Write-Host "ERROR: $mensaje" -ForegroundColor Red
+    Esperar
     exit 1
 }
 
@@ -100,3 +110,4 @@ Write-Host "  Carpeta:   $Carpeta (la IA solo lee y escribe aquí)"
 if ($otros.Count -gt 0) { Write-Host "  Se conservan los otros servidores: $($otros -join ', ')" }
 Write-Host ''
 Write-Host 'Abre Claude y pídele, por ejemplo, que te componga una canción.'
+Esperar

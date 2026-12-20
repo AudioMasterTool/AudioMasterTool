@@ -16,7 +16,6 @@ namespace amt::library
     {
         juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
         /** Datos del catálogo (rutas, direcciones, nombres): sin traducir. */
-        juce::String raw (const char* text) { return juce::String::fromUTF8 (text); }
         juce::String raw (const std::string& text) { return juce::String::fromUTF8 (text.c_str()); }
         juce::String u (const std::string& text) { return juce::String::fromUTF8 (text.c_str()); }
 

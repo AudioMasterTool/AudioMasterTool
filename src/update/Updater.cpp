@@ -407,6 +407,22 @@ if ($failed) {
 }
 
 Write-Log ("Actualización instalada: {0} archivos" -f ($replaced.Count + $created.Count))
+
+# Si el programa se instaló con AudioMasterTool-Setup.exe (en esta carpeta), «Aplicaciones» de Windows
+# tiene que mostrar la versión nueva. El identificador es el AppId de packaging/instalador.iss.
+try {
+    $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6C1E4A72-3B8D-4F5E-9A21-7D0C5B9E8F43}_is1'
+    if (Test-Path -LiteralPath $key) {
+        $location = (Get-ItemProperty -LiteralPath $key -ErrorAction Stop).InstallLocation
+        if ($location -and ([IO.Path]::GetFullPath($location).TrimEnd('\') -ieq [IO.Path]::GetFullPath($Target).TrimEnd('\'))) {
+            $version = (Get-Item -LiteralPath $Exe).VersionInfo.ProductVersion
+            if ($version) {
+                Set-ItemProperty -LiteralPath $key -Name 'DisplayVersion' -Value $version
+                Write-Log "Versión en Aplicaciones: $version"
+            }
+        }
+    }
+} catch { Write-Log "No se pudo cambiar la versión en Aplicaciones: $_" }
 # La carpeta preparada ya no hace falta
 try { Remove-Item -LiteralPath (Split-Path -Parent $Source) -Recurse -Force } catch {}
 if (-not $NoRestart) { Start-Process -FilePath $Exe }
