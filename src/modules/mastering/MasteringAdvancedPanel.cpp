@@ -1,4 +1,5 @@
 #include "modules/mastering/MasteringAdvancedPanel.h"
+#include "i18n/I18n.h"
 
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Help.h"
@@ -11,7 +12,7 @@ namespace amt::modules
 
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
         constexpr int knobWidth = 64, cellHeight = 80, stackWidth = 112, headerHeight = 22, gap = 6;
     }
 

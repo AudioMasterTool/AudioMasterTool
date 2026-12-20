@@ -1,4 +1,5 @@
 #include "score/Score.h"
+#include "i18n/I18n.h"
 
 #include <algorithm>
 #include <cmath>
@@ -456,7 +457,7 @@ namespace amt::score
     Part makePart (PartPreset preset)
     {
         Part p;
-        p.name = partPresetName (preset);
+        p.name = i18n::trc ("parte", partPresetName (preset));
         switch (preset)
         {
             case PartPreset::piano:     p.abbreviation = "Pno."; p.midiProgram = 0; break;
@@ -495,6 +496,7 @@ namespace amt::score
                 p.abbreviation = "Bat."; p.midiProgram = 0; p.kind = StaffKind::percussion; p.clef = Clef::percussion;
                 break;
         }
+        p.abbreviation = i18n::trc ("abreviatura", p.abbreviation.c_str());
         return p;
     }
 

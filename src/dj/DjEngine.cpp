@@ -1,4 +1,5 @@
 #include "dj/DjEngine.h"
+#include "i18n/I18n.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,7 +8,7 @@ namespace amt::dj
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         float dbToGain (double db, double floorDb = -60.0)
         {

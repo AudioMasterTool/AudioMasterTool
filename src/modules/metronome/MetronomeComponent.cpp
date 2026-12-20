@@ -1,4 +1,5 @@
 #include "modules/metronome/MetronomeComponent.h"
+#include "i18n/I18n.h"
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Drawing.h"
 
@@ -54,15 +55,15 @@ namespace amt::modules
             addAndMakeVisible (b);
         }
 
-        tapButton.setTooltip ("Pulsa al ritmo para fijar el tempo (tecla T)");
-        tapButton.setButtonText ("Tap tempo");
+        tapButton.setTooltip (ui::utf8 ("Pulsa al ritmo para fijar el tempo (tecla T)"));
+        tapButton.setButtonText (ui::utf8 ("Tap tempo"));
         tapButton.onClick = [this] { tap(); };
         tapButton.setWantsKeyboardFocus (false);
         addAndMakeVisible (tapButton);
 
         transportButton.setClickingTogglesState (false);
         ui::setPrimary (transportButton);
-        transportButton.setTooltip ("Iniciar o parar (barra espaciadora)");
+        transportButton.setTooltip (ui::utf8 ("Iniciar o parar (barra espaciadora)"));
         transportButton.onClick = [this] { toggleRunning(); };
         transportButton.setWantsKeyboardFocus (false);
         addAndMakeVisible (transportButton);
@@ -80,17 +81,17 @@ namespace amt::modules
             beatsBox.addItem (juce::String (i), i);
         beatsBox.onChange = [this] { applyBeatsPerBar (beatsBox.getSelectedId()); };
 
-        unitBox.addItem ("Blanca (/2)", 2);
-        unitBox.addItem ("Negra (/4)", 4);
-        unitBox.addItem ("Corchea (/8)", 8);
-        unitBox.addItem ("Semicorchea (/16)", 16);
-        unitBox.setTooltip ("Figura que vale un pulso. El BPM se refiere a esta figura.");
+        unitBox.addItem (ui::utf8 ("Blanca (/2)"), 2);
+        unitBox.addItem (ui::utf8 ("Negra (/4)"), 4);
+        unitBox.addItem (ui::utf8 ("Corchea (/8)"), 8);
+        unitBox.addItem (ui::utf8 ("Semicorchea (/16)"), 16);
+        unitBox.setTooltip (ui::utf8 ("Figura que vale un pulso. El BPM se refiere a esta figura."));
         unitBox.onChange = [this] { settings.setValue (Keys::unit, unitBox.getSelectedId()); };
 
         subdivisionBox.addItem (ui::utf8 ("Sin subdivisión"), 1);
-        subdivisionBox.addItem ("2 por pulso (corcheas)", 2);
-        subdivisionBox.addItem ("3 por pulso (tresillos)", 3);
-        subdivisionBox.addItem ("4 por pulso (semicorcheas)", 4);
+        subdivisionBox.addItem (ui::utf8 ("2 por pulso (corcheas)"), 2);
+        subdivisionBox.addItem (ui::utf8 ("3 por pulso (tresillos)"), 3);
+        subdivisionBox.addItem (ui::utf8 ("4 por pulso (semicorcheas)"), 4);
         subdivisionBox.onChange = [this]
         {
             metronome.setSubdivision (subdivisionBox.getSelectedId());
@@ -98,8 +99,8 @@ namespace amt::modules
         };
 
         soundBox.addItem (ui::utf8 ("Electrónico"), static_cast<int> (dsp::ClickSound::Electronic) + 1);
-        soundBox.addItem ("Madera", static_cast<int> (dsp::ClickSound::Woodblock) + 1);
-        soundBox.addItem ("Charles", static_cast<int> (dsp::ClickSound::HiHat) + 1);
+        soundBox.addItem (juce::String::fromUTF8 (amt::i18n::tr ("Madera")), static_cast<int> (dsp::ClickSound::Woodblock) + 1);
+        soundBox.addItem (juce::String::fromUTF8 (amt::i18n::tr ("Charles")), static_cast<int> (dsp::ClickSound::HiHat) + 1);
         soundBox.onChange = [this]
         {
             metronome.setSound (static_cast<dsp::ClickSound> (soundBox.getSelectedId() - 1));
@@ -225,7 +226,7 @@ namespace amt::modules
     void MetronomeComponent::updateTransportButton()
     {
         const bool running = metronome.isRunning();
-        transportButton.setButtonText (running ? "Parar" : "Iniciar");
+        transportButton.setButtonText (running ? juce::String::fromUTF8 (amt::i18n::tr ("Parar")) : juce::String::fromUTF8 (amt::i18n::tr ("Iniciar")));
         transportButton.setIcon (running ? ui::Icon::stop : ui::Icon::play);
         transportButton.setToggleState (running, juce::dontSendNotification);
         repaint (displayBounds);

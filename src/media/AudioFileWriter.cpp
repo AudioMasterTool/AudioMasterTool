@@ -1,4 +1,5 @@
 #include "media/AudioFileWriter.h"
+#include "i18n/I18n.h"
 
 #include "dsp/Mastering.h"
 #include "modules/converter/FfmpegTools.h"
@@ -9,7 +10,7 @@ namespace amt::media
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         juce::String writeWithJuce (const std::vector<std::vector<float>>& audio, double sampleRate, const juce::File& target,
                                     bool flac, int bits)

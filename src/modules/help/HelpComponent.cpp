@@ -1,4 +1,5 @@
 #include "modules/help/HelpComponent.h"
+#include "i18n/I18n.h"
 
 #include "AmtBinaryData.h"
 #include "ui/AmtLookAndFeel.h"
@@ -9,7 +10,7 @@ namespace amt::modules
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
         juce::String u (const std::string& text) { return juce::String::fromUTF8 (text.c_str(), static_cast<int> (text.size())); }
 
         /** Texto con **negrita** a un AttributedString. */
@@ -35,11 +36,40 @@ namespace amt::modules
         }
     }
 
+    namespace
+    {
+        const std::vector<help::Topic>& spanishHelpTopics()
+        {
+            static const std::vector<help::Topic> topics =
+                help::parse (std::string_view (AmtBinary::ayuda_md, static_cast<size_t> (AmtBinary::ayuda_mdSize)));
+            return topics;
+        }
+    }
+
     const std::vector<help::Topic>& helpTopics()
     {
-        static const std::vector<help::Topic> topics =
-            help::parse (std::string_view (AmtBinary::ayuda_md, static_cast<size_t> (AmtBinary::ayuda_mdSize)));
+        // El idioma se elige al arrancar y no cambia con el programa abierto
+        static const std::vector<help::Topic> topics = amt::i18n::isEnglish()
+            ? help::parse (std::string_view (AmtBinary::helpen_md, static_cast<size_t> (AmtBinary::helpen_mdSize)))
+            : spanishHelpTopics();
         return topics;
+    }
+
+    int helpTopicIndex (const juce::String& title)
+    {
+        const auto wanted = title.toStdString();
+        const auto& topics = helpTopics();
+        for (size_t i = 0; i < topics.size(); ++i)
+            if (topics[i].title == wanted)
+                return static_cast<int> (i);
+
+        // Título en español (enlaces y temas fijos del programa): mismo orden en los dos documentos
+        const auto& spanish = spanishHelpTopics();
+        if (spanish.size() == topics.size())
+            for (size_t i = 0; i < spanish.size(); ++i)
+                if (spanish[i].title == wanted)
+                    return static_cast<int> (i);
+        return -1;
     }
 
     // =====================================================================================
@@ -221,24 +251,19 @@ namespace amt::modules
 
     bool HelpComponent::openTopic (const juce::String& title)
     {
-        const auto& topics = helpTopics();
-        for (size_t i = 0; i < topics.size(); ++i)
+        const int index = helpTopicIndex (title);
+        if (index < 0)
+            return false;
+        if (search.getText().isNotEmpty())
         {
-            if (u (topics[i].title) == title)
-            {
-                if (search.getText().isNotEmpty())
-                {
-                    search.clear();
-                    refilter();
-                }
-                const auto it = std::find (visible.begin(), visible.end(), static_cast<int> (i));
-                if (it != visible.end())
-                    list.selectRow (static_cast<int> (it - visible.begin()), false, true);
-                showTopic (static_cast<int> (i));
-                return true;
-            }
+            search.clear();
+            refilter();
         }
-        return false;
+        const auto it = std::find (visible.begin(), visible.end(), index);
+        if (it != visible.end())
+            list.selectRow (static_cast<int> (it - visible.begin()), false, true);
+        showTopic (index);
+        return true;
     }
 
     juce::String HelpComponent::getCurrentTopic() const

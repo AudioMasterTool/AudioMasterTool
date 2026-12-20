@@ -1,4 +1,5 @@
 #include "modules/tuner/TunerComponent.h"
+#include "i18n/I18n.h"
 #include "dsp/TunerPresets.h"
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Drawing.h"
@@ -186,7 +187,7 @@ namespace amt::modules
             int index = 0;
             for (int ch = 0; ch < names.size(); ++ch)
                 if (active[ch])
-                    inputBox.addItem ("Entrada " + juce::String (ch + 1), (index++) + 2);
+                    inputBox.addItem (ui::utf8 ("Entrada ") + juce::String (ch + 1), (index++) + 2);
         }
 
         const int saved = settings.getIntValue (Keys::input, -1);
@@ -228,7 +229,7 @@ namespace amt::modules
         const bool hasInputs = device != nullptr && device->getActiveInputChannels().countNumberOfSetBits() > 0;
 
         if (! deviceOpen || ! hasInputs)
-            statusLabel.setText ("No hay ninguna entrada de audio activa. Elige una en Ajustes de audio.", juce::dontSendNotification);
+            statusLabel.setText (ui::utf8 ("No hay ninguna entrada de audio activa. Elige una en Ajustes."), juce::dontSendNotification);
         else if (displayedLevel < 0.0018f) // ≈ -55 dBFS
             statusLabel.setText (ui::utf8 ("No llega señal. Comprueba el micrófono o la entrada elegida y los permisos de micrófono de Windows."),
                                  juce::dontSendNotification);
@@ -266,7 +267,7 @@ namespace amt::modules
             juce::String detail;
             detail << juce::String (reading.frequency, 2) << " Hz   ";
             if (std::abs (cents) > 50.0)
-                detail << (cents > 0 ? "muy alta" : "muy baja");
+                detail << (cents > 0 ? juce::String::fromUTF8 (amt::i18n::tr ("muy alta")) : juce::String::fromUTF8 (amt::i18n::tr ("muy baja")));
             else
                 detail << (cents >= 0 ? "+" : "") << juce::String (cents, 1) << " cents";
             state.detail = detail;

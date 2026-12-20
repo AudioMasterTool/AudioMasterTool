@@ -1,4 +1,5 @@
 #include "ai/McpServer.h"
+#include "i18n/I18n.h"
 
 #include <cmath>
 
@@ -15,7 +16,7 @@ namespace amt::ai
         constexpr int invalidParams = -32602;
         constexpr int unsupportedVersion = -32022;
 
-        juce::String u (const char* s) { return juce::String::fromUTF8 (s); }
+        juce::String u (const char* s) { return juce::String::fromUTF8 (amt::i18n::tr (s)); }
 
         /** Clave de un id de JSON-RPC (número o texto) para buscar la petición al cancelar. */
         juce::String keyOf (const juce::var& id)

@@ -1,4 +1,6 @@
 #include "transcription/Transcription.h"
+#include "i18n/I18n.h"
+#include "dsp/BeatTracker.h"
 
 #include <algorithm>
 #include <array>
@@ -62,6 +64,23 @@ namespace amt::transcription
     }
 
     // =====================================================================================
+    DecodeOptions decodeOptionsFor (Instrument instrument, double sensitivity, double attacks, double minNoteMs)
+    {
+        DecodeOptions o;
+        o.frameThreshold = 0.6 - 0.5 * std::clamp (sensitivity, 0.0, 100.0) / 100.0;
+        o.onsetThreshold = 0.8 - 0.6 * std::clamp (attacks, 0.0, 100.0) / 100.0;
+        o.minNoteMs = std::clamp (minNoteMs, 10.0, 1000.0);
+        switch (instrument)
+        {
+            case Instrument::guitar: o.minFrequency = 75.0;  o.maxFrequency = 1400.0; break;   // Mi2..Fa6
+            case Instrument::bass:   o.minFrequency = 28.0;  o.maxFrequency = 420.0;  break;   // La0 (5 cuerdas) ..
+            case Instrument::voice:  o.minFrequency = 75.0;  o.maxFrequency = 1100.0; break;
+            case Instrument::piano:
+            case Instrument::other:  break;
+        }
+        return o;
+    }
+
     int minNoteFrames (double ms) noexcept
     {
         return static_cast<int> (roundHalfEven (ms / 1000.0 * (static_cast<double> (sampleRate) / fftHop)));
@@ -392,28 +411,91 @@ namespace amt::transcription
         static const char* const majorNames[] { "Dob", "Solb", "Reb", "Lab", "Mib", "Sib", "Fa", "Do", "Sol", "Re", "La", "Mi", "Si", "Fa#", "Do#" };
         static const char* const minorNames[] { "Lab", "Mib", "Sib", "Fa", "Do", "Sol", "Re", "La", "Mi", "Si", "Fa#", "Do#", "Sol#", "Re#", "La#" };
         const auto index = static_cast<size_t> (std::clamp (key.fifths, -7, 7) + 7);
-        return std::string (key.minor ? minorNames[index] : majorNames[index]) + (key.minor ? " menor" : " mayor");
+        static const char* const majorLetters[] { "Cb", "Gb", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#" };
+        static const char* const minorLetters[] { "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#", "G#", "D#", "A#" };
+        const bool letters = i18n::isEnglish();
+        const char* name = key.minor ? (letters ? minorLetters[index] : minorNames[index]) : (letters ? majorLetters[index] : majorNames[index]);
+        return std::string (name) + i18n::tr (key.minor ? " menor" : " mayor");
     }
 
     // =====================================================================================
+    double TickMapper::quarters (double seconds) const noexcept
+    {
+        if (beatTimes.size() >= 2)
+            return dsp::beatIndexAt (beatTimes, seconds) - dsp::beatIndexAt (beatTimes, firstBeat);
+        return (seconds - firstBeat) * bpm / 60.0;
+    }
+
     int TickMapper::ticks (double seconds) const noexcept
     {
-        const double quarters = (seconds - firstBeat) * bpm / 60.0 + leadQuarters;
-        return std::max (0, static_cast<int> (std::lround (quarters * score::ticksPerQuarter)));
+        const double q = quarters (seconds) + leadQuarters;
+        return std::max (0, static_cast<int> (std::lround (q * score::ticksPerQuarter)));
+    }
+
+    std::vector<double> alignBeats (const std::vector<double>& detected, double bpm, double firstBeat)
+    {
+        std::vector<double> out;
+        if (detected.size() < 4 || bpm <= 0.0)
+            return out;
+        const double detectedBpm = dsp::beatsTempo (detected);
+        if (detectedBpm <= 0.0)
+            return out;
+        const double ratio = bpm / detectedBpm;
+        auto near = [ratio] (double factor) { return std::abs (ratio / factor - 1.0) <= 0.03; };
+        if (near (1.0))
+            out = detected;
+        else if (near (2.0))
+            out = dsp::rescaleBeats (detected, 2.0);
+        else if (near (0.5))
+        {
+            // De las dos mitades, la que tiene un pulso más cerca del primer tiempo elegido
+            auto distance = [&detected, firstBeat] (size_t phase)
+            {
+                double best = 1.0e9;
+                for (size_t i = phase; i < detected.size(); i += 2)
+                    best = std::min (best, std::abs (detected[i] - firstBeat));
+                return best;
+            };
+            out = dsp::rescaleBeats (detected, 0.5, distance (1) < distance (0) ? 1 : 0);
+        }
+        else
+            return out;
+        if (out.size() < 2)
+            return {};
+
+        // Desplazamiento (menos de medio pulso) para que un pulso caiga en firstBeat
+        const auto nearest = std::min_element (out.begin(), out.end(),
+                                               [firstBeat] (double a, double b) { return std::abs (a - firstBeat) < std::abs (b - firstBeat); });
+        const size_t k = static_cast<size_t> (nearest - out.begin());
+        const double local = k + 1 < out.size() ? out[k + 1] - out[k] : out[k] - out[k - 1];
+        const double shift = firstBeat - *nearest;
+        if (std::abs (shift) > 0.5 * local)
+            return {};
+        for (auto& b : out)
+            b += shift;
+        return out;
     }
 
     TickMapper makeTickMapper (const std::vector<NoteEvent>& notes, const ScoreOptions& options)
     {
+        double earliest = std::max (0.0, options.firstBeat);
+        for (const auto& n : notes)
+            earliest = std::min (earliest, n.start);
+        return makeTickMapper (earliest, options);
+    }
+
+    TickMapper makeTickMapper (double earliestSound, const ScoreOptions& options)
+    {
         TickMapper m;
         m.bpm = std::clamp (options.bpm, 20.0, 400.0);
         m.firstBeat = std::max (0.0, options.firstBeat);
-        const double beatSeconds = 60.0 / m.bpm;
+        if (options.beatTimes.size() >= 2 && std::is_sorted (options.beatTimes.begin(), options.beatTimes.end())
+            && std::adjacent_find (options.beatTimes.begin(), options.beatTimes.end()) == options.beatTimes.end())
+            m.beatTimes = options.beatTimes;
         const double measureQuarters = std::max (1, options.beats) * 4.0 / std::max (1, options.beatType);
-        double earliest = m.firstBeat;
-        for (const auto& n : notes)
-            earliest = std::min (earliest, n.start);
+        const double earliest = std::min (m.firstBeat, std::max (0.0, earliestSound));
         // Notas antes del primer tiempo (más de un cuarto de pulso): compases de entrada
-        const double before = (m.firstBeat - earliest) / beatSeconds;   // en negras
+        const double before = -m.quarters (earliest);                   // en negras
         if (before > 0.25)
             m.leadQuarters = measureQuarters * std::ceil ((before - 0.25) / measureQuarters);
         return m;
@@ -433,14 +515,14 @@ namespace amt::transcription
                 if (high || ! low)
                 {
                     auto p = score::makePart (PartPreset::piano);
-                    p.name = low ? "Piano (mano derecha)" : "Piano";
+                    p.name = i18n::tr (low ? "Piano (mano derecha)" : "Piano");
                     p.clef = score::Clef::treble;
                     parts.push_back (p);
                 }
                 if (low)
                 {
                     auto p = score::makePart (PartPreset::piano);
-                    p.name = high ? "Piano (mano izquierda)" : "Piano";
+                    p.name = i18n::tr (high ? "Piano (mano izquierda)" : "Piano");
                     p.clef = score::Clef::bass;
                     parts.push_back (p);
                 }
@@ -452,7 +534,7 @@ namespace amt::transcription
             case Instrument::other:
             {
                 auto p = score::makePart (PartPreset::piano);
-                p.name = "Transcripción";
+                p.name = i18n::tr ("Transcripción");
                 long sum = 0;
                 for (const auto& n : notes)
                     sum += n.pitch;
@@ -499,6 +581,112 @@ namespace amt::transcription
         for (size_t p = 0; p < raw.size(); ++p)
             score::placeNotes (s, static_cast<int> (p), raw[p], 0, options.allowTriplets);
         return s;
+    }
+
+    // =====================================================================================
+    score::Part drumPart()
+    {
+        return score::makePart (score::PartPreset::drums);
+    }
+
+    std::vector<score::RawNote> drumRawNotes (const std::vector<DrumHit>& hits, const TickMapper& mapper)
+    {
+        std::vector<score::RawNote> raw;
+        const int limit = score::maxMeasures * score::ticksPerWhole;
+        for (const auto& h : hits)
+        {
+            const int start = mapper.ticks (h.time);
+            if (start >= limit)
+                continue;
+            const int velocity = std::clamp (static_cast<int> (std::lround (127.0 * h.velocity)), 1, 127);
+            // Corchea: placeNotes la corta en el golpe siguiente
+            raw.push_back ({ start, score::ticksPerQuarter / 2, drumClassNote (h.type), velocity });
+        }
+        return raw;
+    }
+
+    double earliestSound (const std::vector<SourceNotes>& sources)
+    {
+        double earliest = -1.0;
+        auto take = [&earliest] (double t) { earliest = earliest < 0.0 ? t : std::min (earliest, t); };
+        for (const auto& s : sources)
+        {
+            for (const auto& n : s.notes) take (n.start);
+            for (const auto& h : s.hits) take (h.time);
+        }
+        return std::max (0.0, earliest);
+    }
+
+    KeyEstimate estimateKey (const std::vector<SourceNotes>& sources)
+    {
+        std::vector<NoteEvent> all;
+        for (const auto& s : sources)
+            if (! s.drums)
+                all.insert (all.end(), s.notes.begin(), s.notes.end());
+        return estimateKey (all);
+    }
+
+    SourceParts partsForSources (const std::vector<SourceNotes>& sources, const TickMapper& mapper, int splitPitch, int maxParts)
+    {
+        SourceParts out;
+        for (const auto& s : sources)
+        {
+            if (s.drums ? s.hits.empty() : s.notes.empty())
+                continue;
+            std::vector<score::Part> parts;
+            std::vector<std::vector<score::RawNote>> notes;
+            if (s.drums)
+            {
+                parts.push_back (drumPart());
+                notes.push_back (drumRawNotes (s.hits, mapper));
+            }
+            else
+            {
+                parts = partsFor (s.instrument, s.notes, splitPitch);
+                notes = rawNotesFor (s.instrument, s.notes, mapper, splitPitch);
+            }
+            if (static_cast<int> (out.parts.size() + parts.size()) > maxParts)
+            {
+                ++out.skippedSources;
+                continue;
+            }
+            for (size_t i = 0; i < parts.size(); ++i)
+            {
+                out.parts.push_back (std::move (parts[i]));
+                out.notes.push_back (i < notes.size() ? std::move (notes[i]) : std::vector<score::RawNote>());
+            }
+        }
+        return out;
+    }
+
+    score::Score sourcesToScore (const std::vector<SourceNotes>& sources, const ScoreOptions& options, int* skippedSources)
+    {
+        const auto mapper = makeTickMapper (earliestSound (sources), options);
+        auto built = partsForSources (sources, mapper, options.splitPitch);
+        if (skippedSources != nullptr)
+            *skippedSources = built.skippedSources;
+        if (built.parts.empty())
+            built.parts.push_back (score::makePart (score::PartPreset::piano));
+        const int beats = std::clamp (options.beats, 1, 32);
+        const int beatType = std::clamp (options.beatType, 1, 32);
+        auto s = score::makeScore (built.parts, 1, beats, beatType, std::clamp (options.keyFifths, -7, 7), mapper.bpm);
+        s.title = options.title;
+        for (size_t p = 0; p < built.notes.size(); ++p)
+            score::placeNotes (s, static_cast<int> (p), built.notes[p], 0, options.allowTriplets);
+        return s;
+    }
+
+    int generalMidiProgram (Instrument instrument) noexcept
+    {
+        switch (instrument)
+        {
+            case Instrument::guitar: return 25;   // guitarra acústica (acero)
+            case Instrument::bass:   return 33;   // bajo eléctrico (dedos)
+            case Instrument::voice:  return 53;   // voz "oh"
+            case Instrument::piano:
+            case Instrument::other:  return 0;
+        }
+        return 0;
     }
 
     // =====================================================================================
@@ -608,6 +796,142 @@ namespace amt::transcription
         out.insert (out.end(), { 'M', 'T', 'r', 'k' });
         writeBE (out, static_cast<std::uint32_t> (track.size()), 4);
         out.insert (out.end(), track.begin(), track.end());
+        return out;
+    }
+
+    // =====================================================================================
+    std::vector<std::uint8_t> writeSourcesMidi (const std::vector<SourceNotes>& sources, double bpm, bool pitchBends)
+    {
+        constexpr int ppq = 480;
+        bpm = std::clamp (bpm, 20.0, 400.0);
+        auto toTicks = [bpm] (double seconds) { return static_cast<std::int64_t> (std::lround (std::max (0.0, seconds) * bpm / 60.0 * ppq)); };
+        struct Event { std::int64_t tick; int order; std::array<std::uint8_t, 3> data; };
+
+        auto finishTrack = [] (std::vector<std::uint8_t>& track, std::vector<Event>& events)
+        {
+            std::stable_sort (events.begin(), events.end(), [] (const Event& a, const Event& b)
+            {
+                return a.tick != b.tick ? a.tick < b.tick : a.order < b.order;
+            });
+            std::int64_t last = 0;
+            for (const auto& e : events)
+            {
+                writeVarLen (track, static_cast<std::uint32_t> (std::min<std::int64_t> (e.tick - last, 0x0FFFFFFF)));
+                last = e.tick;
+                track.insert (track.end(), e.data.begin(), e.data.end());
+            }
+            writeVarLen (track, 0);
+            track.insert (track.end(), { 0xFF, 0x2F, 0x00 });
+        };
+        auto trackName = [] (std::vector<std::uint8_t>& track, const std::string& name)
+        {
+            const auto bytes = name.substr (0, 120);
+            writeVarLen (track, 0);
+            track.insert (track.end(), { 0xFF, 0x03 });
+            writeVarLen (track, static_cast<std::uint32_t> (bytes.size()));
+            track.insert (track.end(), bytes.begin(), bytes.end());
+        };
+
+        std::vector<std::vector<std::uint8_t>> tracks;
+        {
+            // Pista 0: tempo y compás
+            std::vector<std::uint8_t> conductor;
+            const auto microsPerQuarter = static_cast<std::uint32_t> (std::lround (60000000.0 / bpm));
+            writeVarLen (conductor, 0);
+            conductor.insert (conductor.end(), { 0xFF, 0x51, 0x03 });
+            writeBE (conductor, microsPerQuarter, 3);
+            writeVarLen (conductor, 0);
+            conductor.insert (conductor.end(), { 0xFF, 0x58, 0x04, 0x04, 0x02, 0x18, 0x08 });
+            writeVarLen (conductor, 0);
+            conductor.insert (conductor.end(), { 0xFF, 0x2F, 0x00 });
+            tracks.push_back (std::move (conductor));
+        }
+
+        int nextChannel = 0;
+        for (const auto& s : sources)
+        {
+            if (s.drums ? s.hits.empty() : s.notes.empty())
+                continue;
+            std::vector<std::uint8_t> track;
+            std::vector<Event> events;
+            trackName (track, s.name);
+            if (s.drums)
+            {
+                const std::uint8_t ch = 9;
+                for (const auto& h : s.hits)
+                {
+                    const auto start = toTicks (h.time);
+                    const auto note = static_cast<std::uint8_t> (drumClassNote (h.type));
+                    const auto velocity = static_cast<std::uint8_t> (std::clamp (static_cast<int> (std::lround (127.0 * h.velocity)), 1, 127));
+                    events.push_back ({ start, 2, { static_cast<std::uint8_t> (0x90 | ch), note, velocity } });
+                    events.push_back ({ start + ppq / 8, 0, { static_cast<std::uint8_t> (0x80 | ch), note, 0 } });
+                }
+            }
+            else
+            {
+                if (nextChannel == 9)
+                    ++nextChannel;
+                const auto ch = static_cast<std::uint8_t> (std::min (nextChannel++, 15));
+                writeVarLen (track, 0);
+                track.push_back (static_cast<std::uint8_t> (0xC0 | ch));
+                track.push_back (static_cast<std::uint8_t> (generalMidiProgram (s.instrument)));
+                for (const auto& cc : std::array<std::array<std::uint8_t, 2>, 4> { { { 101, 0 }, { 100, 0 }, { 6, 2 }, { 38, 0 } } })
+                {
+                    writeVarLen (track, 0);
+                    track.insert (track.end(), { static_cast<std::uint8_t> (0xB0 | ch), cc[0], cc[1] });
+                }
+                auto sorted = s.notes;
+                std::sort (sorted.begin(), sorted.end(), [] (const NoteEvent& a, const NoteEvent& b)
+                {
+                    return std::tie (a.start, a.end, a.pitch, a.amplitude) < std::tie (b.start, b.end, b.pitch, b.amplitude);
+                });
+                std::vector<bool> keepBends (sorted.size(), pitchBends);
+                for (size_t i = 0; i + 1 < sorted.size(); ++i)
+                    for (size_t j = i + 1; j < sorted.size(); ++j)
+                    {
+                        if (sorted[j].start >= sorted[i].end)
+                            break;
+                        keepBends[i] = false;
+                        keepBends[j] = false;
+                    }
+                for (size_t i = 0; i < sorted.size(); ++i)
+                {
+                    const auto& n = sorted[i];
+                    const auto pitch = static_cast<std::uint8_t> (std::clamp (n.pitch, 0, 127));
+                    const auto velocity = static_cast<std::uint8_t> (std::clamp (static_cast<int> (roundHalfEven (127.0 * n.amplitude)), 1, 127));
+                    const auto start = toTicks (n.start);
+                    const auto end = std::max (start + 1, toTicks (n.end));
+                    events.push_back ({ start, 2, { static_cast<std::uint8_t> (0x90 | ch), pitch, velocity } });
+                    events.push_back ({ end, 0, { static_cast<std::uint8_t> (0x80 | ch), pitch, 0 } });
+                    if (keepBends[i] && ! n.bends.empty())
+                    {
+                        const size_t count = n.bends.size();
+                        for (size_t b = 0; b < count; ++b)
+                        {
+                            const double t = count == 1 ? n.start : n.start + (n.end - n.start) * static_cast<double> (b) / static_cast<double> (count - 1);
+                            const int value = std::clamp (static_cast<int> (roundHalfEven (n.bends[b] * 4096.0 / 3.0)), -8192, 8191) + 8192;
+                            events.push_back ({ toTicks (t), 1, { static_cast<std::uint8_t> (0xE0 | ch), static_cast<std::uint8_t> (value & 0x7f),
+                                                                  static_cast<std::uint8_t> ((value >> 7) & 0x7f) } });
+                        }
+                        events.push_back ({ end, 0, { static_cast<std::uint8_t> (0xE0 | ch), 0x00, 0x40 } });
+                    }
+                }
+            }
+            finishTrack (track, events);
+            tracks.push_back (std::move (track));
+        }
+
+        std::vector<std::uint8_t> out { 'M', 'T', 'h', 'd' };
+        writeBE (out, 6, 4);
+        writeBE (out, 1, 2);
+        writeBE (out, static_cast<std::uint32_t> (tracks.size()), 2);
+        writeBE (out, ppq, 2);
+        for (const auto& track : tracks)
+        {
+            out.insert (out.end(), { 'M', 'T', 'r', 'k' });
+            writeBE (out, static_cast<std::uint32_t> (track.size()), 4);
+            out.insert (out.end(), track.begin(), track.end());
+        }
         return out;
     }
 }

@@ -1,4 +1,5 @@
 #include "dsp/Harmony.h"
+#include "i18n/I18n.h"
 
 #include <algorithm>
 #include <array>
@@ -233,7 +234,7 @@ namespace amt::dsp
 
     std::string keyName (const Key& key)
     {
-        return pitchClassName (key.tonic, NoteNaming::Solfege, key.usesFlats()) + (key.minor ? " menor" : " mayor");
+        return pitchClassName (key.tonic, defaultNaming(), key.usesFlats()) + i18n::tr (key.minor ? " menor" : " mayor");
     }
 
     std::string chordName (const Chord& chord, NoteNaming naming, bool flats)
@@ -292,26 +293,40 @@ namespace amt::dsp
 
                 if (totalChordTime > 0.0)
                 {
-                    auto isTonic = [&key] (const Chord& c)
+                    // Cuánto suena a tónica: la tríada (o su séptima propia) del todo; en mayor, el I7 del
+                    // blues y del rock a medias (en una canción en Do, un Sol7 largo es dominante, no tónica)
+                    auto tonicWeight = [&key] (const Chord& c)
                     {
                         if (c.none || c.root != key.tonic)
+                            return 0.0;
+                        if (key.minor)
+                            return (c.quality == ChordQuality::minor || c.quality == ChordQuality::minor7) ? 1.0 : 0.0;
+                        if (c.quality == ChordQuality::major || c.quality == ChordQuality::major7)
+                            return 1.0;
+                        return c.quality == ChordQuality::dominant7 ? 0.5 : 0.0;
+                    };
+                    // Acordes que caben en la tonalidad: los propios y, en mayor, el I7 y el IV7 del blues
+                    auto fitsKey = [&key] (const Chord& c)
+                    {
+                        if (c.none)
                             return false;
-                        return key.minor ? (c.quality == ChordQuality::minor || c.quality == ChordQuality::minor7)
-                                         : (c.quality == ChordQuality::major || c.quality == ChordQuality::major7);
+                        if (isDiatonic (key, c.root, c.quality))
+                            return true;
+                        const int degree = wrap12 (c.root - key.tonic);
+                        return ! key.minor && c.quality == ChordQuality::dominant7 && (degree == 0 || degree == 5);
                     };
                     double tonicTime = 0.0, diatonicTime = 0.0;
                     for (const auto& s : chords)
                     {
-                        if (isTonic (s.chord))
-                            tonicTime += s.duration();
-                        if (! s.chord.none && isDiatonic (key, s.chord.root, s.chord.quality))
+                        tonicTime += tonicWeight (s.chord) * s.duration();
+                        if (fitsKey (s.chord))
                             diatonicTime += s.duration();
                     }
                     score += 0.5 * tonicTime / totalChordTime + 0.5 * diatonicTime / totalChordTime;
-                    if (last != nullptr && isTonic (last->chord))
-                        score += 0.15;
-                    if (first != nullptr && isTonic (first->chord))
-                        score += 0.1;
+                    if (last != nullptr)
+                        score += 0.15 * tonicWeight (last->chord);
+                    if (first != nullptr)
+                        score += 0.2 * tonicWeight (first->chord);
                 }
                 candidates.push_back ({ key, score });
             }
@@ -363,10 +378,6 @@ namespace amt::dsp
 
         auto computeEmission = [&] (const ChromaSegment& seg)
         {
-            PitchClasses compressed {};
-            for (size_t i = 0; i < 12; ++i)
-                compressed[i] = static_cast<float> (std::pow (std::max (0.0f, seg.treble[i]), options.compression));
-            const auto x = normalized (compressed);
             double bassMax = 0.0;
             for (float b : seg.bass)
                 bassMax = std::max (bassMax, static_cast<double> (b));
@@ -374,6 +385,28 @@ namespace amt::dsp
             if (bassMax > 0.0)
                 for (size_t i = 0; i < 12; ++i)
                     bass[i] = seg.bass[i] / bassMax;
+
+            // Con el acorde invertido, el tercer armónico de la nota del bajo (su quinta, una octava y
+            // pico más arriba) suena en los agudos aunque nadie la toque: en un Fa/La aparece un Mi y el
+            // acorde parece Lam. Para las hipótesis de inversión se descuenta; para las de estado
+            // fundamental no (ahí esa quinta es nota del acorde).
+            PitchClasses compressed {}, compressedInverted {};
+            size_t strongestBass = 0;
+            for (size_t pc = 1; pc < 12; ++pc)
+                if (bass[pc] > bass[strongestBass])
+                    strongestBass = pc;
+            const auto bassFifth = static_cast<size_t> (wrap12 (static_cast<int> (strongestBass) + 7));
+            for (size_t i = 0; i < 12; ++i)
+            {
+                const float v = std::max (0.0f, seg.treble[i]);
+                compressed[i] = static_cast<float> (std::pow (v, options.compression));
+                const float inverted = i == bassFifth && bass[strongestBass] > 0.0
+                    ? std::max (0.0f, v - static_cast<float> (options.bassHarmonic) * std::max (0.0f, seg.treble[strongestBass]))
+                    : v;
+                compressedInverted[i] = static_cast<float> (std::pow (inverted, options.compression));
+            }
+            const auto x = normalized (compressed);
+            const auto xInverted = normalized (compressedInverted);
 
             double tonal = 0.0;
             for (double v : x)
@@ -384,7 +417,10 @@ namespace amt::dsp
                 double toneBass = 0.0;
                 for (int i : chordIntervals (st.quality))
                     toneBass = std::max (toneBass, bass[static_cast<size_t> (wrap12 (st.root + i))]);
-                emission[s] = options.sharpness * dot (x, st.pattern)
+                const bool inversion = static_cast<int> (strongestBass) != st.root && bass[strongestBass] > 0.0
+                                       && std::find (chordIntervals (st.quality).begin(), chordIntervals (st.quality).end(),
+                                                     wrap12 (static_cast<int> (strongestBass) - st.root)) != chordIntervals (st.quality).end();
+                emission[s] = options.sharpness * dot (inversion ? xInverted : x, st.pattern)
                             + options.bassWeight * (0.6 * bass[static_cast<size_t> (st.root)] + 0.4 * toneBass)
                             + st.prior;
             }

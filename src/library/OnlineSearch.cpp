@@ -1,10 +1,11 @@
 #include "library/OnlineSearch.h"
+#include "i18n/I18n.h"
 
 namespace amt::library::online
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         const char* const apiHeaders = "Accept: application/vnd.github+json\r\n"
                                        "X-GitHub-Api-Version: 2022-11-28\r\n"

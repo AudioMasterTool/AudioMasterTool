@@ -1,4 +1,5 @@
 #include "practice/PracticePlayer.h"
+#include "i18n/I18n.h"
 
 #include <signalsmith-stretch/signalsmith-stretch.h>
 
@@ -9,7 +10,7 @@ namespace amt::practice
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         using Stretch = signalsmith::stretch::SignalsmithStretch<float>;
 

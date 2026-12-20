@@ -1,4 +1,5 @@
 #include "library/LibraryManager.h"
+#include "i18n/I18n.h"
 
 #include "core/Paths.h"
 
@@ -330,7 +331,7 @@ namespace amt::library
 
         juce::String summary;
         if (cancelled)
-            summary = "Escaneo cancelado";
+            summary = juce::String::fromUTF8 (amt::i18n::tr ("Escaneo cancelado"));
         else
         {
             summary << sfz << " SFZ, " << sf2 << " SoundFont";
@@ -339,7 +340,7 @@ namespace amt::library
                 int instruments = 0, effects = 0;
                 for (const auto& desc : knownPlugins.getTypes())
                     (desc.isInstrument ? instruments : effects)++;
-                summary << ", " << instruments << " instrumentos VST3 y " << effects << " efectos VST3";
+                summary << ", " << instruments << juce::String::fromUTF8 (amt::i18n::tr (" instrumentos VST3 y ")) << effects << juce::String::fromUTF8 (amt::i18n::tr (" efectos VST3"));
             }
         }
 
@@ -395,7 +396,7 @@ namespace amt::library
             const auto file = fileFromPath (fromStd (entry.location));
             if (file == juce::File())
             {
-                callback (nullptr, juce::String::fromUTF8 ("La ruta de la biblioteca no es válida. Vuelve a escanear."));
+                callback (nullptr, juce::String::fromUTF8 (amt::i18n::tr ("La ruta de la biblioteca no es válida. Vuelve a escanear.")));
                 return;
             }
             const auto kind = entry.kind;
@@ -420,14 +421,14 @@ namespace amt::library
 
         if (entry.kind == EntryKind::pluginEffect)
         {
-            callback (nullptr, juce::String::fromUTF8 ("Es un efecto: no se puede tocar como instrumento."));
+            callback (nullptr, juce::String::fromUTF8 (amt::i18n::tr ("Es un efecto: no se puede tocar como instrumento.")));
             return;
         }
 
         const auto desc = knownPlugins.getTypeForIdentifierString (fromStd (entry.location));
         if (desc == nullptr)
         {
-            callback (nullptr, juce::String::fromUTF8 ("El plugin ya no está en la lista. Vuelve a escanear."));
+            callback (nullptr, juce::String::fromUTF8 (amt::i18n::tr ("El plugin ya no está en la lista. Vuelve a escanear.")));
             return;
         }
 
@@ -440,7 +441,7 @@ namespace amt::library
 
                 if (plugin == nullptr)
                 {
-                    callback (nullptr, error.isNotEmpty() ? error : juce::String ("No se pudo abrir el plugin."));
+                    callback (nullptr, error.isNotEmpty() ? error : juce::String::fromUTF8 (amt::i18n::tr ("No se pudo abrir el plugin.")));
                     return;
                 }
 
@@ -457,7 +458,7 @@ namespace amt::library
         const auto desc = knownPlugins.getTypeForIdentifierString (identifier);
         if (desc == nullptr)
         {
-            callback (nullptr, juce::String::fromUTF8 ("El plugin no está en la biblioteca. Vuelve a escanear los plugins."));
+            callback (nullptr, juce::String::fromUTF8 (amt::i18n::tr ("El plugin no está en la biblioteca. Vuelve a escanear los plugins.")));
             return;
         }
 
@@ -468,7 +469,7 @@ namespace amt::library
                 if (weak.lock() == nullptr)
                     return;
                 if (plugin == nullptr)
-                    callback (nullptr, error.isNotEmpty() ? error : juce::String ("No se pudo abrir el plugin."));
+                    callback (nullptr, error.isNotEmpty() ? error : juce::String::fromUTF8 (amt::i18n::tr ("No se pudo abrir el plugin.")));
                 else
                     callback (std::move (plugin), {});
             });

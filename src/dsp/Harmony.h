@@ -92,6 +92,8 @@ namespace amt::dsp
         double silenceDb = -55.0;         // por debajo: sin acorde
         double compression = 0.7;         // exponente sobre el cromagrama: que la fundamental (reforzada por
                                           // los armónicos del bajo) no tape la séptima
+        double bassHarmonic = 0.5;        // en las hipótesis de inversión, cuánto se descuenta de los agudos la quinta
+                                          // que pone el tercer armónico de la nota del bajo
     };
 
     /** Unidad de análisis (normalmente un pulso): cromagrama de agudos y graves y nivel. */

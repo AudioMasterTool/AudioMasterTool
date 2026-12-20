@@ -1,0 +1,1804 @@
+{
+  "version": "0.25.0",
+  "pedals": [
+    {
+      "id": "gate",
+      "name": "Noise gate",
+      "category": "Dynamics",
+      "colour": "ff3a4a46",
+      "help": "Noise gate: lets the sound through only when it's above the threshold. Removes background noise, amp hum or breathing between phrases.",
+      "params": [
+        {
+          "id": "threshold",
+          "name": "Threshold",
+          "min": -90.0,
+          "max": 0.0,
+          "default": -60.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Threshold: below this level it goes silent. Raise it until the noise disappears without cutting off the ends of the notes."
+        },
+        {
+          "id": "release",
+          "name": "Close",
+          "min": 5.0,
+          "max": 500.0,
+          "default": 80.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Close: how long it takes to close when you stop playing. More time = more natural note tails."
+        }
+      ]
+    },
+    {
+      "id": "compressor",
+      "name": "Compressor",
+      "category": "Dynamics",
+      "colour": "ff2f5d7c",
+      "help": "Compressor: lowers the loudest hits so the volume is more even and the sound more present.",
+      "params": [
+        {
+          "id": "threshold",
+          "name": "Threshold",
+          "min": -60.0,
+          "max": 0.0,
+          "default": -22.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Threshold: above this level it starts lowering the volume. Lower = compresses more often."
+        },
+        {
+          "id": "ratio",
+          "name": "Ratio",
+          "min": 1.0,
+          "max": 20.0,
+          "default": 4.0,
+          "unit": ":1",
+          "toggle": false,
+          "choices": [],
+          "help": "Ratio: how much it lowers what goes over the threshold. 2-4:1 gentle, 8:1 or more very strong."
+        },
+        {
+          "id": "attack",
+          "name": "Attack",
+          "min": 0.100000001490116,
+          "max": 100.0,
+          "default": 8.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Attack: how long it takes to react. Short controls the hits; long lets the note's attack through."
+        },
+        {
+          "id": "release",
+          "name": "Release",
+          "min": 10.0,
+          "max": 1000.0,
+          "default": 150.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Release: how long it takes to return to normal volume."
+        },
+        {
+          "id": "makeup",
+          "name": "Gain",
+          "min": 0.0,
+          "max": 24.0,
+          "default": 6.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Gain: raises the output volume to make up for what the compressor took away."
+        }
+      ]
+    },
+    {
+      "id": "limiter",
+      "name": "Limiter",
+      "category": "Dynamics",
+      "colour": "ff7c2f3a",
+      "help": "Limiter: doesn't let the sound go over the ceiling, however loud it comes in. It goes at the end of the master to raise the mix's volume without clipping.",
+      "params": [
+        {
+          "id": "gain",
+          "name": "Gain",
+          "min": 0.0,
+          "max": 24.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Gain: raises the signal before limiting it. More gain = more volume and less difference between soft and loud."
+        },
+        {
+          "id": "ceiling",
+          "name": "Ceiling",
+          "min": -12.0,
+          "max": 0.0,
+          "default": -1.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Ceiling: the maximum that can come out. -1 dB leaves room for MP3 and music platforms."
+        },
+        {
+          "id": "release",
+          "name": "Release",
+          "min": 10.0,
+          "max": 1000.0,
+          "default": 120.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Release: how long it takes to return to normal after a peak. Short = more volume but it may pump."
+        }
+      ]
+    },
+    {
+      "id": "overdrive",
+      "name": "Overdrive",
+      "category": "Saturation",
+      "colour": "ff3f7a3a",
+      "help": "Overdrive: gentle saturation, like a tube amp pushed to the limit.",
+      "params": [
+        {
+          "id": "drive",
+          "name": "Drive",
+          "min": 0.0,
+          "max": 40.0,
+          "default": 18.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Drive: amount of saturation."
+        },
+        {
+          "id": "tone",
+          "name": "Tone",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Tone: to the left darker, to the right brighter."
+        },
+        {
+          "id": "level",
+          "name": "Level",
+          "min": -24.0,
+          "max": 12.0,
+          "default": -4.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Level: the pedal's output volume."
+        }
+      ]
+    },
+    {
+      "id": "distortion",
+      "name": "Distortion",
+      "category": "Saturation",
+      "colour": "ffb9461f",
+      "help": "Distortion: harder saturation, for rock and metal.",
+      "params": [
+        {
+          "id": "gain",
+          "name": "Gain",
+          "min": 0.0,
+          "max": 50.0,
+          "default": 30.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Gain: amount of distortion."
+        },
+        {
+          "id": "tone",
+          "name": "Tone",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.550000011920929,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Tone: to the left darker, to the right brighter."
+        },
+        {
+          "id": "level",
+          "name": "Level",
+          "min": -30.0,
+          "max": 6.0,
+          "default": -12.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Level: the pedal's output volume."
+        }
+      ]
+    },
+    {
+      "id": "fuzz",
+      "name": "Fuzz",
+      "category": "Saturation",
+      "colour": "ff7a3b8c",
+      "help": "Fuzz: extreme, raspy sixties saturation.",
+      "params": [
+        {
+          "id": "fuzz",
+          "name": "Fuzz",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.699999988079071,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Fuzz: amount of saturation."
+        },
+        {
+          "id": "tone",
+          "name": "Tone",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Tone: to the left darker, to the right brighter."
+        },
+        {
+          "id": "level",
+          "name": "Level",
+          "min": -30.0,
+          "max": 6.0,
+          "default": -14.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Level: the pedal's output volume."
+        }
+      ]
+    },
+    {
+      "id": "amp",
+      "name": "Amplifier",
+      "category": "Saturation",
+      "colour": "ff5a4026",
+      "help": "Amplifier: simulates a guitar amp with its EQ and, if you want, its cabinet (speaker).",
+      "params": [
+        {
+          "id": "gain",
+          "name": "Gain",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.449999988079071,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Gain: how much the preamp saturates. Low = clean, high = distorted."
+        },
+        {
+          "id": "bass",
+          "name": "Low",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Amp bass."
+        },
+        {
+          "id": "mid",
+          "name": "Mid",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Amp mids."
+        },
+        {
+          "id": "treble",
+          "name": "High",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.550000011920929,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Amp treble."
+        },
+        {
+          "id": "master",
+          "name": "Master",
+          "min": -30.0,
+          "max": 6.0,
+          "default": -8.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Master: output volume."
+        },
+        {
+          "id": "cabinet",
+          "name": "Cabinet",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Cabinet: simulates the speaker. Leave it on if you plug the guitar straight into the interface; turn it off if you use another cabinet simulator afterwards."
+        }
+      ]
+    },
+    {
+      "id": "eq",
+      "name": "Equalizer",
+      "category": "Filter",
+      "colour": "ff4d5560",
+      "help": "Equalizer: raises or lowers lows, mids and highs.",
+      "params": [
+        {
+          "id": "low",
+          "name": "Low",
+          "min": -15.0,
+          "max": 15.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Bass: the body of the sound. Lower it on vocals and guitars to remove boom."
+        },
+        {
+          "id": "midFreq",
+          "name": "Mid freq.",
+          "min": 200.0,
+          "max": 5000.0,
+          "default": 900.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Mid freq.: where the mid knob acts."
+        },
+        {
+          "id": "mid",
+          "name": "Mid",
+          "min": -15.0,
+          "max": 15.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Mids: raises or lowers the range chosen in Mid freq."
+        },
+        {
+          "id": "high",
+          "name": "High",
+          "min": -15.0,
+          "max": 15.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Treble: brightness and air."
+        },
+        {
+          "id": "output",
+          "name": "Output",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Output: volume after equalizing."
+        }
+      ]
+    },
+    {
+      "id": "wah",
+      "name": "Wah",
+      "category": "Filter",
+      "colour": "ff8a6a1d",
+      "help": "Wah: a filter that sweeps from low to high, funk's \"wah-wah\".",
+      "params": [
+        {
+          "id": "mode",
+          "name": "Auto",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Auto: on, the filter opens by itself according to how hard you play. Off, you move it with Pedal."
+        },
+        {
+          "id": "position",
+          "name": "Pedal",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Pedal: pedal position in manual mode (heel = low, toe = high)."
+        },
+        {
+          "id": "sensitivity",
+          "name": "Sensitivity",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.600000023841858,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Sensitivity: in automatic mode, how much it opens with each note."
+        },
+        {
+          "id": "resonance",
+          "name": "Resonance",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.600000023841858,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Resonance: how pronounced the filter sounds."
+        },
+        {
+          "id": "mix",
+          "name": "Mix",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mix: proportion of effected sound."
+        }
+      ]
+    },
+    {
+      "id": "chorus",
+      "name": "Chorus",
+      "category": "Modulation",
+      "colour": "ff2f8a8a",
+      "help": "Chorus: doubles the sound with small variations, as if several people were playing at once.",
+      "params": [
+        {
+          "id": "rate",
+          "name": "Speed",
+          "min": 0.050000000745058,
+          "max": 5.0,
+          "default": 0.800000011920929,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Speed of the wobble."
+        },
+        {
+          "id": "depth",
+          "name": "Depth",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Depth: how much it varies."
+        },
+        {
+          "id": "mix",
+          "name": "Mix",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mix: proportion of effected sound."
+        }
+      ]
+    },
+    {
+      "id": "flanger",
+      "name": "Flanger",
+      "category": "Modulation",
+      "colour": "ff2c5e9a",
+      "help": "Flanger: metallic \"jet plane\" sweep.",
+      "params": [
+        {
+          "id": "rate",
+          "name": "Speed",
+          "min": 0.050000000745058,
+          "max": 5.0,
+          "default": 0.300000011920929,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Speed of the sweep."
+        },
+        {
+          "id": "depth",
+          "name": "Depth",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.699999988079071,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Depth of the sweep."
+        },
+        {
+          "id": "feedback",
+          "name": "Feedb.",
+          "min": -0.949999988079071,
+          "max": 0.949999988079071,
+          "default": 0.5,
+          "unit": "",
+          "toggle": false,
+          "choices": [],
+          "help": "Feedback: more intense and metallic (positive or negative changes the colour)."
+        },
+        {
+          "id": "mix",
+          "name": "Mix",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mix: proportion of effected sound."
+        }
+      ]
+    },
+    {
+      "id": "phaser",
+      "name": "Phaser",
+      "category": "Modulation",
+      "colour": "ffa0602a",
+      "help": "Phaser: a smooth, swirling sweep.",
+      "params": [
+        {
+          "id": "rate",
+          "name": "Speed",
+          "min": 0.050000000745058,
+          "max": 5.0,
+          "default": 0.5,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Speed of the sweep."
+        },
+        {
+          "id": "depth",
+          "name": "Depth",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.800000011920929,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Depth of the sweep."
+        },
+        {
+          "id": "feedback",
+          "name": "Feedb.",
+          "min": 0.0,
+          "max": 0.899999976158142,
+          "default": 0.400000005960464,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Feedback: more intense and pronounced."
+        },
+        {
+          "id": "mix",
+          "name": "Mix",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mix: proportion of effected sound."
+        }
+      ]
+    },
+    {
+      "id": "tremolo",
+      "name": "Tremolo",
+      "category": "Modulation",
+      "colour": "ff6e7a2a",
+      "help": "Tremolo: raises and lowers the volume rhythmically.",
+      "params": [
+        {
+          "id": "rate",
+          "name": "Speed",
+          "min": 0.5,
+          "max": 15.0,
+          "default": 5.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Speed of the ups and downs."
+        },
+        {
+          "id": "depth",
+          "name": "Depth",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.600000023841858,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Depth: how much the volume drops."
+        },
+        {
+          "id": "shape",
+          "name": "Shape",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Shape: to the left a smooth wave, to the right sharp cuts."
+        }
+      ]
+    },
+    {
+      "id": "delay",
+      "name": "Delay",
+      "category": "Time",
+      "colour": "ff2d3a6e",
+      "help": "Delay: repeats what you play, like an echo.",
+      "params": [
+        {
+          "id": "time",
+          "name": "Time",
+          "min": 20.0,
+          "max": 2000.0,
+          "default": 380.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Time between repeats."
+        },
+        {
+          "id": "feedback",
+          "name": "Repeats",
+          "min": 0.0,
+          "max": 0.949999988079071,
+          "default": 0.349999994039536,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Repeats: how many times it repeats (more = longer echo)."
+        },
+        {
+          "id": "tone",
+          "name": "Tone",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.600000023841858,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Tone of the repeats: to the left darker, to the right brighter."
+        },
+        {
+          "id": "mix",
+          "name": "Mix",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.300000011920929,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mix: volume of the repeats."
+        },
+        {
+          "id": "pingpong",
+          "name": "Ping-pong",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Ping-pong: the repeats jump from one speaker to the other."
+        }
+      ]
+    },
+    {
+      "id": "reverb",
+      "name": "Reverb",
+      "category": "Time",
+      "colour": "ff4a3a6a",
+      "help": "Reverb: room ambience, from a small room to a cathedral.",
+      "params": [
+        {
+          "id": "size",
+          "name": "Room",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.600000023841858,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Room: size of the space (length of the tail)."
+        },
+        {
+          "id": "damping",
+          "name": "Brightness",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Brightness: to the left a dull room, to the right brighter."
+        },
+        {
+          "id": "width",
+          "name": "Width",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Width: how open it sounds between the two speakers."
+        },
+        {
+          "id": "mix",
+          "name": "Mix",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.25,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mix: amount of reverb."
+        }
+      ]
+    },
+    {
+      "id": "autotune",
+      "name": "Auto-tune",
+      "category": "Vocals",
+      "colour": "ff8a2f5e",
+      "help": "Auto-tune: pulls the voice to the nearest correct note. From a natural correction you don't notice to the robotic effect (Cher). Works with a single voice or an instrument playing one note at a time.",
+      "params": [
+        {
+          "id": "key",
+          "name": "Key",
+          "min": 0.0,
+          "max": 11.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "C",
+            "C#",
+            "D",
+            "Eb",
+            "E",
+            "F",
+            "F#",
+            "G",
+            "Ab",
+            "A",
+            "Bb",
+            "B"
+          ],
+          "help": "The song's key. With the Chromatic scale it doesn't matter."
+        },
+        {
+          "id": "scale",
+          "name": "Scale",
+          "min": 0.0,
+          "max": 6.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Chromatic (all)",
+            "Major",
+            "Minor",
+            "Harmonic minor",
+            "Major pentatonic",
+            "Minor pentatonic",
+            "Blues"
+          ],
+          "help": "Scale: the allowed notes. Chromatic = any note (if you don't know the key)."
+        },
+        {
+          "id": "speed",
+          "name": "Speed",
+          "min": 0.0,
+          "max": 400.0,
+          "default": 25.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Speed: how long it takes to bring the voice to the note. 0 ms = Cher effect; 10-30 ms pop; 50-150 ms natural, lets the vibrato through."
+        },
+        {
+          "id": "amount",
+          "name": "Strength",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Strength: how much correction is applied (100 % = all)."
+        },
+        {
+          "id": "transpose",
+          "name": "Transpose",
+          "min": -12.0,
+          "max": 12.0,
+          "default": 0.0,
+          "unit": "st",
+          "toggle": false,
+          "choices": [],
+          "help": "Transpose: raises or lowers the voice in semitones (12 = one octave)."
+        },
+        {
+          "id": "formant",
+          "name": "Formant",
+          "min": -6.0,
+          "max": 6.0,
+          "default": 0.0,
+          "unit": "st",
+          "toggle": false,
+          "choices": [],
+          "help": "Formant: changes the timbre without changing the note. Up is more childlike, down is deeper and darker."
+        },
+        {
+          "id": "voice",
+          "name": "Voice type",
+          "min": 0.0,
+          "max": 2.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Grave",
+            "Medium",
+            "High"
+          ],
+          "help": "Voice type: low, medium or high. Helps detect the note properly; with a high voice there's less delay."
+        }
+      ]
+    },
+    {
+      "id": "harmonizer",
+      "name": "Harmonizer",
+      "category": "Vocals",
+      "colour": "ff5e3a8a",
+      "help": "Harmonizer: adds a second voice that sings with you at an interval of the scale (for example a third above).",
+      "params": [
+        {
+          "id": "key",
+          "name": "Key",
+          "min": 0.0,
+          "max": 11.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "C",
+            "C#",
+            "D",
+            "Eb",
+            "E",
+            "F",
+            "F#",
+            "G",
+            "Ab",
+            "A",
+            "Bb",
+            "B"
+          ],
+          "help": "The song's key, so the harmony follows its notes."
+        },
+        {
+          "id": "scale",
+          "name": "Scale",
+          "min": 0.0,
+          "max": 6.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Chromatic (all)",
+            "Major",
+            "Minor",
+            "Harmonic minor",
+            "Major pentatonic",
+            "Minor pentatonic",
+            "Blues"
+          ],
+          "help": "The song's scale."
+        },
+        {
+          "id": "interval",
+          "name": "Interval",
+          "min": 0.0,
+          "max": 7.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "3rd up",
+            "4th up",
+            "5th up",
+            "6th up",
+            "Octave up",
+            "3rd down",
+            "4th down",
+            "Octave down"
+          ],
+          "help": "Interval of the second voice relative to yours."
+        },
+        {
+          "id": "level",
+          "name": "Harmony",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.600000023841858,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Harmony: volume of the second voice."
+        },
+        {
+          "id": "dry",
+          "name": "Original voice",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Original voice: volume of your voice."
+        },
+        {
+          "id": "width",
+          "name": "Width",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Width: pans the harmony to one side."
+        },
+        {
+          "id": "voice",
+          "name": "Voice type",
+          "min": 0.0,
+          "max": 2.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Grave",
+            "Medium",
+            "High"
+          ],
+          "help": "Voice type: low, medium or high."
+        }
+      ]
+    },
+    {
+      "id": "deesser",
+      "name": "De-esser",
+      "category": "Vocals",
+      "colour": "ff3a6a7a",
+      "help": "De-esser: softens overly loud s and sh sounds without touching the rest of the voice.",
+      "params": [
+        {
+          "id": "frequency",
+          "name": "Frequency",
+          "min": 2000.0,
+          "max": 10000.0,
+          "default": 6000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Frequency: where it starts acting (5-8 kHz usually works)."
+        },
+        {
+          "id": "threshold",
+          "name": "Threshold",
+          "min": -60.0,
+          "max": 0.0,
+          "default": -30.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Threshold: how loud it has to be for it to act. Lower = acts more."
+        },
+        {
+          "id": "range",
+          "name": "Reduction",
+          "min": 0.0,
+          "max": 24.0,
+          "default": 10.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Reduction: how much it can lower them at most."
+        },
+        {
+          "id": "listen",
+          "name": "Listen to s's",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Listen to s's: hear only what's being reduced, to set Frequency. Turn it off when you're done."
+        }
+      ]
+    },
+    {
+      "id": "doubler",
+      "name": "Doubler",
+      "category": "Vocals",
+      "colour": "ff6a5a2a",
+      "help": "Doubler: simulates the phrase being recorded twice, one on each side. A wider, thicker voice.",
+      "params": [
+        {
+          "id": "spread",
+          "name": "Spread",
+          "min": 8.0,
+          "max": 40.0,
+          "default": 16.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Spread: a small delay between the copies."
+        },
+        {
+          "id": "variation",
+          "name": "Variation",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Variation: how much they vary in pitch and timing, like two real takes."
+        },
+        {
+          "id": "mix",
+          "name": "Mix",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.5,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mix: volume of the copies."
+        },
+        {
+          "id": "width",
+          "name": "Width",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Width: how far apart they sound left and right."
+        }
+      ]
+    },
+    {
+      "id": "ringmod",
+      "name": "Ring modulator",
+      "category": "Special",
+      "colour": "ff3a7a4a",
+      "help": "Ring modulator: multiplies the sound by a tone. With low frequencies (30-80 Hz) it gives the metallic robot voice; with high ones, bell-like or otherworldly sounds.",
+      "params": [
+        {
+          "id": "frequency",
+          "name": "Frequency",
+          "min": 10.0,
+          "max": 2000.0,
+          "default": 60.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Frequency of the modulating tone. Low = robot buzz; high = metallic and strange."
+        },
+        {
+          "id": "motion",
+          "name": "Movement",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Movement: makes the frequency rise and fall slowly (up to an octave), for a wavering sound."
+        },
+        {
+          "id": "mix",
+          "name": "Mix",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mix: proportion of modulated sound."
+        }
+      ]
+    },
+    {
+      "id": "lofi",
+      "name": "Lo-fi",
+      "category": "Special",
+      "colour": "ff5a5a62",
+      "help": "Lo-fi: lowers the quality on purpose (fewer bits and fewer samples per second). A toy, walkie-talkie or old video game sound.",
+      "params": [
+        {
+          "id": "bits",
+          "name": "Bits",
+          "min": 2.0,
+          "max": 16.0,
+          "default": 8.0,
+          "unit": "bits",
+          "toggle": false,
+          "choices": [],
+          "help": "Bits: fewer bits = more noise and grit (16 = unchanged, 4 = very dirty)."
+        },
+        {
+          "id": "rate",
+          "name": "Sample rate",
+          "min": 1000.0,
+          "max": 24000.0,
+          "default": 8000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Sample rate: fewer samples per second = a duller, more metallic sound (8000 Hz = telephone)."
+        },
+        {
+          "id": "mix",
+          "name": "Mix",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mix: proportion of degraded sound."
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Clean with chorus",
+      "category": "Guitar",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Compressor",
+        "Amplifier",
+        "Chorus",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Classic crunch",
+      "category": "Guitar",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Noise gate",
+        "Overdrive",
+        "Amplifier",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Rock with distortion",
+      "category": "Guitar",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Noise gate",
+        "Distortion",
+        "Amplifier",
+        "Equalizer"
+      ]
+    },
+    {
+      "name": "Solo with delay",
+      "category": "Guitar",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Noise gate",
+        "Overdrive",
+        "Amplifier",
+        "Delay",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Seventies fuzz",
+      "category": "Guitar",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Fuzz",
+        "Amplifier",
+        "Phaser"
+      ]
+    },
+    {
+      "name": "Funk with wah",
+      "category": "Guitar",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Compressor",
+        "Wah",
+        "Amplifier"
+      ]
+    },
+    {
+      "name": "Surf with tremolo",
+      "category": "Guitar",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Amplifier",
+        "Tremolo",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Clean bass",
+      "category": "Bass",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Compressor",
+        "Equalizer"
+      ]
+    },
+    {
+      "name": "Overdriven bass",
+      "category": "Bass",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Compressor",
+        "Overdrive",
+        "Equalizer"
+      ]
+    },
+    {
+      "name": "Natural voice",
+      "category": "Vocals",
+      "group": "Tuning",
+      "description": "Clean and full-bodied, without tuning. If you already sing in tune.",
+      "pedals": [
+        "Noise gate",
+        "Equalizer",
+        "De-esser",
+        "Compressor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Natural tuning",
+      "category": "Vocals",
+      "group": "Tuning",
+      "description": "Corrects the out-of-tune notes without it being noticed and respects the vibrato.",
+      "pedals": [
+        "Noise gate",
+        "Auto-tune",
+        "Equalizer",
+        "De-esser",
+        "Compressor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Studio tuning",
+      "category": "Vocals",
+      "group": "Tuning",
+      "description": "Firm, clean tuning, like on a record: barely noticeable but it doesn't miss a note.",
+      "pedals": [
+        "Noise gate",
+        "Auto-tune",
+        "Equalizer",
+        "De-esser",
+        "Compressor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Modern pop",
+      "category": "Vocals",
+      "group": "Tuning",
+      "description": "Bright, tuned and doubled, like on today's radio.",
+      "pedals": [
+        "Noise gate",
+        "Auto-tune",
+        "Equalizer",
+        "De-esser",
+        "Compressor",
+        "Doubler",
+        "Delay",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Cher effect (robot)",
+      "category": "Vocals",
+      "group": "Tuning",
+      "description": "Jumps from note to note instantly: the robotic sound of \"Believe\". With the key chosen it's even more noticeable.",
+      "pedals": [
+        "Noise gate",
+        "Auto-tune",
+        "Equalizer",
+        "Compressor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Trap / urban",
+      "category": "Vocals",
+      "group": "Tuning",
+      "description": "Robotic tuning, doubled voice and short side-to-side echoes, like in trap and reggaeton.",
+      "pedals": [
+        "Noise gate",
+        "Auto-tune",
+        "Equalizer",
+        "De-esser",
+        "Compressor",
+        "Doubler",
+        "Delay",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Choir in thirds",
+      "category": "Vocals",
+      "group": "Harmonies",
+      "description": "A second voice accompanies you a third above.",
+      "pedals": [
+        "Noise gate",
+        "Auto-tune",
+        "Harmonizer",
+        "Compressor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Duet in fifths",
+      "category": "Vocals",
+      "group": "Harmonies",
+      "description": "Second voice a fifth above: an open sound, rock and folk style.",
+      "pedals": [
+        "Noise gate",
+        "Auto-tune",
+        "Harmonizer",
+        "Compressor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Voice and low octave",
+      "category": "Vocals",
+      "group": "Harmonies",
+      "description": "Your voice plus the same one an octave below: deeper and weightier.",
+      "pedals": [
+        "Noise gate",
+        "Harmonizer",
+        "Compressor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Heavenly choir",
+      "category": "Vocals",
+      "group": "Harmonies",
+      "description": "An octave above, chorus and a huge reverb: it sounds like angels.",
+      "pedals": [
+        "Noise gate",
+        "Auto-tune",
+        "Harmonizer",
+        "Chorus",
+        "Compressor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Doubled voice",
+      "category": "Vocals",
+      "group": "Harmonies",
+      "description": "As if you'd recorded the phrase twice: wider and thicker.",
+      "pedals": [
+        "Noise gate",
+        "Equalizer",
+        "Compressor",
+        "Doubler",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Room",
+      "category": "Vocals",
+      "group": "Ambience",
+      "description": "A small, close room, like singing in a bedroom.",
+      "pedals": [
+        "Noise gate",
+        "Compressor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Ballad",
+      "category": "Vocals",
+      "group": "Ambience",
+      "description": "Long, bright reverb with a soft echo behind it. For slow songs.",
+      "pedals": [
+        "Noise gate",
+        "Auto-tune",
+        "Equalizer",
+        "Compressor",
+        "Delay",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "With echo",
+      "category": "Vocals",
+      "group": "Ambience",
+      "description": "Each phrase repeats several times, clear and distinct.",
+      "pedals": [
+        "Noise gate",
+        "Compressor",
+        "Delay",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "50s slapback",
+      "category": "Vocals",
+      "group": "Ambience",
+      "description": "A single very fast bounce, the sound of Elvis and rockabilly.",
+      "pedals": [
+        "Compressor",
+        "Equalizer",
+        "Delay"
+      ]
+    },
+    {
+      "name": "Canyon echo",
+      "category": "Vocals",
+      "group": "Ambience",
+      "description": "Long, distant echoes going from side to side, like shouting into a canyon.",
+      "pedals": [
+        "Compressor",
+        "Delay",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Stadium",
+      "category": "Vocals",
+      "group": "Ambience",
+      "description": "Huge and distant, with the bounce off the stands: like over a stadium's PA.",
+      "pedals": [
+        "Noise gate",
+        "Compressor",
+        "Equalizer",
+        "Delay",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Cathedral",
+      "category": "Vocals",
+      "group": "Ambience",
+      "description": "A very long, dark reverb tail that almost covers the voice: stone and vaults.",
+      "pedals": [
+        "Noise gate",
+        "Equalizer",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Old radio",
+      "category": "Vocals",
+      "group": "Character",
+      "description": "1940s transistor sound.",
+      "pedals": [
+        "Equalizer",
+        "Overdrive",
+        "Compressor"
+      ]
+    },
+    {
+      "name": "Telephone",
+      "category": "Vocals",
+      "group": "Character",
+      "description": "Like the other end of a call: narrow, digital and with no lows.",
+      "pedals": [
+        "Equalizer",
+        "Lo-fi",
+        "Compressor"
+      ]
+    },
+    {
+      "name": "Megaphone",
+      "category": "Vocals",
+      "group": "Character",
+      "description": "Saturated and shrill, like a protest loudspeaker.",
+      "pedals": [
+        "Equalizer",
+        "Distortion",
+        "Delay"
+      ]
+    },
+    {
+      "name": "Walkie-talkie",
+      "category": "Vocals",
+      "group": "Character",
+      "description": "Police radio: compressed, with digital noise and cuts in the silences.",
+      "pedals": [
+        "Noise gate",
+        "Equalizer",
+        "Lo-fi",
+        "Overdrive"
+      ]
+    },
+    {
+      "name": "Raspy voice (rock)",
+      "category": "Vocals",
+      "group": "Character",
+      "description": "Saturated and gritty, for rock and punk.",
+      "pedals": [
+        "Noise gate",
+        "Compressor",
+        "Overdrive",
+        "Equalizer",
+        "Delay",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Voice-over / podcast",
+      "category": "Vocals",
+      "group": "Character",
+      "description": "Clear, even speech, without harsh s's or room sound.",
+      "pedals": [
+        "Noise gate",
+        "Equalizer",
+        "De-esser",
+        "Compressor"
+      ]
+    },
+    {
+      "name": "Radio announcer",
+      "category": "Vocals",
+      "group": "Character",
+      "description": "Deep, close and heavily compressed voice, like a radio ad.",
+      "pedals": [
+        "Noise gate",
+        "Auto-tune",
+        "Equalizer",
+        "De-esser",
+        "Compressor"
+      ]
+    },
+    {
+      "name": "Intimate whisper",
+      "category": "Vocals",
+      "group": "Character",
+      "description": "Very close to the ear, with air and detail. For singing or speaking softly.",
+      "pedals": [
+        "Noise gate",
+        "Equalizer",
+        "De-esser",
+        "Compressor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Chipmunk",
+      "category": "Vocals",
+      "group": "Specials",
+      "description": "Higher and funnier, like in cartoons.",
+      "pedals": [
+        "Auto-tune",
+        "Compressor"
+      ]
+    },
+    {
+      "name": "Child's voice",
+      "category": "Vocals",
+      "group": "Specials",
+      "description": "Higher and with a childlike timbre, but without overdoing it.",
+      "pedals": [
+        "Auto-tune",
+        "Equalizer",
+        "Compressor"
+      ]
+    },
+    {
+      "name": "Giant",
+      "category": "Vocals",
+      "group": "Specials",
+      "description": "Deep, slow and huge, like a giant in a cave.",
+      "pedals": [
+        "Auto-tune",
+        "Equalizer",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Monster",
+      "category": "Vocals",
+      "group": "Specials",
+      "description": "Very deep, rough and dark, to scare.",
+      "pedals": [
+        "Auto-tune",
+        "Distortion",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Robot",
+      "category": "Vocals",
+      "group": "Specials",
+      "description": "Metallic and buzzing, like an old movie robot.",
+      "pedals": [
+        "Auto-tune",
+        "Ring modulator",
+        "Equalizer",
+        "Compressor",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Alien",
+      "category": "Vocals",
+      "group": "Specials",
+      "description": "Strange, wavering and metallic, from another planet.",
+      "pedals": [
+        "Auto-tune",
+        "Ring modulator",
+        "Flanger",
+        "Equalizer",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Ghost",
+      "category": "Vocals",
+      "group": "Specials",
+      "description": "Trembling and distant, surrounded by echoes and reverb.",
+      "pedals": [
+        "Compressor",
+        "Harmonizer",
+        "Tremolo",
+        "Delay",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Underwater",
+      "category": "Vocals",
+      "group": "Specials",
+      "description": "Muffled and wavering, as if you were singing underwater.",
+      "pedals": [
+        "Equalizer",
+        "Wah",
+        "Chorus",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "8-bit",
+      "category": "Vocals",
+      "group": "Specials",
+      "description": "Tuned instantly and with an old video game sound.",
+      "pedals": [
+        "Auto-tune",
+        "Lo-fi",
+        "Equalizer"
+      ]
+    },
+    {
+      "name": "Limiter only",
+      "category": "Master",
+      "group": "",
+      "description": "Stops the mix from going over -1 dB without changing its sound.",
+      "pedals": [
+        "Limiter"
+      ]
+    },
+    {
+      "name": "Gentle master",
+      "category": "Master",
+      "group": "",
+      "description": "Binds the mix a little and raises it without it being noticed.",
+      "pedals": [
+        "Equalizer",
+        "Compressor",
+        "Limiter"
+      ]
+    },
+    {
+      "name": "Punchy master",
+      "category": "Master",
+      "group": "",
+      "description": "Louder and with more brightness and lows, for pop and rock.",
+      "pedals": [
+        "Equalizer",
+        "Compressor",
+        "Limiter"
+      ]
+    },
+    {
+      "name": "Podcast master",
+      "category": "Master",
+      "group": "",
+      "description": "Even, clear voices, at a podcast's loudness.",
+      "pedals": [
+        "Equalizer",
+        "De-esser",
+        "Compressor",
+        "Limiter"
+      ]
+    },
+    {
+      "name": "Spacious keyboard",
+      "category": "Keyboards",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Chorus",
+        "Reverb"
+      ]
+    },
+    {
+      "name": "Vintage electric piano",
+      "category": "Keyboards",
+      "group": "",
+      "description": "",
+      "pedals": [
+        "Tremolo",
+        "Overdrive",
+        "Reverb"
+      ]
+    }
+  ]
+}

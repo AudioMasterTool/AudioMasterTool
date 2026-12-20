@@ -1,0 +1,103 @@
+# Limitaciones y errores conocidos
+
+[English](KNOWN-ISSUES.md) · **Español**
+
+Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
+versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
+
+Última revisión: 20-12-2026 (después de la v0.25.0).
+
+## Sin probar en un equipo real
+
+El programa se desarrolla y se prueba de forma automática en Linux (más de 170 pruebas) y se compila en Windows con
+GitHub Actions, pero estas partes **no se han probado todavía con el hardware o el contenido de verdad**:
+
+- Interfaces de audio ASIO reales y la mesa de DJ con auriculares por las salidas 3-4.
+- Controladores MIDI físicos (DJ y teclados), incluidos los mapeos importados de Mixxx.
+- Plugins VST3 de terceros (instrumentos y efectos).
+- El separador de pistas con el modelo real y la aceleración por tarjeta gráfica (DirectML).
+- La actualización automática completa con una versión publicada.
+
+## Reconocimiento automático
+
+Todo se ha medido con audio sintético (canciones generadas con acordes, tempo y notas conocidos), no con un conjunto
+de grabaciones reales anotadas. En música real los porcentajes serán más bajos.
+
+- **Tempo de baladas lentas.** Canciones de unos 60-85 BPM con corcheas suelen salir al doble (por ejemplo 144 en vez
+  de 72). Es una ambigüedad real; corrígelo con los botones ÷2 / ×2 de Analizar, la Mesa de DJ o el panel de
+  transcripción.
+- **Mayor o su relativa menor.** Una progresión como Lam–Fa–Do–Sol puede salir en Do mayor aunque la canción «se
+  sienta» en La menor (o al revés). Las canciones modales (mixolidio, dórico) se dan como su mayor o menor más cercana.
+- **Guitarras muy saturadas.** La distorsión añade terceras que nadie toca: con quintas distorsionadas los acordes
+  aciertan en torno al 75 % y pueden aparecer séptimas o mayores donde hay menores.
+- **Tipos de acorde.** Se reconocen mayor, menor, 7, maj7, m7, disminuido y sus4, con inversiones de 3.ª, 5.ª y 7.ª.
+  No se reconocen novenas, sus2, aumentados, semidisminuidos ni acordes con tensiones; salen como el más parecido.
+- **Arpegios lentos con séptimas.** Si el tempo sale al doble y el acompañamiento es un arpegio, cada pulso no contiene
+  el acorde entero y la séptima se pierde con frecuencia (la fundamental y el modo sí aciertan).
+- **Compás.** Solo se distingue entre 4/4 y 3/4. 6/8, 5/4, 7/8 y cambios de compás no se detectan.
+- **Tempo variable en Analizar y la Mesa de DJ.** La rejilla sigue un tempo que varía un poco (±5 %), pero no cambios
+  bruscos ni rubato marcado.
+
+## Transcripción a partitura
+
+- **Basic Pitch funciona mejor con un instrumento.** Con la mezcla entera mezcla instrumentos y añade notas; separa
+  antes las pistas.
+- **Batería.** Solo bombo, caja, charles (cerrado y abierto) y platos de choque. No distingue toms ni ride; si caja y
+  charles suenan a la vez puede inventar golpes de charles. Con 808 muy desafinados acierta menos (≈79 %).
+- **Tempo.** Las notas siguen los pulsos reales solo si usas el tempo detectado (o su doble o mitad). Con otro tempo
+  escrito a mano se usa un tempo constante.
+- **Voz.** La melodía se deja como una sola línea; los glissandos y adornos rápidos se cuantizan y pueden perderse.
+
+## Afinación de la voz
+
+- Funciona con una sola voz o un instrumento que toque nota a nota, no con acordes ni con dos voces a la vez.
+- Con mucho ruido de fondo, mucha reverb grabada o voz susurrada puede no encontrar la nota (deja ese tramo sin tocar).
+- El autotune tiene una latencia de unos 38 ms (voz media a 48 kHz), compensada al reproducir pero no en la escucha en
+  directo.
+
+## Estudio
+
+- No hay **automatización** (volumen o mandos que cambian solos a lo largo de la canción). Se suple dividiendo la toma
+  y cambiando su volumen (lecciones 6.1 y 6.9 del curso).
+- No hay **envíos a buses** (una reverb para varias pistas) ni pistas de grupo. Se suple con la misma configuración en
+  cada pista o exportando grupos (lección 6.10).
+- No hay **exportación de pistas por separado (stems)** en un solo paso: se hace con el solo de cada grupo.
+- El **panorama** es de balance: con fuentes mono, a un lado suena unos 3 dB más bajo que en el centro.
+- Un solo tempo y un solo compás por proyecto (sin cambios a mitad de canción).
+- El **metrónomo** sale por las mismas salidas que la mezcla; no hay salida de clic aparte para directos.
+- Deshacer cubre las tomas y pistas, no los mandos ni los pedales.
+
+## Mesa de DJ
+
+- Dos platos, sin sampler ni cuatro canales.
+- **SYNC** es de una vez (iguala tempo y fase al pulsar), no se mantiene enganchado si cambias el tempo del otro plato.
+- Los controladores no reciben **luces**; el jog tiene 256 pasos por vuelta para todos los controladores.
+- La rejilla cuenta compases de 4 en 4 (música en 3/4 se ve con compases de 4).
+- Mezcla automática probada en Linux con el reloj real; falta oírla en Windows con música real.
+
+## Archivos y memoria
+
+- Práctica, Analizar, Masterizar y el Editor abren archivos de **hasta 20 minutos** (todo se carga en memoria).
+- Una toma del Estudio puede durar hasta 30 minutos.
+- Algunos formatos (M4A, vídeos…) necesitan FFmpeg, incluido en el paquete de Windows.
+
+## Componer con una IA
+
+- Las herramientas no generan **voces cantadas**: la melodía queda como guía y la letra en `cancion.json`; la voz la
+  grabas tú.
+- Solo instrumentos incluidos y los SoundFont/SFZ de la Biblioteca; los VST3 solo desde el programa.
+- Un tempo por canción; la cola de reverb de la exportación puede dejar hasta 20 s casi en silencio al final.
+
+## Idiomas
+
+- Algunos textos poco habituales (mensajes de error de bibliotecas externas o del sistema) pueden aparecer en inglés
+  con el programa en español, o al revés.
+- Las capturas del manual en inglés se hicieron sin contenido de ejemplo.
+- Los nombres de las carpetas que crea el programa (*Proyectos*, *Separaciones*…) están en español en los dos idiomas.
+
+## Otros
+
+- **Actualizaciones**: el programa las busca en este repositorio de GitHub. Si el repositorio no es público, dirá que no
+  hay versiones nuevas.
+- Solo Windows 10/11 de 64 bits. La versión Lite para Android está planeada, no hecha.
+- La caja de ritmos no tiene «humanizar» (las herramientas de la IA sí).

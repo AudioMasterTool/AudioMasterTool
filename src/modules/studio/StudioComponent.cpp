@@ -1,4 +1,5 @@
 #include "modules/studio/StudioComponent.h"
+#include "i18n/I18n.h"
 
 #include "core/Paths.h"
 #include "modules/converter/FfmpegTools.h"
@@ -15,7 +16,7 @@ namespace amt::modules
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         constexpr const char* lastProjectKey = "studio.lastProject";
         constexpr const char* zoomKey = "studio.zoom";
@@ -2596,7 +2597,7 @@ namespace amt::modules
         public:
             ExportJob (studio::StudioEngine& s, juce::File target, convert::OutputFormat f, studio::StudioEngine::ExportOptions o,
                        std::function<void (juce::String, studio::StudioEngine::ExportReport)> done)
-                : juce::ThreadWithProgressWindow (juce::String::fromUTF8 ("Exportando la mezcla..."), true, true),
+                : juce::ThreadWithProgressWindow (juce::String::fromUTF8 (amt::i18n::tr ("Exportando la mezcla...")), true, true),
                   studio (s), output (std::move (target)), format (f), options (o), onDone (std::move (done)) {}
 
             void run() override
@@ -2604,9 +2605,9 @@ namespace amt::modules
                 const bool direct = format == convert::OutputFormat::wav;
                 const auto wav = direct ? output : output.getSiblingFile (output.getFileNameWithoutExtension() + "-mezcla.amtpart.wav");
 
-                setStatusMessage (juce::String::fromUTF8 ("Mezclando las pistas..."));
+                setStatusMessage (juce::String::fromUTF8 (amt::i18n::tr ("Mezclando las pistas...")));
                 if (options.normalize)
-                    setStatusMessage (juce::String::fromUTF8 ("Midiendo la sonoridad y ajustando el volumen..."));
+                    setStatusMessage (juce::String::fromUTF8 (amt::i18n::tr ("Midiendo la sonoridad y ajustando el volumen...")));
                 result = studio.exportMix (wav, [this, direct] (double p)
                 {
                     setProgress (direct ? p : p * 0.6);
@@ -2615,11 +2616,11 @@ namespace amt::modules
 
                 if (result.isEmpty() && ! direct)
                 {
-                    setStatusMessage (juce::String::fromUTF8 ("Convirtiendo con FFmpeg..."));
+                    setStatusMessage (juce::String::fromUTF8 (amt::i18n::tr ("Convirtiendo con FFmpeg...")));
                     const auto tools = converter::locateTools ({});
                     if (! tools.isValid())
                     {
-                        result = juce::String::fromUTF8 ("No se encuentra FFmpeg. Se ha guardado la mezcla en WAV: ") + wav.getFullPathName();
+                        result = juce::String::fromUTF8 (amt::i18n::tr ("No se encuentra FFmpeg. Se ha guardado la mezcla en WAV: ")) + wav.getFullPathName();
                         keepWav = true;
                     }
                     else
@@ -2653,7 +2654,7 @@ namespace amt::modules
                         });
                         if (outcome.result != converter::ConversionOutcome::Result::done)
                             result = outcome.result == converter::ConversionOutcome::Result::cancelled
-                                         ? juce::String::fromUTF8 ("Exportación cancelada.")
+                                         ? juce::String::fromUTF8 (amt::i18n::tr ("Exportación cancelada."))
                                          : outcome.message;
                     }
                     if (! keepWav)
@@ -2664,7 +2665,7 @@ namespace amt::modules
             void threadComplete (bool userPressedCancel) override
             {
                 if (userPressedCancel && result.isEmpty())
-                    result = juce::String::fromUTF8 ("Exportación cancelada.");
+                    result = juce::String::fromUTF8 (amt::i18n::tr ("Exportación cancelada."));
                 if (onDone)
                     onDone (result, report);
                 delete this;

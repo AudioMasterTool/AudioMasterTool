@@ -1,4 +1,5 @@
 #include "modules/internet/InternetComponent.h"
+#include "i18n/I18n.h"
 
 #include "core/Paths.h"
 #include "ui/AmtLookAndFeel.h"
@@ -8,7 +9,7 @@ namespace amt::modules
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         constexpr const char* recentKey = "internet.recent";
         constexpr const char* webFormatKey = "internet.webFormat";
@@ -49,7 +50,7 @@ namespace amt::modules
         {
             if (cancelled && outcome.error.isEmpty())
             {
-                outcome.error = juce::String::fromUTF8 ("Cancelado.");
+                outcome.error = juce::String::fromUTF8 (amt::i18n::tr ("Cancelado."));
                 outcome.file = juce::File();
             }
             if (done)

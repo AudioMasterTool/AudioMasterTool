@@ -1,4 +1,5 @@
 #include "studio/AudioClip.h"
+#include "i18n/I18n.h"
 
 #include <cmath>
 
@@ -64,13 +65,13 @@ namespace amt::studio
         std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
         if (reader == nullptr)
         {
-            error = juce::String::fromUTF8 ("No se puede leer el audio: ") + file.getFileName();
+            error = juce::String::fromUTF8 (amt::i18n::tr ("No se puede leer el audio: ")) + file.getFileName();
             return nullptr;
         }
 
         if (reader->sampleRate <= 0.0 || reader->numChannels == 0)
         {
-            error = juce::String::fromUTF8 ("El archivo no tiene audio válido: ") + file.getFileName();
+            error = juce::String::fromUTF8 (amt::i18n::tr ("El archivo no tiene audio válido: ")) + file.getFileName();
             return nullptr;
         }
 
@@ -79,8 +80,8 @@ namespace amt::studio
         const auto available = reader->lengthInSamples - skipSamples;
         if (available > maxSamples)
         {
-            error = juce::String::fromUTF8 ("El audio dura más de ") + juce::String (static_cast<int> (maxClipMinutes))
-                  + juce::String::fromUTF8 (" minutos: ") + file.getFileName();
+            error = juce::String::fromUTF8 (amt::i18n::tr ("El audio dura más de ")) + juce::String (static_cast<int> (maxClipMinutes))
+                  + juce::String::fromUTF8 (amt::i18n::tr (" minutos: ")) + file.getFileName();
             return nullptr;
         }
 
@@ -89,7 +90,7 @@ namespace amt::studio
         raw.clear();
         if (available > 0 && ! reader->read (&raw, 0, static_cast<int> (available), skipSamples, true, channels > 1))
         {
-            error = juce::String::fromUTF8 ("Error al leer el audio: ") + file.getFileName();
+            error = juce::String::fromUTF8 (amt::i18n::tr ("Error al leer el audio: ")) + file.getFileName();
             return nullptr;
         }
 
@@ -124,9 +125,9 @@ namespace amt::studio
     {
         auto writer = createWavWriter (file, sampleRate, audio.getNumChannels());
         if (writer == nullptr)
-            return juce::String::fromUTF8 ("No se puede crear el archivo: ") + file.getFullPathName();
+            return juce::String::fromUTF8 (amt::i18n::tr ("No se puede crear el archivo: ")) + file.getFullPathName();
         if (! writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples()))
-            return juce::String::fromUTF8 ("Error al escribir: ") + file.getFullPathName();
+            return juce::String::fromUTF8 (amt::i18n::tr ("Error al escribir: ")) + file.getFullPathName();
         return {};
     }
 
@@ -136,8 +137,9 @@ namespace amt::studio
         sequence.normalise();
         auto clip = std::make_shared<ClipData>();
         clip->sampleRate = sampleRate;
-        // Al menos una muestra: una toma vacía también se puede colocar y dibujar
-        clip->midiLength = std::max<std::int64_t> (1, static_cast<std::int64_t> (std::ceil (sequence.length * sampleRate)));
+        // Al menos una muestra: una toma vacía también se puede colocar y dibujar. El margen evita que el error
+        // de coma flotante de muestras -> segundos -> muestras añada una muestra (132413 / 48000 · 48000 = 132413,000…01).
+        clip->midiLength = std::max<std::int64_t> (1, static_cast<std::int64_t> (std::ceil (sequence.length * sampleRate - 1.0e-6)));
         clip->midi = std::make_shared<const MidiSequence> (std::move (sequence));
         return clip;
     }
@@ -146,18 +148,18 @@ namespace amt::studio
     {
         if (! file.existsAsFile())
         {
-            error = juce::String::fromUTF8 ("No existe el archivo: ") + file.getFullPathName();
+            error = juce::String::fromUTF8 (amt::i18n::tr ("No existe el archivo: ")) + file.getFullPathName();
             return nullptr;
         }
         if (file.getSize() > 16 * 1024 * 1024)
         {
-            error = juce::String::fromUTF8 ("El archivo MIDI es demasiado grande: ") + file.getFileName();
+            error = juce::String::fromUTF8 (amt::i18n::tr ("El archivo MIDI es demasiado grande: ")) + file.getFileName();
             return nullptr;
         }
         juce::MemoryBlock data;
         if (! file.loadFileAsData (data))
         {
-            error = juce::String::fromUTF8 ("No se puede leer ") + file.getFullPathName();
+            error = juce::String::fromUTF8 (amt::i18n::tr ("No se puede leer ")) + file.getFullPathName();
             return nullptr;
         }
         MidiSequence seq;
@@ -177,7 +179,7 @@ namespace amt::studio
         const auto bytes = writeSequenceMidi (sequence, bpm, beatsPerBar, channel);
         juce::TemporaryFile temp (file);
         if (! temp.getFile().replaceWithData (bytes.data(), bytes.size()) || ! temp.overwriteTargetFileWithTemporary())
-            return juce::String::fromUTF8 ("No se puede escribir ") + file.getFullPathName();
+            return juce::String::fromUTF8 (amt::i18n::tr ("No se puede escribir ")) + file.getFullPathName();
         return {};
     }
 }

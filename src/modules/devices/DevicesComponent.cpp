@@ -1,4 +1,5 @@
 #include "modules/devices/DevicesComponent.h"
+#include "i18n/I18n.h"
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Drawing.h"
 
@@ -15,7 +16,7 @@ namespace amt::modules
         : identifier (device.info.identifier), hub (h), name (device.info.name)
     {
         enabledToggle.setToggleState (device.enabled, juce::dontSendNotification);
-        enabledToggle.setTooltip ("Si está activo, lo que toques en este dispositivo suena en el instrumento.");
+        enabledToggle.setTooltip (ui::utf8 ("Si está activo, lo que toques en este dispositivo suena en el instrumento."));
         enabledToggle.onClick = [this] { hub.setMidiInputEnabled (identifier, enabledToggle.getToggleState()); };
         addAndMakeVisible (enabledToggle);
         update();
@@ -207,8 +208,8 @@ namespace amt::modules
         juce::StringArray outputs;
         for (const auto& info : hub.getMidiOutputs())
             outputs.add (info.name);
-        midiOutputsLabel.setText (outputs.isEmpty() ? juce::String ("Salidas MIDI: ninguna")
-                                                    : "Salidas MIDI: " + outputs.joinIntoString (", "),
+        midiOutputsLabel.setText (outputs.isEmpty() ? ui::utf8 ("Salidas MIDI: ninguna")
+                                                    : juce::String::fromUTF8 (amt::i18n::tr ("Salidas MIDI: ")) + outputs.joinIntoString (", "),
                                   juce::dontSendNotification);
 
         // --- Audio ------------------------------------------------------------
@@ -232,7 +233,7 @@ namespace amt::modules
             {
                 if (! active[ch])
                     continue;
-                const auto label = "Entrada " + juce::String (ch + 1)
+                const auto label = juce::String::fromUTF8 (amt::i18n::tr ("Entrada ")) + juce::String (ch + 1)
                                  + (names[ch].isNotEmpty() && ! names[ch].containsOnly ("0123456789 ")
                                         ? " (" + names[ch] + ")" : juce::String());
                 auto row = std::make_unique<InputRow> (index++, label);
@@ -242,7 +243,7 @@ namespace amt::modules
         }
         else
         {
-            interfaceLabel.setText ("Sin interfaz de audio", juce::dontSendNotification);
+            interfaceLabel.setText (ui::utf8 ("Sin interfaz de audio"), juce::dontSendNotification);
             interfaceDetail.setText (ui::utf8 ("Elige una con el botón de la derecha."), juce::dontSendNotification);
         }
 
@@ -260,7 +261,7 @@ namespace amt::modules
         for (const auto& [type, names] : hub.getAudioDevicesByType())
             for (const auto& n : names)
                 detected.addIfNotAlreadyThere (n);
-        detectedLabel.setText ("Detectado: " + (detected.isEmpty() ? juce::String ("nada") : detected.joinIntoString (", ")),
+        detectedLabel.setText (ui::utf8 ("Detectado: ") + (detected.isEmpty() ? juce::String::fromUTF8 (amt::i18n::tr ("nada")) : detected.joinIntoString (", ")),
                                juce::dontSendNotification);
         detectedLabel.setTooltip (detected.joinIntoString ("\n"));
 

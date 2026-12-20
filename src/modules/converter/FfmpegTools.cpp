@@ -1,4 +1,5 @@
 #include "modules/converter/FfmpegTools.h"
+#include "i18n/I18n.h"
 
 #include "core/ErrorText.h"
 #include "core/Paths.h"
@@ -122,14 +123,14 @@ namespace amt::modules::converter
         juce::ChildProcess process;
         if (! process.start (args, juce::ChildProcess::wantStdOut))
         {
-            outcome.error = "No se pudo ejecutar ffprobe.";
+            outcome.error = juce::String::fromUTF8 (amt::i18n::tr ("No se pudo ejecutar ffprobe."));
             return outcome;
         }
 
         if (! registry.add (process))
         {
             process.kill();
-            outcome.error = "Cancelado.";
+            outcome.error = juce::String::fromUTF8 (amt::i18n::tr ("Cancelado."));
             return outcome;
         }
 
@@ -140,13 +141,13 @@ namespace amt::modules::converter
 
         if (registry.isCancelled())
         {
-            outcome.error = "Cancelado.";
+            outcome.error = juce::String::fromUTF8 (amt::i18n::tr ("Cancelado."));
             return outcome;
         }
 
         if (exitCode != 0)
         {
-            outcome.error = juce::String::fromUTF8 ("No es un archivo de audio o vídeo válido.");
+            outcome.error = juce::String::fromUTF8 (amt::i18n::tr ("No es un archivo de audio o vídeo válido."));
             return outcome;
         }
 
@@ -193,7 +194,7 @@ namespace amt::modules::converter
         if (! process.start (toStringArray (request.ffmpeg, args),
                              juce::ChildProcess::wantStdOut | juce::ChildProcess::wantStdErr))
         {
-            outcome.message = "No se pudo ejecutar ffmpeg.";
+            outcome.message = juce::String::fromUTF8 (amt::i18n::tr ("No se pudo ejecutar ffmpeg."));
             return outcome;
         }
 
@@ -246,7 +247,7 @@ namespace amt::modules::converter
             temp.deleteFile();
             auto details = firstLines (juce::String::fromUTF8 (parser.messages().c_str()), 3);
             outcome.message = details.isNotEmpty() ? details
-                                                   : juce::String::fromUTF8 ("ffmpeg ha terminado con el código ") + juce::String (exitCode) + ".";
+                                                   : juce::String::fromUTF8 (amt::i18n::tr ("ffmpeg ha terminado con el código ")) + juce::String (exitCode) + ".";
             return outcome;
         }
 
@@ -254,8 +255,8 @@ namespace amt::modules::converter
         if (! temp.moveFileTo (request.output))
         {
             temp.deleteFile();
-            outcome.message = "No se pudo guardar " + request.output.getFullPathName()
-                            + juce::String::fromUTF8 (" (¿está abierto en otro programa?).");
+            outcome.message = juce::String::fromUTF8 (amt::i18n::tr ("No se pudo guardar ")) + request.output.getFullPathName()
+                            + juce::String::fromUTF8 (amt::i18n::tr (" (¿está abierto en otro programa?)."));
             return outcome;
         }
 

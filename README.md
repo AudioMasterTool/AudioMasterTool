@@ -1,610 +1,646 @@
 # AudioMasterTool
 
-**Taller de audio para Windows: graba, compón, practica, masteriza y pincha en un solo programa.**
-Hecho en C++ con JUCE, con instrumentos y efectos gratuitos, inteligencia artificial que funciona en tu propio equipo,
-un curso de autoproducción integrado y una interfaz de estudio inspirada en el hardware de audio.
+**English** · [Español](README.es.md)
 
-![Pantalla de inicio de AudioMasterTool](docs/fuente/capturas/home.jpg)
+**Audio workshop for Windows: record, write, practise, master and DJ in a single program.**
+Made in C++ with JUCE, with free instruments and effects, artificial intelligence that runs on your own computer,
+a built-in self-production course and a studio interface inspired by audio hardware.
 
-- **Manual interactivo**: [`docs/Manual-AudioMasterTool.html`](docs/Manual-AudioMasterTool.html) (descárgalo y ábrelo en el navegador)
-- **Folleto**: [`docs/Folleto-AudioMasterTool.pdf`](docs/Folleto-AudioMasterTool.pdf)
-- **Créditos**: [`CREDITOS.md`](CREDITOS.md) · **Licencia**: [AGPLv3](LICENSE)
+![AudioMasterTool home screen](docs/fuente/capturas-en/home.jpg)
 
-## Índice
+- **Interactive manual**: [`docs/Manual-AudioMasterTool-EN.html`](docs/Manual-AudioMasterTool-EN.html) (download it and open it in your browser) · in Spanish: [`docs/Manual-AudioMasterTool.html`](docs/Manual-AudioMasterTool.html)
+- **Brochure**: [`docs/Brochure-AudioMasterTool.pdf`](docs/Brochure-AudioMasterTool.pdf) · in Spanish: [`docs/Folleto-AudioMasterTool.pdf`](docs/Folleto-AudioMasterTool.pdf)
+- **Credits**: [`CREDITS.md`](CREDITS.md) · **License**: [AGPLv3](LICENSE)
+- **Known limitations and issues**: [`KNOWN-ISSUES.md`](KNOWN-ISSUES.md)
+- The program is in **English and Spanish** (interface, help, course, manuals and command-line tool); choose it in *Settings*.
 
-1. [Qué hace](#qué-hace)
-2. [Descargar e instalar](#descargar-e-instalar)
-3. [Estado de cada módulo](#estado-actual--v0250)
-4. [Detalles de cada herramienta](#interfaz)
-5. [Componer con una IA](#uso-con-ia-audiomastertoolcli-y-servidor-mcp) · [Compilar](#compilar-en-windows) · [Actualizaciones](#actualizaciones) · [GitHub Actions](#compilación-automática-github-actions)
-6. [Estructura del código](#estructura) · [Datos guardados](#datos-guardados) · [Licencia y créditos](#licencia)
+## Contents
 
-## Qué hace
+1. [What it does](#what-it-does)
+2. [Download and install](#download-and-install)
+3. [Status of each module](#current-status--v0250)
+4. [Details of each tool](#interface)
+5. [Composing with an AI](#using-it-with-ai-audiomastertoolcli-and-mcp-server) · [Building](#building-on-windows) · [Updates](#updates) · [GitHub Actions](#automatic-builds-github-actions)
+6. [Code structure](#structure) · [Saved data](#saved-data) · [License and credits](#license)
 
-| Área | Herramientas |
+## What it does
+
+| Area | Tools |
 |---|---|
-| **Crear música** | **Estudio** multipista con pistas de audio y MIDI, piano roll, comping, pedalera por pista y de máster (21 efectos y 50 presets), afinación de voz automática y nota a nota. **Caja de ritmos** con cualquier compás y swing. **Partituras** y tablaturas. **Composición** (progresiones, círculo de quintas, acordes y escalas). **Instrumentos** SFZ, SoundFont y VST3, y una **Biblioteca** de 43 instrumentos y plugins gratuitos con su licencia a la vista. |
-| **Practicar y analizar** | **Práctica** (tempo y tono por separado, bucle A-B), **Analizar** (tempo, compás, tonalidad, acordes y sonoridad), **Separar pistas** con IA (voz, batería, bajo y resto), audio a partitura con IA, **Afinador** y **Metrónomo**. |
-| **Editar y publicar** | **Editor de audio** (cortar, fundidos, efectos, quitar ruido), **Masterizar** (estilos, sonoridad LUFS, igualar a una referencia, multibanda, limitador de pico real, A/B a igual volumen), **Conversor** por lotes, **Etiquetas** y carátulas, **Descargas**. |
-| **Pinchar** | **Mesa de DJ** con platos giratorios y scratch, SYNC, bucles, efectos y florituras al tempo, mezcla automática en compás, Auto DJ, grabación de la sesión y controladores MIDI. |
-| **Aprender** | **Curso de autoproducción** de 40 lecciones, de los fundamentos del sonido a publicar, con prácticas que abren cada herramienta. **Ayuda** con buscador y explicación de lo que hay bajo el ratón (Alt). |
-| **Componer con IA** | Un asistente de IA (Claude, por ejemplo) puede **hacer una canción de principio a fin** con el **servidor MCP**: crea el proyecto, elige instrumentos, escribe acordes, bajo, batería y melodía, monta la estructura, mezcla con los pedales, exporta, comprueba el resultado con el análisis y lo masteriza. El proyecto se abre en el Estudio y se ve cambiar en directo mientras la IA trabaja. |
-| **El programa** | Se **actualiza solo** desde las versiones publicadas aquí (comprobadas con SHA-256), protege los altavoces de saturaciones, y trae una herramienta de consola (`AudioMasterToolCLI`) con 27 herramientas en JSON. |
+| **Making music** | Multitrack **Studio** with audio and MIDI tracks, piano roll, comping, a pedalboard per track and on the master (21 effects and 50 presets), automatic and note-by-note vocal tuning. **Drum machine** with any time signature and swing. **Scores** and tablature. **Compose** (progressions, circle of fifths, chords and scales). SFZ, SoundFont and VST3 **Instruments**, and a **Library** of 43 free instruments and plugins with their license in plain sight. |
+| **Practise and analyse** | **Practice** (tempo and pitch separately, A-B loop), **Analyze** (tempo, time signature, key, chords and loudness), AI **Stem separator** (vocals, drums, bass and the rest), AI audio to score (separated stems too, drums included), **Tuner** and **Metronome**. |
+| **Edit and release** | **Audio editor** (cut, fades, effects, noise removal), **Mastering** (styles, LUFS loudness, matching a reference, multiband, true-peak limiter, A/B at equal volume), batch **Converter**, **Tags** and cover art, **Downloads**. |
+| **DJing** | **DJ decks** with spinning turntables and scratch, SYNC, loops, tempo-synced effects and tricks, automatic mixing on the bar, Auto DJ, session recording and MIDI controllers. |
+| **Learning** | A 53-lesson **self-production course**, from sound basics to release, with practice tasks that open each tool. **Help** with search and an explanation of whatever is under the mouse (Alt). |
+| **Composing with AI** | An AI assistant (Claude, for example) can **make a song from start to finish** with the **MCP server**: it creates the project, chooses instruments, writes chords, bass, drums and melody, builds the structure, mixes with the pedals, exports, checks the result with the analysis and masters it. The project opens in the Studio and you can watch it change live while the AI works. |
+| **The program** | In **English and Spanish**. It **updates itself** from the versions published here (checked with SHA-256), protects your speakers from clipping, and comes with a command-line tool (`AudioMasterToolCLI`) with 27 JSON tools. |
 
-## Descargar e instalar
+## Download and install
 
-1. Ve a la pestaña **Releases** de este repositorio y descarga `AudioMasterTool-windows-x64.zip` de la última versión.
-2. Descomprímelo en una carpeta tuya (por ejemplo `Documentos\AudioMasterTool-programa`; no en *Archivos de programa*, para que pueda actualizarse solo).
-3. Abre `AudioMasterTool.exe`. En **Ajustes de audio** elige tu tarjeta o interfaz (ASIO si la tiene).
+1. Go to the **Releases** tab of this repository and download `AudioMasterTool-windows-x64.zip` from the latest version.
+2. Unzip it into a folder of your own (for example `Documents\AudioMasterTool-program`; not in *Program Files*, so it can update itself).
+3. Open `AudioMasterTool.exe`. The first time it opens in the Windows language (Spanish if Windows is in Spanish,
+   English otherwise); you can change it in **Settings**. Choose your sound card or interface there too (ASIO if it has it).
 
-Requisitos: Windows 10 u 11 de 64 bits. Opcional: tarjeta gráfica compatible con DirectX 12 para separar pistas más deprisa.
-Si todavía no hay ninguna versión publicada, compílalo siguiendo [Compilar en Windows](#compilar-en-windows).
+Requirements: 64-bit Windows 10 or 11. Optional: a DirectX 12 compatible graphics card to separate stems faster.
+If no version has been published yet, build it by following [Building on Windows](#building-on-windows).
 
-## Autoría
+## Authorship
 
-Proyecto de **Carlos** ([@ccorderodev](https://github.com/ccorderodev)), programado con la ayuda de **Claude** (Anthropic).
-Usa el trabajo de muchas personas y proyectos libres: JUCE, sfizz, TinySoundFont, Signalsmith Stretch, ONNX Runtime,
-TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, las tipografías Chakra Petch, Cinzel Decorative, Share Tech Mono y Bravura,
-y los autores de los instrumentos de la biblioteca. La lista completa, con autores y licencias, está en [`CREDITOS.md`](CREDITOS.md).
+A project by **Carlos** ([@ccorderodev](https://github.com/ccorderodev)), programmed with the help of **Claude** (Anthropic).
+It uses the work of many people and free projects: JUCE, sfizz, TinySoundFont, Signalsmith Stretch, ONNX Runtime,
+TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, the Chakra Petch, Cinzel Decorative, Share Tech Mono and Bravura fonts,
+and the authors of the library instruments. The full list, with authors and licenses, is in [`CREDITS.md`](CREDITS.md).
 
-## Estado actual — v0.25.0
+## Current status — v0.25.0
 
-| Módulo | Estado |
+| Module | Status |
 |---|---|
-| Motor de audio (ASIO, WASAPI / DirectSound), ajustes de dispositivo persistentes | ✅ |
-| Separar pistas: voz, batería, bajo y resto con IA (HT-Demucs, en el propio equipo, con la tarjeta gráfica vía DirectML o con el procesador); karaoke, solo voz, sin batería...; a Práctica, al estudio o a WAV | ✅ |
-| Descargas: audio (MP3 / WAV) o vídeo MP4 de YouTube, Vimeo, SoundCloud, Bandcamp y más webs con yt-dlp; sacar el audio de un vídeo del equipo | ✅ |
-| Analizar: tempo y pulsos, compás (4/4 o 3/4) y «1», tonalidad, afinación (La4), acordes (básicos o con séptimas, sus4, disminuidos e inversiones) y sonoridad (LUFS, pico real, LRA); reproducción con el acorde que suena y el siguiente, transporte (también del audio), velocidad, afinar a 440, cejilla sugerida; hoja de acordes, .lab y partitura con cifrado, piano y bajo | ✅ |
-| Masterizar: estilos, sonoridad final (EBU R128) y techo de pico real; paso alto, ecualización, igualar a una canción de referencia (FIR de fase lineal), multibanda de 3 bandas (Linkwitz-Riley), compresor de bus, saturación con sobremuestreo x4, anchura y graves en mono, limitador de pico real con anticipación; comparación A/B con la misma sonoridad; WAV 24/16 (con tramado), FLAC o MP3, una canción o un lote | ✅ |
-| Composición: generador de progresiones (reglas de armonía funcional o 14 estilos conocidos, con séptimas, editable acorde a acorde, transporte al cambiar de tonalidad), escucha en bucle (acordes, pulso o arpegio, con bajo), al estudio como pista MIDI, a partitura con cifrado o a .mid; círculo de quintas interactivo; diccionario de 23 tipos de acorde con formas de guitarra calculadas para 10 afinaciones e identificador de acordes; 16 escalas en piano y mástil | ✅ |
-| Mesa de DJ: dos platos con plato giratorio (scratch con el ratón o el jog del controlador, búsqueda parado, empujón en el borde, aro de progreso que avisa del final), forma de onda ampliada y rejilla de pulsos, tempo ±8/16/50 % con bloqueo de tono, SYNC (tempo y fase), CUE de club (mantener para escuchar), 4 puntos de memoria pegados al pulso, bucles de 1/16 a 64 pulsos con ½ y ×2, empujón, tono ±6 semitonos e igualar la tonalidad con el otro plato, corrección de tempo y rejilla; efectos por plato (eco y eco ping-pong al tempo, reverb, flanger, phaser, lo-fi; eco y reverb con cola al cerrar); mezclador con ganancia (y ganancia automática por LUFS), EQ de 3 bandas con corte total, filtro, fader, crossfader (suave o de corte), limitador, auriculares por salidas 3-4 (alineados con el máster) o divididos; grabación de la sesión en WAV 24 bits con lista de temas (.txt y .cue) y «pulir» a -14 o -9 LUFS sin límite de duración; explorador con BPM, tonalidad y rueda Camelot (compatibles en verde), orden por BPM o tonalidad, análisis de toda la carpeta y datos guardados (análisis, CUE y memorias); florituras de un botón al tempo (freno, rebobinar, eco de salida, redoble con vuelta a su sitio, barrido y subida); MEZCLAR: transición automática en fase y en compás (graves 8/16/32 pulsos, filtro, eco de salida o corte; fundido si los tempos están lejos) y Auto DJ para toda la lista; controladores MIDI (aprender, invertir, importar mapeos de Mixxx, jog y florituras) | ✅ |
-| Etiquetas (TagLib): título, artista, álbum, año, pista y disco con totales, género, compositor, BPM, comentario, letra y carátula de MP3, FLAC, Ogg, Opus, M4A, WAV, AIFF y más; varios archivos a la vez, numerar pistas, rellenar desde el nombre, renombrar desde las etiquetas; guardado verificado sin riesgo para el original. Conversor: conserva etiquetas y carátula, o pone otra imagen | ✅ |
-| Editor de audio: seleccionar con zoom hasta la muestra, cortar, copiar, pegar (también entre archivos, con conversión de frecuencia), borrar, recortar, silencio, fundidos (3 curvas), normalizar a pico o a sonoridad (LUFS con limitador de pico real), dar la vuelta, polaridad, continua, mono/estéreo, quitar ruido con perfil aprendido; panel Procesar con volumen, panorama, tempo, tono, ajuste fino y velocidad, y pedalera de efectos (los 21 pedales, presets y VST3) con escucha previa y aplicar a la selección; volumen de escucha; deshacer y rehacer; guardar en WAV 24/16, FLAC o MP3 sin riesgo para el original; lotes | ✅ |
-| Práctica: abre una canción (WAV, MP3, FLAC, OGG, M4A, vídeo...), cambia el tempo (25–200 %) sin cambiar el tono y el tono (±12 semitonos y cents) sin cambiar el tempo, bucle A-B con subida de tempo en cada vuelta, guardar en WAV o en el estudio | ✅ |
-| Partituras: pentagrama, tablatura (guitarra, bajo, ukelele...), batería y cifrado; escribir con ratón, teclado o teclado MIDI, grabar tocando; reproducir con el instrumento que elijas en cada parte; abrir y guardar MusicXML y MIDI; exportar a PDF, WAV o al estudio | ✅ |
-| Transcribir una grabación a partitura o MIDI con IA (Basic Pitch de Spotify, incluido): tempo y primer tiempo detectados, tonalidad probable, piano a dos manos, guitarra, bajo o melodía | ✅ |
-| Metrónomo: 20–300 BPM, 1–16 tiempos, figura del pulso, subdivisiones (2, 3, 4), acento / normal / silencio por tiempo, 3 sonidos, volumen, tap tempo, atajos de teclado | ✅ |
-| Afinador: cromático + 11 afinaciones (guitarra, bajo 4/5, ukelele, violín, viola, chelo…), La4 de 415 a 466 Hz, notación C D E o Do Re Mi, medidor de entrada | ✅ |
-| Conversor por lotes (FFmpeg): cualquier audio o vídeo y PCM sin cabecera (.raw/.pcm) a WAV, AIFF, FLAC, ALAC, MP3, AAC, Ogg Vorbis, Opus o RAW; calidad, frecuencia y canales; varias conversiones a la vez | ✅ |
-| Instrumentos: biblioteca de plugins VST3, bibliotecas SFZ (motor sfizz) y SoundFont 2 (TinySoundFont), búsqueda y favoritos, programas, ventana del plugin, piano eléctrico incluido, teclado en pantalla y del ordenador | ✅ |
-| Dispositivos: teclados y controladores MIDI por USB o Bluetooth (se detectan al enchufarlos y se activan solos), avisos de conexión, medidor por cada entrada de audio, recuperación automática de la interfaz elegida | ✅ |
-| Afinador: elección de la entrada de audio donde está el instrumento | ✅ |
-| Estudio: pistas MIDI con su propio instrumento (incluido, SFZ, SoundFont o VST3), grabación de notas desde el teclado MIDI (con pedal de sostenido y compensación de latencia), piano roll (añadir, mover, alargar, fuerza, cuantizar al 100/50 %, transponer, copiar y duplicar), importar y exportar .mid, baterías por el canal 10 con nombres General MIDI | ✅ |
-| Estudio multipista: grabación por capas desde cualquier entrada o el instrumento virtual, metrónomo que no se graba, cuenta previa, compensación de latencia, importación de audio, recortar, dividir, fundidos, comping, bucle, deshacer, máster con medidor LUFS, exportación a WAV / FLAC / MP3 normalizada | ✅ |
-| Edición en el estudio: seleccionar tramos en una o varias pistas, copiar, cortar, pegar (encadenado), duplicar, borrar, quitar tiempo, insertar silencio, mover tomas entre pistas, normalizar y dar la vuelta a una toma, rejilla (compás, tiempo, 1/2, 1/4 o libre), barra de edición, menú contextual y atajos (Ctrl+C/X/V/D/A, Supr, Esc) | ✅ |
-| Pedalera por pista y de máster: 21 efectos (puerta, compresor, limitador, overdrive, distorsión, fuzz, amplificador con pantalla, ecualizador, wah, chorus, flanger, phaser, trémolo, delay, reverb, afinador automático, armonizador, de-esser, doblador, modulador en anillo y lo-fi), plugins VST3 de efecto, presets | ✅ |
-| Voz: afinación automática (de natural a efecto Cher / robot) y a mano nota a nota, armonizador, de-esser y doblador; 35 presets de voz en cinco apartados y asistente «Voz fácil» en tres pasos con detección de la tonalidad de la toma | ✅ |
-| Reproductor pequeño en la barra de estado: dice qué herramienta sigue sonando al cambiar de página, con pausa / seguir, parar e ir a ella | ✅ |
-| Uso con IA: AudioMasterToolCLI con 27 herramientas en JSON y servidor MCP por stdio (versiones antiguas y 2026-07-28), con carpetas permitidas y sin sobrescribir nunca: 8 de audio (analizar, medir, masterizar, convertir, etiquetas) y 19 para componer una canción entera en un proyecto del Estudio (pistas e instrumentos, acordes con enlace de voces en 8 estilos, bajo en 7 estilos, batería con 42 ritmos o patrones propios, melodías nota a nota, copiar y borrar compases, cambiar el tempo sin descolocar las notas, mezcla con pedales y presets, exportación normalizada, importar audio) | ✅ |
-| Estudio en directo: si otro programa (una IA con el servidor MCP) cambia el proyecto abierto, el Estudio lo vuelve a cargar solo; si hay cambios sin guardar, pregunta | ✅ |
-| Ayuda: guía detallada con buscador y ayuda de lo que hay bajo el ratón manteniendo Alt (F1 la deja fija) | ✅ |
-| Aprender: curso de autoproducción de 40 lecciones en 10 bloques (fundamentos, estudio en casa, componer, grabar, editar, mezclar, masterizar, publicar...), buscador, progreso guardado y prácticas con un botón que abre la herramienta o el tema de la ayuda | ✅ |
-| Biblioteca descargable: 43 instrumentos y plugins gratuitos verificados, con su licencia marcada, y buscador de bibliotecas SFZ y SoundFont en GitHub | ✅ |
-| Actualizaciones desde las versiones publicadas en GitHub, comprobadas con SHA-256, descargadas en segundo plano e instaladas solas al cerrar el programa, con vuelta atrás si fallan | ✅ |
-| Protección de salida: nada pasa de 0 dBFS ni sale un valor roto (NaN) hacia los altavoces; aviso de saturación y de cortes de audio en la barra de estado | ✅ |
-| Manual: HTML interactivo (cada herramienta en detalle, referencia de los 21 pedales con sus mandos, rangos y valores, los 50 presets, recetas de uso y el curso completo) y folleto PDF de 10 páginas (`docs/`), generados desde la ayuda, el curso y el catálogo de pedales del programa | ✅ |
-| Caja de ritmos: 16 patrones con cualquier compás (1–16 / 2, 4, 8, 16), figura de la rejilla, 1–8 compases y swing; modo canción; 42 ritmos de fábrica, cada uno con su tempo; kit sintetizado (acústico, 808, 909) o kits de la biblioteca (SFZ, SoundFont, VST3); sincronía con el estudio; exportación a WAV, MIDI o pista del estudio | ✅ |
+| Audio engine (ASIO, WASAPI / DirectSound), persistent device settings | ✅ |
+| Languages: English and Spanish in the interface, help, course, manuals and command-line tool; the Windows language the first time, changed in *Settings* (with a restart) | ✅ |
+| Stem separator: vocals, drums, bass and the rest with AI (HT-Demucs, on your own computer, with the graphics card via DirectML or with the processor); karaoke, vocals only, no drums...; to Practice, to the studio, to WAV or to a score | ✅ |
+| Downloads: audio (MP3 / WAV) or MP4 video from YouTube, Vimeo, SoundCloud, Bandcamp and more sites with yt-dlp; extracting the audio of a video on your computer | ✅ |
+| Analyze: tempo and beats, time signature (4/4 or 3/4) and the "1", key, tuning (A4), chords (basic or with sevenths, sus4, diminished and inversions) and loudness (LUFS, true peak, LRA); playback with the current and next chord, transposing (the audio too), speed, tuning to 440, suggested capo; chord sheet, .lab and a score with chord symbols, piano and bass | ✅ |
+| Mastering: styles, final loudness (EBU R128) and true-peak ceiling; high-pass, equalization, matching a reference song (linear-phase FIR), 3-band multiband (Linkwitz-Riley), bus compressor, x4 oversampled saturation, width and mono bass, true-peak limiter with lookahead; A/B comparison at the same loudness; WAV 24/16 (with dither), FLAC or MP3, one song or a batch | ✅ |
+| Compose: progression generator (functional harmony rules or 14 well-known styles, with sevenths, editable chord by chord, transposed when the key changes), loop playback (chords, pulse or arpeggio, with bass), to the studio as a MIDI track, to a score with chord symbols or to .mid; interactive circle of fifths; dictionary of 23 chord types with guitar shapes worked out for 10 tunings and a chord identifier; 16 scales on piano and neck | ✅ |
+| DJ decks: two decks with a spinning turntable (scratch with the mouse or the controller jog, searching while stopped, nudging on the edge, a progress ring that warns of the end), zoomed waveform and beat grid, tempo ±8/16/50 % with key lock, SYNC (tempo and phase), club CUE (hold to listen), 4 hot cues snapped to the beat, loops from 1/16 to 64 beats with ½ and ×2, nudge, pitch ±6 semitones and matching the key with the other deck, tempo and grid correction; per-deck effects (tempo-synced echo and ping-pong echo, reverb, flanger, phaser, lo-fi; echo and reverb with a tail when closing); mixer with gain (and LUFS-based auto gain), 3-band EQ with full kill, filter, fader, crossfader (smooth or cut), limiter, headphones on outputs 3-4 (aligned with the master) or split; session recording to 24-bit WAV with a track list (.txt and .cue) and "polishing" to -14 or -9 LUFS with no length limit; browser with BPM, key and Camelot wheel (compatible ones in green), sorting by BPM or key, analysis of the whole folder and saved data (analysis, CUE and hot cues); one-button tempo-synced tricks (brake, rewind, echo out, roll that comes back in place, sweep and build-up); MIX: automatic transition in phase and on the bar (bass swap over 8/16/32 beats, filter, echo out or cut; crossfade if the tempos are far apart) and Auto DJ for the whole list; MIDI controllers (learn, invert, importing Mixxx mappings, jog and tricks) | ✅ |
+| Tags (TagLib): title, artist, album, year, track and disc with totals, genre, composer, BPM, comment, lyrics and cover art for MP3, FLAC, Ogg, Opus, M4A, WAV, AIFF and more; several files at once, numbering tracks, filling in from the name, renaming from the tags; verified saving with no risk to the original. Converter: keeps tags and cover art, or sets another image | ✅ |
+| Audio editor: selection with zoom down to the sample, cut, copy, paste (also between files, with sample-rate conversion), delete, trim, silence, fades (3 curves), normalize to peak or loudness (LUFS with a true-peak limiter), reverse, polarity, DC offset, mono/stereo, noise removal with a learned profile; Process panel with volume, pan, tempo, pitch, fine tune and speed, and an effects pedalboard (the 21 pedals, presets and VST3) with preview and applying to the selection; monitor volume; undo and redo; saving to WAV 24/16, FLAC or MP3 with no risk to the original; batches | ✅ |
+| Practice: opens a song (WAV, MP3, FLAC, OGG, M4A, video...), changes the tempo (25–200 %) without changing the pitch and the pitch (±12 semitones and cents) without changing the tempo, A-B loop with the tempo rising on each pass, saving to WAV or to the studio | ✅ |
+| Scores: staff, tablature (guitar, bass, ukulele...), drums and chord symbols; writing with the mouse, the computer keyboard or a MIDI keyboard, recording by playing; playback with the instrument you choose for each part; opening and saving MusicXML and MIDI; exporting to PDF, WAV or the studio | ✅ |
+| Transcribing a recording to a score or MIDI with AI (Spotify's Basic Pitch, included): detected tempo and first beat, likely key, two-handed piano, guitar, bass or melody; the separated stems at once, each into its own part with the same tempo, drums included (bass drum, snare, closed and open hi-hat and cymbals) | ✅ |
+| Metronome: 20–300 BPM, 1–16 beats, beat note value, subdivisions (2, 3, 4), accent / normal / silent per beat, 3 sounds, volume, tap tempo, keyboard shortcuts | ✅ |
+| Tuner: chromatic + 11 tunings (guitar, 4/5-string bass, ukulele, violin, viola, cello…), A4 from 415 to 466 Hz, C D E or Do Re Mi notation, input meter | ✅ |
+| Batch converter (FFmpeg): any audio or video and headerless PCM (.raw/.pcm) to WAV, AIFF, FLAC, ALAC, MP3, AAC, Ogg Vorbis, Opus or RAW; quality, sample rate and channels; several conversions at once | ✅ |
+| Instruments: library of VST3 plugins, SFZ libraries (sfizz engine) and SoundFont 2 (TinySoundFont), search and favourites, programs, plugin window, built-in electric piano, on-screen and computer keyboard | ✅ |
+| Devices: MIDI keyboards and controllers over USB or Bluetooth (detected when plugged in and enabled automatically), connection notices, a meter for each audio input, automatic recovery of the chosen interface | ✅ |
+| Tuner: choosing the audio input where the instrument is | ✅ |
+| Studio: MIDI tracks with their own instrument (built-in, SFZ, SoundFont or VST3), recording notes from the MIDI keyboard (with sustain pedal and latency compensation), piano roll (add, move, lengthen, velocity, quantize at 100/50 %, transpose, copy and duplicate), importing and exporting .mid, drums on channel 10 with General MIDI names | ✅ |
+| Multitrack studio: layered recording from any input or the virtual instrument, a metronome that is never recorded, count-in, latency compensation, audio import, trim, split, fades, comping, loop, undo, master with LUFS meter, normalized export to WAV / FLAC / MP3 | ✅ |
+| Editing in the studio: selecting ranges on one or several tracks, copy, cut, paste (chained), duplicate, delete, remove time, insert silence, move takes between tracks, normalize and reverse a take, grid (bar, beat, 1/2, 1/4 or free), edit bar, context menu and shortcuts (Ctrl+C/X/V/D/A, Del, Esc) | ✅ |
+| Pedalboard per track and on the master: 21 effects (gate, compressor, limiter, overdrive, distortion, fuzz, amplifier with cabinet, equalizer, wah, chorus, flanger, phaser, tremolo, delay, reverb, auto-tune, harmonizer, de-esser, doubler, ring modulator and lo-fi), VST3 effect plugins, presets | ✅ |
+| Vocals: auto-tune (from natural to the Cher / robot effect) and manual note-by-note tuning, harmonizer, de-esser and doubler; 35 vocal presets in five sections and the three-step "Easy voice" assistant with key detection from the take | ✅ |
+| Mini player in the status bar: says which tool is still playing when you change page, with pause / resume, stop and go to it | ✅ |
+| Using it with AI: AudioMasterToolCLI with 27 JSON tools and an MCP server over stdio (older versions and 2026-07-28), with allowed folders and never overwriting: 8 audio tools (analyse, measure, master, convert, tags) and 19 to compose a whole song in a Studio project (tracks and instruments, chords with voice leading in 8 styles, bass in 7 styles, drums with 42 beats or patterns of its own, melodies note by note, copying and clearing bars, changing the tempo without displacing the notes, mixing with pedals and presets, normalized export, importing audio) | ✅ |
+| Live studio: if another program (an AI with the MCP server) changes the open project, the Studio reloads it by itself; if there are unsaved changes, it asks | ✅ |
+| Help: a detailed guide with search and help for what is under the mouse while holding Alt (F1 makes it sticky) | ✅ |
+| Learn: a 53-lesson self-production course in 10 blocks, each lesson with a foldable "Going deeper" section (basics, home studio, writing, recording, editing, mixing, mastering, releasing...), search, saved progress and practice tasks with a button that opens the tool or the help topic | ✅ |
+| Downloadable library: 43 verified free instruments and plugins, with their license marked, and a search for SFZ and SoundFont libraries on GitHub | ✅ |
+| Updates from the versions published on GitHub, checked with SHA-256, downloaded in the background and installed automatically when the program closes, rolling back if they fail | ✅ |
+| Output protection: nothing goes over 0 dBFS and no broken value (NaN) goes out to the speakers; clipping and audio dropout warnings in the status bar | ✅ |
+| Manual: interactive HTML (every tool in detail, a reference of the 21 pedals with their controls, ranges and values, the 50 presets, usage recipes and the full course) and a 10-page PDF brochure (`docs/`), in English and Spanish, generated from the program's help, course and pedal catalogue | ✅ |
+| Drum machine: 16 patterns in any time signature (1–16 / 2, 4, 8, 16), grid note value, 1–8 bars and swing; song mode; 42 factory beats, each with its tempo; synthesized kit (acoustic, 808, 909) or library kits (SFZ, SoundFont, VST3); sync with the studio; export to WAV, MIDI or a studio track | ✅ |
 
-## Interfaz
+## Interface
 
-Estilo de estudio con toques steampunk: placas metálicas con remaches, latón, pantallas de cristal
-con cifras luminosas tipo nixie y pilotos de colores.
+Studio style with steampunk touches: riveted metal plates, brass, glass displays
+with glowing nixie-style digits and coloured pilot lights.
 
-- **Inicio**: una tarjeta por herramienta.
-- **Barra lateral**: acceso directo a cada herramienta; el botón de abajo la pliega para dejar solo los iconos.
-- Las tipografías van incluidas en el programa (Chakra Petch, Cinzel Decorative y Share Tech Mono,
-  licencia SIL Open Font License 1.1; ver `resources/fonts`).
+- **Home**: one card per tool.
+- **Sidebar**: direct access to each tool; the button at the bottom collapses it to show only the icons.
+- The fonts are included in the program (Chakra Petch, Cinzel Decorative and Share Tech Mono,
+  SIL Open Font License 1.1; see `resources/fonts`).
 
-## Atajos del metrónomo
+## Metronome shortcuts
 
-| Tecla | Acción |
+| Key | Action |
 |---|---|
-| Espacio | Iniciar / parar |
+| Space | Start / stop |
 | ↑ / ↓ | ±1 BPM |
-| Re Pág / Av Pág | ±5 BPM |
+| Page Up / Page Down | ±5 BPM |
 | T | Tap tempo |
 
-## Instrumentos y dispositivos
+## Instruments and devices
 
-- **Teclados MIDI**: enchúfalos por USB y aparecen en *Dispositivos* sin hacer nada más. Por Bluetooth (Windows 10/11)
-  hay que emparejarlos antes en la configuración de Bluetooth de Windows. Lo que toques suena en el instrumento
-  elegido en *Instrumentos*, estés en la página que estés.
-- **Guitarras, bajos, micrófonos** (jack, XLR…): se conectan a la interfaz de audio. En *Dispositivos* cada entrada
-  activa tiene su medidor: la que se mueve al tocar es la de tu instrumento. El afinador puede escuchar solo esa entrada.
-- Si desenchufas la interfaz de audio, el programa sigue con la de Windows y, al volver a enchufarla, la recupera sola.
-- **Biblioteca**: en *Instrumentos → Carpetas…* indica dónde guardas bibliotecas SFZ o SoundFont (.sf2) y pulsa
-  *Escanear*. Los plugins VST3 instalados en las carpetas estándar se encuentran con *Escanear → muestras y plugins*.
-  Si un plugin se cuelga al escanearse, la próxima vez se salta (se puede volver a probar desde *Carpetas…*).
-- Bibliotecas gratuitas: descárgalas desde la página *Biblioteca* (ver más abajo).
-- Los plugins CLAP no se pueden cargar todavía: JUCE solo sabe alojar VST3 en Windows.
+- **MIDI keyboards**: plug them in over USB and they appear in *Devices* without doing anything else. Over Bluetooth
+  (Windows 10/11) you have to pair them first in the Windows Bluetooth settings. What you play sounds on the instrument
+  chosen in *Instruments*, whatever page you are on.
+- **Guitars, basses, microphones** (jack, XLR…): they connect to the audio interface. In *Devices* each active input
+  has its meter: the one that moves when you play is your instrument's. The tuner can listen to just that input.
+- If you unplug the audio interface, the program carries on with the Windows one and, when you plug it back in, picks it up by itself.
+- **Library**: in *Instruments → Folders…* say where you keep SFZ or SoundFont (.sf2) libraries and press
+  *Scan*. VST3 plugins installed in the standard folders are found with *Scan → samples and plugins*.
+  If a plugin crashes while being scanned, it is skipped next time (it can be tried again from *Folders…*).
+- Free libraries: download them from the *Library* page (see below).
+- CLAP plugins cannot be loaded yet: JUCE can only host VST3 on Windows.
 
-## Estudio
+## Studio
 
-- **Proyecto**: *Nuevo* crea una carpeta en `Documentos\AudioMasterTool\Proyectos\<nombre>` con `project.xml` y la
-  subcarpeta `Audio` con las tomas (WAV de 24 bits). Las tomas se guardan solas al terminar de grabar; el resto de
-  cambios, con *Guardar* (y también al cambiar de proyecto o cerrar el programa).
-- **Pistas**: cada una graba una entrada de audio (mono o un par estéreo) o el **instrumento virtual** (lo que esté
-  cargado en *Instrumentos*, tocado con el teclado MIDI o el de pantalla; sirve también para baterías SFZ).
-  Botones: punto rojo = armar para grabar, auriculares = escuchar la entrada con los efectos, M silencio, S solo, FX pedalera.
-- **Grabar** (botón redondo o tecla R): graba en todas las pistas armadas encima de lo ya grabado. La toma nueva tapa a la anterior
-  solo en el tramo grabado. Con *Cuenta previa* suena 1 o 2 compases de metrónomo antes de empezar.
-- **Metrónomo**: se oye mientras reproduces o grabas, pero nunca entra en las tomas ni en la exportación.
-  Usa auriculares al grabar con micrófono para que no se cuele por el aire.
-- **Latencia**: se compensa sola con lo que informa la interfaz de audio. Si una toma queda adelantada o retrasada,
-  ajústala en *Latencia* (±5 a ±30 ms). El retraso propio de los pedales (el afinador automático y el armonizador, unos
-  38 ms con voz media a 48 kHz, y el que declaren los plugins VST3) también se compensa al reproducir y exportar, así
-  que la pista sigue en su sitio; al escuchar la entrada en directo ese retraso sí se oye.
-- **Efectos**: siempre se graba en seco; la pedalera se aplica al reproducir, al escuchar la entrada y al exportar,
-  así que se puede cambiar después. Doble clic en un mando lo devuelve a su valor inicial. Los plugins VST3 de efecto
-  de la biblioteca también se pueden poner en la pedalera.
-- **Tomas**: arrástralas para moverlas (se ajustan al tiempo; con Mayús se mueven libres), Supr borra la seleccionada.
-  Arrastra un archivo de audio (WAV, AIFF, FLAC, OGG) a una pista para importarlo.
-- **Edición**: recortar arrastrando los bordes (lo recortado se puede recuperar), dividir con S o el botón derecho,
-  fundidos con las asas de arriba de la toma seleccionada y volumen por toma. El audio original nunca se toca.
-- **Varias tomas (comping)**: al grabar encima, las pasadas anteriores quedan debajo. Botón derecho → *Elegir toma para
-  este trozo*: suena la pasada elegida en ese trozo, en todo el bucle o entera, con cortes sin chasquidos.
-- **Bucle**: arrastrando sobre la regla; L lo activa. Solo al reproducir (al grabar se graba de corrido).
-- **Deshacer / rehacer** (Ctrl+Z / Ctrl+Y, 100 pasos): pistas y tomas; no los mandos ni los pedales.
-- **Máster**: pedalera de toda la mezcla con presets que terminan en un limitador (techo -1 dB) y medidor de sonoridad
-  ITU-R BS.1770 / EBU R128 (LUFS a corto plazo, integrada y pico real).
-- **Exportar**: mezcla todo a WAV 24 bits, FLAC o MP3 320 kbps (con el FFmpeg incluido) en `Documentos\AudioMasterTool\Exportaciones`,
-  tal cual o ajustada a -14, -16 o -23 LUFS (dos pasadas: mide, ajusta el volumen y limita a -1 dB).
-- Las tomas se cargan en memoria (unos 23 MB por minuto en estéreo a 48 kHz); cada toma admite hasta 30 minutos.
+- **Project**: *New* creates a folder in `Documents\AudioMasterTool\Proyectos\<name>` with `project.xml` and the
+  `Audio` subfolder with the takes (24-bit WAV). Takes are saved automatically when you finish recording; other
+  changes, with *Save* (and also when you change project or close the program).
+- **Tracks**: each one records an audio input (mono or a stereo pair) or the **virtual instrument** (whatever is
+  loaded in *Instruments*, played with the MIDI keyboard or the on-screen one; it also works for SFZ drums).
+  Buttons: red dot = arm for recording, headphones = monitor the input with the effects, M mute, S solo, FX pedalboard.
+- **Recording** (round button or R key): records on all the armed tracks over what is already recorded. The new take covers the previous one
+  only in the recorded section. With *Count-in*, 1 or 2 bars of metronome play before it starts.
+- **Metronome**: heard while you play back or record, but it never goes into the takes or the export.
+  Use headphones when recording with a microphone so it does not leak in through the air.
+- **Latency**: compensated automatically with what the audio interface reports. If a take ends up early or late,
+  adjust it in *Latency* (±5 to ±30 ms). The pedals' own delay (auto-tune and the harmonizer, about
+  38 ms with a medium voice at 48 kHz, and whatever VST3 plugins declare) is also compensated on playback and export, so
+  the track stays in place; when monitoring the input live that delay is heard.
+- **Effects**: it always records dry; the pedalboard is applied on playback, when monitoring the input and on export,
+  so it can be changed afterwards. Double-clicking a knob returns it to its initial value. VST3 effect plugins
+  from the library can also go on the pedalboard.
+- **Takes**: drag them to move them (they snap to the beat; with Shift they move freely), Del deletes the selected one.
+  Drag an audio file (WAV, AIFF, FLAC, OGG) onto a track to import it.
+- **Editing**: trim by dragging the edges (what is trimmed can be recovered), split with S or right-click,
+  fades with the handles at the top of the selected take and per-take volume. The original audio is never touched.
+- **Several takes (comping)**: when recording on top, the earlier passes stay underneath. Right-click → *Choose the
+  take for this section*: the chosen pass plays in that section, across the whole loop or whole, with click-free cuts.
+- **Loop**: by dragging over the ruler; L turns it on. Only on playback (recording goes straight through).
+- **Undo / redo** (Ctrl+Z / Ctrl+Y, 100 steps): tracks and takes; not knobs or pedals.
+- **Master**: pedalboard for the whole mix with presets that end in a limiter (ceiling -1 dB) and an
+  ITU-R BS.1770 / EBU R128 loudness meter (short-term, integrated LUFS and true peak).
+- **Export**: mixes everything down to 24-bit WAV, FLAC or 320 kbps MP3 (with the included FFmpeg) in `Documents\AudioMasterTool\Exportaciones`,
+  as it is or adjusted to -14, -16 or -23 LUFS (two passes: it measures, adjusts the volume and limits to -1 dB).
+- Takes are loaded into memory (about 23 MB per minute in stereo at 48 kHz); each take can be up to 30 minutes.
 
-| Tecla (Estudio) | Acción |
+| Key (Studio) | Action |
 |---|---|
-| Espacio | Reproducir / parar |
-| R | Grabar / parar |
-| Inicio | Ir al principio |
-| Supr | Borrar la toma seleccionada |
-| S | Dividir la toma en el cursor |
-| L | Activar / desactivar el bucle |
-| Ctrl+Z / Ctrl+Y | Deshacer / rehacer |
+| Space | Play / stop |
+| R | Record / stop |
+| Home | Go to the start |
+| Del | Delete the selected take |
+| S | Split the take at the cursor |
+| L | Turn the loop on / off |
+| Ctrl+Z / Ctrl+Y | Undo / redo |
 
-## Voz
+## Vocals
 
-- **Voz fácil** (botón en la pedalera de la pista): tres pasos. 1) Estilo: uno de los 35 presets de voz, por apartados
-  (Afinación, Armonías, Ambiente, Carácter y Especiales). 2) Tonalidad:
-  «No lo sé» (corrige a la nota más cercana), *Detectarla en mi toma* (analiza hasta 90 s de lo grabado en la pista) o
-  elegirla. 3) Cuánto se nota la afinación (de suave a robótica) y tipo de voz. Suena al momento; *Volver a lo de antes*
-  deja la pedalera como estaba. Después se puede retocar cada pedal.
-- **Afinador automático**: tonalidad y escala (cromática, mayor, menor natural, menor armónica, pentatónicas y blues),
-  velocidad (0 ms = efecto Cher; 50–150 ms natural, deja pasar el vibrato), intensidad, transposición ±12 semitonos,
-  formante ±6 (timbre sin cambiar la nota) y tipo de voz (grave, media, aguda). Detecta el tono con YIN y lo cambia con
-  PSOLA, en el propio programa. Las marcas de análisis siguen el periodo real de la voz (medido por correlación en cada
-  grano), así que con velocidad 0 la nota sale plana aunque la voz tenga vibrato o se deslice. Funciona con una sola voz
-  o un instrumento que toque nota a nota.
-- **Armonizador**: segunda voz a una 3ª, 4ª, 5ª, 6ª u octava (arriba o abajo) dentro de la escala.
-- **De-esser**: rebaja las eses por encima de la frecuencia elegida; *Solo eses* para ajustarlo de oído.
-- **Afinar a mano** (botón derecho sobre una toma): las notas cantadas sobre una rejilla de semitonos; se arrastran,
-  se llevan al semitono más cercano o se aplanan (vibrato y deriva). Se crea una toma nueva (PSOLA sincronizado con el
-  periodo, conserva timbre y duración) con un `.amtpitch` al lado para volver a editarla; el original no se toca.
-- **Doblador**: dos copias ligeramente desplazadas a izquierda y derecha.
-- **Modulador en anillo** (voz de robot, alienígena) y **Lo-fi** (bits y muestreo: teléfono, walkie-talkie, 8 bits).
-- Como siempre se graba en seco, todo esto se puede cambiar después sin volver a cantar.
+- **Easy voice** (button on the track's pedalboard): three steps. 1) Style: one of the 35 vocal presets, in sections
+  (Tuning, Harmonies, Ambience, Character and Specials). 2) Key:
+  "I don't know" (corrects to the nearest note), *Detect it in my take* (analyses up to 90 s of what is recorded on the track) or
+  choosing it. 3) How noticeable the tuning is (from soft to robotic) and voice type. It is heard straight away; *Go back to how it was*
+  leaves the pedalboard as it was. Afterwards each pedal can be fine-tuned.
+- **Auto-tune**: key and scale (chromatic, major, natural minor, harmonic minor, pentatonics and blues),
+  speed (0 ms = Cher effect; 50–150 ms natural, lets the vibrato through), strength, transposition ±12 semitones,
+  formant ±6 (timbre without changing the note) and voice type (low, medium, high). It detects the pitch with YIN and changes it with
+  PSOLA, inside the program. The analysis marks follow the real period of the voice (measured by correlation in each
+  grain), so at speed 0 the note comes out flat even if the voice has vibrato or slides. It works with a single voice
+  or an instrument playing one note at a time.
+- **Harmonizer**: a second voice at a 3rd, 4th, 5th, 6th or octave (up or down) within the scale.
+- **De-esser**: lowers the s's above the chosen frequency; *Listen to s's* to adjust it by ear.
+- **Manual tuning** (right-click on a take): the sung notes over a semitone grid; they can be dragged,
+  moved to the nearest semitone or flattened (vibrato and drift). A new take is created (PSOLA synchronised with the
+  period, it keeps timbre and length) with an `.amtpitch` next to it to edit it again; the original is not touched.
+- **Doubler**: two slightly shifted copies left and right.
+- **Ring modulator** (robot, alien voice) and **Lo-fi** (bits and sample rate: telephone, walkie-talkie, 8-bit).
+- Since recording is always dry, all of this can be changed afterwards without singing again.
 
-## Ayuda
+## Help
 
-- Página **Ayuda**: un tema por herramienta, atajos de teclado y problemas frecuentes, con buscador (no importan las
-  tildes ni las mayúsculas). El botón *Ayuda* de la cabecera de cada página abre su tema.
-- **Alt + ratón**: mientras mantienes Alt, un cuadro explica lo que hay debajo del ratón (botones, mandos de cada
-  pedal, zonas de la página). **F1** lo deja fijo sin mantener Alt; F1 o Esc lo quitan.
-- El texto de la ayuda está en `resources/help/ayuda.md` y va dentro del ejecutable.
+- **Help** page: one topic per tool, keyboard shortcuts and troubleshooting, with search (accents and capitals
+  do not matter). The *Help* button at the top of each page opens its topic.
+- **Alt + mouse**: while you hold Alt, a box explains what is under the mouse (buttons, each pedal's
+  controls, areas of the page). **F1** makes it sticky without holding Alt; F1 or Esc remove it.
+- The help text is in `resources/help/ayuda.md` (Spanish) and `resources/help/help-en.md` (English), inside the executable.
 
-## Práctica
+## Practice
 
-- Abre una canción con el botón o arrastrándola a la página. WAV, AIFF, FLAC, OGG y MP3 se leen directamente; M4A/AAC,
-  Opus, WMA y el audio de vídeos (MP4, MKV, WEBM, MOV, AVI) se leen con el FFmpeg del conversor. Hasta 20 minutos.
-- **Tempo** de 25 a 200 % sin que cambie el tono, y **tono** de −12 a +12 semitonos (más ±50 cents para afinar con
-  una grabación desafinada) sin que cambie el tempo. Motor: Signalsmith Stretch (MIT).
-- **Bucle A-B**: arrastra sobre la onda, o pulsa A y B (teclas `[` y `]`) mientras suena. *Subir el tempo en cada
-  vuelta* empieza lento y acelera solo (+1, +2 o +5 % por vuelta) hasta el 100 %.
-- Clic en la onda para ir a ese punto. Teclas: Espacio reproducir, ←→ 5 segundos, ↑↓ tempo ±5 %, `+`/`-` semitono,
-  L bucle, Inicio volver al principio (o a A).
-- **Guardar**: WAV con el tempo y el tono elegidos (la canción o solo el tramo A-B) o como pista nueva del estudio.
+- Open a song with the button or by dragging it onto the page. WAV, AIFF, FLAC, OGG and MP3 are read directly; M4A/AAC,
+  Opus, WMA and the audio of videos (MP4, MKV, WEBM, MOV, AVI) are read with the converter's FFmpeg. Up to 20 minutes.
+- **Tempo** from 25 to 200 % without changing the pitch, and **pitch** from −12 to +12 semitones (plus ±50 cents to tune
+  to an out-of-tune recording) without changing the tempo. Engine: Signalsmith Stretch (MIT).
+- **A-B loop**: drag over the waveform, or press A and B (keys `[` and `]`) while it plays. *Raise the tempo on each
+  pass* starts slow and speeds up by itself (+1, +2 or +5 % per pass) up to 100 %.
+- Click the waveform to go to that point. Keys: Space play, ←→ 5 seconds, ↑↓ tempo ±5 %, `+`/`-` semitone,
+  L loop, Home back to the start (or to A).
+- **Save**: WAV with the chosen tempo and pitch (the song or just the A-B section) or as a new studio track.
 
-## Analizar
+## Analyze
 
-- Abre una canción (los mismos formatos que Práctica) y se analiza en el propio equipo en unos segundos:
-  - **Sonoridad** según ITU-R BS.1770-4 / EBU R128: integrada, pico real y rango de sonoridad (LRA, EBU Tech 3342).
-  - **Afinación**: desviación media de los picos espectrales respecto a La4 = 440 Hz.
-  - **Cromagrama** afinado (agudos y graves por separado, con compresión logarítmica y sin la media local de cada
-    octava para quedarse con las notas y no con la percusión).
-  - **Tempo y pulsos**: flujo espectral, autocorrelación y seguimiento por programación dinámica (Ellis, 2007).
-  - **Acordes**: plantillas con armónicos por pulso y modelo oculto de Markov (Viterbi) que favorece que un acorde
-    dure varios pulsos y los acordes de la tonalidad; el bajo decide la fundamental y las inversiones.
-  - **Tonalidad**: perfiles de Krumhansl y Kessler más los acordes (cuánto suenan los de la tonalidad y el de tónica).
-  - **Compás**: dónde caen los cambios de acorde y los golpes fuertes (3/4 solo con pruebas claras).
-- Comprobado con canciones sintéticas de acordes, tempo, compás y afinación conocidos (pop en Do, La menor con
-  dominante, séptimas en Mib desafinadas +35 cents, vals en 3/4, cambios cada dos pulsos, ruido y silencio): tempo,
-  tonalidad y compás correctos y más del 99 % de los acordes. **No se ha medido con grabaciones reales anotadas**: con
-  canciones de verdad (distorsión, voces, armonías complejas) acertará menos; los acordes son un punto de partida.
-- Se escucha con su propio reproductor (velocidad sin cambiar el tono, transporte del audio, afinar a 440).
-- Exporta la hoja de acordes (.txt), los acordes con tiempos (.lab de MIREX) o una partitura de acordes (cifrado,
-  piano y bajo) a la página de Partituras.
+- Open a song (the same formats as Practice) and it is analysed on your own computer in a few seconds:
+  - **Loudness** per ITU-R BS.1770-4 / EBU R128: integrated, true peak and loudness range (LRA, EBU Tech 3342).
+  - **Tuning**: average deviation of the spectral peaks from A4 = 440 Hz.
+  - Tuned **chromagram** (highs and lows separately, with logarithmic compression and without each octave's
+    local mean to keep the notes and not the percussion).
+  - **Tempo and beats**: spectral flux, autocorrelation and dynamic-programming tracking (Ellis, 2007).
+  - **Chords**: templates with harmonics per beat and a hidden Markov model (Viterbi) that favours a chord
+    lasting several beats and the chords of the key; the bass decides the root and the inversions.
+  - **Key**: Krumhansl and Kessler profiles plus the chords (how much the key's chords and the tonic chord sound).
+  - **Time signature**: where the chord changes and the strong beats fall (3/4 only with clear evidence).
+- Tested with synthetic songs of known chords, tempo, time signature and tuning (pop in C, A minor with
+  dominant, sevenths in Eb tuned +35 cents, a waltz in 3/4, changes every two beats, noise and silence): correct tempo,
+  key and time signature and more than 99 % of the chords. **It has not been measured with annotated real recordings**: with
+  real songs (distortion, vocals, complex harmonies) it will be less accurate; the chords are a starting point.
+- It plays with its own player (speed without changing the pitch, transposing the audio, tuning to 440).
+- It exports the chord sheet (.txt), the chords with times (MIREX .lab) or a chord score (chord symbols,
+  piano and bass) to the Scores page.
 
-## Masterizar
+## Mastering
 
-- Cadena fuera de tiempo real (`src/dsp/Mastering`, C++ puro, con tests): paso alto Butterworth de 4.º orden, FIR de
-  fase lineal (4097 coeficientes) para igualar el espectro medio por tercios de octava a una referencia (±6 dB, sin
-  cambiar el nivel), ecualización de cuatro bandas, multibanda de tres bandas con cruces Linkwitz-Riley de 4.º orden
-  (suma plana) y umbral sacado de la propia canción (percentil 95), compresor de bus (percentil 90), saturación tanh
-  con sobremuestreo x4, medio/lados con graves en mono, y limitador de pico real (detección x4, anticipación de 1,5 ms,
-  desvanecimiento que depende del programa). La ganancia se ajusta en varias pasadas hasta la sonoridad pedida y se
-  comprueba el pico real con el medidor BS.1770.
-- Comprobado con señales de prueba: llega a la sonoridad pedida (±0,3 LU) sin pasar el techo en los siete estilos;
-  con todo apagado la salida es idéntica a la entrada; ve los picos entre muestras; el paso alto, el aire, los graves en
-  mono y la igualación a referencia hacen lo que dicen (medido). Al releer los archivos exportados, WAV y FLAC dan la
-  misma sonoridad y pico; el MP3, como es normal, sube algo el pico real (unas décimas).
-- Comparación A/B con la misma sonoridad (se baja la más fuerte), forma de onda de las dos versiones e informe antes y
-  después (LUFS, pico real, LRA, PLR, reducción del limitador) con avisos.
-- Exporta a WAV 24 bits, WAV 16 bits con tramado TPDF, FLAC 24 bits o MP3 320 kbps (FFmpeg); lotes de canciones.
-- **Modo avanzado**: todos los parámetros a mano (`dsp::mastering::Advanced`): paso alto de 12/24 dB/oct, EQ paramétrico de
-  4 bandas, cruces del multibanda, umbral (fijo o automático), ratio, ataque, liberación, rodilla, ganancia y anchura por
-  banda, compresor de bus con filtro en la detección, saturación (empuje y mezcla), imagen estéreo y limitador
-  (anticipación, liberación, sonoridad y techo). El modo sencillo es una forma de rellenar esos parámetros: con los
-  mismos valores, los dos dan exactamente el mismo audio (probado). Presets de usuario en JSON (`.amtmaster`).
-- Velocidad (compilación optimizada, un núcleo del entorno de pruebas): de 2 a 6 segundos por minuto de canción según
-  el estilo; el resultado se calcula en segundo plano mientras se mueven los mandos.
+- Offline chain (`src/dsp/Mastering`, pure C++, with tests): 4th-order Butterworth high-pass, linear-phase
+  FIR (4097 coefficients) to match the average third-octave spectrum to a reference (±6 dB, without
+  changing the level), four-band equalization, three-band multiband with 4th-order Linkwitz-Riley crossovers
+  (flat sum) and a threshold taken from the song itself (95th percentile), bus compressor (90th percentile), tanh saturation
+  with x4 oversampling, mid/side with mono bass, and a true-peak limiter (x4 detection, 1.5 ms lookahead,
+  program-dependent release). The gain is adjusted over several passes to the requested loudness and
+  the true peak is checked with the BS.1770 meter.
+- Tested with test signals: it reaches the requested loudness (±0.3 LU) without going over the ceiling in all seven styles;
+  with everything off the output is identical to the input; it sees the peaks between samples; the high-pass, air, mono
+  bass and reference matching do what they say (measured). When re-reading the exported files, WAV and FLAC give the
+  same loudness and peak; MP3, as is normal, raises the true peak somewhat (a few tenths).
+- A/B comparison at the same loudness (the louder one is lowered), waveforms of both versions and a before-and-after
+  report (LUFS, true peak, LRA, PLR, limiter reduction) with warnings.
+- Exports to 24-bit WAV, 16-bit WAV with TPDF dither, 24-bit FLAC or 320 kbps MP3 (FFmpeg); batches of songs.
+- **Advanced mode**: every parameter by hand (`dsp::mastering::Advanced`): 12/24 dB/oct high-pass, 4-band parametric EQ,
+  multiband crossovers, threshold (fixed or automatic), ratio, attack, release, knee, gain and width per
+  band, bus compressor with a sidechain filter, saturation (drive and mix), stereo image and limiter
+  (lookahead, release, loudness and ceiling). Simple mode is a way of filling in those parameters: with the
+  same values, both give exactly the same audio (tested). User presets in JSON (`.amtmaster`).
+- Speed (optimized build, one core of the test environment): 2 to 6 seconds per minute of song depending on
+  the style; the result is computed in the background while the knobs are moved.
 
-## Pistas MIDI y piano roll
+## MIDI tracks and piano roll
 
-- `studio/MidiSequence` (C++ puro, con tests): notas en segundos desde el principio de la toma (como el audio:
-  cambiar el tempo no mueve lo grabado), notas a partir de mensajes grabados (pedal de sostenido, notas repetidas,
-  notas colgadas al final), cuantizar con fuerza y finales, transponer, fuerza, eventos de un trozo colocado
-  (las notas que empiezan antes del trozo no suenan; las que pasan del final se apagan en el final) y archivos .mid
-  (tipo 0, 960 PPQ, con el tempo y el compás del proyecto; al leer, todas las pistas y canales juntos con su mapa de
-  tempos y el largo hasta el último evento). Ida y vuelta por archivo: error menor de 1 ms.
-- `StudioEngine`: `TrackSource::midi` con `MidiInstrument` por pista (su `InstrumentHost`, la referencia para volver a
-  cargarlo, canal 10 y una cola para las notas de la interfaz). Las tomas MIDI son `ClipData` con `midi` en vez de
-  audio, así que mover, recortar, dividir, copiar, pegar, comping y deshacer son los mismos que para el audio. Al
-  construir el arreglo se calculan los eventos en muestras del proyecto; el hilo de audio los busca con
-  `lower_bound`, apaga las notas al parar o saltar y no reserva memoria (búfer MIDI reservado al crear la pista).
-  Grabación: mensajes en un vector reservado al empezar (131 072), menos la latencia de salida. Los .mid se escriben al
-  guardar el proyecto (solo los que se usan). El instrumento de la biblioteca se recarga con un cargador que pone la
-  interfaz; los plugins guardan su estado en el proyecto.
-- Probado (con el instrumento incluido): la nota grabada empieza donde se tocó menos la latencia de salida (exacto a la
-  muestra), suena al reproducir y calla al parar en mitad de una nota, se exporta en la mezcla, sobrevive a guardar y
-  abrir, y un .mid de batería pasa a la batería incluida. No probado con teclados MIDI reales ni con plugins VST3
-  (el entorno de pruebas no tiene).
+- `studio/MidiSequence` (pure C++, with tests): notes in seconds from the start of the take (like audio:
+  changing the tempo does not move what was recorded), notes from recorded messages (sustain pedal, repeated notes,
+  notes left hanging at the end), quantizing with strength and note ends, transposing, velocity, events of a placed section
+  (notes starting before the section do not play; those going past the end are cut off at the end) and .mid files
+  (type 0, 960 PPQ, with the project tempo and time signature; when reading, all tracks and channels together with their tempo
+  map and the length up to the last event). Round trip through a file: error under 1 ms.
+- `StudioEngine`: `TrackSource::midi` with a `MidiInstrument` per track (its `InstrumentHost`, the reference to
+  reload it, channel 10 and a queue for the interface's notes). MIDI takes are `ClipData` with `midi` instead of
+  audio, so moving, trimming, splitting, copying, pasting, comping and undo are the same as for audio. When
+  building the arrangement the events are computed in project samples; the audio thread looks them up with
+  `lower_bound`, turns notes off when stopping or jumping and does not allocate memory (MIDI buffer reserved when the track is created).
+  Recording: messages in a vector reserved at the start (131,072), minus the output latency. The .mid files are written when
+  the project is saved (only the ones in use). The library instrument is reloaded with a loader provided by the
+  interface; plugins save their state in the project.
+- Tested (with the built-in instrument): the recorded note starts where it was played minus the output latency (sample-
+  exact), plays back and goes silent when stopping in the middle of a note, is exported in the mix, survives saving and
+  opening, and a drum .mid switches to the built-in drums. Not tested with real MIDI keyboards or VST3 plugins
+  (the test environment has none).
 
-## Composición
+## Compose
 
-- `theory/MusicTheory` (C++ puro, con tests): 23 tipos de acorde y 16 escalas; nombres con la grafía correcta
-  (Mi# en Fa# mayor, Dob, Sibb), armaduras, acordes diatónicos con números romanos y función, círculo de quintas e
-  identificación de acordes por sus notas (primero exacta, luego permitiendo omitir la quinta; las inversiones
-  puntúan menos).
-- Generador de progresiones: movimientos funcionales con pesos (tónica → subdominante → dominante → tónica, con
-  variantes), el penúltimo acorde tiene que poder llevar a IV, V o vii y el último es V, IV o vii (pide volver a la
-  tónica en el bucle). En menor, V y vii° salen de la menor armónica y el VII de la natural. Determinista por semilla
-  (probado con 200 semillas). 14 estilos fijos (9 mayores y 5 menores).
-- Formas de guitarra: búsqueda en ventanas de 4 trastes más cuerdas al aire para cualquier afinación, con reglas (sin
-  cuerdas apagadas en medio, bajo correcto salvo afinaciones reentrantes, se puede omitir la quinta, cejilla, máximo
-  4 dedos) y un coste que prima posición baja, poca apertura, pocos dedos y cuerdas al aire. Los tests comprueban las
-  formas de manual (C x32010, G 320003, F 133211 con cejilla, Bm x24432, A7 x02020, Do de ukelele 0003, Re en Drop D
-  000232). Son formas calculadas: entre las 8 que se muestran puede haber alguna poco habitual pero tocable.
-- `SequencePlayer`: reproductor propio con el sintetizador incluido, exacto a la muestra (una nota a 0,25 s empieza en
-  la muestra 12 000 ± 1 a 48 kHz), bucle y notas sueltas rasgueadas. No reserva memoria en el hilo de audio.
-- Al estudio: `StudioEngine::addMidiSequence` crea una pista MIDI con la progresión al tempo del proyecto, en el compás
-  del cursor. A partitura: la progresión pasa por la misma importación MIDI que las partituras y se le pone el cifrado.
-- No probado a oído en Windows ni con usuarios: las pruebas son automáticas en Linux.
+- `theory/MusicTheory` (pure C++, with tests): 23 chord types and 16 scales; names with the correct spelling
+  (E# in F# major, Cb, Bbb), key signatures, diatonic chords with Roman numerals and function, circle of fifths and
+  chord identification from their notes (exact first, then allowing the fifth to be omitted; inversions
+  score lower).
+- Progression generator: weighted functional movements (tonic → subdominant → dominant → tonic, with
+  variants), the penultimate chord has to be able to lead to IV, V or vii and the last one is V, IV or vii (it wants to return to the
+  tonic in the loop). In minor, V and vii° come from harmonic minor and VII from natural minor. Deterministic by seed
+  (tested with 200 seeds). 14 fixed styles (9 major and 5 minor).
+- Guitar shapes: a search in 4-fret windows plus open strings for any tuning, with rules (no
+  muted strings in the middle, correct bass except for re-entrant tunings, the fifth can be omitted, barre, at most
+  4 fingers) and a cost that favours low position, little stretch, few fingers and open strings. The tests check the
+  textbook shapes (C x32010, G 320003, F 133211 with a barre, Bm x24432, A7 x02020, ukulele C 0003, D in Drop D
+  000232). They are computed shapes: among the 8 shown there may be an unusual but playable one.
+- `SequencePlayer`: its own player with the built-in synth, sample-exact (a note at 0.25 s starts at
+  sample 12,000 ± 1 at 48 kHz), loop and strummed single notes. It does not allocate memory on the audio thread.
+- To the studio: `StudioEngine::addMidiSequence` creates a MIDI track with the progression at the project tempo, at the cursor's
+  bar. To a score: the progression goes through the same MIDI import as scores and gets its chord symbols.
+- Not tested by ear on Windows or with users: the tests are automatic on Linux.
 
-## Mesa de DJ
+## DJ decks
 
-- `dsp/DjEq` (C++ puro, con tests): aislador de 3 bandas con cruces Linkwitz-Riley de 4.º orden (250 Hz y 2,5 kHz;
-  el grave pasa por el mismo giro de fase que el resto, así que en el centro es plano: ±0,05 dB medido) y corte total
-  (-60 dB = 0); filtro de un mando (paso bajo hasta 60 Hz / paso alto hasta 10 kHz, 4.º orden con algo de resonancia).
-  Mandos suavizados cada 32 muestras.
-- `dj/DjEngine` (en el `AudioEngine`): cada plato es un `PracticePlayer` (con KEY, el tempo pasa por Signalsmith
-  Stretch; sin KEY, remuestreo directo como un vinilo). Ganancia → EQ → filtro → medidor → CUE → fader × crossfader
-  (potencia constante o corte rápido) → máster → limitador de pico real (-0,3 dB). Auriculares: salidas 3-4 o dividido.
-  Grabación con `ThreadedWriter` (6 s de cola) y entrega al hilo de audio sin bloqueos.
-- Análisis al cargar con `analyseSong` (acordes básicos), y la rejilla se ajusta por mínimos cuadrados a los pulsos
-  detectados si se apartan menos de 35 ms (tempo con centésimas): en las pruebas, 119,998 y 126,001 BPM para pistas de
-  120 y 126. SYNC iguala el tempo (también al doble o la mitad) y coloca el plato en la misma fase de pulso que el otro.
-- Probado: crossfader, corte de graves (queda solo el otro plato, 0,1245 frente a 0,1250 RMS), CUE por la 3-4 y
-  dividido, tempo 110 % en vinilo (avance exacto), la grabación coincide con lo que sale (diferencia 1·10⁻⁷, 24 bits).
-- Controladores MIDI (`dj/DjMidiMap`): aprender cualquier botón, fader, mando o codificador relativo por dispositivo,
-  invertir, guardar en `dj-midi.xml` junto a los ajustes e importar las asignaciones directas de un mapeo de Mixxx
-  (`.midi.xml`; los nombres de control se comprobaron con el manual de Mixxx 2.4). Un dispositivo marcado como
-  controlador no manda notas al instrumento ni al estudio (`DeviceHub::setControllerDevices`); sus mensajes llegan por
-  una cola propia que la página lee cada 5 ms. No hay luces de respuesta. El jog se asigna con Aprender (rueda
-  relativa + sensor de tacto; en Mixxx los platos van por guiones y no se importan).
-- Plato giratorio y florituras: `PracticePlayer` tiene un **modo vinilo** (lectura directa con velocidad variable,
-  también hacia atrás o parada, suavizada 8 ms y con la señal atenuada por debajo del 10 % de velocidad para que el
-  disco parado no deje continua). Scratch = la reproducción persigue la posición de la mano (30 ms); freno y rebobinado
-  = rampas de velocidad en el hilo de audio. El eco de salida corta con una ganancia de actuación aparte del fader
-  (antes de los efectos, así la cola sigue). Redoble y subida ponen bucles en la rejilla y al terminar saltan a donde
-  iría la canción. Pruebas en `amt_dj_tests` (motor y modo vinilo) y a oído grabando la sesión: la cola del eco cae de
-  -18 a -90 dB en 5 s, el barrido y la subida dejan sin graves (0-3 % de la energía bajo 200 Hz) y vuelven en el golpe.
-- MEZCLAR: elige el plato que suena (el más audible si suenan los dos), iguala el tempo del otro (±12 % como mucho,
-  también al doble o la mitad), lo arranca en silencio en su CUE o primer pulso de compás con sonido, alineado para
-  que su compás caiga en el siguiente compás del que suena, y automatiza fader, crossfader, graves/agudos o filtro
-  cada 10 ms. Auto DJ: carga la siguiente de la lista, mezcla con margen antes del final real (sin el silencio ni la
-  cola) y devuelve el tempo al original en 32 pulsos.
-- Sin probar: con una interfaz de 4 salidas real, con auriculares y con un controlador de DJ real (las asignaciones
-  y la importación de Mixxx están probadas con mensajes simulados). El orden de bandas del ecualizador de Mixxx
-  (parameter1/2/3 = graves/medios/agudos) no viene en su manual: si en un controlador sale cambiado, se corrige con
-  Aprender.
+- `dsp/DjEq` (pure C++, with tests): 3-band isolator with 4th-order Linkwitz-Riley crossovers (250 Hz and 2.5 kHz;
+  the low band goes through the same phase rotation as the rest, so at the centre it is flat: ±0.05 dB measured) and full kill
+  (-60 dB = 0); one-knob filter (low-pass down to 60 Hz / high-pass up to 10 kHz, 4th order with some resonance).
+  Controls smoothed every 32 samples.
+- `dj/DjEngine` (in the `AudioEngine`): each deck is a `PracticePlayer` (with KEY, the tempo goes through Signalsmith
+  Stretch; without KEY, direct resampling like vinyl). Gain → EQ → filter → meter → CUE → fader × crossfader
+  (constant power or fast cut) → master → true-peak limiter (-0.3 dB). Headphones: outputs 3-4 or split.
+  Recording with a `ThreadedWriter` (6 s queue) and hand-over to the audio thread without locks.
+- Analysis on load with `analyseSong` (basic chords), and the grid is fitted by least squares to the
+  detected beats if they deviate less than 35 ms (tempo to hundredths): in the tests, 119.998 and 126.001 BPM for tracks at
+  120 and 126. SYNC matches the tempo (also at double or half) and puts the deck in the same beat phase as the other.
+- Tested: crossfader, bass kill (only the other deck remains, 0.1245 against 0.1250 RMS), CUE on 3-4 and
+  split, tempo 110 % on vinyl (exact advance), the recording matches what comes out (difference 1·10⁻⁷, 24 bits).
+- MIDI controllers (`dj/DjMidiMap`): learning any button, fader, knob or relative encoder per device,
+  inverting, saving in `dj-midi.xml` next to the settings and importing the direct assignments of a Mixxx mapping
+  (`.midi.xml`; the control names were checked against the Mixxx 2.4 manual). A device marked as a
+  controller does not send notes to the instrument or the studio (`DeviceHub::setControllerDevices`); its messages arrive through
+  their own queue that the page reads every 5 ms. There is no light feedback. The jog is assigned with Learn (relative
+  wheel + touch sensor; in Mixxx the jog wheels go through scripts and are not imported).
+- Turntable and tricks: `PracticePlayer` has a **vinyl mode** (direct reading at variable speed,
+  also backwards or stopped, smoothed over 8 ms and with the signal attenuated below 10 % speed so that the
+  stopped record leaves no DC). Scratch = playback chases the position of the hand (30 ms); brake and rewind
+  = speed ramps on the audio thread. Echo out cuts with a performance gain separate from the fader
+  (before the effects, so the tail continues). Roll and build-up set loops on the grid and when they finish jump to where
+  the song would be. Tests in `amt_dj_tests` (engine and vinyl mode) and by ear by recording the session: the echo tail falls from
+  -18 to -90 dB in 5 s, the sweep and the build-up remove the lows (0-3 % of the energy below 200 Hz) and come back on the hit.
+- MIX: it picks the deck that is playing (the most audible if both are), matches the other's tempo (±12 % at most,
+  also at double or half), starts it silently at its CUE or first bar beat with sound, aligned so
+  that its bar falls on the next bar of the one playing, and automates fader, crossfader, lows/highs or filter
+  every 10 ms. Auto DJ: loads the next one in the list, mixes with a margin before the real end (without the silence or the
+  tail) and brings the tempo back to the original over 32 beats.
+- Not tested: with a real 4-output interface, with headphones and with a real DJ controller (the assignments
+  and the Mixxx import are tested with simulated messages). The band order of the Mixxx equalizer
+  (parameter1/2/3 = low/mid/high) is not in its manual: if it comes out swapped on a controller, fix it with
+  Learn.
 
-## Etiquetas
+## Tags
 
-- `tags/AudioTags` sobre TagLib 2.3.2 (estática, sin zlib): lee y escribe con la tabla de propiedades común
-  (TITLE, ARTIST, ALBUM, ALBUMARTIST, DATE, TRACKNUMBER, DISCNUMBER, GENRE, COMPOSER, BPM, COMMENT, LYRICS) y las
-  imágenes con las propiedades complejas «PICTURE», igual para todos los formatos. Pista y disco: «3/12» en ID3 y MP4;
-  TRACKTOTAL / DISCTOTAL en FLAC y Ogg. Solo se reescriben las claves que cambian (se conservan los valores múltiples
-  y las etiquetas que no se editan). MP3 en ID3v2.3.
-- Guardar: copia junto al original con la misma extensión, escribir, leer de nuevo y comparar campo a campo y las
-  imágenes, y solo entonces `File::replaceFileIn` (ReplaceFile en Windows). Si falla, se borra la copia.
-- Probado con MP3, FLAC, Ogg Vorbis, Opus, M4A (AAC), WAV y AIFF: los 14 campos y la carátula vuelven iguales y la
-  duración del audio no cambia; un archivo que no es audio se rechaza sin tocarlo.
-- Conversor: FFmpeg copia el texto (`-map_metadata 0`) pero no la carátula (solo se lleva la pista de audio); al
-  terminar cada archivo, `tags::copy` pasa etiquetas e imágenes del original al resultado (o la imagen elegida).
+- `tags/AudioTags` on TagLib 2.3.2 (static, without zlib): reads and writes with the common property table
+  (TITLE, ARTIST, ALBUM, ALBUMARTIST, DATE, TRACKNUMBER, DISCNUMBER, GENRE, COMPOSER, BPM, COMMENT, LYRICS) and the
+  images with the complex "PICTURE" properties, the same for every format. Track and disc: "3/12" in ID3 and MP4;
+  TRACKTOTAL / DISCTOTAL in FLAC and Ogg. Only the keys that change are rewritten (multiple values
+  and tags that are not edited are kept). MP3 in ID3v2.3.
+- Saving: a copy next to the original with the same extension, writing, reading back and comparing field by field and the
+  images, and only then `File::replaceFileIn` (ReplaceFile on Windows). If it fails, the copy is deleted.
+- Tested with MP3, FLAC, Ogg Vorbis, Opus, M4A (AAC), WAV and AIFF: the 14 fields and the cover art come back the same and the
+  audio length does not change; a file that is not audio is rejected without touching it.
+- Filename patterns accept the keys in English ({title} {artist} {album} {albumartist} {year} {track} {disc} {genre}
+  {composer}) and in Spanish ({titulo} {artista}...).
+- Converter: FFmpeg copies the text (`-map_metadata 0`) but not the cover art (it only takes the audio track); when
+  each file finishes, `tags::copy` passes the tags and images from the original to the result (or the chosen image).
 
-## Editor de audio
+## Audio editor
 
-- Operaciones en `src/dsp/AudioEdit` (C++ puro, con tests): copiar, quitar, insertar (mono y estéreo se adaptan),
-  recortar, silencio, fundidos lineal / igual potencia / logarítmico, volumen, normalizar a pico, dar la vuelta,
-  polaridad, quitar la continua (resta la media y paso alto de 5 Hz en las dos direcciones, sin desfase), canales,
-  quitar silencios de los extremos y procesar lotes.
-- Normalizar a sonoridad usa la cadena de masterizar sin filtros, tono ni compresión: solo ganancia y el limitador de
-  pico real. Probado: de −20 a −16 LUFS exactos, y la onda es la misma multiplicada por un número (sin limitar).
-- Quitar ruido: sustracción espectral con ganancia de Wiener (STFT de 2048 con ventana de Hann y solape del 75 %, suelo
-  de reducción, suavizado entre bins y en el tiempo, que sube más deprisa que baja). En la prueba (nota con armónicos
-  y ruido blanco), la relación señal/ruido pasa de 18,5 a 30,4 dB, el ruido solo baja de −34 a −54 dBFS y la nota
-  pierde 0,1 dB. Con ruido que cambia (gente, tráfico) hace mucho menos; no es una IA de limpieza de voz.
-- Velocidad (compilación optimizada, un núcleo del entorno de pruebas): quitar ruido, unos 2 s por minuto de audio
-  estéreo; normalizar a sonoridad, unos 2 s por minuto.
-- El documento es un búfer inmutable compartido: cada cambio crea uno nuevo y el anterior pasa a la pila de deshacer
-  (hasta 1,5 GB y 200 pasos) sin copias para el reproductor.
-- Guardar escribe en un archivo temporal al lado del destino y lo sustituye al final (`src/media/AudioFileWriter`,
-  común con Masterizar).
-- Panel Procesar (`modules/editor/EditorProcessing`, `EditorProcessPanel`): el reproductor del editor es un
-  `PracticePlayer` que lee el audio compartido del documento sin copias y, con tempo 1 y tono 0, directamente
-  (interpolación de Hermite, exacto en posiciones enteras); con tempo o tono pasa por Signalsmith Stretch, y la
-  velocidad se suma a los dos. Tras el reproductor, la cadena de efectos del editor (`AudioEngine::getEditorChain`,
-  la misma `EffectChain` del estudio) y la ganancia y el panorama, solo con la escucha previa activa y la página a la
-  vista. Aplicar hace lo mismo fuera de línea en un hilo: tempo y tono con el mismo estirador (`PracticePlayer::render`),
-  solo velocidad con remuestreo, efectos con la cadena tomada en exclusiva (`EditorChainLease`: el hilo de audio deja de
-  usarla y el dispositivo no la reprepara mientras tanto), retardo de los pedales compensado y cola hasta -90 dB si se
-  procesa hasta el final. Probado: limitador sin ganancia = la misma onda en su sitio (error 0); velocidad 200 % = la
-  mitad de muestras y el doble de frecuencia exactos; tempo 50 % = el doble de largo a 440 Hz; tono +12 = 880,5 Hz.
-- Remuestreo propio (pegar entre frecuencias y velocidad): sinc con ventana de Kaiser de 48 pasos por lado, filtro
-  antiplegado al reducir. Error máximo 3·10⁻⁶ en 44,1 → 48 kHz; 23 kHz al pasar de 96 a 44,1 kHz queda a -100 dB.
-  Sustituye al `WindowedSincInterpolator` de JUCE, que retrasaba 100 muestras lo pegado, perdía el final y tenía un
-  error de unos -40 dB.
+- Operations in `src/dsp/AudioEdit` (pure C++, with tests): copy, remove, insert (mono and stereo adapt),
+  trim, silence, linear / equal-power / logarithmic fades, volume, normalize to peak, reverse,
+  polarity, remove DC offset (subtracts the mean and a 5 Hz high-pass in both directions, with no phase shift), channels,
+  removing silence at the ends and batch processing.
+- Normalizing to loudness uses the mastering chain without filters, tone or compression: only gain and the
+  true-peak limiter. Tested: from −20 to exactly −16 LUFS, and the waveform is the same multiplied by a number (without limiting).
+- Noise removal: spectral subtraction with Wiener gain (2048 STFT with a Hann window and 75 % overlap, a reduction
+  floor, smoothing across bins and over time, rising faster than it falls). In the test (a note with harmonics
+  and white noise), the signal-to-noise ratio goes from 18.5 to 30.4 dB, the noise alone goes down from −34 to −54 dBFS and the note
+  loses 0.1 dB. With changing noise (people, traffic) it does much less; it is not an AI voice cleaner.
+- Speed (optimized build, one core of the test environment): noise removal, about 2 s per minute of
+  stereo audio; normalizing to loudness, about 2 s per minute.
+- The document is a shared immutable buffer: each change creates a new one and the previous one goes onto the undo stack
+  (up to 1.5 GB and 200 steps) without copies for the player.
+- Saving writes to a temporary file next to the destination and replaces it at the end (`src/media/AudioFileWriter`,
+  shared with Mastering).
+- Process panel (`modules/editor/EditorProcessing`, `EditorProcessPanel`): the editor's player is a
+  `PracticePlayer` that reads the document's shared audio without copies and, with tempo 1 and pitch 0, directly
+  (Hermite interpolation, exact at integer positions); with tempo or pitch it goes through Signalsmith Stretch, and
+  speed is added to both. After the player, the editor's effects chain (`AudioEngine::getEditorChain`,
+  the same `EffectChain` as the studio) and the gain and pan, only with the preview on and the page
+  visible. Apply does the same offline on a thread: tempo and pitch with the same stretcher (`PracticePlayer::render`),
+  speed only with resampling, effects with the chain taken exclusively (`EditorChainLease`: the audio thread stops
+  using it and the device does not re-prepare it meanwhile), pedal delay compensated and a tail down to -90 dB if
+  processing up to the end. Tested: limiter without gain = the same waveform in place (error 0); speed 200 % = exactly
+  half the samples and twice the frequency; tempo 50 % = twice as long at 440 Hz; pitch +12 = 880.5 Hz.
+- Its own resampling (pasting between sample rates and speed): sinc with a Kaiser window of 48 taps per side, an
+  anti-aliasing filter when reducing. Maximum error 3·10⁻⁶ for 44.1 → 48 kHz; 23 kHz when going from 96 to 44.1 kHz is at -100 dB.
+  It replaces JUCE's `WindowedSincInterpolator`, which delayed what was pasted by 100 samples, lost the end and had an
+  error of about -40 dB.
 
-## Separar pistas
+## Stem separator
 
-- Abre una canción o un vídeo (o arrástralo) y pulsa **Separar**. Sale en cuatro pistas: batería, bajo, otros
-  (guitarras, teclados...) y voz, que se guardan solas en WAV en `Documentos\AudioMasterTool\Separaciones\<canción>`.
-- Marca las pistas que quieras oír (o elige *Sin voz (karaoke)*, *Solo la voz*, *Sin batería*...) y llévalas a
-  **Práctica** (tempo, tono y bucle), al **estudio** (una pista por cada una) o a un WAV con la mezcla.
-- Modelo: **HT-Demucs** de Meta en formato ONNX (repositorio `StemSplitio/htdemucs-onnx` de Hugging Face, licencia MIT).
-  No viene con el programa: se descarga una vez con el botón *Descargar modelo*, fijado a una versión concreta del
-  repositorio y comprobando su huella SHA-256. Se guarda en `%APPDATA%\AudioMasterTool\Modelos`.
-- Se ejecuta con **ONNX Runtime 1.22** (MIT), que va junto al ejecutable. Con *Usar la tarjeta gráfica* se usa
-  **DirectML** (tarjetas AMD, Intel o NVIDIA con DirectX 12); si no está disponible o falla, se usa el procesador, que
-  es bastante más lento (varios minutos por canción), también si la tarjeta falla a mitad: se sigue desde ese trozo.
-  Va con **DirectML 1.15.4** (la versión que exige ONNX Runtime 1.22), no con la más antigua que trae Windows.
-- **Alta calidad**: tres pasadas con la canción desplazada (0, 1/6 y 1/3 de segundo) y promedio de los resultados, el
-  "shift trick" de Demucs (su artículo de 2019 midió casi +0,3 dB de SDR con 10 pasadas en el Demucs original; no está
-  medido aquí con HT-Demucs). Tarda unas tres veces más.
-- La canción no sale de tu equipo. Respeta los derechos de autor de lo que separes.
+- Open a song or a video (or drag it) and press **Separate**. It comes out in four stems: drums, bass, others
+  (guitars, keyboards...) and vocals, which are saved automatically as WAV in `Documents\AudioMasterTool\Separaciones\<song>`.
+- Check the stems you want to hear (or choose *No vocals (karaoke)*, *Vocals only*, *No drums*...) and take them to
+  **Practice** (tempo, pitch and loop), to the **studio** (one track for each), to a WAV with the mix or to a score
+  (**Checked ones to score**, see [Scores](#transcribing-the-separated-stems-and-the-drums)).
+- Model: Meta's **HT-Demucs** in ONNX format (`StemSplitio/htdemucs-onnx` repository on Hugging Face, MIT license).
+  It does not come with the program: it is downloaded once with the *Download model* button, pinned to a specific version of the
+  repository and checking its SHA-256 fingerprint. It is saved in `%APPDATA%\AudioMasterTool\Modelos`.
+- It runs with **ONNX Runtime 1.22** (MIT), which comes next to the executable. With *Use the graphics card*
+  **DirectML** is used (AMD, Intel or NVIDIA cards with DirectX 12); if it is not available or fails, the processor is used, which
+  is quite a lot slower (several minutes per song), also if the card fails halfway: it continues from that section.
+  It comes with **DirectML 1.15.4** (the version ONNX Runtime 1.22 requires), not the older one Windows includes.
+- **High quality**: three passes with the song shifted (0, 1/6 and 1/3 of a second) and averaging the results, Demucs'
+  "shift trick" (their 2019 paper measured almost +0.3 dB SDR with 10 passes on the original Demucs; it has not been
+  measured here with HT-Demucs). It takes about three times longer.
+- The song never leaves your computer. Respect the copyright of what you separate.
 
-## Descargas
+## Downloads
 
-- **Desde una página web**: pega la dirección (YouTube, Vimeo, SoundCloud, Bandcamp y [muchas más](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md))
-  y elige audio MP3, audio WAV o vídeo MP4. Lo descargado va a `Documentos\AudioMasterTool\Descargas` y se puede abrir
-  directamente en Práctica o en el Separador.
-- Usa **yt-dlp** (dominio público), que no viene con el programa: el botón *Instalar yt-dlp* lo baja de sus versiones
-  publicadas en GitHub comprobando su huella SHA-256 (`SHA2-256SUMS`) y lo guarda en `%APPDATA%\AudioMasterTool\Herramientas`.
-  Las webs cambian a menudo; si una deja de funcionar, pulsa *Actualizar yt-dlp*. Necesita el FFmpeg del conversor.
-- **Desde un vídeo de tu equipo**: elige o arrastra el vídeo y se saca su audio a MP3 (320 kbps) o WAV (24 bits),
-  sin tocar el original. (El conversor también lo hace, por lotes y a más formatos.)
-- **Aviso legal**: descarga solo contenido tuyo, con licencia libre o con permiso de su autor. Las condiciones de
-  YouTube y de otras webs prohíben descargar sin un botón de descarga autorizado; el uso que hagas es responsabilidad tuya.
+- **From a web page**: paste the address (YouTube, Vimeo, SoundCloud, Bandcamp and [many more](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md))
+  and choose MP3 audio, WAV audio or MP4 video. What is downloaded goes to `Documents\AudioMasterTool\Descargas` and can be opened
+  directly in Practice or in the Stem separator.
+- It uses **yt-dlp** (public domain), which does not come with the program: the *Install yt-dlp* button downloads it from its
+  releases on GitHub checking its SHA-256 fingerprint (`SHA2-256SUMS`) and saves it in `%APPDATA%\AudioMasterTool\Herramientas`.
+  Sites change often; if one stops working, press *Update yt-dlp*. It needs the converter's FFmpeg.
+- **From a video on your computer**: choose or drag the video and its audio is extracted to MP3 (320 kbps) or WAV (24 bits),
+  without touching the original. (The converter does it too, in batches and to more formats.)
+- **Legal notice**: only download your own content, content with a free license or with its author's permission. The terms of
+  YouTube and other sites forbid downloading without an authorised download button; how you use it is your responsibility.
 
-## Partituras
+## Scores
 
-- **Partes**: cada una con su notación (pentagrama, tablatura o percusión), clave, afinación (guitarra estándar, Drop D,
-  DADGAD, 7 cuerdas, bajo de 4 y 5, ukelele...), transposición (instrumentos en Si♭, Mi♭, Fa) e instrumento: el sonido
-  incluido o cualquier SFZ, SoundFont (con su programa General MIDI) o VST3 de la biblioteca. Volumen, M (silencio) y S (solo).
-- **Escribir** (botón *Escribir* o tecla N): clic en el pentagrama para poner la nota con la figura elegida.
-  Teclado: A–G notas (Mayús+letra = añadir al acorde), 1–7 figuras (1 semifusa … 5 negra … 7 redonda), `.` puntillo,
-  Ctrl+3 tresillo, 0 silencio, ↑↓ semitono, Ctrl+↑↓ octava, J enarmonía, `+` ligadura, V voz 1/2, Supr borrar,
-  ←→ moverse, Ctrl+Z / Ctrl+Y deshacer y rehacer, Espacio reproducir. Las notas largas que no caben se ligan solas al
-  compás siguiente.
-- **Tablatura**: las cifras son trastes (dos cifras seguidas, p. ej. 1 y 2 = traste 12), Mayús+↑↓ elige la cuerda,
-  Alt+↑↓ pasa la nota a otra cuerda, X silencio; las figuras con Alt+1–7 o los botones.
-- **Batería**: B bombo, S caja, A aro, H charles, O charles abierto, P charles con pie, C crash, R ride, G campana,
-  X splash, T / M / L toms, F timbal base, W cencerro (Mayús = a la vez). Clic en el pentagrama también vale.
-- **Teclado MIDI**: *MIDI paso a paso* escribe cada nota o acorde que tocas. *Grabar* (●) graba en la parte del cursor desde
-  su compás, con clic y un compás de cuenta previa; al parar se cuantiza (semicorcheas o tresillos, lo que encaje mejor).
-- **Cifrado**, **compás**, **armadura** y **tempo** desde el compás del cursor (botones o clic derecho).
-- **Archivos**: guarda en MusicXML (`Documentos\AudioMasterTool\Partituras`), que abre MuseScore; abre MusicXML, `.mxl`
-  y MIDI. El instrumento, volumen y panorama de cada parte se guardan en el propio archivo.
-- **Exportar**: PDF vectorial (A4), MusicXML, MIDI, audio WAV con los instrumentos elegidos y *Al estudio* (pista nueva).
-- **Importar de la caja de ritmos**: añade el ritmo (patrón o canción) como parte de batería escrita.
-- Tipografía musical Bravura (SIL OFL), incluida en el programa.
+- **Parts**: each one with its notation (staff, tablature or percussion), clef, tuning (standard guitar, Drop D,
+  DADGAD, 7 strings, 4- and 5-string bass, ukulele...), transposition (instruments in B♭, E♭, F) and instrument: the built-in
+  sound or any SFZ, SoundFont (with its General MIDI program) or VST3 from the library. Volume, M (mute) and S (solo).
+- **Writing** (*Write* button or N key): click on the staff to place the note with the chosen note value.
+  Keyboard: A–G notes (Shift+letter = add to the chord), 1–7 note values (1 sixty-fourth … 5 quarter … 7 whole), `.` dot,
+  Ctrl+3 triplet, 0 rest, ↑↓ semitone, Ctrl+↑↓ octave, J enharmonic, `+` tie, V voice 1/2, Del delete,
+  ←→ move, Ctrl+Z / Ctrl+Y undo and redo, Space play. Long notes that do not fit are tied automatically to the
+  next bar.
+- **Tablature**: the digits are frets (two digits in a row, e.g. 1 and 2 = fret 12), Shift+↑↓ chooses the string,
+  Alt+↑↓ moves the note to another string, X rest; note values with Alt+1–7 or the buttons.
+- **Drums**: B bass drum, S snare, A rim, H hi-hat, O open hi-hat, P pedal hi-hat, C crash, R ride, G bell,
+  X splash, T / M / L toms, F floor tom, W cowbell (Shift = at the same time). Clicking on the staff works too.
+- **MIDI keyboard**: *MIDI step entry* writes each note or chord you play. *Record* (●) records into the part at the cursor from
+  its bar, with click and a one-bar count-in; when you stop it is quantized (sixteenths or triplets, whichever fits best).
+- **Chord symbols**, **time signature**, **key signature** and **tempo** from the cursor's bar (buttons or right-click).
+- **Files**: saves as MusicXML (`Documents\AudioMasterTool\Partituras`), which MuseScore opens; opens MusicXML, `.mxl`
+  and MIDI. Each part's instrument, volume and pan are saved in the file itself.
+- **Export**: vector PDF (A4), MusicXML, MIDI, WAV audio with the chosen instruments and *To the studio* (new track).
+- **Import from the drum machine**: adds the beat (pattern or song) as a written drum part.
+- Bravura music font (SIL OFL), included in the program.
 
-### Transcribir una grabación (IA)
+### Transcribing a recording (AI)
 
-- *Importar → Transcribir una grabación con IA*: elige un audio o un vídeo. También desde el separador, con
-  *A partitura...* en la pista de bajo, voz u otros (la batería no se transcribe).
-- Se analiza en tu equipo con **Basic Pitch** de Spotify (modelo de 230 KB incluido en el programa, Apache-2.0) y
-  ONNX Runtime: unos segundos por canción. Se detecta el **tempo** y dónde cae el **primer tiempo**, y la
-  **tonalidad** probable a partir de las notas.
-- En el panel eliges el instrumento (piano a dos manos, guitarra, bajo, voz o melodía, otro), la sensibilidad, los
-  ataques y la nota más corta (se vuelve a calcular al momento), el tempo (con /2 y x2 si sale al doble o a la mitad),
-  el primer tiempo, el compás y la armadura. Luego: **partitura nueva**, **añadir las partes a la actual** (con su
-  tempo) o **guardar un MIDI sin cuantizar** (tiempos reales e inflexiones de tono, para otro programa).
-- Funciona mejor con un solo instrumento: si la canción tiene varios, sepárala antes. Con sonidos muy brillantes
-  puede añadir algún armónico (una nota una octava o una quinta por encima, más débil): baja la sensibilidad.
+- *Import → Transcribe a recording with AI*: choose an audio or video file. Also from the stem separator, with
+  *To score...* on one stem or *Checked ones to score* for several at once (see below).
+- It is analysed on your computer with Spotify's **Basic Pitch** (230 KB model included in the program, Apache-2.0) and
+  ONNX Runtime: a few seconds per song. It detects the **tempo** and where the **first beat** falls, and the likely
+  **key** from the notes.
+- In the panel you choose the instrument (two-handed piano, guitar, bass, voice or melody, other), the sensitivity, the
+  attacks and the shortest note (recomputed instantly), the tempo (with /2 and x2 if it comes out double or half),
+  the first beat, the time signature and the key signature. Then: **new score**, **add the parts to the current one** (with its
+  tempo) or **save an unquantized MIDI** (real timings and pitch bends, for another program).
+- It works best with a single instrument: if the song has several, separate it first. With very bright sounds
+  it may add a harmonic (a note an octave or a fifth above, quieter): lower the sensitivity.
 
-## Caja de ritmos
+### Transcribing the separated stems (and the drums)
 
-- **Rejilla**: clic en un paso = golpe normal; más clics = acento → suave → nada. Clic derecho (o Ctrl) borra; arrastrando
-  se pintan o borran varios. ▶ en cada carril lo prueba; M silencia, S deja solo; la barra ajusta el volumen;
-  clic en el nombre para cambiar sonido, nota MIDI, panorama o nombre.
-- **Patrones A–P**: cada uno con su compás (por ejemplo 7/8 o 5/4), pasos por pulso (corcheas, semicorcheas, tresillos,
-  seisillos, fusas), número de compases y swing (50 % recto, 66 % ≈ shuffle). Si está sonando, el cambio de patrón
-  se hace al terminar el patrón en curso. *Ritmos* carga uno de fábrica y pone su tempo (se puede cambiar después):
-  rock, hard rock, punk, metal, pop, balada, Motown, soul, funk, shuffle, blues 12/8, swing, hip hop, trap, reguetón,
-  house, techno, disco, breakbeat, drum and bass, dubstep, reggae, son clave, bossa nova, samba, cumbia, rumba
-  flamenca, country, marcha, polka, vals, 6/8, 5/4, 7/8, 9/8, cuenta con baquetas, redobles y final con crash. Si el
-  ritmo usa un sonido que no está en tus carriles, se añade solo.
-- **Canción**: en modo *Canción* suena la secuencia de fichas (patrón × repeticiones); clic en una ficha para cambiarla.
-- **Sonido**: kit sintetizado incluido (sin muestras, sin licencias) o cualquier instrumento de la biblioteca. Los
-  instrumentos reciben las notas por el canal 10 con la numeración General MIDI (36 bombo, 38 caja, 42 charles...),
-  la de los SoundFont General MIDI como GeneralUser GS. Si un kit SFZ o un plugin usa otras notas, cámbialas en el
-  menú de cada carril (*Nota MIDI*).
-- **Con el estudio**: con *Seguir al estudio*, la caja toca cuando el estudio reproduce o graba, con su tempo y desde
-  el compás 1 (calla durante la cuenta previa). Para grabarla, crea una pista *Caja de ritmos* en el estudio y ármala:
-  la toma queda alineada sin latencia. También puedes usar *Al estudio*, que genera el ritmo y lo añade como pista nueva
-  (si el proyecto está vacío, el estudio adopta su tempo).
-- **Archivos**: *Archivo* guarda y abre ritmos (`.amtritmo` en `Documentos\AudioMasterTool\Ritmos`); la sesión se
-  guarda sola al cerrar. *Exportar* genera WAV de 24 bits o MIDI (tipo 0, canal 10, con tempo y cambios de compás).
+- In the *Stem separator*, **Checked ones to score** takes all the checked stems at once: a panel with one row per
+  stem (whether it goes in, its instrument and its sensitivity) and a shared tempo, first beat, time signature and key signature, so
+  the parts line up bar by bar. Each stem goes into a part of the same score (up to 16), or into a type 1
+  MIDI with one track for each (drums on channel 10).
+- The tempo comes from the mix of all the stems; the key, from the notes of all of them except the drums.
+- **Drums** (`src/transcription/DrumTranscription`, pure C++, with tests): semi-adaptive non-negative matrix factorization
+  (NMF with KL divergence, Dittmar and Gärtner 2014) over 48 logarithmic bands from 30 Hz to 16 kHz every 5 ms, with
+  bass drum, snare, hi-hat and cymbal templates taken from the program's synthesized drums and two free components
+  for everything else. Hits are found in the rise of each activation (adaptive threshold with a moving median),
+  with low-end checks for the bass drum and body checks for the snare, and without echoes of one hit in another instrument; the open
+  hi-hat and the crash are told apart by how long the sound lasts. Out come bass drum, snare, closed and open hi-hat and crash.
+- Tested with synthetic beats from the program's three kits: F1 of 0.95 or more for bass drum, snare and hi-hat. With the
+  detuned kit and bass bleed, 0.9 or more for snare and hi-hat and about 0.79 for the 808 bass drum. Known limitations:
+  it does not recognise toms or ride; when the snare and hi-hat sound together it may write a hi-hat that was not there.
+  **It has not been measured with real separated recordings**: it is a starting point to check by ear.
 
-| Tecla (Caja de ritmos) | Acción |
+## Drum machine
+
+- **Grid**: click a step = normal hit; more clicks = accent → soft → nothing. Right-click (or Ctrl) clears; dragging
+  paints or clears several. ▶ on each lane plays it; M mutes, S solos; the bar sets the volume;
+  click the name to change the sound, MIDI note, pan or name.
+- **Patterns A–P**: each with its time signature (for example 7/8 or 5/4), steps per beat (eighths, sixteenths, triplets,
+  sextuplets, thirty-seconds), number of bars and swing (50 % straight, 66 % ≈ shuffle). If it is playing, the pattern change
+  happens when the current pattern ends. *Beats* loads a factory beat and sets its tempo (it can be changed afterwards):
+  rock, hard rock, punk, metal, pop, ballad, Motown, soul, funk, shuffle, 12/8 blues, swing, hip hop, trap, reggaeton,
+  house, techno, disco, breakbeat, drum and bass, dubstep, reggae, son clave, bossa nova, samba, cumbia, flamenco
+  rumba, country, march, polka, waltz, 6/8, 5/4, 7/8, 9/8, stick count-in, fills and an ending with a crash. If the
+  beat uses a sound that is not in your lanes, it is added automatically.
+- **Song**: in *Song* mode the sequence of blocks plays (pattern × repeats); click a block to change it.
+- **Sound**: built-in synthesized kit (no samples, no licenses) or any instrument from the library. The
+  instruments receive the notes on channel 10 with General MIDI numbering (36 bass drum, 38 snare, 42 hi-hat...),
+  that of General MIDI SoundFonts such as GeneralUser GS. If an SFZ kit or a plugin uses other notes, change them in the
+  menu of each lane (*MIDI note*).
+- **With the studio**: with *Follow the studio*, the drum machine plays when the studio plays or records, at its tempo and from
+  bar 1 (silent during the count-in). To record it, create a *Drum machine* track in the studio and arm it:
+  the take ends up aligned with no latency. You can also use *To the studio*, which renders the beat and adds it as a new track
+  (if the project is empty, the studio takes its tempo).
+- **Files**: *File* saves and opens beats (`.amtritmo` in `Documents\AudioMasterTool\Ritmos`); the session is
+  saved automatically when closing. *Export* produces 24-bit WAV or MIDI (type 0, channel 10, with tempo and time signature changes).
+
+| Key (Drum machine) | Action |
 |---|---|
-| Espacio | Reproducir / parar |
+| Space | Play / stop |
 
-## Biblioteca descargable
+## Downloadable library
 
-En *Biblioteca* hay pianos, pianos eléctricos, guitarras, bajos, baterías, cuerdas, vientos, un SoundFont General MIDI
-completo (GeneralUser GS) y los plugins Dexed, Dragonfly Reverb y Surge XT. Se instalan en
-`Documentos\AudioMasterTool\Biblioteca` (instrumentos) y `Documentos\AudioMasterTool\Plugins` (plugins) y se añaden solos
-a la biblioteca de *Instrumentos* y a la pedalera.
+In *Library* there are pianos, electric pianos, guitars, basses, drums, strings, winds, a complete General MIDI
+SoundFont (GeneralUser GS) and the Dexed, Dragonfly Reverb and Surge XT plugins. They are installed in
+`Documents\AudioMasterTool\Biblioteca` (instruments) and `Documents\AudioMasterTool\Plugins` (plugins) and are added automatically
+to the *Instruments* library and to the pedalboard.
 
-- Cada descarga se verifica antes de instalar: la huella SHA-256 (archivos y plugins) o el commit exacto del repositorio
-  (bibliotecas de GitHub). Si no coincide, no se instala nada. La extracción se hace en una carpeta temporal y nunca
-  puede escribir fuera de la carpeta de instalación.
-- Junto a cada contenido se guarda `LICENCIA.txt` con el autor, la licencia y el texto de atribución.
-- Etiquetas: **Uso libre** (CC0, dominio público, Unlicense, GPL de plugins, GeneralUser GS: puedes publicar y vender
-  lo que hagas), **Libre citando al autor** (CC BY: cita al autor, botón *Atribución*), **Con condiciones** (CC BY-SA,
-  Rickenbacker 4001: lee sus condiciones) y **Licencia desconocida** (lo que añades tú). En *Instrumentos* cada entrada
-  muestra su etiqueta. Es una guía: el texto de cada licencia es el que vale.
+- Each download is verified before installing: the SHA-256 fingerprint (files and plugins) or the exact commit of the repository
+  (GitHub libraries). If it does not match, nothing is installed. Extraction is done in a temporary folder and can never
+  write outside the installation folder.
+- A `LICENCIA.txt` with the author, the license and the attribution text is saved next to each item.
+- Labels: **Free use** (CC0, public domain, Unlicense, plugin GPL, GeneralUser GS: you can release and sell
+  what you make), **Free with credit** (CC BY: credit the author, *Attribution* button), **With conditions** (CC BY-SA,
+  Rickenbacker 4001: read their conditions) and **Unknown license** (what you add yourself). In *Instruments* each entry
+  shows its label. It is a guide: the text of each license is what counts.
 
-### Buscar en Internet
+### Search the Internet
 
-La pestaña *Buscar en Internet* busca en GitHub repositorios con bibliotecas SFZ o SoundFont (por ejemplo *piano*,
-*guitar*, *drums*, *strings*). La pestaña *Catálogo revisado* filtra el catálogo por nombre, autor o tipo.
+The *Search the Internet* tab searches GitHub for repositories with SFZ or SoundFont libraries (for example *piano*,
+*guitar*, *drums*, *strings*). The *Reviewed catalogue* tab filters the catalogue by name, author or type.
 
-- Se descarga exactamente el commit que hay en ese momento y se comprueba antes de instalar, igual que en el catálogo.
-- Se rechaza lo que no sirve: repositorios sin archivos `.sfz` ni `.sf2`, o con las muestras en **Git LFS** (GitHub no
-  las incluye en la descarga; en ese caso se avisa para descargarlo desde su página).
-- **La licencia es la que declara el repositorio en GitHub y nadie la ha revisado a mano.** Sin licencia declarada se
-  marca *Licencia desconocida*: úsalo solo en privado hasta comprobarla en su página (botón *Página*).
-- La búsqueda usa la API pública de GitHub sin cuenta, que admite unas 10 búsquedas por minuto.
+- Exactly the commit that is there at that moment is downloaded and checked before installing, as in the catalogue.
+- What is not usable is rejected: repositories without `.sfz` or `.sf2` files, or with the samples in **Git LFS** (GitHub does not
+  include them in the download; in that case you are told to download it from its page).
+- **The license is the one the repository declares on GitHub and nobody has reviewed it by hand.** Without a declared license it is
+  marked *Unknown license*: use it only privately until you check it on its page (*Page* button).
+- The search uses GitHub's public API without an account, which allows about 10 searches per minute.
 
-## Conversor
+## Converter
 
-- Arrastra archivos o carpetas a la lista (o usa *Añadir archivos…* / *Añadir carpeta…*).
-- Elige formato y calidad, y pulsa **Convertir**. Doble clic en un archivo terminado lo muestra en su carpeta.
-- Mientras convierte se escribe en `nombre.ext.amtpart` y solo al terminar bien se renombra: un error o
-  una cancelación nunca deja archivos a medias ni estropea uno que ya existía. El archivo original nunca se sobrescribe.
-- Los `.raw` / `.pcm` no tienen cabecera: su formato, frecuencia y canales se indican en *Entrada RAW*.
-- MP3 (hasta 48 kHz), AAC (hasta 96 kHz) y Opus (8–48 kHz) solo admiten algunas frecuencias; si eliges otra se usa la más cercana.
+- Drag files or folders onto the list (or use *Add files…* / *Add folder…*).
+- Choose the format and quality, and press **Convert**. Double-click a finished file to show it in its folder.
+- While converting it writes to `name.ext.amtpart` and only renames it when it finishes successfully: an error or
+  a cancellation never leaves half-written files or damages one that already existed. The original file is never overwritten.
+- `.raw` / `.pcm` files have no header: their format, sample rate and channels are set in *RAW input*.
+- MP3 (up to 48 kHz), AAC (up to 96 kHz) and Opus (8–48 kHz) only accept some sample rates; if you choose another, the nearest is used.
 
-FFmpeg va en la carpeta `ffmpeg` junto al `.exe` (se descarga y copia solo al compilar). Si falta,
-el conversor lo avisa y deja indicar otra carpeta con `ffmpeg.exe` y `ffprobe.exe`.
+FFmpeg goes in the `ffmpeg` folder next to the `.exe` (it is downloaded and copied automatically when building). If it is missing,
+the converter says so and lets you point to another folder with `ffmpeg.exe` and `ffprobe.exe`.
 
-## Uso con IA: AudioMasterToolCLI y servidor MCP
+## Using it with AI: AudioMasterToolCLI and MCP server
 
-`AudioMasterToolCLI` (se compila con la aplicación y se copia a su carpeta) expone sin interfaz **27 herramientas** con
-argumentos y resultados en JSON, desde la línea de órdenes o como **servidor MCP** para un asistente de IA.
+`AudioMasterToolCLI` (built with the application and copied to its folder) exposes **27 tools** without an interface, with
+JSON arguments and results, from the command line or as an **MCP server** for an AI assistant.
 
-### Conectarlo a un asistente (Claude Desktop, Claude Code...)
+### Connecting it to an assistant (Claude Desktop, Claude Code...)
 
-En Claude Desktop, *Configuración → Desarrollador → Editar configuración* (`claude_desktop_config.json`):
+In Claude Desktop, *Settings → Developer → Edit config* (`claude_desktop_config.json`):
 
 ```json
 { "mcpServers": { "audiomastertool": {
     "command": "C:\\Program Files\\AudioMasterTool\\AudioMasterToolCLI.exe",
-    "args": ["--mcp", "--allow", "C:\\Users\\yo\\Music\\IA"] } } }
+    "args": ["--mcp", "--allow", "C:\\Users\\me\\Music\\IA"] } } }
 ```
 
-Cambia las rutas por las tuyas: `command` es donde está `AudioMasterToolCLI.exe` (junto a `AudioMasterTool.exe`) y
-`--allow` la carpeta donde la IA puede leer y escribir (se puede repetir). Reinicia el asistente y pídele, por ejemplo:
-*«Hazme una balada pop en Do mayor a 92 BPM con piano, bajo, cuerdas y batería, con intro, estrofa y estribillo, y
-exporta la mezcla masterizada»*.
+On Windows `conectar-con-claude.ps1` does it for you (in `packaging/` and in the package, next to the program): with Claude
+closed, `powershell -ExecutionPolicy Bypass -File conectar-con-claude.ps1` adds the entry without touching the rest of the
+configuration (it keeps a copy), uses `Music\IA` as the allowed folder (`-Carpeta` for another one) and checks that the
+program is a version with the composing tools. By hand:
 
-### Herramientas
+Change the paths to yours: `command` is where `AudioMasterToolCLI.exe` is (next to `AudioMasterTool.exe`) and
+`--allow` the folder where the AI can read and write (it can be repeated). Restart the assistant and ask it, for example:
+*"Make me a pop ballad in C major at 92 BPM with piano, bass, strings and drums, with an intro, verse and chorus, and
+export the mastered mix"*.
 
-| Grupo | Herramientas |
+### Tools
+
+| Group | Tools |
 |---|---|
-| Audio | `audio_info`, `analyze_audio` (tempo, compás, tonalidad, acordes, sonoridad), `measure_loudness`, `list_mastering_presets`, `master_audio`, `convert_audio`, `read_tags`, `write_tags` |
-| Catálogos | `list_instruments` (incluidos, SoundFont/SFZ de la biblioteca y lista General MIDI), `list_effects` (21 pedales con sus mandos y 50 presets), `list_styles` (estilos de acordes y bajo, 42 ritmos de batería, nombres de la batería) |
-| Proyecto | `create_project`, `get_project`, `set_project` (tempo, compás, volumen general, título, tonalidad, notas y letra), `render_mix` |
-| Pistas | `add_track` (midi, drums o audio, con instrumento), `set_track` (nombre, volumen, panorama, silencio, solo, instrumento, efectos), `remove_track`, `set_master` |
-| Escribir | `write_chords` (progresión → notas en 8 estilos: bloque, colchón, corcheas, contratiempo, arpegios, rasgueo, balada), `write_bass` (7 estilos: mantenido, negras, corcheas, fundamental-quinta, octavas, caminante, sincopado), `write_drums` (ritmo de fábrica o patrón propio `x...x...`, redoble y platillo), `write_notes` (melodías nota a nota), `read_notes` |
-| Estructura | `copy_bars` (repetir estrofas y estribillos), `clear_bars`, `import_audio` (por ejemplo una voz grabada) |
+| Audio | `audio_info`, `analyze_audio` (tempo, time signature, key, chords, loudness), `measure_loudness`, `list_mastering_presets`, `master_audio`, `convert_audio`, `read_tags`, `write_tags` |
+| Catalogues | `list_instruments` (built-in, SoundFont/SFZ from the library and the General MIDI list), `list_effects` (21 pedals with their controls and 50 presets), `list_styles` (chord and bass styles, 42 drum beats, drum names) |
+| Project | `create_project`, `get_project`, `set_project` (tempo, time signature, overall volume, title, key, notes and lyrics), `render_mix` |
+| Tracks | `add_track` (midi, drums or audio, with instrument), `set_track` (name, volume, pan, mute, solo, instrument, effects), `remove_track`, `set_master` |
+| Writing | `write_chords` (progression → notes in 8 styles: block, pad, eighths, offbeat, arpeggios, strum, ballad), `write_bass` (7 styles: sustained, quarters, eighths, root-fifth, octaves, walking, syncopated), `write_drums` (factory beat or a pattern of its own `x...x...`, fill and cymbal), `write_notes` (melodies note by note), `read_notes` |
+| Structure | `copy_bars` (repeating verses and choruses), `clear_bars`, `import_audio` (for example a recorded vocal) |
 
-Cómo trabaja:
+How it works:
 
-- Los tiempos van en **compases y pulsos**: `bar` (desde 1) dice dónde empieza lo que se escribe y las notas llevan
-  `start` y `length` en pulsos desde ahí. Las notas se escriben `"C4"` (Do central), `"F#3"`, `"Sib2"` o con su número MIDI.
-- Las progresiones se escriben como en un cancionero: `"Am F C G"` (un acorde por compás), `"Am | F G | C"` (barras de
-  compás), `"Am:2 F:2"` (pulsos); cifrado inglés o español (`Lam`, `Sol7`, `Do/Mi`). Los acordes se enlazan (cada uno en
-  la inversión más cercana al anterior) y, si la canción tiene tonalidad, la respuesta da sus grados (`Am (vi)`).
-- Escribir en un tramo **sustituye** lo que hubiera en él (o lo conserva con `mode: "merge"`); `humanize` añade
-  pequeñas variaciones de fuerza y tiempo para que no suene a máquina.
-- Cambiar el tempo con `set_project` mueve y estira las notas para que sigan en sus compases.
-- El proyecto es un proyecto normal del Estudio: se abre en el programa (*Estudio → Abrir*) para escucharlo y seguir
-  a mano. **Si está abierto mientras la IA trabaja, el Estudio carga cada cambio solo** (si tú tienes cambios sin
-  guardar, pregunta antes). Los datos de la canción (título, artista, tonalidad, notas y letra) quedan en
-  `cancion.json`, dentro de la carpeta del proyecto.
-- Para comprobar su trabajo, la IA puede exportar con `render_mix` y pasarle `analyze_audio` (tempo, tonalidad y
-  acordes de lo que suena de verdad) y `measure_loudness`; después, `master_audio`.
+- Times are in **bars and beats**: `bar` (from 1) says where what is written starts and the notes have
+  `start` and `length` in beats from there. Notes are written `"C4"` (middle C), `"F#3"`, `"Sib2"` or with their MIDI number.
+- Progressions are written as in a songbook: `"Am F C G"` (one chord per bar), `"Am | F G | C"` (bar lines),
+  `"Am:2 F:2"` (beats); English or Spanish chord names (`Lam`, `Sol7`, `Do/Mi`). The chords are voice-led (each in
+  the inversion closest to the previous one) and, if the song has a key, the answer gives their degrees (`Am (vi)`).
+- Writing in a range **replaces** whatever was there (or keeps it with `mode: "merge"`); `humanize` adds
+  small variations of velocity and timing so it does not sound mechanical.
+- Changing the tempo with `set_project` moves and stretches the notes so they stay in their bars.
+- The project is a normal Studio project: it opens in the program (*Studio → Open*) to listen to it and carry on
+  by hand. **If it is open while the AI works, the Studio loads each change by itself** (if you have unsaved
+  changes, it asks first). The song's details (title, artist, key, notes and lyrics) are kept in
+  `cancion.json`, inside the project folder.
+- To check its work, the AI can export with `render_mix` and run `analyze_audio` on it (tempo, key and
+  chords of what actually sounds) and `measure_loudness`; then, `master_audio`.
+- Tool names, their arguments and the names of instruments, styles and presets are the same in both languages
+  (they are identifiers). Descriptions and messages follow the program language; `--lang es|en` chooses it.
 
-Sonidos: sin nada instalado hay un sintetizador sencillo y una batería sintetizada. Para piano, bajo, cuerdas, vientos y
-batería realistas, descarga **GeneralUser GS** en *Biblioteca* (dentro del programa): la IA lo usa con
-`{"source":"library","name":"GeneralUser GS","gm_program":N}` (los 128 programas General MIDI). El servidor solo lee
-los SoundFont y SFZ que están en la biblioteca del programa (`library.xml`); los plugins VST3 se usan desde el programa.
-Las voces cantadas todavía no se generan: la IA puede dejar la melodía de la voz como guía y la letra en el proyecto,
-para grabarla en una pista de audio.
+Sounds: with nothing installed there is a simple synth and synthesized drums. For realistic piano, bass, strings, winds and
+drums, download **GeneralUser GS** in *Library* (inside the program): the AI uses it with
+`{"source":"library","name":"GeneralUser GS","gm_program":N}` (the 128 General MIDI programs). The server only reads
+the SoundFonts and SFZs in the program's library (`library.xml`); VST3 plugins are used from the program.
+Sung vocals are not generated yet: the AI can leave the vocal melody as a guide and the lyrics in the project,
+for recording on an audio track.
 
-### Línea de órdenes
+### Command line
 
-- `AudioMasterToolCLI analyze <archivo>` (también `info`, `loudness`, `tags`, `presets`), `call <herramienta> '<json>'`
-  y `--list-tools` (definiciones con JSON Schema). `--library <archivo>` usa otro `library.xml`.
-- `AudioMasterToolCLI --mcp [--allow <carpeta>]...`: servidor MCP por stdio (`src/ai/McpServer`), JSON-RPC 2.0 de una
-  línea por mensaje. Sirve a clientes antiguos (saludo `initialize`, versiones 2025-11-25, 2025-06-18, 2025-03-26 y
-  2024-11-05) y a los de la revisión 2026-07-28 (sin saludo, versión en `_meta` de cada petición, `server/discover`,
-  `resultType`, error -32022 con las versiones admitidas). Las herramientas se ejecutan en un hilo propio, de una en
-  una (cola de 8): admite `notifications/cancelled` y manda `notifications/progress` si la petición trae
-  `progressToken`. Las instrucciones del servidor explican a la IA el flujo para componer.
-- Seguridad: rutas completas; con `--allow` solo se lee y escribe dentro de esas carpetas (se resuelven enlaces y
-  `..`); sin `--allow` no se escribe nada. Nunca se sobrescribe ni se toca el original (si el destino existe se usa un
-  nombre libre y se devuelve). `write_tags` es la única que modifica un archivo de audio, y lo hace sobre una copia que
-  se comprueba. Los proyectos solo se crean en carpetas nuevas y solo aceptan tomas de dentro de su carpeta. Se
-  rechazan argumentos desconocidos y valores fuera de rango.
-- Pruebas: `python tests/cli/mcp_smoke.py <AudioMasterToolCLI>` (saludo, versiones, errores, progreso, cancelación,
-  carpetas permitidas, no sobrescribir, etiquetas y conversión) y `python tests/cli/compose_e2e.py <AudioMasterToolCLI>`
-  (compone una canción entera, la mezcla, la exporta y comprueba con el análisis que el tempo y la tonalidad son los
-  escritos). GitHub Actions las pasa en Windows en cada compilación.
+- `AudioMasterToolCLI analyze <file>` (also `info`, `loudness`, `tags`, `presets`), `call <tool> '<json>'`
+  and `--list-tools` (definitions with JSON Schema). `--library <file>` uses another `library.xml`.
+  `--lang es|en` sets the language of descriptions and messages (by default, the one chosen in the program, or the
+  Windows one if it has never been opened).
+- `AudioMasterToolCLI --mcp [--allow <folder>]...`: MCP server over stdio (`src/ai/McpServer`), JSON-RPC 2.0 with one
+  line per message. It serves older clients (`initialize` handshake, versions 2025-11-25, 2025-06-18, 2025-03-26 and
+  2024-11-05) and those of the 2026-07-28 revision (no handshake, version in each request's `_meta`, `server/discover`,
+  `resultType`, error -32022 with the supported versions). Tools run on their own thread, one at a
+  time (queue of 8): it supports `notifications/cancelled` and sends `notifications/progress` if the request carries
+  `progressToken`. The server instructions explain the composing workflow to the AI.
+- Safety: full paths; with `--allow` it only reads and writes inside those folders (links and `..` are resolved);
+  without `--allow` nothing is written. The original is never overwritten or touched (if the destination exists a free
+  name is used and returned). `write_tags` is the only one that modifies an audio file, and it does so on a copy that
+  is checked. Projects are only created in new folders and only accept takes from inside their folder. Unknown
+  arguments and out-of-range values are rejected.
+- Tests: `python tests/cli/mcp_smoke.py <AudioMasterToolCLI>` (handshake, versions, errors, progress, cancellation,
+  allowed folders, no overwriting, tags and conversion) and `python tests/cli/compose_e2e.py <AudioMasterToolCLI>`
+  (composes a whole song, mixes it, exports it and checks with the analysis that the tempo and key are the
+  ones written). GitHub Actions runs them on Windows on every build.
 
-## Compilar en Windows
+## Building on Windows
 
-Requisitos (gratis):
+Requirements (free):
 
-1. **Visual Studio 2022 o 2026 (Community)** con la carga de trabajo
-   **"Desarrollo para el escritorio con C++"** (incluye CMake, Ninja y el compilador).
-2. **Git para Windows**.
+1. **Visual Studio 2022 or 2026 (Community)** with the
+   **"Desktop development with C++"** workload (includes CMake, Ninja and the compiler).
+2. **Git for Windows**.
 
-Pasos:
+Steps:
 
-1. Visual Studio → *Clonar un repositorio* → `https://github.com/ccorderodev/AudioMasterTool`.
-2. Visual Studio detecta `CMakePresets.json` y configura solo. La primera vez descarga JUCE,
-   sfizz, TinySoundFont, Signalsmith Stretch, ONNX Runtime y FFmpeg (unos minutos; necesita Internet). En la ventana **Salida → CMake** debe terminar con
+1. Visual Studio → *Clone a repository* → `https://github.com/ccorderodev/AudioMasterTool`.
+2. Visual Studio detects `CMakePresets.json` and configures by itself. The first time it downloads JUCE,
+   sfizz, TinySoundFont, Signalsmith Stretch, ONNX Runtime and FFmpeg (a few minutes; it needs the Internet). In the **Output → CMake** window it should end with
    `CMake generation finished`.
-3. En la barra superior elige el preset **Windows x64 Release** (o Debug para depurar).
-4. Elige el objetivo **AudioMasterTool.exe** y pulsa ▶.
+3. In the top bar choose the **Windows x64 Release** preset (or Debug for debugging).
+4. Choose the **AudioMasterTool.exe** target and press ▶.
 
-Tests: menú *Prueba* → *Explorador de pruebas* → *Ejecutar todas*.
+Tests: *Test* menu → *Test Explorer* → *Run all*.
 
-Desde la terminal ("Developer PowerShell for VS"):
+From the terminal ("Developer PowerShell for VS"):
 
 ```powershell
 cmake --preset windows-release
@@ -612,157 +648,165 @@ cmake --build --preset release
 ctest --preset tests
 ```
 
-El ejecutable queda en `build\windows-release\AudioMasterTool_artefacts\Release\AudioMasterTool.exe`,
-con la carpeta `ffmpeg`, `onnxruntime.dll`, las DLL de Visual C++ y los archivos de licencias al lado. Para llevarlo a otro PC copia todo junto.
+The executable ends up in `build\windows-release\AudioMasterTool_artefacts\Release\AudioMasterTool.exe`,
+with the `ffmpeg` folder, `onnxruntime.dll`, the Visual C++ DLLs and the license files next to it. To take it to another PC copy everything together.
 
-**ASIO**: con una interfaz de audio que tenga controlador ASIO (o con ASIO4ALL / FlexASIO), elige *ASIO* en *Ajustes de
-audio* para tocar con la menor latencia (guitarra con efectos en directo, grabación). Las cabeceras del SDK de ASIO de
-Steinberg vienen con JUCE y se usan bajo su licencia GPLv3, compatible con la AGPLv3 del programa (opción de CMake
-`AMT_ASIO`, activada).
+**ASIO**: with an audio interface that has an ASIO driver (or with ASIO4ALL / FlexASIO), choose *ASIO* in *Settings*
+to play with the lowest latency (guitar with live effects, recording). The headers of Steinberg's ASIO SDK
+come with JUCE and are used under its GPLv3 license, compatible with the program's AGPLv3 (CMake option
+`AMT_ASIO`, on).
 
-Opciones de CMake: `AMT_BLUETOOTH_MIDI` (por defecto ON) activa los teclados MIDI por Bluetooth con la API
-WinRT de Windows, que JUCE marca como experimental; si diera problemas al compilar, se puede poner a OFF.
-`AMT_ONNXRUNTIME` (ON) descarga ONNX Runtime 1.22 con DirectML para el separador de pistas (paquete oficial de
-Microsoft, comprobado con SHA-256) y DirectML 1.15.4 (`Microsoft.AI.DirectML` de NuGet, unos 200 MB la primera vez,
-también comprobado con SHA-256; solo se usa su `DirectML.dll`); con OFF el programa compila sin separador ni transcriptor.
-No necesita instalar nada más: el runtime de C++ va enlazado dentro, y las DLL de Visual C++ que necesita ONNX Runtime
-se copian solas junto al ejecutable.
+CMake options: `AMT_BLUETOOTH_MIDI` (ON by default) enables Bluetooth MIDI keyboards with Windows' WinRT
+API, which JUCE marks as experimental; if it causes build problems, it can be set to OFF.
+`AMT_ONNXRUNTIME` (ON) downloads ONNX Runtime 1.22 with DirectML for the stem separator (Microsoft's official
+package, checked with SHA-256) and DirectML 1.15.4 (`Microsoft.AI.DirectML` from NuGet, about 200 MB the first time,
+also checked with SHA-256; only its `DirectML.dll` is used); with OFF the program builds without the separator or transcriber.
+Nothing else needs to be installed: the C++ runtime is linked in, and the Visual C++ DLLs that ONNX Runtime needs
+are copied automatically next to the executable.
 
-JUCE se descarga en `build\<preset>\_deps\juce-src`. Si esa carpeta existe y tiene `modules\`, la descarga fue bien.
+JUCE is downloaded into `build\<preset>\_deps\juce-src`. If that folder exists and has `modules\`, the download went fine.
 
-## Actualizaciones
+## Updates
 
-En *Acerca de* se comprueba si hay una versión nueva (y, si se deja marcado, una vez al día al abrir el programa).
+In *About* you can check whether there is a new version (and, if left checked, once a day when the program opens).
 
-**Actualización sola** (opción *Descargar las versiones nuevas e instalarlas solas al cerrar el programa*, marcada de serie):
-cuando la comprobación diaria encuentra una versión nueva, la descarga en segundo plano, la comprueba y la deja
-preparada; al cerrar el programa se instala y la próxima vez que se abra ya está al día (no se vuelve a abrir solo).
-*Descargar e instalar* / *Instalar ya* lo hace en el momento y reabre el programa.
+**Automatic update** (option *Download new versions and install them automatically when the program closes*, checked by default):
+when the daily check finds a new version, it downloads it in the background, checks it and leaves it
+ready; when the program closes it is installed and the next time it opens it is up to date (it does not reopen by itself).
+*Download and install* / *Install now* does it straight away and reopens the program.
 
-1. Descarga el paquete de la última versión publicada en GitHub (las de prueba y los borradores se ignoran).
-2. Comprueba su huella SHA-256 (la que calcula GitHub para cada archivo publicado, o la de `SHA256SUMS.txt`).
-   Sin huella o si no coincide, no se instala nada.
-3. Lo extrae en `%APPDATA%\AudioMasterTool\Actualizaciones\<versión>` y, al cerrar el programa, un script de PowerShell
-   espera a que se cierre y copia los archivos nuevos sobre los del programa, guardando antes una copia de cada uno;
-   si algo falla, deja todo como estaba. El registro queda en `Actualizaciones\actualizacion.log`. Las versiones ya
-   instaladas se borran de esa carpeta al arrancar.
+1. It downloads the package of the latest version published on GitHub (pre-releases and drafts are ignored).
+2. It checks its SHA-256 fingerprint (the one GitHub computes for each published file, or the one in `SHA256SUMS.txt`).
+   Without a fingerprint or if it does not match, nothing is installed.
+3. It extracts it into `%APPDATA%\AudioMasterTool\Actualizaciones\<version>` and, when the program closes, a PowerShell script
+   waits for it to close and copies the new files over the program's, first keeping a copy of each one;
+   if something fails, it leaves everything as it was. The log is in `Actualizaciones\actualizacion.log`. Versions already
+   installed are deleted from that folder on start-up.
 
-Ajustes, proyectos, ritmos, presets y bibliotecas están en otras carpetas y no se tocan. Si el programa está en una
-carpeta protegida (por ejemplo `Archivos de programa`), no puede actualizarse solo: ponlo en una carpeta tuya.
+Settings, projects, beats, presets and libraries are in other folders and are not touched. If the program is in a
+protected folder (for example `Program Files`), it cannot update itself: put it in a folder of your own.
 
-### Publicar una versión
+### Publishing a version
 
-Requisitos: el repositorio debe ser **público** (la consulta se hace sin cuenta) y `AMT_UPDATE_REPOSITORY`
-(en `CMakeLists.txt`) tiene que ser exactamente `usuario/repositorio` de GitHub.
+Requirements: the repository must be **public** (the check is done without an account) and `AMT_UPDATE_REPOSITORY`
+(in `CMakeLists.txt`) has to be exactly the GitHub `user/repository`.
 
-Con GitHub Actions (recomendado):
+With GitHub Actions (recommended):
 
-1. Sube el número en `CMakeLists.txt` (`project(AudioMasterTool VERSION x.y.z ...)`) y haz `push`.
-2. Crea y sube la etiqueta: `git tag vx.y.z` y `git push origin vx.y.z`. El workflow comprueba que la etiqueta
-   coincide con la versión, compila, pasa los tests, ejecuta `packaging\empaquetar.ps1` y publica la *Release* con
-   `AudioMasterTool-windows-x64.zip` y `SHA256SUMS.txt`. Los programas ya instalados la encuentran solos.
-3. Si quieres, edita las notas de la *Release* en GitHub: el programa las muestra en *Acerca de*.
+1. Raise the number in `CMakeLists.txt` (`project(AudioMasterTool VERSION x.y.z ...)`) and `push`.
+2. Create and push the tag: `git tag vx.y.z` and `git push origin vx.y.z`. The workflow checks that the tag
+   matches the version, builds, runs the tests, runs `packaging\empaquetar.ps1` and publishes the *Release* with
+   `AudioMasterTool-windows-x64.zip` and `SHA256SUMS.txt`. Installed programs find it by themselves.
+3. If you want, edit the *Release* notes on GitHub: the program shows them in *About*.
 
-A mano: compila en Release, ejecuta `powershell -ExecutionPolicy Bypass -File packaging\empaquetar.ps1` (deja en
-`dist\` el paquete con el programa, la herramienta de consola, DLL, FFmpeg, licencias, README y manuales, y
-`SHA256SUMS.txt`) y publica una *Release* con la etiqueta `vx.y.z` adjuntando los dos archivos (sin marcar *pre-release*).
+By hand: build in Release, run `powershell -ExecutionPolicy Bypass -File packaging\empaquetar.ps1` (it leaves in
+`dist\` the package with the program, the command-line tool, DLLs, FFmpeg, licenses, READMEs and manuals, and
+`SHA256SUMS.txt`) and publish a *Release* with the tag `vx.y.z` attaching both files (without ticking *pre-release*).
 
-El repositorio y el nombre del paquete se pueden cambiar al configurar CMake (`AMT_UPDATE_REPOSITORY`,
+The repository and package name can be changed when configuring CMake (`AMT_UPDATE_REPOSITORY`,
 `AMT_UPDATE_PACKAGE`).
 
-## Compilación automática (GitHub Actions)
+## Automatic builds (GitHub Actions)
 
-El archivo `.github/workflows/build-windows.yml` le dice a GitHub qué hacer. Cada `push` a `main` y cada *pull request*
-arranca una máquina Windows en los servidores de GitHub que descarga el código, lo compila, pasa todas las pruebas
-(`amt_tests`, `amt_dj_tests` y las del servidor MCP) y deja el paquete completo (`.zip` + `SHA256SUMS.txt`) en la pestaña **Actions** del
-repositorio (sección *Artifacts* de la ejecución, 30 días). También prueba el servidor MCP:
-`tests/cli/compose_e2e.py` compone una canción con sus herramientas, como lo haría una IA, la exporta y comprueba su
-tempo y su tonalidad con el análisis. Si algo no compila o una prueba falla, la ejecución sale en
-rojo y GitHub avisa por correo. Al subir una etiqueta `vX.Y.Z` se publica además la *Release* que usan las
-actualizaciones automáticas.
+The `.github/workflows/build-windows.yml` file tells GitHub what to do. Each `push` to `main` and each *pull request*
+starts a Windows machine on GitHub's servers that downloads the code, builds it, runs all the tests
+(`amt_tests`, `amt_dj_tests`, `amt_i18n_tests` and the MCP server ones) and leaves the complete package (`.zip` + `SHA256SUMS.txt`) in the repository's **Actions** tab
+(*Artifacts* section of the run, 30 days). It also tests the MCP server:
+`tests/cli/compose_e2e.py` composes a song with its tools, as an AI would, exports it and checks its
+tempo and key with the analysis. If something does not build or a test fails, the run shows up in
+red and GitHub sends an email. Pushing a `vX.Y.Z` tag also publishes the *Release* that the
+automatic updates use.
 
 ## Manual
 
-`docs/Manual-AudioMasterTool.html` (interactivo, con buscador; un solo archivo que se abre en cualquier navegador) y
-`docs/Folleto-AudioMasterTool.pdf` (folleto con todo lo que hace el programa). Se generan con
-`python docs/fuente/generar_manuales.py` a partir de:
+`docs/Manual-AudioMasterTool-EN.html` (interactive, with search; a single file that opens in any browser) and
+`docs/Brochure-AudioMasterTool.pdf` (a brochure with everything the program does), and their Spanish versions
+`docs/Manual-AudioMasterTool.html` and `docs/Folleto-AudioMasterTool.pdf`. All four are generated with
+`python docs/fuente/generar_manuales.py` (`--idioma en` or `--idioma es` for just one) from:
 
-- la ayuda del programa (`resources/help/ayuda.md`) y el curso (`resources/learn/aprender.md`), los mismos textos que
-  ven las páginas «Ayuda» y «Aprender»;
-- el catálogo de pedales y presets (`docs/fuente/pedales.json`, que escribe el propio programa con
-  `AudioMasterTool --export-pedals docs/fuente/pedales.json`: nombres, rangos y valores reales);
-- las recetas de `docs/fuente/posibilidades.md`, la lista de herramientas de `src/MainComponent.cpp`, las capturas de
-  `docs/fuente/capturas` (`--snapshot carpeta`) y los iconos (`--export-icons carpeta`).
+- the program's help (`resources/help/help-en.md` and `ayuda.md`) and course (`resources/learn/learn-en.md` and
+  `aprender.md`), the same texts the "Help" and "Learn" pages show;
+- the pedal and preset catalogue (`docs/fuente/pedales-en.json` and `pedales.json`, written by the program itself with
+  `AudioMasterTool --lang en --export-pedals docs/fuente/pedales-en.json` and `--lang es ... pedales.json`: real names,
+  ranges and values);
+- the recipes in `docs/fuente/posibilidades-en.md` (and `posibilidades.md`), the `plantilla-*-en.html` templates (and the
+  Spanish ones), the tool list in `src/MainComponent.cpp` (translated with `resources/i18n/en.json`), the screenshots in
+  `docs/fuente/capturas-en` and `capturas` (`--lang en|es --snapshot folder`) and the icons (`--export-icons folder`).
 
-El PDF necesita Google Chrome o Microsoft Edge instalado.
+The PDF needs Google Chrome or Microsoft Edge installed.
 
-## Estructura
+## Structure
 
 ```
-src/dsp/        Algoritmos puros en C++ (sin JUCE), cubiertos por tests
-src/convert/    Lógica del conversor sin JUCE (argumentos de FFmpeg, progreso, nombres), con tests
-src/midi/       Cola de MIDI hacia el hilo de audio (sin bloqueos), con tests
-src/library/    Catálogo de la biblioteca (con tests) y gestor de escaneo y carga
-src/instruments/ Instrumentos (incluido, SFZ, SoundFont, VST3) y su alojamiento en el motor
-src/dsp/fx/     Efectos de pedal y presets (C++ puro, con tests)
-src/fx/         Cadena de efectos por pista (incluidos y VST3), cambios sin bloquear el audio
-src/studio/     Estudio: línea de tiempo (con tests), tomas en memoria, grabación, proyecto y exportación
-src/drums/      Caja de ritmos: patrones, canción, ritmos de fábrica y MIDI (C++ puro, con tests) y su motor
-src/practice/   Reproductor de práctica (tempo y tono con Signalsmith Stretch) y carga de canciones
-src/separation/ Separador de pistas (HT-Demucs con ONNX Runtime) y descarga verificada del modelo
-src/media/      Descargas de webs con yt-dlp y extracción del audio de vídeos
-src/ml/         Carga de ONNX Runtime (compartida por el separador y el transcriptor)
-src/transcription/ Transcripción con Basic Pitch: ventanas, decodificación a notas, tonalidad, partitura y MIDI
-src/help/       Lectura y búsqueda del documento de ayuda (C++ puro, con tests)
-src/ai/         Herramientas sin interfaz (JSON): audio, composición en proyectos del Estudio y servidor MCP
-src/compose/    Composición en C++ puro (con tests): notas y cifrados escritos, progresiones, acompañamientos, bajo y batería
-src/cli/        AudioMasterToolCLI (línea de órdenes y servidor MCP por stdio)
-src/dj/         Mesa de DJ: motor de dos platos y mapas MIDI de controladores
-src/score/      Partituras: modelo, MIDI (C++ puro, con tests), MusicXML, dibujo, PDF y reproductor
-src/core/       Motor de audio y comunicación entre hilos
-src/update/     Versiones (C++ puro, con tests) y actualizaciones desde GitHub
-packaging/      Script para crear el paquete de una versión
-src/ui/         Tema visual (colores, tipografías, dibujo de placas, pantallas, pilotos e iconos)
-resources/      Tipografías, modelo de transcripción, ayuda (help/) y curso (learn/) incluidos en el ejecutable
-src/modules/learn/ Página «Aprender»: curso de autoproducción con progreso y prácticas
-docs/           Manual, folleto, revisión técnica y sus fuentes (docs/fuente)
-src/modules/    Un directorio por herramienta (inicio, metrónomo, afinador, conversor, ajustes…)
-tests/          Tests unitarios (y tests/cli: prueba del servidor MCP)
+src/dsp/        Pure C++ algorithms (no JUCE), covered by tests
+src/convert/    Converter logic without JUCE (FFmpeg arguments, progress, names), with tests
+src/midi/       Lock-free MIDI queue to the audio thread, with tests
+src/library/    Library catalogue (with tests) and scanning and loading manager
+src/instruments/ Instruments (built-in, SFZ, SoundFont, VST3) and their hosting in the engine
+src/dsp/fx/     Pedal effects and presets (pure C++, with tests)
+src/fx/         Per-track effects chain (built-in and VST3), changes without blocking the audio
+src/studio/     Studio: timeline (with tests), in-memory takes, recording, project and export
+src/drums/      Drum machine: patterns, song, factory beats and MIDI (pure C++, with tests) and its engine
+src/practice/   Practice player (tempo and pitch with Signalsmith Stretch) and song loading
+src/separation/ Stem separator (HT-Demucs with ONNX Runtime) and verified model download
+src/media/      Web downloads with yt-dlp and audio extraction from videos
+src/ml/         ONNX Runtime loading (shared by the separator and the transcriber)
+src/transcription/ Transcription with Basic Pitch and drum transcription: windows, decoding to notes, key, score and MIDI
+src/help/       Reading and searching the help document (pure C++, with tests)
+src/i18n/       Languages: translation table (pure C++, with tests) and choosing the language at start-up
+src/ai/         Windowless tools (JSON): audio, composing in Studio projects and the MCP server
+src/compose/    Composing in pure C++ (with tests): written notes and chord symbols, progressions, accompaniments, bass and drums
+src/cli/        AudioMasterToolCLI (command line and MCP server over stdio)
+src/dj/         DJ decks: two-deck engine and controller MIDI maps
+src/score/      Scores: model, MIDI (pure C++, with tests), MusicXML, drawing, PDF and player
+src/core/       Audio engine and inter-thread communication
+src/update/     Versions (pure C++, with tests) and updates from GitHub
+packaging/      Script to create a version's package
+src/ui/         Visual theme (colours, fonts, drawing of plates, displays, pilot lights and icons)
+resources/      Fonts, transcription model, help (help/), course (learn/) and translations (i18n/) included in the executable
+src/modules/learn/ "Learn" page: self-production course with progress and practice tasks
+docs/           Manuals, brochures, technical review and their sources (docs/fuente)
+src/modules/    One folder per tool (home, metronome, tuner, converter, settings…)
+tests/          Unit tests (and tests/cli: MCP server test)
 ```
 
-Reglas de diseño:
+Design rules:
 
-- El hilo de audio nunca reserva memoria ni usa bloqueos.
-- Toda la lógica de audio va en `src/dsp` y se prueba sin interfaz.
-- Los textos con tildes se escriben con `ui::utf8 ("...")`.
+- The audio thread never allocates memory or uses locks.
+- All audio logic goes in `src/dsp` and is tested without an interface.
+- Interface texts are written in Spanish with `ui::utf8 ("...")` (or each file's `u ("...")`), which translates them
+  with `amt::i18n::tr` into the chosen language. The Spanish → English table is in `resources/i18n/en.json`; anything
+  not in it stays in Spanish. Data (paths, settings keys, folder names, AI tool identifiers) is not
+  translated. The language is fixed at start-up and changing it requires a restart.
 
-## Datos guardados
+## Saved data
 
-Los ajustes se guardan en `%APPDATA%\AudioMasterTool\AudioMasterTool.settings`.
-La partitura abierta se guarda al cerrar en `sesion-partitura.musicxml`, junto a los ajustes.
-Los proyectos, las partituras, la biblioteca descargada, los plugins, los presets de pedalera (`Presets`) y las exportaciones van en
-`Documentos\AudioMasterTool`.
-Las actualizaciones descargadas van en `%APPDATA%\AudioMasterTool\Actualizaciones` (se puede borrar).
-El modelo del separador va en `%APPDATA%\AudioMasterTool\Modelos` y yt-dlp en `%APPDATA%\AudioMasterTool\Herramientas`
-(se pueden borrar; se vuelven a descargar desde el programa). Las separaciones y descargas, en `Documentos\AudioMasterTool`.
-Para volver a la configuración inicial basta con borrar el archivo de ajustes.
+Settings are saved in `%APPDATA%\AudioMasterTool\AudioMasterTool.settings` (the language in `app.language`: `es` or `en`).
+The open score is saved when closing in `sesion-partitura.musicxml`, next to the settings.
+Projects, scores, the downloaded library, plugins, pedalboard presets (`Presets`) and exports go in
+`Documents\AudioMasterTool`. The folder names inside it (`Proyectos`, `Exportaciones`, `Separaciones`...) are the same in both languages.
+Downloaded updates go in `%APPDATA%\AudioMasterTool\Actualizaciones` (it can be deleted).
+The separator model goes in `%APPDATA%\AudioMasterTool\Modelos` and yt-dlp in `%APPDATA%\AudioMasterTool\Herramientas`
+(they can be deleted; they are downloaded again from the program). Separations and downloads, in `Documents\AudioMasterTool`.
+To go back to the initial configuration, just delete the settings file.
 
-## Licencia
+## License
 
-AudioMasterTool es software libre bajo la **GNU Affero General Public License v3** ([`LICENSE`](LICENSE)).
-Copyright © 2026 Carlos (ccorderodev). Puedes usarlo, estudiarlo, modificarlo y redistribuirlo; si distribuyes una
-versión (modificada o no), debes ofrecer su código fuente bajo la misma licencia. JUCE se usa bajo su opción AGPLv3.
-La música que hagas con el programa es tuya: la licencia afecta al código, no a tus grabaciones.
+AudioMasterTool is free software under the **GNU Affero General Public License v3** ([`LICENSE`](LICENSE)).
+Copyright © 2026 Carlos (ccorderodev). You can use, study, modify and redistribute it; if you distribute a
+version (modified or not), you must offer its source code under the same license. JUCE is used under its AGPLv3 option.
+The music you make with the program is yours: the license covers the code, not your recordings.
 
-Autores, bibliotecas, modelos, tipografías e instrumentos de terceros, con sus licencias: [`CREDITOS.md`](CREDITOS.md).
+Third-party authors, libraries, models, fonts and instruments, with their licenses: [`CREDITS.md`](CREDITS.md)
+(in Spanish: [`CREDITOS.md`](CREDITOS.md)).
 
-Junto al ejecutable va `LICENCIAS-TERCEROS.txt` con las licencias de sfizz (BSD-2), TinySoundFont (MIT) y el resto
-de bibliotecas incluidas, `ONNXRUNTIME-TERCEROS.txt` con los avisos de terceros de ONNX Runtime (MIT) y `DIRECTML-LICENCIA.txt` con la licencia
-de DirectML (Microsoft; se puede redistribuir dentro de aplicaciones de aprendizaje automático para Windows).
-El modelo Basic Pitch (Apache-2.0) va dentro del programa y su licencia y NOTICE están en `LICENCIAS-TERCEROS.txt`.
-El modelo HT-Demucs (MIT) y yt-dlp (Unlicense) se descargan aparte desde el programa.
+Next to the executable go `LICENCIAS-TERCEROS.txt` with the licenses of sfizz (BSD-2), TinySoundFont (MIT) and the rest
+of the included libraries, `ONNXRUNTIME-TERCEROS.txt` with ONNX Runtime's third-party notices (MIT) and `DIRECTML-LICENCIA.txt` with the
+DirectML license (Microsoft; it may be redistributed inside machine-learning applications for Windows).
+The Basic Pitch model (Apache-2.0) is inside the program and its license and NOTICE are in `LICENCIAS-TERCEROS.txt`.
+The HT-Demucs model (MIT) and yt-dlp (Unlicense) are downloaded separately from the program.
 
-Las tipografías incluidas usan la licencia SIL Open Font License 1.1 (textos en `resources/fonts/OFL-*.txt`).
+The included fonts use the SIL Open Font License 1.1 (texts in `resources/fonts/OFL-*.txt`).
 
-FFmpeg se incluye como programa aparte bajo LGPLv3 (compilación sin componentes GPL). En la carpeta
-`ffmpeg` van su licencia y `FFMPEG-LEEME.txt` con la versión exacta y dónde descargar su código fuente.
+FFmpeg is included as a separate program under LGPLv3 (a build without GPL components). The
+`ffmpeg` folder contains its license and `FFMPEG-LEEME.txt` with the exact version and where to download its source code.

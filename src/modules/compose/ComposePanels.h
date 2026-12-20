@@ -3,6 +3,7 @@
 // Pestañas de la página de composición (en una cabecera para las pruebas de la interfaz).
 
 #include "modules/compose/ComposeComponent.h"
+#include "i18n/I18n.h"
 #include "modules/compose/TheoryViews.h"
 #include "score/Score.h"
 #include "ui/AmtLookAndFeel.h"
@@ -18,8 +19,8 @@ namespace amt::modules
 
     namespace compose_detail
     {
-        inline juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
-        inline juce::String u (const std::string& text) { return juce::String::fromUTF8 (text.c_str()); }
+        inline juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
+        inline juce::String u (const std::string& text) { return juce::String::fromUTF8 (amt::i18n::tr (text).c_str()); }
 
         namespace Keys
         {

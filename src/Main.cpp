@@ -1,12 +1,15 @@
 #include "MainComponent.h"
+#include "i18n/I18n.h"
 #include "core/AudioEngine.h"
 #include "core/DeviceHub.h"
+#include "core/Restart.h"
 #include "library/LibraryManager.h"
 #include "dsp/fx/Effect.h"
 #include "dsp/fx/Presets.h"
 #include "ui/AmtLookAndFeel.h"
 #include "ui/EffectHelp.h"
 #include "ui/Translations.h"
+#include "i18n/LanguageSetup.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -59,10 +62,15 @@ namespace amt
     public:
         const juce::String getApplicationName() override    { return JUCE_APPLICATION_NAME_STRING; }
         const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
-        bool moreThanOneInstanceAllowed() override          { return false; }
+        // Al reiniciar (para cambiar de idioma) el programa nuevo convive un momento con el anterior
+        bool moreThanOneInstanceAllowed() override          { return getCommandLineParameters().contains (restartedArgument); }
 
         void initialise (const juce::String&) override
         {
+            // Si viene de un reinicio, espera a que el programa anterior suelte el audio y los ajustes
+            runningLock = std::make_unique<juce::InterProcessLock> ("AudioMasterTool.running");
+            runningLock->enter (getCommandLineParameters().contains (restartedArgument) ? 10000 : 0);
+
             juce::PropertiesFile::Options options;
             options.applicationName     = "AudioMasterTool";
             options.filenameSuffix      = ".settings";
@@ -71,10 +79,18 @@ namespace amt
             options.millisecondsBeforeSaving = 1500;
             properties.setStorageParameters (options);
 
-            ui::installSpanishTranslations();
+            auto& settings = *properties.getUserSettings();
+
+            // Idioma: el de los ajustes (la primera vez, el del sistema) o --lang es|en (capturas y manuales)
+            const auto args = getCommandLineParameterArray();
+            if (const int lang = args.indexOf ("--lang"); lang >= 0 && lang + 1 < args.size())
+                i18n::applyLanguage (i18n::languageFromCode (args[lang + 1].toStdString()));
+            else
+                i18n::setupLanguage (&settings);
+            if (! i18n::isEnglish())
+                ui::installSpanishTranslations();   // textos propios de JUCE (en inglés de serie)
             juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
 
-            auto& settings = *properties.getUserSettings();
             const auto savedAudioState = settings.getXmlValue ("audioDeviceState");
 
             engine = std::make_unique<AudioEngine>();
@@ -90,7 +106,7 @@ namespace amt
                                                         "Audio",
                                                         ui::utf8 ("No se pudo abrir el dispositivo de audio:\n\n")
                                                             + audioError
-                                                            + ui::utf8 ("\n\nElige otro en \"Ajustes de audio\"."));
+                                                            + ui::utf8 ("\n\nElige otro en \"Ajustes\"."));
 
             handleSnapshotArgument();
         }
@@ -108,6 +124,9 @@ namespace amt
             properties.saveIfNeeded();
             juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
             juce::LocalisedStrings::setCurrentMappings (nullptr);
+            if (restartRequested())
+                juce::File::getSpecialLocation (juce::File::currentExecutableFile).startAsProcess (restartedArgument);
+            runningLock = nullptr;
         }
 
         void systemRequestedQuit() override
@@ -122,16 +141,18 @@ namespace amt
                 return;
             askingToQuit = true;
             juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon)
-                                                                   .withTitle (juce::String::fromUTF8 ("Cambios sin guardar"))
-                                                                   .withMessage (juce::String::fromUTF8 ("Hay cambios sin guardar (en el editor de audio o en las etiquetas). ¿Salir sin guardarlos?"))
-                                                                   .withButton (juce::String::fromUTF8 ("Salir sin guardar"))
-                                                                   .withButton (juce::String::fromUTF8 ("Cancelar"))
+                                                                   .withTitle (juce::String::fromUTF8 (amt::i18n::tr ("Cambios sin guardar")))
+                                                                   .withMessage (juce::String::fromUTF8 (amt::i18n::tr ("Hay cambios sin guardar (en el editor de audio o en las etiquetas). ¿Salir sin guardarlos?")))
+                                                                   .withButton (juce::String::fromUTF8 (amt::i18n::tr ("Salir sin guardar")))
+                                                                   .withButton (juce::String::fromUTF8 (amt::i18n::tr ("Cancelar")))
                                                                    .withAssociatedComponent (main),
                                           [this] (int r)
                                           {
                                               askingToQuit = false;
                                               if (r == 1)
                                                   quit();
+                                              else
+                                                  cancelRestart();
                                           });
         }
 
@@ -148,14 +169,15 @@ namespace amt
         */
         static bool exportPedals (const juce::File& file)
         {
-            auto u = [] (const char* t) { return juce::String::fromUTF8 (t); };
+            auto u = [] (const char* t) { return juce::String::fromUTF8 (i18n::tr (t)); };
+            auto fxText = [] (const char* t) { return juce::String::fromUTF8 (i18n::trc ("efecto", t)); };
             juce::Array<juce::var> pedals;
             for (const auto& d : dsp::fx::effectCatalog())
             {
                 auto* pedal = new juce::DynamicObject();
                 pedal->setProperty ("id", d.id);
                 pedal->setProperty ("name", u (d.name));
-                pedal->setProperty ("category", u (d.category));
+                pedal->setProperty ("category", fxText (d.category));
                 pedal->setProperty ("colour", juce::String::toHexString (static_cast<int> (d.colour)));
                 pedal->setProperty ("help", ui::effectHelp (d.id).upToFirstOccurrenceOf ("\n", false, false));
                 juce::Array<juce::var> params;
@@ -163,7 +185,7 @@ namespace amt
                 {
                     auto* param = new juce::DynamicObject();
                     param->setProperty ("id", p.id);
-                    param->setProperty ("name", u (p.name));
+                    param->setProperty ("name", fxText (p.name));
                     param->setProperty ("min", p.min);
                     param->setProperty ("max", p.max);
                     param->setProperty ("default", p.defaultValue);
@@ -183,10 +205,10 @@ namespace amt
             for (const auto& p : dsp::fx::factoryPresets())
             {
                 auto* preset = new juce::DynamicObject();
-                preset->setProperty ("name", juce::String::fromUTF8 (p.name.c_str()));
-                preset->setProperty ("category", juce::String::fromUTF8 (p.category.c_str()));
-                preset->setProperty ("group", juce::String::fromUTF8 (p.group.c_str()));
-                preset->setProperty ("description", juce::String::fromUTF8 (p.description.c_str()));
+                preset->setProperty ("name", u (p.name.c_str()));
+                preset->setProperty ("category", u (p.category.c_str()));
+                preset->setProperty ("group", u (p.group.c_str()));
+                preset->setProperty ("description", u (p.description.c_str()));
                 juce::Array<juce::var> chain;
                 for (const auto& pedal : p.pedals)
                     if (const auto* d = dsp::fx::findEffect (pedal.effectId))
@@ -246,6 +268,7 @@ namespace amt
             });
         }
 
+        std::unique_ptr<juce::InterProcessLock> runningLock;
         ui::AmtLookAndFeel lookAndFeel;
         juce::ApplicationProperties properties;
         std::unique_ptr<AudioEngine> engine;

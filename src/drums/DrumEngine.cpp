@@ -1,4 +1,5 @@
 #include "drums/DrumEngine.h"
+#include "i18n/I18n.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,7 +8,7 @@ namespace amt::drums
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
         constexpr int drumMidiChannel = 10;
 
         float peakOf (const float* d, int n) noexcept

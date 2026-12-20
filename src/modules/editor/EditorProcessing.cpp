@@ -1,4 +1,5 @@
 #include "modules/editor/EditorProcessing.h"
+#include "i18n/I18n.h"
 
 #include "practice/PracticePlayer.h"
 
@@ -13,7 +14,7 @@ namespace amt::modules::editorfx
 
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         juce::String number (double v, int decimals)
         {

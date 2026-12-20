@@ -59,7 +59,7 @@ TEST_CASE ("Ayuda: el documento incluido se lee entero")
     for (const char* t : { "Primeros pasos", "Ayuda con Alt y F1", "Estudio", "Pedalera y efectos", "Voz: afinación y efectos",
                            "Caja de ritmos", "Partituras", "Práctica", "Separar pistas", "Descargas", "Conversor",
                            "Metrónomo", "Afinador", "Instrumentos", "Biblioteca descargable", "Dispositivos",
-                           "Ajustes de audio", "Actualizaciones", "Atajos de teclado", "Problemas frecuentes" })
+                           "Ajustes", "Actualizaciones", "Atajos de teclado", "Problemas frecuentes" })
     {
         const auto* topic = findTopic (topics, t);
         CHECK (topic != nullptr);
@@ -129,4 +129,101 @@ TEST_CASE ("Aprender: el curso se lee entero y cada práctica abre algo que exis
     }
     CHECK (sections >= 9);
     CHECK (practices >= 30);
+}
+
+TEST_CASE ("Ayuda y Aprender en inglés: mismos temas y lecciones, en el mismo orden")
+{
+    auto readFile = [] (const char* path)
+    {
+        std::ifstream in (path, std::ios::binary);
+        std::stringstream ss;
+        ss << in.rdbuf();
+        return ss.str();
+    };
+    const auto helpEs = parse (readFile (AMT_SOURCE_DIR "/resources/help/ayuda.md"));
+    const auto helpEn = parse (readFile (AMT_SOURCE_DIR "/resources/help/help-en.md"));
+    const auto learnEs = parse (readFile (AMT_SOURCE_DIR "/resources/learn/aprender.md"));
+    const auto learnEn = parse (readFile (AMT_SOURCE_DIR "/resources/learn/learn-en.md"));
+
+    // El programa busca los temas por su título en español y usa el que ocupa el mismo
+    // lugar en inglés, y guarda el progreso del curso con el título en español
+    CHECK (helpEn.size() == helpEs.size());
+    CHECK (learnEn.size() == learnEs.size());
+    if (helpEn.size() != helpEs.size() || learnEn.size() != learnEs.size())
+        return;
+
+    for (size_t i = 0; i < helpEs.size(); ++i)
+    {
+        CHECK (! helpEn[i].blocks.empty());
+        CHECK (! summary (helpEn[i]).empty());
+        // Mismos apartados
+        auto headings = [] (const Topic& t)
+        {
+            int n = 0;
+            for (const auto& b : t.blocks)
+                n += b.kind == BlockKind::heading ? 1 : 0;
+            return n;
+        };
+        CHECK (headings (helpEn[i]) == headings (helpEs[i]));
+    }
+
+    for (size_t i = 0; i < learnEs.size(); ++i)
+    {
+        CHECK (isSectionTitle (learnEn[i].title) == isSectionTitle (learnEs[i].title));
+        // El apartado plegable «Para saber más» / «Going deeper» ocupa los mismos bloques
+        CHECK (deeperRange (learnEn[i]) == deeperRange (learnEs[i]));
+        // Las mismas prácticas, en el mismo orden: misma herramienta, o tema de la ayuda
+        // que ocupa el mismo lugar en los dos idiomas
+        std::vector<Practice> es, en;
+        for (const auto& b : learnEs[i].blocks)
+            if (auto p = practiceOf (b))
+                es.push_back (*p);
+        for (const auto& b : learnEn[i].blocks)
+            if (auto p = practiceOf (b))
+                en.push_back (*p);
+        CHECK (es.size() == en.size());
+        for (size_t k = 0; k < std::min (es.size(), en.size()); ++k)
+        {
+            CHECK (es[k].isHelpTopic() == en[k].isHelpTopic());
+            if (es[k].isHelpTopic() && en[k].isHelpTopic())
+            {
+                const auto* topicEs = findTopic (helpEs, es[k].helpTopic());
+                const auto* topicEn = findTopic (helpEn, en[k].helpTopic());
+                CHECK (topicEs != nullptr && topicEn != nullptr);
+                if (topicEs != nullptr && topicEn != nullptr)
+                    CHECK (topicEs - helpEs.data() == topicEn - helpEn.data());
+            }
+            else
+            {
+                CHECK (es[k].target == en[k].target);
+            }
+        }
+    }
+}
+
+TEST_CASE ("Aprender: cada lección tiene su apartado «Para saber más» antes de las prácticas")
+{
+    std::ifstream in (AMT_SOURCE_DIR "/resources/learn/aprender.md", std::ios::binary);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    const auto lessons = parse (ss.str());
+    for (const auto& lesson : lessons)
+    {
+        if (isSectionTitle (lesson.title))
+            continue;
+        const auto range = deeperRange (lesson);
+        CHECK (range.second > range.first + 1);          // la cabecera y al menos un bloque
+        if (range.second <= range.first)
+            continue;
+        // Detrás del apartado avanzado solo quedan las prácticas
+        CHECK (range.second == lesson.blocks.size()
+               || (lesson.blocks[range.second].kind == BlockKind::heading && isPracticeHeading (lesson.blocks[range.second].text)));
+    }
+
+    // Una lección sin apartado avanzado: rango vacío
+    const auto plain = parse ("# Lección\nTexto.\n## Practica\n> studio | Hazlo.\n");
+    CHECK (deeperRange (plain[0]).first == deeperRange (plain[0]).second);
+    const auto deep = parse ("# L\nA.\n## Para saber más\n- B\n- C\n## Practica\n> studio | D\n");
+    CHECK (deeperRange (deep[0]).first == 1);
+    CHECK (deeperRange (deep[0]).second == 4);
 }

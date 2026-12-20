@@ -1,4 +1,5 @@
 #include "modules/drums/DrumMachineComponent.h"
+#include "i18n/I18n.h"
 
 #include "core/Paths.h"
 #include "drums/DrumPattern.h"
@@ -13,8 +14,8 @@ namespace amt::modules
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
-        juce::String u (const std::string& text) { return juce::String::fromUTF8 (text.c_str()); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
+        juce::String u (const std::string& text) { return juce::String::fromUTF8 (amt::i18n::tr (text).c_str()); }
 
         constexpr int headerWidth = 230;
         constexpr int rowHeight = 30;
@@ -1120,7 +1121,7 @@ namespace amt::modules
         {
         public:
             RenderJob (drums::DrumEngine& d, double sr, int r, std::function<void (juce::AudioBuffer<float>&, juce::String)> f)
-                : juce::ThreadWithProgressWindow (juce::String::fromUTF8 ("Generando el ritmo..."), true, true),
+                : juce::ThreadWithProgressWindow (juce::String::fromUTF8 (amt::i18n::tr ("Generando el ritmo...")), true, true),
                   drumEngine (d), sampleRate (sr), repeats (r), done (std::move (f)) {}
 
             void run() override
@@ -1135,7 +1136,7 @@ namespace amt::modules
             void threadComplete (bool cancelled) override
             {
                 if (cancelled && error.isEmpty())
-                    error = juce::String::fromUTF8 ("Cancelado.");
+                    error = juce::String::fromUTF8 (amt::i18n::tr ("Cancelado."));
                 if (done)
                     done (buffer, error);
                 delete this;

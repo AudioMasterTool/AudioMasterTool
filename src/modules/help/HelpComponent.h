@@ -8,8 +8,14 @@
 
 namespace amt::modules
 {
-    /** Los temas de ayuda del programa (incluidos en el ejecutable). */
+    /** Los temas de ayuda del programa en el idioma elegido (incluidos en el ejecutable). */
     const std::vector<help::Topic>& helpTopics();
+
+    /**
+        Índice en helpTopics() del tema con ese título, en el idioma elegido o en español (los
+        dos documentos tienen los mismos temas en el mismo orden). -1 si no existe.
+    */
+    int helpTopicIndex (const juce::String& title);
 
     /**
         Página de ayuda: temas a la izquierda, con buscador, y el tema elegido a la derecha.

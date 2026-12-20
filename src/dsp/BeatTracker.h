@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <vector>
 
 namespace amt::dsp
@@ -30,4 +31,29 @@ namespace amt::dsp
 
     /** Tempo (BPM) a partir de la mediana de los intervalos entre pulsos. 0 si hay menos de dos. */
     double beatsTempo (const std::vector<double>& beats);
+
+    /** Posición en pulsos (con decimales) de un instante; fuera de la rejilla, con el periodo del borde. */
+    double beatIndexAt (const std::vector<double>& beats, double seconds) noexcept;
+    /** Instante de una posición en pulsos (la inversa de beatIndexAt). */
+    double beatTimeAt (const std::vector<double>& beats, double index) noexcept;
+
+    /**
+        Dónde poner una canción (segundos) para que sus pulsos caigan con los de otra que suena en
+        otherPosition. ownBeatsPerOtherBeat: cuántos pulsos propios pasan por cada pulso de la otra
+        con los tempos ya igualados (1; 2 o 0,5 si una va al doble o a la mitad). Se elige la
+        posición alineada más cercana a ownPosition. Sin rejillas válidas devuelve ownPosition.
+    */
+    double phaseAlignedPosition (const std::vector<double>& otherBeats, double otherPosition,
+                                 const std::vector<double>& ownBeats, double ownPosition, double ownBeatsPerOtherBeat);
+
+    /** Tempo y pulsos de una grabación: la rejilla sigue al tempo aunque varíe un poco (en directo). */
+    struct BeatGrid
+    {
+        double bpm = 0.0;                // 0 = no se ha podido estimar
+        double confidence = 0.0;         // 0..1
+        std::vector<double> beats;       // segundos, cubriendo toda la grabación (vacío si bpm = 0)
+    };
+
+    /** Envolvente de inicios, tempo, seguimiento de pulsos y rejilla completa. */
+    BeatGrid detectBeats (const float* mono, std::size_t length, double sampleRate);
 }

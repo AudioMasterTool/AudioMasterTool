@@ -29,7 +29,8 @@ def click_track(path, bpm=120.0, seconds=30.0, sr=44100):
 SONG = os.path.join(allowed, "Canción á.wav")
 click_track(SONG)
 shutil.copy(SONG, os.path.join(outside, "x.wav"))
-p=subprocess.Popen([C,"--mcp","--allow",allowed],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+# Mensajes en español: las comprobaciones de texto son en español
+p=subprocess.Popen([C,"--lang","es","--mcp","--allow",allowed],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
 q=queue.Queue()
 def reader():
     for line in p.stdout:

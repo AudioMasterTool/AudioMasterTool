@@ -57,12 +57,14 @@ if (Test-Path -LiteralPath $ffmpeg -PathType Container) {
 } else {
     Write-Warning "No hay carpeta ffmpeg junto al ejecutable: el paquete no llevará el conversor."
 }
-foreach ($name in @("README.md", "LICENSE", "CREDITOS.md")) {
+foreach ($name in @("README.md", "README.es.md", "LICENSE", "CREDITOS.md", "CREDITS.md", "LIMITACIONES.md", "KNOWN-ISSUES.md")) {
     Copy-Item -LiteralPath (Join-Path $root $name) -Destination $stage
 }
-# Manuales (HTML interactivo y folleto PDF), si están
+# Script para conectar el programa a Claude Desktop (busca AudioMasterToolCLI.exe junto a él)
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot "conectar-con-claude.ps1") -Destination $stage
+# Manuales (HTML interactivo y folleto PDF, en español y en inglés), si están
 $docs = Join-Path $root "docs"
-foreach ($name in @("Manual-AudioMasterTool.html", "Folleto-AudioMasterTool.pdf")) {
+foreach ($name in @("Manual-AudioMasterTool.html", "Folleto-AudioMasterTool.pdf", "Manual-AudioMasterTool-EN.html", "Brochure-AudioMasterTool.pdf")) {
     $file = Join-Path $docs $name
     if (Test-Path -LiteralPath $file -PathType Leaf) {
         New-Item -ItemType Directory -Force -Path (Join-Path $stage "Manual") | Out-Null

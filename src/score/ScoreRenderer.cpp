@@ -1,4 +1,5 @@
 #include "score/ScoreRenderer.h"
+#include "i18n/I18n.h"
 
 #include "AmtBinaryData.h"
 #include "score/PdfWriter.h"
@@ -618,7 +619,7 @@ namespace amt::score
             ty += 2.0f * sp;
             glyph (g, G::headBlack, 2.0f * sp + layout.systems.front().x0 - 2.0f * sp, ty - 0.3f * sp, sp * 0.8f);
             g.fillRect (2.0f * sp + layout.systems.front().x0 - 2.0f * sp + 0.85f * sp, ty - 3.0f * sp, 0.1f * sp, 2.7f * sp);
-            text (g, juce::String::fromUTF8 (" = ") + juce::String (juce::roundToInt (score.tempo)), nameFont,
+            text (g, juce::String::fromUTF8 (amt::i18n::tr (" = ")) + juce::String (juce::roundToInt (score.tempo)), nameFont,
                   layout.systems.front().x0 + 1.2f * sp, ty);
         }
 
@@ -1277,7 +1278,7 @@ namespace amt::score
         const auto pages = paginate (layout, pageH - 2.0f * margin - 14.0f);
         if (pages.empty())
         {
-            error = juce::String::fromUTF8 ("La partitura está vacía.");
+            error = juce::String::fromUTF8 (amt::i18n::tr ("La partitura está vacía."));
             return false;
         }
         PdfDocument pdf;

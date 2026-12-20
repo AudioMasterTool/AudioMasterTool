@@ -1,4 +1,5 @@
 #include "tags/AudioTags.h"
+#include "i18n/I18n.h"
 
 #include <fileref.h>
 #include <id3v2.h>
@@ -13,7 +14,7 @@ namespace amt::tags
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         TagLib::String toTag (const juce::String& s) { return TagLib::String (s.toStdString(), TagLib::String::UTF8); }
         juce::String fromTag (const TagLib::String& s) { return juce::String::fromUTF8 (s.toCString (true)); }
@@ -435,6 +436,11 @@ namespace amt::tags
                 { "artistaalbum", Field::albumArtist, false }, { "año", Field::year, true }, { "ano", Field::year, true },
                 { "pista", Field::track, true }, { "disco", Field::disc, true }, { "genero", Field::genre, false },
                 { "compositor", Field::composer, false },
+                // Las mismas claves en inglés (la interfaz en inglés las muestra así)
+                { "title", Field::title, false }, { "artist", Field::artist, false },
+                { "albumartist", Field::albumArtist, false }, { "year", Field::year, true },
+                { "track", Field::track, true }, { "disc", Field::disc, true }, { "genre", Field::genre, false },
+                { "composer", Field::composer, false },
             };
             return keys;
         }
@@ -446,7 +452,7 @@ namespace amt::tags
             const char* from[] = { "á", "é", "í", "ó", "ú", "ü" };
             const char* to[] = { "a", "e", "i", "o", "u", "u" };
             for (size_t i = 0; i < std::size (from); ++i)
-                k = k.replace (u (from[i]), to[i]);
+                k = k.replace (juce::String::fromUTF8 (from[i]), to[i]);
             return k.removeCharacters (" _-");
         }
 
@@ -454,7 +460,7 @@ namespace amt::tags
         {
             const auto k = normaliseKey (raw);
             for (const auto& pk : patternKeys())
-                if (k == normaliseKey (u (pk.name)))
+                if (k == normaliseKey (juce::String::fromUTF8 (pk.name)))
                     return &pk;
             return nullptr;
         }

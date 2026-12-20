@@ -1,4 +1,5 @@
 #include "ai/ComposeTools.h"
+#include "i18n/I18n.h"
 
 #include "ai/ToolSupport.h"
 #include "compose/Composer.h"
@@ -56,6 +57,8 @@ namespace amt::ai
         }
 
         juce::String str (const std::string& s) { return juce::String::fromUTF8 (s.c_str()); }
+        /** Texto para leer (descripciones): en el idioma elegido. Los nombres se quedan con str(). */
+        juce::String readable (const std::string& s) { return juce::String::fromUTF8 (amt::i18n::tr (s).c_str()); }
 
         std::unique_ptr<instruments::Instrument> loadLibraryInstrument (const library::LibraryEntry& entry, juce::String& error)
         {
@@ -172,6 +175,66 @@ namespace amt::ai
             minor = minor || juce::String (type.id) == "m";
             return theory::Key { chord->root, minor };
         }
+
+        // --- Tomas MIDI encajadas en su tramo -------------------------------------------------------
+        /**
+            Al pasar de segundos a muestras, una toma MIDI puede quedar una o dos muestras más larga que el
+            tramo [from, to) que se pidió. Esas muestras tapan el principio de la toma que empieza justo en
+            'to' y su primer golpe deja de sonar. Una toma no puede pasarse de 'to' por redondeo.
+        */
+        constexpr std::int64_t maxRoundingSliver = 4;
+
+        void fitPlacedClip (studio::StudioEngine& e, int trackIndex, int clipId, std::int64_t start, std::int64_t length)
+        {
+            const auto& clips = e.getTrack (trackIndex).clips;
+            for (size_t i = 0; i < clips.size(); ++i)
+                if (clips[i].clipId == clipId && clips[i].start == start && clips[i].length != length)
+                {
+                    auto edited = clips[i];
+                    edited.length = length;
+                    e.setClipEdit (trackIndex, static_cast<int> (i), edited, u ("Ajustar toma"));
+                    return;
+                }
+        }
+
+        /**
+            Proyectos escritos antes de esta corrección: recorta las tomas MIDI que se meten unas pocas
+            muestras (redondeo) en la siguiente. Devuelve cuántas ha recortado.
+        */
+        int trimRoundingOverlaps (studio::StudioEngine& e)
+        {
+            int trimmed = 0;
+            for (int t = 0; t < e.getNumTracks(); ++t)
+            {
+                if (! e.getTrack (t).isMidi())
+                    continue;
+                bool changed = true;
+                while (changed)
+                {
+                    changed = false;
+                    const auto clips = e.getTrack (t).clips;
+                    for (size_t i = 0; i < clips.size() && ! changed; ++i)
+                        for (size_t j = 0; j < clips.size() && ! changed; ++j)
+                        {
+                            if (i == j)
+                                continue;
+                            const auto& a = clips[i];
+                            const auto& b = clips[j];
+                            const auto overlap = a.end() - b.start;
+                            if (b.start > a.start && overlap > 0 && overlap <= maxRoundingSliver
+                                && b.start - a.start >= studio::minClipLength)
+                            {
+                                auto edited = a;
+                                edited.length = b.start - a.start;
+                                e.setClipEdit (t, static_cast<int> (i), edited, u ("Ajustar toma"));
+                                ++trimmed;
+                                changed = true;
+                            }
+                        }
+                }
+            }
+            return trimmed;
+        }
     }
 
     // =====================================================================================
@@ -235,6 +298,12 @@ namespace amt::ai
             }
             folder = projectFolder;
             stamp = stampOf (projectFolder);
+            if (const int trimmed = trimRoundingOverlaps (e); trimmed > 0)
+            {
+                e.markDirty();
+                notices.add (u ("Se han ajustado ") + juce::String (trimmed)
+                             + u (" tomas MIDI que tapaban por una o dos muestras el primer golpe de la siguiente. Se guarda con el próximo cambio."));
+            }
             notices.addArray (e.takeWarnings());
             notices.removeDuplicates (false);
             return {};
@@ -299,7 +368,7 @@ namespace amt::ai
             if (write && ctx.allowedFolders.isEmpty())
                 return u ("La escritura está desactivada: arranca el servidor con --allow <carpeta> para componer en esa carpeta.");
             if (! ctx.allowedFolders.isEmpty() && ! isInsideFolders (out, ctx.allowedFolders))
-                return u ("El proyecto está fuera de las carpetas permitidas.");
+                return u ("El proyecto está fuera de las carpetas permitidas.") + allowedFoldersHint (ctx);
             return {};
         }
 
@@ -534,15 +603,25 @@ namespace amt::ai
             if (clipIndex < 0)
                 return u ("No se pudo crear la toma MIDI.");
             const int clipId = p.engine.getTrack (index).clips[static_cast<size_t> (clipIndex)].clipId;
+            // La toma mide exactamente las muestras del tramo (to - from), no los segundos de lengthBeats: los
+            // pulsos no caen en muestras enteras y, si la toma se pasara una muestra, taparía el primer golpe
+            // de la toma que empieza en 'to'.
             studio::MidiSequence seq;
             const double spb = p.secondsPerBeat();
+            const double clipSeconds = static_cast<double> (to - from) / engineRate;
             for (const auto& n : kept)
-                seq.notes.push_back ({ n.start * spb, std::max (studio::minNoteLength, n.length * spb), n.pitch, n.velocity });
-            seq.length = lengthBeats * spb;
+            {
+                const double length = std::max (studio::minNoteLength, n.length * spb);
+                const double noteStart = std::min (n.start * spb, std::max (0.0, clipSeconds - studio::minNoteLength));
+                seq.notes.push_back ({ noteStart, std::max (studio::minNoteLength, std::min (length, clipSeconds - noteStart)), n.pitch, n.velocity });
+            }
+            seq.length = clipSeconds;
             seq.normalise();
-            seq.length = std::max (seq.length, lengthBeats * spb);
-            if (auto error = p.engine.replaceClipMidi (index, clipId, seq, description); error.isNotEmpty())
+            seq.length = std::max (seq.length, clipSeconds);
+            int newClipId = clipId;
+            if (auto error = p.engine.replaceClipMidi (index, clipId, seq, description, &newClipId); error.isNotEmpty())
                 return error;
+            fitPlacedClip (p.engine, index, newClipId, from, to - from);     // red de seguridad: no debería hacer falta
             result.written = static_cast<int> (seq.notes.size());
             return {};
         }
@@ -1132,7 +1211,7 @@ namespace amt::ai
                 if (! p.group.empty())
                     preset->setProperty ("group", str (p.group));
                 if (! p.description.empty())
-                    preset->setProperty ("description", str (p.description));
+                    preset->setProperty ("description", readable (p.description));
                 juce::Array<juce::var> chain;
                 for (const auto& pedal : p.pedals)
                     chain.add (juce::String (pedal.effectId));
@@ -1141,7 +1220,7 @@ namespace amt::ai
             }
             o->setProperty ("presets", presets);
             o->setProperty ("note", u ("Los mandos en % se escriben de 0 a 1; los de opciones, con su número (desde 0) o el texto de la opción."));
-            return ok (o, juce::String (pedals.size()) + " pedales y " + juce::String (presets.size()) + " presets");
+            return ok (o, juce::String (pedals.size()) + readable (" pedales y ") + juce::String (presets.size()) + " presets");
         }
 
         ToolOutcome listStyles (const juce::var& args)
@@ -1156,7 +1235,7 @@ namespace amt::ai
                 {
                     auto item = obj();
                     item->setProperty ("id", juce::String (s.id));
-                    item->setProperty ("description", str (s.description));
+                    item->setProperty ("description", readable (s.description));
                     list.add (juce::var (item.get()));
                 }
                 return list;
@@ -1802,14 +1881,17 @@ namespace amt::ai
             const double from = (fromBar.value_or (1) - 1) * static_cast<double> (bpb);
             const double to = bars ? from + *bars * static_cast<double> (bpb) : maxBar * static_cast<double> (bpb);
             const auto notes = soundingNotes (*p, index, from, to);
+            const double tolerance = 0.5 / p->samplesPerBeat() + 1.0e-9;
             juce::Array<juce::var> list;
             for (std::size_t i = 0; i < std::min (notes.size(), maxReadNotes); ++i)
             {
                 const auto& n = notes[i];
                 auto item = obj();
-                const int bar = static_cast<int> (std::floor (n.start / bpb + 1.0e-9));
+                // Las posiciones vienen de muestras: un golpe en el pulso 1 puede leerse como 63,99997 pulsos.
+                // Con media muestra de margen cae en su compás (y no en el pulso 5 del anterior).
+                const int bar = static_cast<int> (std::floor ((n.start + tolerance) / bpb));
                 item->setProperty ("bar", bar + 1);
-                item->setProperty ("beat", num (n.start - bar * bpb + 1.0, 3));
+                item->setProperty ("beat", num (std::max (0.0, n.start - bar * bpb) + 1.0, 3));
                 item->setProperty ("pitch", n.pitch);
                 item->setProperty ("name", str (compose::pitchName (n.pitch)));
                 item->setProperty ("length", num (n.length, 3));
@@ -2013,11 +2095,15 @@ namespace amt::ai
             if (options.normalize)
             {
                 o->setProperty ("integrated_before_lufs", num (report.integratedBefore, 1));
+                o->setProperty ("target_lufs", num (options.targetLufs, 1));
                 o->setProperty ("gain_db", num (report.appliedGainDb, 1));
+                o->setProperty ("limiter_max_reduction_db", num (report.limiterMaxDb, 1));
             }
             juce::Array<juce::var> warnings;
             if (report.truePeak > -0.1 && ! options.normalize)
                 warnings.add (u ("La mezcla llega a 0 dBTP o más: baja volúmenes, usa normalize_lufs o masteriza con master_audio."));
+            for (const auto& w : report.warnings)
+                warnings.add (w);
             for (const auto& w : p->session.notices)
                 warnings.add (w);
             p->session.notices.clear();
@@ -2243,7 +2329,7 @@ namespace amt::ai
                                     { "project", "path" }), false, false));
             list.add (tool ("render_mix", u ("Exportar la mezcla"),
                             u ("Mezcla todo el proyecto (sin metrónomo, con la cola de reverb) en un WAV de 24 bits NUEVO. Con normalize_lufs ajusta "
-                               "la sonoridad y limita los picos. Después se puede usar analyze_audio para comprobarla y master_audio para masterizarla."),
+                               "la sonoridad con un limitador de pico real (sin cambiar el sonido de la mezcla) y dice cuánto ha tenido que limitar. Después se puede usar analyze_audio para comprobarla y master_audio para masterizarla."),
                             schema ({ { "project", project },
                                       { "output", prop ("string", u ("Ruta completa del .wav nuevo (dentro de una carpeta permitida).")) },
                                       { "normalize_lufs", prop ("number", u ("Sonoridad objetivo (-30..-5 LUFS). Sin él, la mezcla tal cual.")) },

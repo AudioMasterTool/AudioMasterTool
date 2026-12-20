@@ -1,4 +1,6 @@
 #include "modules/converter/ConverterComponent.h"
+#include "i18n/I18n.h"
+#include "ui/AmtLookAndFeel.h"
 
 #include "core/Paths.h"
 #include "tags/AudioTags.h"
@@ -238,14 +240,14 @@ namespace amt::modules
         addFolderButton.setButtonText (ui::utf8 ("Añadir carpeta…"));
         addFolderButton.setTooltip (ui::utf8 ("Añade todos los archivos de audio y vídeo de una carpeta y sus subcarpetas."));
         addFolderButton.onClick = [this] { chooseFolder(); };
-        removeButton.setButtonText ("Quitar");
-        removeButton.setTooltip ("Quita de la lista los archivos seleccionados (tecla Supr). No borra nada del disco.");
+        removeButton.setButtonText (juce::String::fromUTF8 (amt::i18n::tr ("Quitar")));
+        removeButton.setTooltip (ui::utf8 ("Quita de la lista los archivos seleccionados (tecla Supr). No borra nada del disco."));
         removeButton.onClick = [this] { removeSelected(); };
-        clearButton.setButtonText ("Vaciar lista");
-        clearButton.setTooltip ("Vaciar la lista (no borra nada del disco)");
+        clearButton.setButtonText (ui::utf8 ("Vaciar lista"));
+        clearButton.setTooltip (ui::utf8 ("Vaciar la lista (no borra nada del disco)"));
         clearButton.onClick = [this] { clearList(); };
 
-        convertButton.setButtonText ("Convertir");
+        convertButton.setButtonText (juce::String::fromUTF8 (amt::i18n::tr ("Convertir")));
         ui::setPrimary (convertButton);
         convertButton.setIcon (ui::Icon::converter);
         cancelButton.setIcon (ui::Icon::stop);
@@ -255,7 +257,7 @@ namespace amt::modules
         clearButton.setIcon (ui::Icon::trash);
         locateFfmpegButton.setIcon (ui::Icon::folder);
         convertButton.onClick = [this] { startConversion(); };
-        cancelButton.setButtonText ("Cancelar");
+        cancelButton.setButtonText (juce::String::fromUTF8 (amt::i18n::tr ("Cancelar")));
         cancelButton.onClick = [this] { cancelConversion(); };
 
         for (auto* b : { &addFilesButton, &addFolderButton, &removeButton, &clearButton, &convertButton, &cancelButton })
@@ -344,8 +346,8 @@ namespace amt::modules
         o.channelsBox.addItem (ui::utf8 ("Estéreo"), 3);
         o.channelsBox.onChange = [this] { settings.setValue (Keys::channels, options.channelsBox.getSelectedId() - 1); };
 
-        o.destModeBox.addItem ("La carpeta de cada original", destSameFolder);
-        o.destModeBox.addItem ("Una carpeta elegida", destCustomFolder);
+        o.destModeBox.addItem (ui::utf8 ("La carpeta de cada original"), destSameFolder);
+        o.destModeBox.addItem (ui::utf8 ("Una carpeta elegida"), destCustomFolder);
         o.destModeBox.onChange = [this]
         {
             settings.setValue (Keys::destMode, options.destModeBox.getSelectedId());
@@ -378,7 +380,7 @@ namespace amt::modules
                                           }
                                           else if (error != ui::utf8 ("Cancelado."))
                                           {
-                                              juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Conversor", error);
+                                              juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, juce::String::fromUTF8 (amt::i18n::tr ("Conversor")), error);
                                           }
                                           safe->loadSettings();
                                           safe->resized();
@@ -390,10 +392,10 @@ namespace amt::modules
             resized();
         };
 
-        o.conflictBox.addItem ("Renombrar", conflictRename);
+        o.conflictBox.addItem (juce::String::fromUTF8 (amt::i18n::tr ("Renombrar")), conflictRename);
         o.conflictBox.setTooltip (ui::utf8 ("Renombrar añade (1), (2)… al nombre. Nunca se sobrescribe el archivo original."));
-        o.conflictBox.addItem ("Sobrescribir", conflictOverwrite);
-        o.conflictBox.addItem ("Omitir", conflictSkip);
+        o.conflictBox.addItem (juce::String::fromUTF8 (amt::i18n::tr ("Sobrescribir")), conflictOverwrite);
+        o.conflictBox.addItem (juce::String::fromUTF8 (amt::i18n::tr ("Omitir")), conflictSkip);
         o.conflictBox.onChange = [this] { settings.setValue (Keys::conflict, options.conflictBox.getSelectedId()); };
 
         for (int n = 1; n <= maxParallel; ++n)
@@ -420,7 +422,7 @@ namespace amt::modules
         };
 
         for (int ch = 1; ch <= convert::maxRawChannels; ++ch)
-            o.rawChannelsBox.addItem (ch == 1 ? juce::String ("1 (mono)") : ch == 2 ? ui::utf8 ("2 (estéreo)") : juce::String (ch), ch);
+            o.rawChannelsBox.addItem (ch == 1 ? ui::utf8 ("1 (mono)") : ch == 2 ? ui::utf8 ("2 (estéreo)") : juce::String (ch), ch);
         o.rawChannelsBox.onChange = [this]
         {
             settings.setValue (Keys::rawChannels, options.rawChannelsBox.getSelectedId());
@@ -500,8 +502,8 @@ namespace amt::modules
             quality = convert::defaultQuality (format);
 
         options.qualityBox.setSelectedId (quality + 1, juce::dontSendNotification);
-        options.qualityCaption.setText (format == convert::OutputFormat::raw ? juce::String ("Formato de muestra")
-                                                                             : juce::String ("Calidad"),
+        options.qualityCaption.setText (format == convert::OutputFormat::raw ? ui::utf8 ("Formato de muestra")
+                                                                             : juce::String::fromUTF8 (amt::i18n::tr ("Calidad")),
                                         juce::dontSendNotification);
     }
 
@@ -605,14 +607,14 @@ namespace amt::modules
             }
 
             text = convertRegistry.isCancelled() ? ui::utf8 ("Cancelando…")
-                                                 : "Convirtiendo: " + juce::String (done + failed) + " de " + juce::String (total);
+                                                 : juce::String::fromUTF8 (amt::i18n::tr ("Convirtiendo: ")) + juce::String (done + failed) + juce::String::fromUTF8 (amt::i18n::tr (" de ")) + juce::String (total);
             if (failed > 0)
-                text << ui::utf8 ("  ·  ") << failed << (failed == 1 ? " con error" : " con errores");
+                text << ui::utf8 ("  ·  ") << failed << (failed == 1 ? juce::String::fromUTF8 (amt::i18n::tr (" con error")) : juce::String::fromUTF8 (amt::i18n::tr (" con errores")));
         }
         else
         {
             const auto count = static_cast<int> (items.size());
-            text = count == 0 ? juce::String() : juce::String (count) + (count == 1 ? " archivo" : " archivos");
+            text = count == 0 ? juce::String() : juce::String (count) + (count == 1 ? juce::String::fromUTF8 (amt::i18n::tr (" archivo")) : juce::String::fromUTF8 (amt::i18n::tr (" archivos")));
             if (anyProbing())
                 text << ui::utf8 ("  ·  analizando…");
             if (lastBatchSummary.isNotEmpty())
@@ -749,7 +751,7 @@ namespace amt::modules
         refreshSummary();
 
         if (truncated)
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Conversor",
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, juce::String::fromUTF8 (amt::i18n::tr ("Conversor")),
                                                     ui::utf8 ("La lista admite como máximo ") + juce::String (maxItems)
                                                         + ui::utf8 (" archivos. Convierte estos y añade el resto después."));
     }
@@ -828,7 +830,7 @@ namespace amt::modules
         {
             item->state = State::noAudio;
             item->info = outcome.info;
-            item->message = "No contiene audio.";
+            item->message = juce::String::fromUTF8 (amt::i18n::tr ("No contiene audio."));
         }
         else
         {
@@ -914,7 +916,7 @@ namespace amt::modules
     {
         const auto start = destinationFolder.isDirectory() ? destinationFolder
                                                            : lastFolderOr (settings, Keys::lastFolder);
-        chooser = std::make_unique<juce::FileChooser> ("Carpeta de destino", start);
+        chooser = std::make_unique<juce::FileChooser> (juce::String::fromUTF8 (amt::i18n::tr ("Carpeta de destino")), start);
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
                               [this] (const juce::FileChooser& fc)
                               {
@@ -971,13 +973,13 @@ namespace amt::modules
         {
             if (destinationFolder == juce::File())
             {
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Conversor",
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, juce::String::fromUTF8 (amt::i18n::tr ("Conversor")),
                                                         ui::utf8 ("Elige primero la carpeta de destino."));
                 return;
             }
             if (! destinationFolder.createDirectory())
             {
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Conversor",
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, juce::String::fromUTF8 (amt::i18n::tr ("Conversor")),
                                                         "No se puede crear la carpeta de destino:\n"
                                                             + destinationFolder.getFullPathName());
                 return;
@@ -991,7 +993,7 @@ namespace amt::modules
         {
             if (const auto error = tags::loadPicture (fileFromPath (settings.getValue (Keys::coverImage)), *coverPicture); error.isNotEmpty())
             {
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Conversor", ui::utf8 ("Carátula: ") + error);
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, juce::String::fromUTF8 (amt::i18n::tr ("Conversor")), ui::utf8 ("Carátula: ") + error);
                 return;
             }
         }
@@ -1044,7 +1046,7 @@ namespace amt::modules
             if (naming.kind == convert::NamingResult::Kind::skip)
             {
                 item.state = State::skipped;
-                item.message = "Ya existe " + fromStd (naming.fileName) + ".";
+                item.message = juce::String::fromUTF8 (amt::i18n::tr ("Ya existe ")) + fromStd (naming.fileName) + ".";
                 continue;
             }
             if (naming.kind == convert::NamingResult::Kind::failed)
@@ -1075,7 +1077,7 @@ namespace amt::modules
 
         if (requests.empty())
         {
-            lastBatchSummary = "No hay nada que convertir.";
+            lastBatchSummary = juce::String::fromUTF8 (amt::i18n::tr ("No hay nada que convertir."));
             refreshControls();
             refreshSummary();
             return;
@@ -1202,13 +1204,13 @@ namespace amt::modules
             }
 
             const double elapsed = (juce::Time::getMillisecondCounter() - batchStartMs) / 1000.0;
-            lastBatchSummary = (cancelled > 0 ? juce::String ("Cancelado tras ") : juce::String ("Terminado en "))
+            lastBatchSummary = (cancelled > 0 ? ui::utf8 ("Cancelado tras ") : ui::utf8 ("Terminado en "))
                              + formatDuration (elapsed) + ": " + juce::String (done)
-                             + (done == 1 ? " convertido" : " convertidos");
+                             + (done == 1 ? juce::String::fromUTF8 (amt::i18n::tr (" convertido")) : juce::String::fromUTF8 (amt::i18n::tr (" convertidos")));
             if (failed > 0)
-                lastBatchSummary << ", " << failed << (failed == 1 ? " con error" : " con errores");
+                lastBatchSummary << ", " << failed << (failed == 1 ? juce::String::fromUTF8 (amt::i18n::tr (" con error")) : juce::String::fromUTF8 (amt::i18n::tr (" con errores")));
             if (skipped > 0)
-                lastBatchSummary << ", " << skipped << (skipped == 1 ? " omitido" : " omitidos");
+                lastBatchSummary << ", " << skipped << (skipped == 1 ? juce::String::fromUTF8 (amt::i18n::tr (" omitido")) : juce::String::fromUTF8 (amt::i18n::tr (" omitidos")));
         }
 
         refreshControls();
@@ -1245,7 +1247,7 @@ namespace amt::modules
         if (channels == 1) return "mono";
         if (channels == 2) return ui::utf8 ("estéreo");
         if (channels <= 0) return {};
-        return juce::String (channels) + " canales";
+        return juce::String (channels) + juce::String::fromUTF8 (amt::i18n::tr (" canales"));
     }
 
     juce::String ConverterComponent::describeInfo (const Item& item) const
@@ -1332,14 +1334,14 @@ namespace amt::modules
         switch (item.state)
         {
             case State::probing:    text = ui::utf8 ("Analizando…"); break;
-            case State::ready:      text = "Pendiente"; break;
-            case State::noAudio:    text = "Sin audio"; colour = ui::Colours::warning; break;
-            case State::invalid:    text = "No compatible"; colour = ui::Colours::bad; break;
-            case State::queued:     text = "En cola"; break;
-            case State::done:       text = "Hecho"; colour = ui::Colours::good; break;
+            case State::ready:      text = juce::String::fromUTF8 (amt::i18n::tr ("Pendiente")); break;
+            case State::noAudio:    text = juce::String::fromUTF8 (amt::i18n::tr ("Sin audio")); colour = ui::Colours::warning; break;
+            case State::invalid:    text = juce::String::fromUTF8 (amt::i18n::tr ("No compatible")); colour = ui::Colours::bad; break;
+            case State::queued:     text = juce::String::fromUTF8 (amt::i18n::tr ("En cola")); break;
+            case State::done:       text = juce::String::fromUTF8 (amt::i18n::tr ("Hecho")); colour = ui::Colours::good; break;
             case State::failed:     text = "Error"; colour = ui::Colours::bad; break;
-            case State::skipped:    text = "Omitido"; colour = ui::Colours::warning; break;
-            case State::cancelled:  text = "Cancelado"; break;
+            case State::skipped:    text = juce::String::fromUTF8 (amt::i18n::tr ("Omitido")); colour = ui::Colours::warning; break;
+            case State::cancelled:  text = juce::String::fromUTF8 (amt::i18n::tr ("Cancelado")); break;
             case State::converting: break;
         }
 
@@ -1365,7 +1367,7 @@ namespace amt::modules
             }
             else
             {
-                g.drawText ("Convirtiendo " + formatDuration (item.processedSeconds),
+                g.drawText (ui::utf8 ("Convirtiendo ") + formatDuration (item.processedSeconds),
                             status.withTrimmedBottom (height / 2 - 2), juce::Justification::centredRight);
             }
         }

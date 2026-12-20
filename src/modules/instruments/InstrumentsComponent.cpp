@@ -1,4 +1,5 @@
 #include "modules/instruments/InstrumentsComponent.h"
+#include "i18n/I18n.h"
 
 #include "library/DownloadManager.h"
 #include "ui/Licence.h"
@@ -92,7 +93,7 @@ namespace amt::modules
                 addButton.setButtonText (ui::utf8 ("Añadir carpeta…"));
                 addButton.setIcon (ui::Icon::plus);
                 addButton.onClick = [this] { chooseFolder(); };
-                removeButton.setButtonText ("Quitar");
+                removeButton.setButtonText (juce::String::fromUTF8 (amt::i18n::tr ("Quitar")));
                 removeButton.setIcon (ui::Icon::remove);
                 removeButton.onClick = [this]
                 {
@@ -103,7 +104,7 @@ namespace amt::modules
                     list.updateContent();
                     list.repaint();
                 };
-                retryButton.setButtonText ("Volver a probar plugins con fallos");
+                retryButton.setButtonText (ui::utf8 ("Volver a probar plugins con fallos"));
                 retryButton.setIcon (ui::Icon::refresh);
                 retryButton.onClick = [this]
                 {
@@ -161,7 +162,7 @@ namespace amt::modules
 
             void chooseFolder()
             {
-                chooser = std::make_unique<juce::FileChooser> ("Carpeta de bibliotecas",
+                chooser = std::make_unique<juce::FileChooser> (juce::String::fromUTF8 (amt::i18n::tr ("Carpeta de bibliotecas")),
                                                                juce::File::getSpecialLocation (juce::File::userDocumentsDirectory));
                 chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
                                       [this] (const juce::FileChooser& fc)
@@ -236,7 +237,7 @@ namespace amt::modules
     juce::String InstrumentsComponent::Keyboard::getWhiteNoteText (int midiNoteNumber)
     {
         if (midiNoteNumber % 12 == 0)
-            return juce::String::fromUTF8 (dsp::noteNameWithOctave (midiNoteNumber, dsp::NoteNaming::Solfege).c_str());
+            return juce::String::fromUTF8 (dsp::noteNameWithOctave (midiNoteNumber, dsp::defaultNaming()).c_str());
         return {};
     }
 
@@ -256,12 +257,12 @@ namespace amt::modules
         searchBox.onReturnKey = [this] { list.grabKeyboardFocus(); };
         addAndMakeVisible (searchBox);
 
-        filterBox.addItem ("Instrumentos (todos)", filterPlayable);
-        filterBox.addItem ("Favoritos", filterFavourites);
+        filterBox.addItem (ui::utf8 ("Instrumentos (todos)"), filterPlayable);
+        filterBox.addItem (juce::String::fromUTF8 (amt::i18n::tr ("Favoritos")), filterFavourites);
         filterBox.addItem ("SFZ", filterSfz);
         filterBox.addItem ("SoundFont", filterSf2);
-        filterBox.addItem ("Plugins VST3 instrumento", filterPluginInstruments);
-        filterBox.addItem ("Plugins VST3 efecto", filterPluginEffects);
+        filterBox.addItem (ui::utf8 ("Plugins VST3 instrumento"), filterPluginInstruments);
+        filterBox.addItem (ui::utf8 ("Plugins VST3 efecto"), filterPluginEffects);
         filterBox.setSelectedId (juce::jlimit (1, static_cast<int> (filterPluginEffects), settings.getIntValue (Keys::filter, filterPlayable)),
                                  juce::dontSendNotification);
         filterBox.onChange = [this]
@@ -273,15 +274,15 @@ namespace amt::modules
 
         foldersButton.setButtonText (ui::utf8 ("Carpetas…"));
         foldersButton.setIcon (ui::Icon::folder);
-        foldersButton.setTooltip ("Carpetas donde guardas bibliotecas SFZ, SoundFont o plugins VST3");
+        foldersButton.setTooltip (ui::utf8 ("Carpetas donde guardas bibliotecas SFZ, SoundFont o plugins VST3"));
         foldersButton.onClick = [this] { showFoldersDialog(); };
 
-        scanButton.setButtonText ("Escanear");
+        scanButton.setButtonText (juce::String::fromUTF8 (amt::i18n::tr ("Escanear")));
         scanButton.setIcon (ui::Icon::refresh);
-        scanButton.setTooltip ("Busca bibliotecas y plugins nuevos en las carpetas");
+        scanButton.setTooltip (ui::utf8 ("Busca bibliotecas y plugins nuevos en las carpetas"));
         scanButton.onClick = [this] { showScanMenu(); };
 
-        loadButton.setButtonText ("Cargar");
+        loadButton.setButtonText (juce::String::fromUTF8 (amt::i18n::tr ("Cargar")));
         loadButton.setIcon (ui::Icon::piano);
         loadButton.setTooltip (ui::utf8 ("Carga el instrumento seleccionado (también con doble clic o Intro)"));
         ui::setPrimary (loadButton);
@@ -336,14 +337,14 @@ namespace amt::modules
         volumeSlider.setValue (juce::jlimit (0.0, 100.0, settings.getDoubleValue (Keys::volume, 75.0)), juce::sendNotificationSync);
         addAndMakeVisible (volumeSlider);
 
-        editorButton.setButtonText ("Interfaz");
+        editorButton.setButtonText (juce::String::fromUTF8 (amt::i18n::tr ("Interfaz")));
         editorButton.setIcon (ui::Icon::window);
-        editorButton.setTooltip ("Abre la ventana propia del plugin");
+        editorButton.setTooltip (ui::utf8 ("Abre la ventana propia del plugin"));
         editorButton.onClick = [this] { openEditor(); };
 
-        panicButton.setButtonText ("Silenciar");
+        panicButton.setButtonText (juce::String::fromUTF8 (amt::i18n::tr ("Silenciar")));
         panicButton.setIcon (ui::Icon::speaker);
-        panicButton.setTooltip ("Corta todas las notas que se hayan quedado sonando");
+        panicButton.setTooltip (ui::utf8 ("Corta todas las notas que se hayan quedado sonando"));
         panicButton.onClick = [this]
         {
             engine.getInstruments().panic();
@@ -368,10 +369,10 @@ namespace amt::modules
         keyboardState.addListener (this);
 
         octaveDown.setIcon (ui::Icon::chevronLeft);
-        octaveDown.setTooltip ("Bajar una octava el teclado del ordenador");
+        octaveDown.setTooltip (ui::utf8 ("Bajar una octava el teclado del ordenador"));
         octaveDown.onClick = [this] { shiftOctave (-1); };
         octaveUp.setIcon (ui::Icon::chevronRight);
-        octaveUp.setTooltip ("Subir una octava el teclado del ordenador");
+        octaveUp.setTooltip (ui::utf8 ("Subir una octava el teclado del ordenador"));
         octaveUp.onClick = [this] { shiftOctave (+1); };
         for (auto* b : { &octaveDown, &octaveUp })
         {
@@ -387,7 +388,7 @@ namespace amt::modules
 
         libraryManager.addChangeListener (this);
 
-        midiText = "Sin teclados MIDI conectados";
+        midiText = ui::utf8 ("Sin teclados MIDI conectados");
         refreshList();
         refreshScanStatus();
         restoreLastInstrument();
@@ -451,14 +452,14 @@ namespace amt::modules
 
         if (status.scanning)
         {
-            juce::String text = "Escaneando";
+            juce::String text = juce::String::fromUTF8 (amt::i18n::tr ("Escaneando"));
             if (status.progress >= 0.0f)
                 text << " " << juce::roundToInt (status.progress * 100.0f) << " %";
             if (status.currentItem.isNotEmpty())
                 text << ": " << status.currentItem;
             scanLabel.setText (text, juce::dontSendNotification);
             scanLabel.setColour (juce::Label::textColourId, ui::Colours::amber);
-            scanButton.setButtonText ("Escaneando");
+            scanButton.setButtonText (juce::String::fromUTF8 (amt::i18n::tr ("Escaneando")));
         }
         else
         {
@@ -467,13 +468,13 @@ namespace amt::modules
             const auto dot = ui::utf8 ("  ·  ");
             text << static_cast<int> (index.count (library::EntryKind::sfz)) << " SFZ" << dot
                  << static_cast<int> (index.count (library::EntryKind::sf2)) << " SoundFont" << dot
-                 << static_cast<int> (index.count (library::EntryKind::pluginInstrument)) << " VST3 instrumento" << dot
-                 << static_cast<int> (index.count (library::EntryKind::pluginEffect)) << " VST3 efecto";
+                 << static_cast<int> (index.count (library::EntryKind::pluginInstrument)) << juce::String::fromUTF8 (amt::i18n::tr (" VST3 instrumento")) << dot
+                 << static_cast<int> (index.count (library::EntryKind::pluginEffect)) << juce::String::fromUTF8 (amt::i18n::tr (" VST3 efecto"));
             if (status.lastSummary.isNotEmpty())
                 text = ui::utf8 ("Último escaneo: ") + status.lastSummary;
             scanLabel.setText (text, juce::dontSendNotification);
             scanLabel.setColour (juce::Label::textColourId, ui::Colours::textDim);
-            scanButton.setButtonText ("Escanear");
+            scanButton.setButtonText (juce::String::fromUTF8 (amt::i18n::tr ("Escanear")));
         }
     }
 
@@ -534,7 +535,7 @@ namespace amt::modules
 
         g.setColour (kindColour (e->kind));
         g.setFont (ui::makeFont (12.5f, true).withExtraKerningFactor (0.06f));
-        g.drawFittedText (ui::toUpperSpanish (juce::String (library::kindLabel (e->kind))),
+        g.drawFittedText (ui::toUpperSpanish (ui::utf8 (library::kindLabel (e->kind))),
                           badge.removeFromTop (badge.getHeight() / 2 + 2), juce::Justification::bottomRight, 1, 0.8f);
 
         // Licencia: lo descargado del catálogo la conoce; lo añadido por el usuario, no.
@@ -582,7 +583,7 @@ namespace amt::modules
 
         if (scanning)
         {
-            menu.addItem (3, "Cancelar el escaneo");
+            menu.addItem (3, ui::utf8 ("Cancelar el escaneo"));
         }
         else
         {
@@ -607,7 +608,7 @@ namespace amt::modules
     {
         juce::DialogWindow::LaunchOptions options;
         options.content.setOwned (new FoldersPanel (libraryManager));
-        options.dialogTitle = "Carpetas de la biblioteca";
+        options.dialogTitle = juce::String::fromUTF8 (amt::i18n::tr ("Carpetas de la biblioteca"));
         options.dialogBackgroundColour = ui::Colours::background;
         options.escapeKeyTriggersCloseButton = true;
         options.useNativeTitleBar = true;
@@ -626,7 +627,7 @@ namespace amt::modules
 
         if (! library::isPlayable (entry.kind))
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Instrumentos",
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, juce::String::fromUTF8 (amt::i18n::tr ("Instrumentos")),
                                                     ui::utf8 ("«") + fromStd (entry.name)
                                                         + ui::utf8 ("» es un efecto. Se podrá usar en el Estudio de voz."));
             return;
@@ -652,7 +653,7 @@ namespace amt::modules
 
                 if (instrument == nullptr)
                 {
-                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Instrumentos",
+                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, juce::String::fromUTF8 (amt::i18n::tr ("Instrumentos")),
                                                             ui::utf8 ("No se pudo cargar «") + fromStd (copy.name) + ui::utf8 ("»:\n\n")
                                                                 + error);
                     safe->refreshList();
@@ -732,7 +733,7 @@ namespace amt::modules
     {
         auto* inst = engine.getInstruments().getInstrument();
 
-        instrumentName = inst != nullptr ? inst->name() : juce::String ("Ninguno");
+        instrumentName = inst != nullptr ? inst->name() : juce::String::fromUTF8 (amt::i18n::tr ("Ninguno"));
         instrumentKind = inst != nullptr ? instruments::kindLabel (inst->kind()) : juce::String();
 
         programBox.clear (juce::dontSendNotification);
@@ -742,8 +743,8 @@ namespace amt::modules
         if (! programs.isEmpty())
             programBox.setSelectedId (juce::jlimit (0, programs.size() - 1, inst->currentProgram()) + 1, juce::dontSendNotification);
         programBox.setEnabled (! programs.isEmpty());
-        programBox.setTextWhenNothingSelected ("Sin programas");
-        programBox.setTextWhenNoChoicesAvailable ("Sin programas");
+        programBox.setTextWhenNothingSelected (ui::utf8 ("Sin programas"));
+        programBox.setTextWhenNoChoicesAvailable (ui::utf8 ("Sin programas"));
 
         editorButton.setEnabled (inst != nullptr && inst->hasEditor());
         repaint (displayBounds);
@@ -816,7 +817,7 @@ namespace amt::modules
         keyboard.setLowestVisibleKey (juce::jlimit (0, 108, (baseOctave) * 12));
 
         keyboardHint.setText (ui::utf8 ("Teclado del ordenador: A S D F G H J K (blancas) y W E T Y U (negras) desde ")
-                                  + juce::String::fromUTF8 (dsp::noteNameWithOctave ((baseOctave + 1) * 12, dsp::NoteNaming::Solfege).c_str())
+                                  + juce::String::fromUTF8 (dsp::noteNameWithOctave ((baseOctave + 1) * 12, dsp::defaultNaming()).c_str())
                                   + ui::utf8 ("  ·  flechas: cambiar de octava"),
                               juce::dontSendNotification);
     }
@@ -893,8 +894,8 @@ namespace amt::modules
             int enabled = 0;
             for (const auto& d : hub.getMidiInputs())
                 enabled += d.enabled ? 1 : 0;
-            midiText = enabled == 0 ? juce::String ("Sin teclados MIDI conectados")
-                                    : juce::String (enabled) + (enabled == 1 ? " dispositivo listo" : " dispositivos listos");
+            midiText = enabled == 0 ? ui::utf8 ("Sin teclados MIDI conectados")
+                                    : juce::String (enabled) + (enabled == 1 ? juce::String::fromUTF8 (amt::i18n::tr (" dispositivo listo")) : juce::String::fromUTF8 (amt::i18n::tr (" dispositivos listos")));
         }
 
         outputLevel = juce::jmax (engine.getInstruments().consumeOutputPeak(), outputLevel * 0.85f);

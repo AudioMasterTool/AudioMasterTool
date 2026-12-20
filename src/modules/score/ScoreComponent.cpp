@@ -1,7 +1,9 @@
 #include "modules/score/ScoreComponent.h"
+#include "i18n/I18n.h"
 
 #include "core/Paths.h"
 #include "drums/DrumPattern.h"
+#include "modules/score/MultiTranscribePanel.h"
 #include "modules/score/TranscribePanel.h"
 #include "practice/TrackLoader.h"
 #include "score/GeneralMidi.h"
@@ -19,7 +21,7 @@ namespace amt::modules
 
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
         juce::String s8 (const std::string& s) { return juce::String::fromUTF8 (s.c_str()); }
         std::string toStdString (const juce::String& s) { return s.toStdString(); }
 
@@ -106,7 +108,7 @@ namespace amt::modules
         {
         public:
             RenderScoreJob (ScorePlayer& p, double sr, std::function<void (juce::AudioBuffer<float>&, juce::String)> f)
-                : juce::ThreadWithProgressWindow (juce::String::fromUTF8 ("Generando el audio de la partitura..."), true, true),
+                : juce::ThreadWithProgressWindow (juce::String::fromUTF8 (amt::i18n::tr ("Generando el audio de la partitura...")), true, true),
                   player (p), sampleRate (sr), done (std::move (f)) {}
 
             void run() override
@@ -121,7 +123,7 @@ namespace amt::modules
             void threadComplete (bool cancelled) override
             {
                 if (cancelled && error.isEmpty())
-                    error = juce::String::fromUTF8 ("Cancelado.");
+                    error = juce::String::fromUTF8 (amt::i18n::tr ("Cancelado."));
                 if (done)
                     done (buffer, error);
                 delete this;
@@ -141,17 +143,17 @@ namespace amt::modules
         public:
             using Done = std::function<void (std::shared_ptr<transcription::Analysis>, juce::String)>;
             TranscribeJob (juce::File f, juce::File ffmpeg, std::shared_ptr<transcription::Transcriber> t, Done d)
-                : juce::ThreadWithProgressWindow (juce::String::fromUTF8 ("Transcribiendo..."), true, true),
+                : juce::ThreadWithProgressWindow (juce::String::fromUTF8 (amt::i18n::tr ("Transcribiendo...")), true, true),
                   file (std::move (f)), ffmpegFolder (std::move (ffmpeg)), transcriber (std::move (t)), done (std::move (d)) {}
 
             void run() override
             {
-                setStatusMessage (juce::String::fromUTF8 ("Leyendo la grabación..."));
+                setStatusMessage (juce::String::fromUTF8 (amt::i18n::tr ("Leyendo la grabación...")));
                 setProgress (-1.0);
                 auto track = practice::loadTrack (file, ffmpegFolder, error, [this] { return threadShouldExit(); });
                 if (track == nullptr)
                     return;
-                setStatusMessage (juce::String::fromUTF8 ("Buscando el tempo y las notas..."));
+                setStatusMessage (juce::String::fromUTF8 (amt::i18n::tr ("Buscando el tempo y las notas...")));
                 auto analysis = std::make_shared<transcription::Analysis>();
                 analysis->name = file.getFileNameWithoutExtension();
                 error = transcription::analyse (track->audio, track->sampleRate, *transcriber, *analysis, [this] (double p)
@@ -166,7 +168,7 @@ namespace amt::modules
             void threadComplete (bool cancelled) override
             {
                 if (cancelled && error.isEmpty())
-                    error = juce::String::fromUTF8 ("Cancelado.");
+                    error = juce::String::fromUTF8 (amt::i18n::tr ("Cancelado."));
                 if (done)
                     done (error.isEmpty() ? result : nullptr, error);
                 delete this;
@@ -177,6 +179,107 @@ namespace amt::modules
             std::shared_ptr<transcription::Transcriber> transcriber;
             Done done;
             std::shared_ptr<transcription::Analysis> result;
+            juce::String error;
+        };
+
+        /**
+            Carga y analiza varias pistas de una canción en segundo plano: Basic Pitch para las
+            que tienen notas, el detector de batería para la batería y el tempo con la mezcla.
+        */
+        class TranscribeStemsJob final : public juce::ThreadWithProgressWindow
+        {
+        public:
+            using Done = std::function<void (std::shared_ptr<transcription::MultiAnalysis>, juce::String)>;
+            TranscribeStemsJob (juce::String song, std::vector<ScoreComponent::StemFile> list, juce::File ffmpeg,
+                                std::shared_ptr<transcription::Transcriber> t, Done d)
+                : juce::ThreadWithProgressWindow (juce::String::fromUTF8 (amt::i18n::tr ("Transcribiendo pistas...")), true, true),
+                  songName (std::move (song)), stems (std::move (list)), ffmpegFolder (std::move (ffmpeg)), transcriber (std::move (t)),
+                  done (std::move (d)) {}
+
+            void run() override
+            {
+                auto analysis = std::make_shared<transcription::MultiAnalysis>();
+                analysis->name = songName;
+                std::vector<float> mix;   // mono a 22 050 Hz, para el tempo
+                const double share = 1.0 / static_cast<double> (std::max<size_t> (1, stems.size()));
+                for (size_t i = 0; i < stems.size(); ++i)
+                {
+                    const auto& stem = stems[i];
+                    const double from = static_cast<double> (i) * share;
+                    setStatusMessage (juce::String::fromUTF8 (amt::i18n::tr ("Leyendo: ")) + stem.name);
+                    setProgress (from);
+                    auto track = practice::loadTrack (stem.file, ffmpegFolder, error, [this] { return threadShouldExit(); });
+                    if (track == nullptr)
+                        return;
+                    auto mono = transcription::toModelInput (track->audio, track->sampleRate);
+                    if (mix.size() < mono.size())
+                        mix.resize (mono.size(), 0.0f);
+                    for (size_t k = 0; k < mono.size(); ++k)
+                        mix[k] += mono[k];
+
+                    transcription::SourceAnalysis source;
+                    source.name = stem.name;
+                    source.instrument = stem.instrument;
+                    source.drums = stem.drums;
+                    setStatusMessage ((stem.drums ? juce::String::fromUTF8 (amt::i18n::tr ("Buscando los golpes: ")) : juce::String::fromUTF8 (amt::i18n::tr ("Buscando las notas: ")))
+                                      + stem.name);
+                    auto keepGoing = [this, from, share] (double p)
+                    {
+                        setProgress (from + share * (0.1 + 0.9 * p));
+                        return ! threadShouldExit();
+                    };
+                    if (stem.drums)
+                    {
+                        // A la frecuencia original (los agudos del charles llegan hasta 16 kHz)
+                        std::vector<float> full (static_cast<size_t> (track->audio.getNumSamples()), 0.0f);
+                        const int channels = track->audio.getNumChannels();
+                        for (int c = 0; c < channels; ++c)
+                        {
+                            const float* data = track->audio.getReadPointer (c);
+                            for (size_t k = 0; k < full.size(); ++k)
+                                full[k] += data[k] / static_cast<float> (channels);
+                        }
+                        source.drumActivations = transcription::analyseDrums (full.data(), full.size(), track->sampleRate, keepGoing);
+                        if (source.drumActivations.frames == 0 && threadShouldExit())
+                            return;
+                    }
+                    else
+                    {
+                        if (auto e = transcriber->load(); e.isNotEmpty())
+                        {
+                            error = e;
+                            return;
+                        }
+                        error = transcriber->run (mono, source.activations, keepGoing);
+                        if (error.isNotEmpty())
+                            return;
+                    }
+                    analysis->seconds = std::max (analysis->seconds, static_cast<double> (mono.size()) / transcription::sampleRate);
+                    analysis->sources.push_back (std::move (source));
+                }
+                if (threadShouldExit())
+                    return;
+                setStatusMessage (juce::String::fromUTF8 (amt::i18n::tr ("Buscando el tempo...")));
+                transcription::detectTempo (mix, analysis->tempo, analysis->beats);
+                result = std::move (analysis);
+            }
+
+            void threadComplete (bool cancelled) override
+            {
+                if (cancelled && error.isEmpty())
+                    error = juce::String::fromUTF8 (amt::i18n::tr ("Cancelado."));
+                if (done)
+                    done (error.isEmpty() ? result : nullptr, error);
+                delete this;
+            }
+
+        private:
+            juce::String songName;
+            std::vector<ScoreComponent::StemFile> stems;
+            juce::File ffmpegFolder;
+            std::shared_ptr<transcription::Transcriber> transcriber;
+            Done done;
+            std::shared_ptr<transcription::MultiAnalysis> result;
             juce::String error;
         };
 
@@ -458,7 +561,7 @@ namespace amt::modules
         };
         for (const auto& t : toggles)
         {
-            t.button->setButtonText (juce::String::fromUTF8 (t.text));
+            t.button->setButtonText (juce::String::fromUTF8 (amt::i18n::trc ("partitura", t.text)));
             t.button->setTooltip (u (t.tip));
             t.button->onClick = t.action;
             t.button->setWantsKeyboardFocus (false);
@@ -1215,7 +1318,7 @@ namespace amt::modules
         }
         if (engine.getStudio().getSampleRate() <= 0.0)
         {
-            showMessage (u ("Partitura"), u ("No hay dispositivo de audio activo. Elige uno en «Ajustes de audio»."));
+            showMessage (u ("Partitura"), u ("No hay dispositivo de audio activo. Elige uno en «Ajustes»."));
             return;
         }
         player.setScore (score);
@@ -1237,7 +1340,7 @@ namespace amt::modules
             player.stop();
         if (engine.getStudio().getSampleRate() <= 0.0)
         {
-            showMessage (u ("Grabar"), u ("No hay dispositivo de audio activo. Elige uno en «Ajustes de audio»."));
+            showMessage (u ("Grabar"), u ("No hay dispositivo de audio activo. Elige uno en «Ajustes»."));
             return;
         }
         player.setScore (score);
@@ -1543,13 +1646,18 @@ namespace amt::modules
             });
     }
 
+    void ScoreComponent::closeTranscribePanel()
+    {
+        if (transcribePanel != nullptr)
+            if (auto* dw = transcribePanel->findParentComponentOfClass<juce::DialogWindow>())
+                dw->exitModalState (0);
+    }
+
     void ScoreComponent::transcribeFile (const juce::File& file, transcription::Instrument instrument)
     {
         if (transcribing || ! file.existsAsFile())
             return;
-        if (transcribePanel != nullptr)
-            if (auto* dw = transcribePanel->findParentComponentOfClass<juce::DialogWindow>())
-                dw->exitModalState (0);
+        closeTranscribePanel();
         transcribing = true;
         std::weak_ptr<bool> weak = alive;
         auto* job = new TranscribeJob (file, fileFromPath (settings.getValue ("converter.ffmpegFolder")), transcriber,
@@ -1566,10 +1674,31 @@ namespace amt::modules
         job->launchThread();
     }
 
+    void ScoreComponent::transcribeStems (const juce::String& songName, std::vector<StemFile> stems)
+    {
+        stems.erase (std::remove_if (stems.begin(), stems.end(), [] (const StemFile& f) { return ! f.file.existsAsFile(); }), stems.end());
+        if (transcribing || stems.empty())
+            return;
+        closeTranscribePanel();
+        transcribing = true;
+        std::weak_ptr<bool> weak = alive;
+        auto* job = new TranscribeStemsJob (songName, std::move (stems), fileFromPath (settings.getValue ("converter.ffmpegFolder")), transcriber,
+            [this, weak] (std::shared_ptr<transcription::MultiAnalysis> analysis, juce::String error)
+            {
+                if (weak.lock() == nullptr)
+                    return;
+                transcribing = false;
+                if (analysis != nullptr)
+                    showMultiTranscribePanel (std::move (analysis));
+                else if (error != u ("Cancelado."))
+                    showMessage (u ("Transcribir"), error, true);
+            });
+        job->launchThread();
+    }
+
     void ScoreComponent::showTranscribePanel (std::shared_ptr<const transcription::Analysis> analysis, transcription::Instrument instrument)
     {
         auto* panel = new TranscribePanel (std::move (analysis), instrument, score.tempo);
-        std::weak_ptr<bool> weak = alive;
         juce::Component::SafePointer<juce::Component> safePanel (panel);
         auto close = [safePanel]
         {
@@ -1577,6 +1706,7 @@ namespace amt::modules
                 if (auto* dw = safePanel->findParentComponentOfClass<juce::DialogWindow>())
                     dw->exitModalState (0);
         };
+        std::weak_ptr<bool> weak = alive;
         panel->onClose = close;
         panel->onNewScore = [this, weak, close] (Score newScore)
         {
@@ -1599,8 +1729,48 @@ namespace amt::modules
             addTranscribedParts (std::move (parts), std::move (notes));
             close();
         };
-        transcribePanel = panel;
+        launchTranscribeDialog (panel);
+    }
 
+    void ScoreComponent::showMultiTranscribePanel (std::shared_ptr<const transcription::MultiAnalysis> analysis)
+    {
+        auto* panel = new MultiTranscribePanel (std::move (analysis), score.tempo);
+        juce::Component::SafePointer<juce::Component> safePanel (panel);
+        auto close = [safePanel]
+        {
+            if (safePanel != nullptr)
+                if (auto* dw = safePanel->findParentComponentOfClass<juce::DialogWindow>())
+                    dw->exitModalState (0);
+        };
+        std::weak_ptr<bool> weak = alive;
+        panel->onClose = close;
+        panel->onNewScore = [this, weak, close] (Score newScore)
+        {
+            if (weak.lock() == nullptr)
+                return;
+            confirmDiscard ([this, weak, close, newScore]
+            {
+                if (weak.lock() == nullptr)
+                    return;
+                setScore (newScore, juce::File());
+                dirty = true;
+                updateStatus();
+                close();
+            });
+        };
+        panel->onAddParts = [this, weak, close] (std::vector<Part> parts, std::vector<std::vector<RawNote>> notes)
+        {
+            if (weak.lock() == nullptr)
+                return;
+            addTranscribedParts (std::move (parts), std::move (notes));
+            close();
+        };
+        launchTranscribeDialog (panel);
+    }
+
+    void ScoreComponent::launchTranscribeDialog (juce::Component* panel)
+    {
+        transcribePanel = panel;
         juce::DialogWindow::LaunchOptions options;
         options.content.setOwned (panel);
         options.dialogTitle = u ("Transcribir a partitura");

@@ -1,4 +1,5 @@
 #include "instruments/Instrument.h"
+#include "i18n/I18n.h"
 #include "dsp/DrumSampler.h"
 #include "dsp/DrumSynth.h"
 #include "dsp/TestSynth.h"
@@ -9,7 +10,7 @@ namespace amt::instruments
     {
         switch (kind)
         {
-            case Instrument::Kind::builtin: return "Incluido";
+            case Instrument::Kind::builtin: return juce::String::fromUTF8 (amt::i18n::tr ("Incluido"));
             case Instrument::Kind::sfz:     return "SFZ";
             case Instrument::Kind::sf2:     return "SoundFont";
             case Instrument::Kind::plugin:  return "VST3";
@@ -23,7 +24,7 @@ namespace amt::instruments
         {
         public:
             Kind kind() const noexcept override { return Kind::builtin; }
-            juce::String name() const override  { return juce::String::fromUTF8 ("Piano eléctrico (incluido)"); }
+            juce::String name() const override  { return juce::String::fromUTF8 (amt::i18n::tr ("Piano eléctrico (incluido)")); }
 
             void prepare (double sampleRate, int) override
             {
@@ -89,7 +90,7 @@ namespace amt::instruments
             Kind kind() const noexcept override { return Kind::builtin; }
             juce::String name() const override
             {
-                return juce::String::fromUTF8 ("Batería incluida (") + juce::String::fromUTF8 (dsp::kitStyleName (style)) + ")";
+                return juce::String::fromUTF8 (amt::i18n::tr ("Batería incluida (")) + juce::String::fromUTF8 (dsp::kitStyleName (style)) + ")";
             }
 
             void prepare (double sampleRate, int) override

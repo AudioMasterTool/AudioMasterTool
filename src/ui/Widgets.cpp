@@ -1,12 +1,14 @@
+#include "i18n/I18n.h"
 #include "ui/Widgets.h"
 #include "ui/AmtLookAndFeel.h"
 
 namespace amt::ui
 {
     IconTextButton::IconTextButton (const juce::String& buttonText, Icon newIcon)
-        : juce::TextButton (buttonText), icon (newIcon)
+        // Los textos fijos de los botones se escriben en español: aquí se traducen
+        : juce::TextButton (juce::String::fromUTF8 (amt::i18n::tr (buttonText.toRawUTF8()))), icon (newIcon)
     {
-        setTooltip (buttonText);
+        setTooltip (getButtonText());
     }
 
     void IconTextButton::setIcon (Icon newIcon)

@@ -146,7 +146,7 @@ namespace amt::modules
         {
             g.setColour (Colours::textDim);
             g.setFont (makeFont (17.0f));
-            g.drawText ("Toca una nota", window, juce::Justification::centred);
+            g.drawText (ui::utf8 ("Toca una nota"), window, juce::Justification::centred);
         }
 
         // Eje

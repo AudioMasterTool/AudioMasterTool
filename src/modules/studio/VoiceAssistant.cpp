@@ -1,4 +1,5 @@
 #include "modules/studio/VoiceAssistant.h"
+#include "i18n/I18n.h"
 
 #include "dsp/PitchCorrector.h"
 #include "dsp/PitchDetector.h"
@@ -14,7 +15,7 @@ namespace amt::modules
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         /** Un estilo = un preset de voz de fábrica, con lo que el asistente necesita saber de él. */
         struct Style
@@ -69,9 +70,9 @@ namespace amt::modules
             return list;
         }
 
-        juce::String styleTitle (const Style& s) { return juce::String::fromUTF8 (s.preset->name.c_str()); }
-        juce::String styleDescription (const Style& s) { return juce::String::fromUTF8 (s.preset->description.c_str()); }
-        juce::String styleGroup (const Style& s) { return juce::String::fromUTF8 (s.preset->group.c_str()); }
+        juce::String styleTitle (const Style& s) { return juce::String::fromUTF8 (amt::i18n::tr (s.preset->name).c_str()); }
+        juce::String styleDescription (const Style& s) { return juce::String::fromUTF8 (amt::i18n::tr (s.preset->description).c_str()); }
+        juce::String styleGroup (const Style& s) { return juce::String::fromUTF8 (amt::i18n::tr (s.preset->group).c_str()); }
 
         const char* const pitchNames[] { "Do", "Do#", "Re", "Mib", "Mi", "Fa", "Fa#", "Sol", "Lab", "La", "Sib", "Si" };
 

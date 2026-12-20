@@ -1,4 +1,5 @@
 #include "update/Updater.h"
+#include "i18n/I18n.h"
 
 #include "library/ContentCatalog.h"
 
@@ -22,7 +23,7 @@ namespace amt::update
 {
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (text); }
+        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         const char* const executable = "AudioMasterTool.exe";
 

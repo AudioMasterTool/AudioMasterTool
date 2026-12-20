@@ -1,0 +1,104 @@
+# Known limitations and issues
+
+**English** · [Español](LIMITACIONES.md)
+
+What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
+release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
+
+Last reviewed: 20 Dec 2026 (after v0.25.0).
+
+## Not yet tested on real hardware
+
+The program is developed and tested automatically on Linux (more than 170 tests) and built on Windows with GitHub
+Actions, but these parts **have not yet been tested with real hardware or real content**:
+
+- Real ASIO audio interfaces, and the DJ decks with headphones on outputs 3-4.
+- Physical MIDI controllers (DJ and keyboards), including mappings imported from Mixxx.
+- Third-party VST3 plugins (instruments and effects).
+- The stem separator with the real model and graphics-card acceleration (DirectML).
+- The complete automatic update with a published release.
+
+## Automatic recognition
+
+Everything has been measured with synthetic audio (generated songs with known chords, tempo and notes), not with a
+set of annotated real recordings. With real music the figures will be lower.
+
+- **Tempo of slow ballads.** Songs around 60-85 BPM with eighth notes often come out at double tempo (for example 144
+  instead of 72). It is a genuine ambiguity; fix it with the ÷2 / ×2 buttons in Analyze, the DJ decks or the
+  transcription panel.
+- **Major or its relative minor.** A progression like Am–F–C–G may come out as C major even if the song "feels" like A
+  minor (or the other way round). Modal songs (Mixolydian, Dorian) are reported as the nearest major or minor key.
+- **Heavily distorted guitars.** Distortion adds thirds that nobody plays: with distorted power chords, chord accuracy
+  is around 75 % and sevenths or major chords may appear where there are minor ones.
+- **Chord types.** Major, minor, 7, maj7, m7, diminished and sus4 are recognized, with 3rd, 5th and 7th inversions.
+  Ninths, sus2, augmented, half-diminished and chords with tensions are not; they come out as the closest one.
+- **Slow arpeggios with sevenths.** If the tempo comes out doubled and the accompaniment is an arpeggio, each beat does
+  not contain the whole chord and the seventh is often lost (the root and the mode are still right).
+- **Time signature.** Only 4/4 and 3/4 are told apart. 6/8, 5/4, 7/8 and meter changes are not detected.
+- **Variable tempo in Analyze and the DJ decks.** The grid follows a tempo that varies a little (±5 %), but not sudden
+  changes or strong rubato.
+
+## Transcription to score
+
+- **Basic Pitch works best with a single instrument.** With the full mix it blends instruments and adds notes;
+  separate the stems first.
+- **Drums.** Only kick, snare, hi-hat (closed and open) and crash cymbals. It does not tell toms or ride apart; when
+  snare and hi-hat play together it may invent hi-hat hits. With badly detuned 808s it is less accurate (≈79 %).
+- **Tempo.** Notes follow the real beats only if you use the detected tempo (or its double or half). With any other
+  tempo typed in by hand, a constant tempo is used.
+- **Vocals.** The melody is kept as a single line; glissandos and fast ornaments are quantized and may be lost.
+
+## Vocal tuning
+
+- It works with a single voice or an instrument playing one note at a time, not with chords or two voices at once.
+- With a lot of background noise, a lot of recorded reverb or a whispered voice it may not find the note (that stretch
+  is left untouched).
+- Autotune has a latency of about 38 ms (medium voice at 48 kHz), compensated on playback but not when monitoring live.
+
+## Studio
+
+- There is no **automation** (volume or knobs that change by themselves over the song). Work around it by splitting
+  the take and changing its volume (lessons 6.1 and 6.9 of the course).
+- There are no **sends to buses** (one reverb for several tracks) or group tracks. Work around it with the same settings
+  on each track or by exporting groups (lesson 6.10).
+- There is no one-step **export of separate tracks (stems)**: do it by soloing each group.
+- **Panning** is a balance control: with mono sources, one side is about 3 dB quieter than the centre.
+- One tempo and one time signature per project (no changes mid-song).
+- The **metronome** comes out of the same outputs as the mix; there is no separate click output for live shows.
+- Undo covers takes and tracks, not knobs or pedals.
+
+## DJ decks
+
+- Two decks, no sampler and no four channels.
+- **SYNC** is one-shot (it matches tempo and phase when pressed); it does not stay locked if you change the other
+  deck's tempo.
+- Controllers do not receive **lights**; the jog uses 256 steps per turn for every controller.
+- The grid counts bars in fours (music in 3/4 is shown with 4-beat bars).
+- Automatic mixing has been tested on Linux with the real clock; it still has to be heard on Windows with real music.
+
+## Files and memory
+
+- Practice, Analyze, Mastering and the Editor open files of **up to 20 minutes** (everything is loaded into memory).
+- A Studio take can last up to 30 minutes.
+- Some formats (M4A, videos…) need FFmpeg, which is included in the Windows package.
+
+## Writing songs with an AI
+
+- The tools do not generate **sung vocals**: the melody is left as a guide and the lyrics in `cancion.json`; you record
+  the vocal yourself.
+- Only built-in instruments and the Library's SoundFonts/SFZ; VST3 plugins only from within the program.
+- One tempo per song; the export's reverb tail can leave up to 20 s of near silence at the end.
+
+## Languages
+
+- Some uncommon texts (error messages from external libraries or the system) may appear in Spanish with the program in
+  English, or the other way round.
+- The English manual screenshots were taken without example content.
+- The names of the folders the program creates (*Proyectos*, *Separaciones*…) are in Spanish in both languages.
+
+## Other
+
+- **Updates**: the program looks for them in this GitHub repository. If the repository is not public, it will say there
+  are no new versions.
+- Windows 10/11 64-bit only. The Lite version for Android is planned, not done.
+- The drum machine has no "humanize" (the AI tools do).
