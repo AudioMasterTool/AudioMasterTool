@@ -36,7 +36,7 @@ namespace amt::support
             l.cores = s ("núcleos");
             l.physical = s ("físicos");
             l.memory = s ("Memoria");
-            l.display = s ("Pantalla");
+            l.display = amt::i18n::trc ("informe", "Pantalla");
             l.audio = s ("Audio");
             l.inputs = s ("entradas");
             l.outputs = s ("salidas");
