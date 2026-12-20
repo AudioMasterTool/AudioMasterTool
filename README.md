@@ -73,7 +73,7 @@ and the authors of the library instruments. The full list, with authors and lice
 | Audio engine (ASIO, WASAPI / DirectSound), persistent device settings | ✅ |
 | Languages: English and Spanish in the interface, help, course, manuals and command-line tool; the Windows language the first time, changed in *Settings* (with a restart) | ✅ |
 | Stem separator: vocals, drums, bass and the rest with AI (HT-Demucs, on your own computer, with the graphics card via DirectML or with the processor); karaoke, vocals only, no drums...; to Practice, to the studio, to WAV or to a score | ✅ |
-| Downloads: audio (MP3 / WAV) or MP4 video from YouTube, Vimeo, SoundCloud, Bandcamp and more sites with yt-dlp; extracting the audio of a video on your computer | ✅ |
+| Downloads: audio (MP3 / WAV) or MP4 video from web pages with yt-dlp; extracting the audio of a video on your computer | ✅ |
 | Analyze: tempo and beats, time signature (4/4 or 3/4) and the "1", key, tuning (A4), chords (basic or with sevenths, sus4, diminished and inversions) and loudness (LUFS, true peak, LRA); playback with the current and next chord, transposing (the audio too), speed, tuning to 440, suggested capo; chord sheet, .lab and a score with chord symbols, piano and bass | ✅ |
 | Mastering: styles, final loudness (EBU R128) and true-peak ceiling; high-pass, equalization, matching a reference song (linear-phase FIR), 3-band multiband (Linkwitz-Riley), bus compressor, x4 oversampled saturation, width and mono bass, true-peak limiter with lookahead; A/B comparison at the same loudness; WAV 24/16 (with dither), FLAC or MP3, one song or a batch | ✅ |
 | Compose: progression generator (functional harmony rules or 14 well-known styles, with sevenths, editable chord by chord, transposed when the key changes), loop playback (chords, pulse or arpeggio, with bass), to the studio as a MIDI track, to a score with chord symbols or to .mid; interactive circle of fifths; dictionary of 23 chord types with guitar shapes worked out for 10 tunings and a chord identifier; 16 scales on piano and neck | ✅ |
@@ -101,6 +101,7 @@ and the authors of the library instruments. The full list, with authors and lice
 | Learn: a 53-lesson self-production course in 10 blocks, each lesson with a foldable "Going deeper" section (basics, home studio, writing, recording, editing, mixing, mastering, releasing...), search, saved progress and practice tasks with a button that opens the tool or the help topic | ✅ |
 | Downloadable library: 43 verified free instruments and plugins, with their license marked, and a search for SFZ and SoundFont libraries on GitHub | ✅ |
 | Updates from the versions published on GitHub, checked with SHA-256, downloaded in the background and installed automatically when the program closes, rolling back if they fail | ✅ |
+| Bug reports: a log that survives an unexpected close; on reopening, the program offers to send it by email or as a GitHub issue, with a preview, no personal data and the computer details only if ticked | ✅ |
 | Output protection: nothing goes over 0 dBFS and no broken value (NaN) goes out to the speakers; clipping and audio dropout warnings in the status bar | ✅ |
 | Manual: interactive HTML (every tool in detail, a reference of the 21 pedals with their controls, ranges and values, the 50 presets, usage recipes and the full course) and a 10-page PDF brochure (`docs/`), in English and Spanish, generated from the program's help, course and pedal catalogue | ✅ |
 | Drum machine: 16 patterns in any time signature (1–16 / 2, 4, 8, 16), grid note value, 1–8 bars and swing; song mode; 42 factory beats, each with its tempo; synthesized kit (acoustic, 808, 909) or library kits (SFZ, SoundFont, VST3); sync with the studio; export to WAV, MIDI or a studio track | ✅ |
@@ -417,8 +418,7 @@ with glowing nixie-style digits and coloured pilot lights.
 
 ## Downloads
 
-- **From a web page**: paste the address (YouTube, Vimeo, SoundCloud, Bandcamp and [many more](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md))
-  and choose MP3 audio, WAV audio or MP4 video. What is downloaded goes to `Documents\AudioMasterTool\Descargas` and can be opened
+- **From a web page**: paste the page's address and choose MP3 audio, WAV audio or MP4 video. What is downloaded goes to `Documents\AudioMasterTool\Descargas` and can be opened
   directly in Practice or in the Stem separator.
 - It uses **yt-dlp** (public domain), which does not come with the program: the *Install yt-dlp* button downloads it from its
   releases on GitHub checking its SHA-256 fingerprint (`SHA2-256SUMS`) and saves it in `%APPDATA%\AudioMasterTool\Herramientas`.
@@ -426,7 +426,7 @@ with glowing nixie-style digits and coloured pilot lights.
 - **From a video on your computer**: choose or drag the video and its audio is extracted to MP3 (320 kbps) or WAV (24 bits),
   without touching the original. (The converter does it too, in batches and to more formats.)
 - **Legal notice**: only download your own content, content with a free license or with its author's permission. The terms of
-  YouTube and other sites forbid downloading without an authorised download button; how you use it is your responsibility.
+  many sites forbid downloading without an authorised download button; how you use it is your responsibility.
 
 ## Scores
 

@@ -152,7 +152,11 @@ namespace amt::modules
             folder.createDirectory();
             folder.revealToUser();
         };
-        for (auto* b : { &licencesButton, &settingsFolderButton, &documentsFolderButton })
+        reportButton.setButtonText (u ("Informar de un error"));
+        reportButton.setTooltip (u ("Envía un informe de errores con el registro del programa (y, si quieres, los datos del equipo). "
+                                    "Antes de enviarlo ves exactamente qué contiene."));
+        reportButton.onClick = [this] { if (onReportError) onReportError(); };
+        for (auto* b : { &licencesButton, &settingsFolderButton, &documentsFolderButton, &reportButton })
             addAndMakeVisible (*b);
     }
 
@@ -350,10 +354,11 @@ namespace amt::modules
             auto r = dataArea.reduced (20, 12);
             dataCaption.setBounds (r.removeFromTop (20));
             r.removeFromTop (6);
-            const int w = std::min (240, r.getWidth() / 3);
+            const int w = std::min (240, r.getWidth() / 4);
             licencesButton.setBounds (r.removeFromLeft (w).reduced (3, 0));
             settingsFolderButton.setBounds (r.removeFromLeft (w).reduced (3, 0));
             documentsFolderButton.setBounds (r.removeFromLeft (w).reduced (3, 0));
+            reportButton.setBounds (r.removeFromLeft (w).reduced (3, 0));
         }
         area.removeFromBottom (10);
         updateArea = area;

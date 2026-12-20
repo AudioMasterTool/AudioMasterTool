@@ -1,4 +1,5 @@
 #include "core/AudioEngine.h"
+#include "support/AppLog.h"
 
 #include <algorithm>
 #include <cmath>
@@ -78,6 +79,11 @@ namespace amt
         sequencePlayer.prepare (sampleRate, blockSize);
         djEngine.prepare (sampleRate, blockSize);
         midiQueue.clear();
+        if (device != nullptr)
+            support::AppLog::write ("Audio: " + device->getTypeName() + juce::String::fromUTF8 (" · ") + device->getName() + ", "
+                                    + juce::String (sampleRate, 0) + " Hz, " + juce::String (blockSize) + " muestras, "
+                                    + juce::String (activeInputs.load()) + " entradas, latencia "
+                                    + juce::String (device->getInputLatencyInSamples()) + "/" + juce::String (device->getOutputLatencyInSamples()));
     }
 
     void AudioEngine::audioDeviceStopped()
@@ -116,8 +122,7 @@ namespace amt
 
     void AudioEngine::audioDeviceError (const juce::String& errorMessage)
     {
-        DBG ("Error del dispositivo de audio: " << errorMessage);
-        juce::ignoreUnused (errorMessage);
+        support::AppLog::write ("Error del dispositivo de audio: " + errorMessage);
     }
 
     void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputs,

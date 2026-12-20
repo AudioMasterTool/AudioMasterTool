@@ -102,3 +102,7 @@ set of annotated real recordings. With real music the figures will be lower.
   are no new versions.
 - Windows 10/11 64-bit only. The Lite version for Android is planned, not done.
 - The drum machine has no "humanize" (the AI tools do).
+- **Bug reports**: the program does not send them by itself. By email it needs an email program set up in Windows (if
+  there is none, the report is copied so you can paste it into webmail) and the report file attached; by GitHub, an
+  account. A forced close or a power cut is detected, but without crash details (no call stack). On Windows the call
+  stack usually shows addresses within modules, without function names.

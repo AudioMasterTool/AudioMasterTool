@@ -414,13 +414,13 @@ Splits a song into **drums**, **bass**, **others** (guitars, keyboards…) and *
 
 # Downloads
 ## From a web page
-- Paste the address (YouTube, Vimeo, SoundCloud, Bandcamp and many more) and choose **MP3 audio**, **WAV audio** or **MP4 video**.
+- Paste the page's address and choose **MP3 audio**, **WAV audio** or **MP4 video**.
 - The first time you have to install **yt-dlp** with its button (it is downloaded from its official page and checked). If a site stops working, press **Update yt-dlp**: sites change often.
 - What you download goes to *Documents\AudioMasterTool\Descargas* and appears in the list, from where it opens in **Practice** or **Stem separator**.
 ## From a video on your computer
 Choose or drag a video and its audio is extracted to MP3 or WAV without touching the original.
 ## Legal notice
-Only download your own content, content with a free license or with its author's permission. The terms of YouTube and other sites forbid downloading without an authorised download button; how you use it is your responsibility.
+Only download your own content, content with a free license or with its author's permission. The terms of many sites forbid downloading without an authorised download button; how you use it is your responsibility.
 
 # Converter
 Converts many audio or video files at once.
@@ -600,11 +600,17 @@ Solutions to what most often goes wrong. If it is not fixed, also look at the to
 - Press **Update yt-dlp** and try again. Check that the address is complete and starts with https://.
 ## The converter or practice cannot open a file
 - Some formats (M4A, videos…) need FFmpeg, which comes with the program in the *ffmpeg* folder. If it is missing, the converter lets you say where it is.
+## Reporting a bug
+- In **About → Report a bug** you describe what happened and send the report by **email** (your email program opens and the full report is left in *Documents\AudioMasterTool\Informes* to attach) or as a **GitHub issue** (public, needs an account).
+- If the program closes unexpectedly, when you open it again it offers to send the report of that session. With **Not now** you can send it later from *About*; with **Don't send** it is discarded.
+- Before sending you see exactly what goes: version, system, language, your description and the program's log (pages opened, audio device, error messages). The paths of your personal folder, your user name and the computer's name are removed.
+- The computer details (processor, cores, memory, screen and sound card) are only included if you tick **Include the computer details**. Nothing is sent unless you send it yourself.
+- The logs are in *%APPDATA%\AudioMasterTool\Registros* (the last five unexpected closes and the last two sessions).
 
 # Where everything is saved
 Your files and the program's go into two different folders, so updating or reinstalling does not delete your work.
 - **Documents\AudioMasterTool**: studio projects, scores, beats, pedalboard presets, exports, separations, downloads, library and downloaded plugins. The folder names inside it (*Proyectos*, *Separaciones*, *Exportaciones*...) are the same in both languages.
-- **%APPDATA%\AudioMasterTool**: the program settings, the separator model, yt-dlp and downloaded updates.
+- **%APPDATA%\AudioMasterTool**: the program settings, the separator model, yt-dlp, downloaded updates and the logs for bug reports (*Registros*).
 - To go back to the initial configuration, just delete the settings file *AudioMasterTool.settings* from that folder.
 
 # Licenses

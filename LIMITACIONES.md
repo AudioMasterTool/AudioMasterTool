@@ -101,3 +101,7 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
   hay versiones nuevas.
 - Solo Windows 10/11 de 64 bits. La versión Lite para Android está planeada, no hecha.
 - La caja de ritmos no tiene «humanizar» (las herramientas de la IA sí).
+- **Informes de errores**: el programa no los envía por sí mismo. Por correo hace falta un programa de correo
+  configurado en Windows (si no lo hay, el informe se copia para pegarlo en el correo web) y adjuntar el archivo del
+  informe; por GitHub, una cuenta. Un cierre forzado o un corte de luz se detectan, pero sin detalles del fallo (no hay
+  pila de llamadas). En Windows la pila suele salir como direcciones dentro de los módulos, sin nombres de funciones.

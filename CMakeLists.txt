@@ -18,6 +18,7 @@ option(AMT_BLUETOOTH_MIDI "Teclados MIDI por Bluetooth en Windows 10/11 (API Win
 # y nombre del paquete .zip que se descarga de cada versión.
 set(AMT_UPDATE_REPOSITORY "ccorderodev/AudioMasterTool" CACHE STRING "Repositorio de GitHub (propietario/nombre) para las actualizaciones")
 set(AMT_UPDATE_PACKAGE "AudioMasterTool-windows-x64.zip" CACHE STRING "Nombre del paquete de cada versión publicada")
+set(AMT_SUPPORT_EMAIL "sondela.soporte@gmail.com" CACHE STRING "Correo al que se envían los informes de errores")
 option(AMT_BUNDLE_FFMPEG "Incluir FFmpeg (LGPL) junto al ejecutable (solo Windows)" ON)
 
 # MSVC: los fuentes están en UTF-8 (textos con tildes). Afecta a todos los targets.
@@ -94,6 +95,7 @@ add_library(amt_core_logic STATIC
     src/transcription/Transcription.cpp
     src/transcription/DrumTranscription.cpp
     src/help/HelpDoc.cpp
+    src/support/ReportText.cpp
 )
 target_include_directories(amt_core_logic PUBLIC src)
 set_target_properties(amt_core_logic PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -140,6 +142,7 @@ if (AMT_BUILD_TESTS)
         tests/TestMusicTheory.cpp
         tests/TestDjEq.cpp
         tests/TestComposer.cpp
+        tests/TestReport.cpp
         tests/TestDrumTranscription.cpp
     )
     target_compile_definitions(amt_tests PRIVATE AMT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
@@ -425,6 +428,8 @@ if (AMT_BUILD_APP)
         src/modules/separator/SeparatorComponent.cpp
         src/modules/internet/InternetComponent.cpp
         src/update/Updater.cpp
+        src/support/AppLog.cpp
+        src/support/ErrorReportDialog.cpp
     )
 
     # Tipografías (SIL Open Font License 1.1, ver resources/fonts/OFL-*.txt)
@@ -505,7 +510,8 @@ if (AMT_BUILD_APP)
         JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:AudioMasterTool,JUCE_PRODUCT_NAME>"
         JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:AudioMasterTool,JUCE_VERSION>"
         AMT_UPDATE_REPOSITORY="${AMT_UPDATE_REPOSITORY}"
-        AMT_UPDATE_PACKAGE="${AMT_UPDATE_PACKAGE}")
+        AMT_UPDATE_PACKAGE="${AMT_UPDATE_PACKAGE}"
+        AMT_SUPPORT_EMAIL="${AMT_SUPPORT_EMAIL}")
 
     target_link_libraries(AudioMasterTool
         PRIVATE

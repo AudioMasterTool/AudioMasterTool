@@ -3,6 +3,8 @@
 
 #include "modules/content/ContentComponent.h"
 #include "modules/about/AboutComponent.h"
+#include "support/AppLog.h"
+#include "support/ErrorReportDialog.h"
 #include "modules/analysis/AnalysisComponent.h"
 #include "modules/mastering/MasteringComponent.h"
 #include "modules/editor/EditorComponent.h"
@@ -167,7 +169,7 @@ namespace amt
               "Separa una canción en voz, batería, bajo y el resto para quitar la voz, practicar sin un instrumento o remezclar.",
               ui::Icon::stems },
             { "internet", "Descargas", "Audio y vídeo de webs, y el audio de tus vídeos",
-              "Baja audio o vídeo de YouTube, Vimeo, SoundCloud y más webs, o saca el audio de un vídeo de tu equipo.",
+              "Baja el audio o el vídeo de una página de internet y sepáralo, o saca el audio de un vídeo de tu equipo.",
               ui::Icon::globe },
             { "instruments", "Instrumentos", "Toca bibliotecas SFZ, SoundFont y plugins VST3",
               "Carga instrumentos de tu biblioteca y tócalos con tu teclado MIDI, el ratón o el teclado del ordenador.",
@@ -364,6 +366,7 @@ namespace amt
             {
                 auto about = std::make_unique<modules::AboutComponent> (settings);
                 about->onUpdateAvailable = [this] (const juce::String& message) { toast.show (message, true); };
+                about->onReportError = [this] { support::ErrorReportDialog::show (engine, false); };
                 aboutPage = about.get();
                 content = std::move (about);
             }
@@ -666,6 +669,8 @@ namespace amt
         for (size_t i = 0; i < modules.size(); ++i)
             modules[i].content->setVisible (static_cast<int> (i) == index);
 
+        if (current != index)
+            support::AppLog::write (juce::String::fromUTF8 ("Página: ") + modules[static_cast<size_t> (index)].id);
         current = index;
         modules[static_cast<size_t> (index)].nav->setToggleState (true, juce::dontSendNotification);
         settings.setValue (lastPageKey, modules[static_cast<size_t> (index)].id);

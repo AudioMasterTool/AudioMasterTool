@@ -7,7 +7,7 @@
 namespace amt::media
 {
     /**
-        Descarga de vídeo o audio de páginas web (YouTube, Vimeo, SoundCloud, Bandcamp...)
+        Descarga de vídeo o audio de páginas web
         con yt-dlp (dominio público, «Unlicense»). yt-dlp no viene con el programa: se descarga
         de sus versiones publicadas en GitHub, comprobando su huella SHA-256, y se puede
         actualizar (las webs cambian a menudo y las versiones viejas dejan de funcionar).

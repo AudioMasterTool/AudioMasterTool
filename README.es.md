@@ -72,7 +72,7 @@ y los autores de los instrumentos de la biblioteca. La lista completa, con autor
 |---|---|
 | Motor de audio (ASIO, WASAPI / DirectSound), ajustes de dispositivo persistentes | ✅ |
 | Separar pistas: voz, batería, bajo y resto con IA (HT-Demucs, en el propio equipo, con la tarjeta gráfica vía DirectML o con el procesador); karaoke, solo voz, sin batería...; a Práctica, al estudio o a WAV | ✅ |
-| Descargas: audio (MP3 / WAV) o vídeo MP4 de YouTube, Vimeo, SoundCloud, Bandcamp y más webs con yt-dlp; sacar el audio de un vídeo del equipo | ✅ |
+| Descargas: audio (MP3 / WAV) o vídeo MP4 de páginas de internet con yt-dlp; sacar el audio de un vídeo del equipo | ✅ |
 | Analizar: tempo y pulsos, compás (4/4 o 3/4) y «1», tonalidad, afinación (La4), acordes (básicos o con séptimas, sus4, disminuidos e inversiones) y sonoridad (LUFS, pico real, LRA); reproducción con el acorde que suena y el siguiente, transporte (también del audio), velocidad, afinar a 440, cejilla sugerida; hoja de acordes, .lab y partitura con cifrado, piano y bajo | ✅ |
 | Masterizar: estilos, sonoridad final (EBU R128) y techo de pico real; paso alto, ecualización, igualar a una canción de referencia (FIR de fase lineal), multibanda de 3 bandas (Linkwitz-Riley), compresor de bus, saturación con sobremuestreo x4, anchura y graves en mono, limitador de pico real con anticipación; comparación A/B con la misma sonoridad; WAV 24/16 (con tramado), FLAC o MP3, una canción o un lote | ✅ |
 | Composición: generador de progresiones (reglas de armonía funcional o 14 estilos conocidos, con séptimas, editable acorde a acorde, transporte al cambiar de tonalidad), escucha en bucle (acordes, pulso o arpegio, con bajo), al estudio como pista MIDI, a partitura con cifrado o a .mid; círculo de quintas interactivo; diccionario de 23 tipos de acorde con formas de guitarra calculadas para 10 afinaciones e identificador de acordes; 16 escalas en piano y mástil | ✅ |
@@ -101,6 +101,7 @@ y los autores de los instrumentos de la biblioteca. La lista completa, con autor
 | Aprender: curso de autoproducción de 53 lecciones en 10 bloques, cada una con un apartado plegable «Para saber más» (fundamentos, estudio en casa, componer, grabar, editar, mezclar, masterizar, publicar...), buscador, progreso guardado y prácticas con un botón que abre la herramienta o el tema de la ayuda | ✅ |
 | Biblioteca descargable: 43 instrumentos y plugins gratuitos verificados, con su licencia marcada, y buscador de bibliotecas SFZ y SoundFont en GitHub | ✅ |
 | Actualizaciones desde las versiones publicadas en GitHub, comprobadas con SHA-256, descargadas en segundo plano e instaladas solas al cerrar el programa, con vuelta atrás si fallan | ✅ |
+| Informes de errores: registro que sobrevive a un cierre inesperado; al volver a abrir se ofrece enviarlo por correo o como issue de GitHub, con vista previa, sin datos personales y con los datos del equipo solo si se marcan | ✅ |
 | Protección de salida: nada pasa de 0 dBFS ni sale un valor roto (NaN) hacia los altavoces; aviso de saturación y de cortes de audio en la barra de estado | ✅ |
 | Manual: HTML interactivo (cada herramienta en detalle, referencia de los 21 pedales con sus mandos, rangos y valores, los 50 presets, recetas de uso y el curso completo) y folleto PDF de 10 páginas (`docs/`), generados desde la ayuda, el curso y el catálogo de pedales del programa | ✅ |
 | Caja de ritmos: 16 patrones con cualquier compás (1–16 / 2, 4, 8, 16), figura de la rejilla, 1–8 compases y swing; modo canción; 42 ritmos de fábrica, cada uno con su tempo; kit sintetizado (acústico, 808, 909) o kits de la biblioteca (SFZ, SoundFont, VST3); sincronía con el estudio; exportación a WAV, MIDI o pista del estudio | ✅ |
@@ -414,8 +415,7 @@ con cifras luminosas tipo nixie y pilotos de colores.
 
 ## Descargas
 
-- **Desde una página web**: pega la dirección (YouTube, Vimeo, SoundCloud, Bandcamp y [muchas más](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md))
-  y elige audio MP3, audio WAV o vídeo MP4. Lo descargado va a `Documentos\AudioMasterTool\Descargas` y se puede abrir
+- **Desde una página web**: pega la dirección de la página y elige audio MP3, audio WAV o vídeo MP4. Lo descargado va a `Documentos\AudioMasterTool\Descargas` y se puede abrir
   directamente en Práctica o en el Separador.
 - Usa **yt-dlp** (dominio público), que no viene con el programa: el botón *Instalar yt-dlp* lo baja de sus versiones
   publicadas en GitHub comprobando su huella SHA-256 (`SHA2-256SUMS`) y lo guarda en `%APPDATA%\AudioMasterTool\Herramientas`.
@@ -423,7 +423,7 @@ con cifras luminosas tipo nixie y pilotos de colores.
 - **Desde un vídeo de tu equipo**: elige o arrastra el vídeo y se saca su audio a MP3 (320 kbps) o WAV (24 bits),
   sin tocar el original. (El conversor también lo hace, por lotes y a más formatos.)
 - **Aviso legal**: descarga solo contenido tuyo, con licencia libre o con permiso de su autor. Las condiciones de
-  YouTube y de otras webs prohíben descargar sin un botón de descarga autorizado; el uso que hagas es responsabilidad tuya.
+  muchas webs prohíben descargar sin un botón de descarga autorizado; el uso que hagas es responsabilidad tuya.
 
 ## Partituras
 

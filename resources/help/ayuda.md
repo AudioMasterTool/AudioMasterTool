@@ -414,13 +414,13 @@ Separa una canción en **batería**, **bajo**, **otros** (guitarras, teclados…
 
 # Descargas
 ## Desde una página web
-- Pega la dirección (YouTube, Vimeo, SoundCloud, Bandcamp y muchas más) y elige **audio MP3**, **audio WAV** o **vídeo MP4**.
+- Pega la dirección de la página y elige **audio MP3**, **audio WAV** o **vídeo MP4**.
 - La primera vez hay que instalar **yt-dlp** con su botón (se descarga de su página oficial y se comprueba). Si una web deja de funcionar, pulsa **Actualizar yt-dlp**: las webs cambian a menudo.
 - Lo descargado va a *Documentos\AudioMasterTool\Descargas* y aparece en la lista, desde donde se abre en **Práctica** o en **Separar pistas**.
 ## Desde un vídeo de tu equipo
 Elige o arrastra un vídeo y se saca su audio a MP3 o WAV sin tocar el original.
 ## Aviso legal
-Descarga solo contenido tuyo, con licencia libre o con permiso de su autor. Las condiciones de YouTube y de otras webs prohíben descargar sin un botón de descarga autorizado; el uso que hagas es responsabilidad tuya.
+Descarga solo contenido tuyo, con licencia libre o con permiso de su autor. Las condiciones de muchas webs prohíben descargar sin un botón de descarga autorizado; el uso que hagas es responsabilidad tuya.
 
 # Conversor
 Convierte muchos archivos de audio o vídeo a la vez.
@@ -600,11 +600,17 @@ Las soluciones a lo que más suele fallar. Si no se arregla, mira también el te
 - Pulsa **Actualizar yt-dlp** y vuelve a probar. Comprueba que la dirección está completa y empieza por https://.
 ## El conversor o la práctica no abren un archivo
 - Algunos formatos (M4A, vídeos…) necesitan FFmpeg, que va junto al programa en la carpeta *ffmpeg*. Si falta, el conversor permite indicar dónde está.
+## Informar de un error
+- En **Acerca de → Informar de un error** cuentas qué ha pasado y envías el informe por **correo** (se abre tu programa de correo y el informe completo queda en *Documentos\AudioMasterTool\Informes* para adjuntarlo) o como **issue de GitHub** (pública, necesita cuenta).
+- Si el programa se cierra de forma inesperada, al volver a abrirlo te ofrece enviar el informe de esa sesión. Con **Ahora no** lo puedes enviar más tarde desde *Acerca de*; con **No enviar** se descarta.
+- Antes de enviar ves exactamente qué va: versión, sistema, idioma, tu descripción y el registro del programa (páginas abiertas, dispositivo de audio, avisos de error). Las rutas de tu carpeta personal, tu nombre de usuario y el del equipo se quitan.
+- Los datos del equipo (procesador, núcleos, memoria, pantalla y tarjeta de sonido) solo van si marcas **Incluir los datos del equipo**. Nada se envía sin que lo envíes tú.
+- Los registros están en *%APPDATA%\AudioMasterTool\Registros* (los cinco últimos cierres inesperados y las dos últimas sesiones).
 
 # Dónde se guarda todo
 Tus archivos y los del programa van en dos carpetas distintas, así que actualizar o reinstalar no borra tu trabajo.
 - **Documentos\AudioMasterTool**: proyectos del estudio, partituras, ritmos, presets de pedalera, exportaciones, separaciones, descargas, biblioteca y plugins descargados.
-- **%APPDATA%\AudioMasterTool**: los ajustes del programa, el modelo del separador, yt-dlp y las actualizaciones descargadas.
+- **%APPDATA%\AudioMasterTool**: los ajustes del programa, el modelo del separador, yt-dlp, las actualizaciones descargadas y los registros para los informes de errores (*Registros*).
 - Para volver a la configuración inicial basta con borrar el archivo de ajustes *AudioMasterTool.settings* de esa carpeta.
 
 # Licencias

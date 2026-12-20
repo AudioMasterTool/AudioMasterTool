@@ -10,6 +10,8 @@
 #include "ui/EffectHelp.h"
 #include "ui/Translations.h"
 #include "i18n/LanguageSetup.h"
+#include "support/AppLog.h"
+#include "support/ErrorReportDialog.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -91,6 +93,12 @@ namespace amt
                 ui::installSpanishTranslations();   // textos propios de JUCE (en inglés de serie)
             juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
 
+            // Registro para los informes de errores (no en las ejecuciones de capturas y exportación)
+            toolRun = args.contains ("--snapshot") || args.contains ("--export-pedals") || args.contains ("--export-icons");
+            if (! toolRun)
+                support::AppLog::start (settings.getFile().getParentDirectory(), getApplicationVersion(),
+                                        i18n::isEnglish() ? "en" : "es");
+
             const auto savedAudioState = settings.getXmlValue ("audioDeviceState");
 
             engine = std::make_unique<AudioEngine>();
@@ -102,6 +110,8 @@ namespace amt
             mainWindow = std::make_unique<MainWindow> (getApplicationName(), *engine, *devices, *libraryManager, settings, audioError);
 
             if (audioError.isNotEmpty())
+                support::AppLog::write ("No se pudo abrir el dispositivo de audio: " + audioError);
+            if (audioError.isNotEmpty())
                 juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
                                                         "Audio",
                                                         ui::utf8 ("No se pudo abrir el dispositivo de audio:\n\n")
@@ -109,6 +119,14 @@ namespace amt
                                                             + ui::utf8 ("\n\nElige otro en \"Ajustes\"."));
 
             handleSnapshotArgument();
+
+            // La sesión anterior se cerró de forma inesperada: se ofrece enviar el informe
+            if (! toolRun && support::AppLog::previous().unexpectedClose)
+                juce::Timer::callAfterDelay (1500, [this]
+                {
+                    if (engine != nullptr && mainWindow != nullptr)
+                        support::ErrorReportDialog::show (*engine, true);
+                });
         }
 
         void shutdown() override
@@ -124,9 +142,17 @@ namespace amt
             properties.saveIfNeeded();
             juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
             juce::LocalisedStrings::setCurrentMappings (nullptr);
+            if (! toolRun)
+                support::AppLog::stop();
             if (restartRequested())
                 juce::File::getSpecialLocation (juce::File::currentExecutableFile).startAsProcess (restartedArgument);
             runningLock = nullptr;
+        }
+
+        void unhandledException (const std::exception* e, const juce::String& sourceFilename, int lineNumber) override
+        {
+            support::AppLog::writeCrash (juce::String::fromUTF8 ("Excepción sin capturar: ") + juce::String (e != nullptr ? e->what() : "desconocida")
+                                         + " (" + juce::File (sourceFilename).getFileName() + ":" + juce::String (lineNumber) + ")");
         }
 
         void systemRequestedQuit() override
@@ -269,6 +295,7 @@ namespace amt
         }
 
         std::unique_ptr<juce::InterProcessLock> runningLock;
+        bool toolRun = false;            // --snapshot, --export-pedals o --export-icons: sin registro de sesión
         ui::AmtLookAndFeel lookAndFeel;
         juce::ApplicationProperties properties;
         std::unique_ptr<AudioEngine> engine;

@@ -95,6 +95,12 @@ namespace amt::ui
 
         juce::Typeface::Ptr getTypefaceForFont (const juce::Font&) override;
 
+        /** Igual que el de JUCE, pero los avisos de error quedan en el registro (informes de errores). */
+        juce::AlertWindow* createAlertWindow (const juce::String& title, const juce::String& message,
+                                              const juce::String& button1, const juce::String& button2, const juce::String& button3,
+                                              juce::MessageBoxIconType iconType, int numButtons,
+                                              juce::Component* associatedComponent) override;
+
         // Botones
         void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour& backgroundColour,
                                    bool isMouseOverButton, bool isButtonDown) override;

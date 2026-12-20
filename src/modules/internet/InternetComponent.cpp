@@ -86,7 +86,7 @@ namespace amt::modules
         legalLabel.setColour (juce::Label::textColourId, ui::Colours::warning);
         legalLabel.setJustificationType (juce::Justification::topLeft);
         legalLabel.setText (u ("Descarga solo lo que tengas derecho a descargar: contenido tuyo, con licencia libre o con permiso "
-                               "del autor. Las condiciones de YouTube y de otras webs prohíben descargar sin un botón de descarga "
+                               "del autor. Las condiciones de muchas webs prohíben descargar sin un botón de descarga "
                                "autorizado; la responsabilidad del uso es tuya."), juce::dontSendNotification);
         localLabel.setText (u ("Elige o arrastra aquí un vídeo (MP4, MKV, MOV, AVI, WebM...). El vídeo original no se toca."),
                             juce::dontSendNotification);
