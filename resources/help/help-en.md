@@ -94,7 +94,7 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 ## Tracks
 - Each track records an **audio input** (microphone, guitar…; mono or a stereo pair), the **virtual instrument** (as audio), the **drum machine** or **MIDI** (notes you edit in the piano roll).
 - Buttons on each track: **red dot** = arm for recording; **headphones** = monitor what comes in (with the effects); **M** = mute; **S** = solo; **FX** = open its pedalboard.
-- Volume and pan with their knobs.
+- Volume and pan with their knobs. The **pan law** is chosen in **Latency** (the project menu): *constant power with 0 dB at the centre* (used by new projects: a mono source sounds equally loud in any position), *constant power with -3 dB at the centre* or *balance* (used by projects from earlier versions, which keep sounding the same).
 ## Recording
 - Arm the tracks you want to record and press the round button (or the **R** key). It records over what is already there: the new take covers the previous one only where you recorded.
 - **Count-in**: when recording, 1 or 2 bars of metronome before it starts (even if the metronome is off). There is no count-in when playing.
@@ -102,10 +102,12 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - **It always records dry** (without effects): you can change the effects afterwards as many times as you like.
 - When you **record over** a take, the new one comes in and out with a short crossfade (10 ms), without clicks. Starting, stopping, jumping to another point and the loop going round also get a very short fade.
 - If the disk cannot keep up, the lost piece is left silent but the take does not slip out of place.
+- While you record, each take's file is brought up to date every second. If the program closes suddenly (a power cut, a crash), when you open the project again the takes are **recovered** by themselves on their track and in place, with everything recorded up to a second before.
+- If the audio interface is unplugged or you change its settings while recording, recording stops by itself and what was recorded up to then is saved.
 ## Latency
 - The sound card's delay is compensated automatically. If a take ends up early or late against the rest, adjust it in **Latency**.
 - **Latency → Measure the latency automatically** works it out for you: connect an output to an input with a cable (or put the microphone in front of the speaker) and three short bursts play; the studio measures how long they take to come back and suggests the adjustment.
-- In the same menu you choose the format of new takes: **WAV 24-bit** or **WAV 32-bit float**, which never clips in the file (it takes a third more space).
+- In the same menu you choose the format of new takes: **WAV 32-bit float** (used by new projects: it never clips in the file even if the signal goes over 0 dB) or **WAV 24-bit** (a quarter smaller).
 - Some effects need a little time to work (auto-tune, the harmonizer and some plugins). When playing back what you recorded, the studio compensates by itself and everything sounds in place. When monitoring live while recording you notice that small delay (about 30-40 ms with auto-tune); if it bothers you, remove the pedal while recording and put it back afterwards.
 ## Takes
 - Drag them to move them (they snap to the beat; with **Shift** they move freely). **Delete** removes the selected one.
@@ -161,6 +163,7 @@ Double-click a MIDI take (or right-click → *Edit notes*). On the left, the key
 - While playing, the display shows the **loudness** in LUFS (over the last 3 seconds and the average since you pressed play) and the peak. Music platforms turn down songs louder than about -14 LUFS.
 ## Export
 - Mixes everything down to 24-bit **WAV**, **FLAC** or 320 kbps **MP3** in *Documents\AudioMasterTool\Exportaciones*.
+- **Separate tracks (stems)**: every track that plays (not muted ones) to its own 32-bit WAV, in a new folder in *Exportaciones*. They all start at 0 and have the same length, so they line up in any other program. *Without the master* they keep their pedals, volume and pan; *with the master*, they also go through the master pedalboard and volume. Solos are ignored.
 - In the export menu, **File volume**: *As it is*, or adjusted to **-14 LUFS** (Spotify, YouTube), **-16 LUFS** (Apple Music, podcasts) or **-23 LUFS** (TV and radio). The program measures the mix, adjusts the volume and limits the peaks to -1 dB; when it finishes it tells you the loudness it reached.
 ## Keys
 - **Space**: play or stop. **R**: record or stop. **Home**: go to the start. **Del**: delete the selected take. **S**: split. **L**: loop. **Ctrl+Z / Ctrl+Y**: undo and redo.

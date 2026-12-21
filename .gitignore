@@ -22,3 +22,9 @@ dist/
 # Paquetes NuGet descargados a mano (CMake los baja solo)
 *.nupkg
 docs/fuente/_folleto.html
+
+# Python
+__pycache__/
+
+# Clave privada de firma de las actualizaciones (va en el secreto de GitHub, nunca en el repositorio)
+clave-actualizaciones-PRIVADA.txt

@@ -2289,6 +2289,12 @@ namespace amt::modules
         m.addSectionHeader (u ("Formato de las tomas nuevas"));
         m.addItem (101, u ("WAV 24 bits"), true, ! studio.isRecordFloat());
         m.addItem (102, u ("WAV 32 bits coma flotante (nunca recorta en el archivo)"), true, studio.isRecordFloat());
+        m.addSeparator();
+        m.addSectionHeader (u ("Panorama de las pistas (ley de panorama del proyecto)"));
+        const auto law = studio.getPanLaw();
+        m.addItem (201, u ("Potencia constante, 0 dB en el centro (recomendado)"), true, law == studio::PanLaw::constantPowerCentre);
+        m.addItem (202, u ("Potencia constante, -3 dB en el centro"), true, law == studio::PanLaw::constantPower);
+        m.addItem (203, u ("Balance (como en las versiones anteriores)"), true, law == studio::PanLaw::balance);
 
         std::weak_ptr<bool> weak = alive;
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&latencyButton), [this, weak, offsets] (int r)
@@ -2304,6 +2310,13 @@ namespace amt::modules
             {
                 studio.setRecordFloat (r == 102);
                 studio.markDirty();
+                return;
+            }
+            if (r >= 201 && r <= 203)
+            {
+                studio.setPanLaw (r == 201 ? studio::PanLaw::constantPowerCentre
+                                : r == 202 ? studio::PanLaw::constantPower : studio::PanLaw::balance);
+                updateControls();
                 return;
             }
             studio.setLatencyOffsetMs (offsets[r - 1]);
@@ -2786,12 +2799,88 @@ namespace amt::modules
         };
     }
 
+    namespace
+    {
+        class StemsJob final : public juce::ThreadWithProgressWindow
+        {
+        public:
+            StemsJob (studio::StudioEngine& s, juce::File f, bool master, std::function<void (juce::String, juce::Array<juce::File>)> done)
+                : juce::ThreadWithProgressWindow (juce::String::fromUTF8 (amt::i18n::tr ("Exportando las pistas por separado...")), true, true),
+                  studio (s), folder (std::move (f)), throughMaster (master), onDone (std::move (done)) {}
+
+            void run() override
+            {
+                result = studio.exportStems (folder, [this] (double p)
+                {
+                    setProgress (p);
+                    return ! threadShouldExit();
+                }, throughMaster, &files);
+            }
+
+            void threadComplete (bool userPressedCancel) override
+            {
+                if (userPressedCancel && result.isEmpty())
+                    result = juce::String::fromUTF8 (amt::i18n::tr ("Exportación cancelada."));
+                if (onDone)
+                    onDone (result, files);
+                delete this;
+            }
+
+        private:
+            studio::StudioEngine& studio;
+            juce::File folder;
+            bool throughMaster;
+            std::function<void (juce::String, juce::Array<juce::File>)> onDone;
+            juce::String result;
+            juce::Array<juce::File> files;
+        };
+    }
+
+    void StudioComponent::exportStems (bool throughMaster)
+    {
+        if (! studio.hasProject() || exporting)
+            return;
+        const auto base = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+                              .getChildFile ("AudioMasterTool").getChildFile ("Exportaciones");
+        const auto folder = base.getChildFile (juce::File::createLegalFileName (studio.getProjectName()) + u (" (pistas)")).getNonexistentSibling (true);
+        if (! folder.createDirectory())
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, u ("Exportar"),
+                                                    u ("No se puede crear la carpeta ") + folder.getFullPathName());
+            return;
+        }
+
+        exporting = true;
+        updateControls();
+        std::weak_ptr<bool> weak = alive;
+        auto* job = new StemsJob (studio, folder, throughMaster, [this, weak, folder] (juce::String error, juce::Array<juce::File> files)
+        {
+            if (weak.lock() == nullptr)
+                return;
+            exporting = false;
+            updateControls();
+            if (error.isNotEmpty())
+            {
+                if (folder.isDirectory() && folder.getNumberOfChildFiles (juce::File::findFilesAndDirectories) == 0)
+                    folder.deleteFile();
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, u ("Exportar"), error);
+                return;
+            }
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, u ("Exportar"),
+                u ("Pistas guardadas (") + juce::String (files.size()) + u (" archivos WAV, todos empiezan en el 0 y duran lo mismo) en:\n")
+                    + folder.getFullPathName());
+            folder.revealToUser();
+        });
+        job->launchThread();
+    }
+
     void StudioComponent::exportMix()
     {
         if (! studio.hasProject() || exporting)
             return;
         if (studio.isPlaying() || studio.isRecording())
             studio.stop();
+        studio.completeRecording (true);     // la última grabación entra en la mezcla
         if (studio.getProjectLength() <= 0)
         {
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, u ("Exportar"),
@@ -2813,6 +2902,9 @@ namespace amt::modules
         m.addItem (1, u ("WAV 24 bits (sin pérdida)"));
         m.addItem (2, u ("FLAC (sin pérdida, ocupa menos)"));
         m.addItem (3, u ("MP3 320 kbps (para compartir)"));
+        m.addSectionHeader (u ("Pistas por separado (stems)"));
+        m.addItem (4, u ("Cada pista en su WAV (32 bits, sin el máster)"));
+        m.addItem (5, u ("Cada pista en su WAV (32 bits, con los pedales y el volumen del máster)"));
         m.addSectionHeader (u ("Volumen del archivo (elige antes del formato)"));
         for (int i = 0; i < 4; ++i)
             m.addItem (10 + i, u (targets[i].second), true, std::abs (target - targets[i].first) < 0.01);
@@ -2826,6 +2918,11 @@ namespace amt::modules
             {
                 settings.setValue ("studio.exportLufs", targets[r - 10].first);
                 exportMix();   // vuelve a mostrar el menú con la elección marcada
+                return;
+            }
+            if (r == 4 || r == 5)
+            {
+                exportStems (r == 5);
                 return;
             }
 

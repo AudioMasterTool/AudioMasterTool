@@ -5,7 +5,7 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 21-12-2026 (v0.27.0).
+Última revisión: 21-12-2026 (v0.28.0).
 
 ## Sin probar en un equipo real
 
@@ -72,8 +72,9 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
   y cambiando su volumen (lecciones 6.1 y 6.9 del curso).
 - No hay **envíos a buses** (una reverb para varias pistas) ni pistas de grupo. Se suple con la misma configuración en
   cada pista o exportando grupos (lección 6.10).
-- No hay **exportación de pistas por separado (stems)** en un solo paso: se hace con el solo de cada grupo.
-- El **panorama** es de balance: con fuentes mono, a un lado suena unos 3 dB más bajo que en el centro.
+- La exportación de **pistas por separado (stems)** saca una pista por archivo: no agrupa varias pistas en un mismo stem.
+- Todo el audio de un proyecto está en memoria (cada minuto estéreo ocupa unos 23 MB): proyectos con muchas pistas largas necesitan mucha RAM.
+- Una toma de una grabación cortada se recupera con lo grabado hasta un segundo antes del cierre.
 - Un solo tempo y un solo compás por proyecto (sin cambios a mitad de canción).
 - El **metrónomo** sale por las mismas salidas que la mezcla; no hay salida de clic aparte para directos.
 - Deshacer cubre las tomas y pistas, no los mandos ni los pedales.

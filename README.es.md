@@ -66,7 +66,7 @@ Usa el trabajo de muchas personas y proyectos libres: JUCE, sfizz, TinySoundFont
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, las tipografías Chakra Petch, Cinzel Decorative, Share Tech Mono y Bravura,
 y los autores de los instrumentos de la biblioteca. La lista completa, con autores y licencias, está en [`CREDITOS.md`](CREDITOS.md).
 
-## Estado actual — v0.27.0
+## Estado actual — v0.28.0
 
 | Módulo | Estado |
 |---|---|
@@ -90,7 +90,7 @@ y los autores de los instrumentos de la biblioteca. La lista completa, con autor
 | Dispositivos: teclados y controladores MIDI por USB o Bluetooth (se detectan al enchufarlos y se activan solos), avisos de conexión, medidor por cada entrada de audio, recuperación automática de la interfaz elegida | ✅ |
 | Afinador: elección de la entrada de audio donde está el instrumento | ✅ |
 | Estudio: pistas MIDI con su propio instrumento (incluido, SFZ, SoundFont o VST3), grabación de notas desde el teclado MIDI (con pedal de sostenido y compensación de latencia), piano roll (añadir, mover, alargar, fuerza, cuantizar al 100/50 %, transponer, copiar y duplicar), importar y exportar .mid, baterías por el canal 10 con nombres General MIDI | ✅ |
-| Estudio multipista: grabación por capas desde cualquier entrada o el instrumento virtual, metrónomo que no se graba, cuenta previa, compensación de latencia (con medida automática), tomas en WAV de 24 o 32 bits coma flotante, fundidos cruzados al grabar encima y sin chasquidos al arrancar, parar, saltar o en el bucle, importación de audio con conversión de frecuencia sin aliasing, recortar, dividir, fundidos, comping, bucle, deshacer, máster con medidor LUFS, exportación a WAV / FLAC / MP3 normalizada | ✅ |
+| Estudio multipista: grabación por capas desde cualquier entrada o el instrumento virtual, metrónomo que no se graba, cuenta previa, compensación de latencia (con medida automática), tomas en WAV de 32 bits coma flotante (o 24) que se recuperan solas si el programa se cierra grabando, fundidos cruzados al grabar encima y sin chasquidos al arrancar, parar, saltar o en el bucle, importación de audio con conversión de frecuencia sin aliasing, recortar, dividir, fundidos, comping, bucle, deshacer, ley de panorama a elegir, máster con medidor LUFS, exportación a WAV / FLAC / MP3 normalizada y de cada pista por separado (stems) | ✅ |
 | Edición en el estudio: seleccionar tramos en una o varias pistas, copiar, cortar, pegar (encadenado), duplicar, borrar, quitar tiempo, insertar silencio, mover tomas entre pistas, normalizar y dar la vuelta a una toma, rejilla (compás, tiempo, 1/2, 1/4 o libre), barra de edición, menú contextual y atajos (Ctrl+C/X/V/D/A, Supr, Esc) | ✅ |
 | Pedalera por pista y de máster: 22 efectos (puerta, compresor, limitador, overdrive, distorsión, fuzz, amplificador con pantalla, ecualizador, EQ paramétrico de estudio con curva y espectro, wah, chorus, flanger, phaser, trémolo, delay, reverb, afinador automático, armonizador, de-esser, doblador, modulador en anillo y lo-fi), plugins VST3 de efecto, presets | ✅ |
 | Voz: afinación automática (de natural a efecto Cher / robot) y a mano nota a nota, armonizador, de-esser y doblador; 35 presets de voz en cinco apartados y asistente «Voz fácil» en tres pasos con detección de la tonalidad de la toma | ✅ |
@@ -100,7 +100,7 @@ y los autores de los instrumentos de la biblioteca. La lista completa, con autor
 | Ayuda: guía detallada con buscador y ayuda de lo que hay bajo el ratón manteniendo Alt (F1 la deja fija) | ✅ |
 | Aprender: curso de autoproducción de 53 lecciones en 10 bloques, cada una con un apartado plegable «Para saber más» (fundamentos, estudio en casa, componer, grabar, editar, mezclar, masterizar, publicar...), buscador, progreso guardado y prácticas con un botón que abre la herramienta o el tema de la ayuda | ✅ |
 | Biblioteca descargable: 43 instrumentos y plugins gratuitos verificados, con su licencia marcada, y buscador de bibliotecas SFZ y SoundFont en GitHub | ✅ |
-| Actualizaciones desde las versiones publicadas en GitHub, comprobadas con SHA-256, descargadas en segundo plano e instaladas solas al cerrar el programa, con vuelta atrás si fallan | ✅ |
+| Actualizaciones desde las versiones publicadas en GitHub, comprobadas con SHA-256 y con firma Ed25519 (cuando el repositorio tiene clave), descargadas en segundo plano e instaladas solas al cerrar el programa, con vuelta atrás si fallan | ✅ |
 | Informes de errores: registro que sobrevive a un cierre inesperado; al volver a abrir se ofrece enviarlo por correo o como issue de GitHub, con vista previa, sin datos personales y con los datos del equipo solo si se marcan | ✅ |
 | Protección de salida: nada pasa de 0 dBFS ni sale un valor roto (NaN) hacia los altavoces; aviso de saturación y de cortes de audio en la barra de estado | ✅ |
 | Manual: HTML interactivo (cada herramienta en detalle, referencia de los 22 pedales con sus mandos, rangos y valores, los 50 presets, recetas de uso y el curso completo) y folleto PDF de 10 páginas (`docs/`), generados desde la ayuda, el curso y el catálogo de pedales del programa | ✅ |
