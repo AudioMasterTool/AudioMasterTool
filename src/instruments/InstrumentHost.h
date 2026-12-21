@@ -2,7 +2,9 @@
 
 #include "instruments/Instrument.h"
 
+#include <array>
 #include <atomic>
+#include <cstdint>
 #include <memory>
 
 namespace amt::instruments
@@ -14,6 +16,12 @@ namespace amt::instruments
         el hilo de audio: se publica el nuevo puntero y se espera (como mucho un
         bloque de audio) a que el hilo de audio deje de usar el anterior antes de
         destruirlo.
+
+        Lleva la cuenta de las notas encendidas (por canal) para que ninguna se quede
+        colgada: una nota que se vuelve a encender sin haberse apagado se apaga antes
+        (algunos motores, como TinySoundFont, apilan voces y solo apagan la primera),
+        y el pánico apaga una a una las que sigan encendidas además de cortar el sonido
+        (los plugins que ignoran los mensajes de «todo apagado» también se callan).
     */
     class InstrumentHost
     {
@@ -21,7 +29,7 @@ namespace amt::instruments
         InstrumentHost();
         ~InstrumentHost();
 
-        /** El dispositivo de audio va a arrancar (no se está procesando). */
+        /** El dispositivo de audio va a arrancar (no se está procesando). Corta lo que sonara. */
         void prepare (double sampleRate, int maxBlockSize);
 
         /** Sustituye el instrumento (hilo de interfaz). Devuelve el anterior ya fuera de uso, o nullptr. */
@@ -39,13 +47,21 @@ namespace amt::instruments
         void  setGain (float linearGain) noexcept { gain.store (linearGain); }
         float getGain() const noexcept            { return gain.load(); }
 
-        /** Corta todas las notas (se aplica en el siguiente bloque). */
+        /** Corta todas las notas y suelta el pedal (se aplica en el siguiente bloque). */
         void panic() noexcept { panicRequested.store (true); }
 
         /** Pico de salida desde la última lectura (hilo de interfaz). */
         float consumeOutputPeak() noexcept { return outputPeak.exchange (0.0f); }
 
+        /** Notas encendidas ahora mismo según el seguimiento (para las pruebas; hilo de audio o audio parado). */
+        int countHeldNotes() const noexcept;
+
     private:
+        /** Copia el MIDI del bloque a 'filtered' con las correcciones de notas (hilo de audio). */
+        void filterMidi (const juce::MidiBuffer& midi, bool addPanic) noexcept;
+        void addMessage (std::uint8_t status, std::uint8_t data1, std::uint8_t data2, int sample) noexcept;
+        void resetTracking() noexcept;
+
         std::unique_ptr<Instrument> owned;              // propiedad (hilo de interfaz)
         std::atomic<Instrument*> active { nullptr };    // lo que ve el hilo de audio
         std::atomic<bool> audioBusy { false };
@@ -60,7 +76,15 @@ namespace amt::instruments
 
         std::atomic<float> gain { 0.8f };
         std::atomic<bool>  panicRequested { false };
+        std::atomic<bool>  trackingResetRequested { false };
         std::atomic<float> outputPeak { 0.0f };
         float smoothedGain = 0.8f;
+
+        // Solo hilo de audio
+        juce::MidiBuffer filtered;                      // reservado en el constructor
+        std::array<std::array<bool, 128>, 16> held {};  // [canal][nota] encendidas
+        std::array<bool, 16> sustain {};                // pedal pisado por canal
+        int heldCount = 0;
+        Instrument* lastInstrument = nullptr;
     };
 }

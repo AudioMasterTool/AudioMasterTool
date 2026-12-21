@@ -68,6 +68,19 @@ namespace amt::modules
     public:
         explicit Canvas (PianoRoll& o) : owner (o) { setWantsKeyboardFocus (false); }
 
+        // Si el piano roll se cierra o se oculta con el botón del ratón pulsado, la nota de
+        // prueba se apaga (el soltar del ratón ya no llegaría).
+        ~Canvas() override { releasePreview(); }
+
+        void visibilityChanged() override
+        {
+            if (! isShowing())
+            {
+                releasePreview();
+                mode = Mode::none;
+            }
+        }
+
         double viewStart = 0.0;          // segundos del proyecto
         double pxPerSecond = 120.0;
         float rowHeight = 12.0f;
@@ -534,16 +547,13 @@ namespace amt::modules
         void mouseUp (const juce::MouseEvent&) override
         {
             const auto finished = mode;
+            releasePreview();
             mode = Mode::none;
             if (finished == Mode::keys)
             {
-                owner.studio.playTrackNote (owner.track, heldKey, 0);
-                heldKey = -1;
                 repaint();
                 return;
             }
-            if (finished == Mode::move || finished == Mode::resize)
-                owner.studio.playTrackNote (owner.track, lastPreviewPitch, 0);
             if (finished == Mode::resize && anchor >= 0 && anchor < static_cast<int> (owner.notes.size()))
                 lastLength = owner.notes[static_cast<size_t> (anchor)].note.length;
             if (changed && description.isNotEmpty())
@@ -606,6 +616,17 @@ namespace amt::modules
 
     private:
         enum class Mode { none, keys, velocity, rubberBand, move, resize };
+
+        /** Apaga la nota que suena mientras se pulsa (tecla del piano roll o nota que se arrastra o se dibuja). */
+        void releasePreview()
+        {
+            if (mode == Mode::keys && heldKey >= 0)
+                owner.studio.playTrackNote (owner.track, heldKey, 0);
+            else if ((mode == Mode::move || mode == Mode::resize) && lastPreviewPitch >= 0)
+                owner.studio.playTrackNote (owner.track, lastPreviewPitch, 0);
+            heldKey = -1;
+            lastPreviewPitch = -1;
+        }
 
         void velocityDrag (juce::Point<float> p)
         {

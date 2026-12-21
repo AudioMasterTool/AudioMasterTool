@@ -57,6 +57,12 @@ namespace amt::studio
         juce::MidiBuffer buffer;
         std::array<bool, 128> sounding {};             // notas de las tomas encendidas
         std::int64_t expectedPosition = -1;
+        // Notas del teclado (pista armada) que han llegado al instrumento y aún no se han soltado:
+        // su apagado pasa aunque la pista ya no esté armada, escuchando o grabando.
+        std::array<bool, 128> liveHeld {};
+        int liveHeldCount = 0;
+        bool liveSustain = false;
+        void resetLive() noexcept { liveHeld.fill (false); liveHeldCount = 0; liveSustain = false; }
     };
 
     /** Controles de una pista que se cambian sin reconstruir nada (atómicos). */
@@ -566,6 +572,7 @@ namespace amt::studio
         std::vector<float> clickAccent, clickBeat;
         const std::vector<float>* clickVoice = nullptr;
         int clickVoicePos = 0;
+        bool countingIn = false;               // compases de cuenta previa antes de grabar (hilo de audio)
 
         // Búferes de trabajo (reservados en el constructor)
         juce::AudioBuffer<float> trackBuffer { 2, maxChunk };

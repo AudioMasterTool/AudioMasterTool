@@ -158,6 +158,7 @@ namespace amt::studio
                 meterReset.store (true);
                 position.store (commandPosition.load());
                 recordingActive = commandRecord.load();
+                countingIn = recordingActive && position.load() < recordStartPos.load();
                 clickVoice = nullptr;
                 playing.store (true);
                 break;
@@ -165,10 +166,12 @@ namespace amt::studio
                 playing.store (false);
                 position.store (commandPosition.load());
                 recordingActive = false;
+                countingIn = false;
                 clickVoice = nullptr;
                 break;
             case Command::locate:
                 position.store (commandPosition.load());
+                countingIn = false;
                 break;
             case Command::none:
                 break;
@@ -458,7 +461,7 @@ namespace amt::studio
         auto it = std::lower_bound (ev.begin(), ev.end(), readPos, [] (const ScheduledMidi& e, std::int64_t p) { return e.position < p; });
         for (; it != ev.end() && it->position < readPos + n; ++it)
         {
-            const bool on = (it->status & 0xf0) == 0x90;
+            const bool on = (it->status & 0xf0) == 0x90 && it->data2 > 0;
             const std::uint8_t bytes[3] = { static_cast<std::uint8_t> ((it->status & 0xf0) | channel), it->data1, it->data2 };
             buffer.addEvent (bytes, 3, destOffset + static_cast<int> (it->position - readPos));
             mi.sounding[it->data1 & 0x7f] = on;
@@ -510,17 +513,53 @@ namespace amt::studio
 
         if (! forExport)
         {
-            // Teclados (armada): suena si se escucha la entrada y se graba si toca
-            if (live.midi != nullptr && t.controls->armed.load())
+            // Teclados (armada): suena si se escucha la entrada y se graba si toca. Lo que ya
+            // sonaba se puede soltar siempre: si la pista se desarma, deja de escuchar o termina
+            // de grabar con una tecla o el pedal pisados, su apagado llega igual al instrumento.
+            const bool armed = t.controls->armed.load();
+            const bool audible = armed && (t.controls->monitor.load() || take != nullptr);
+            if (live.midi != nullptr && (armed || mi.liveHeldCount > 0 || mi.liveSustain))
                 for (const auto meta : *live.midi)
                 {
                     const auto* d = meta.data;
                     if (meta.numBytes < 1)
                         continue;
                     const std::uint8_t d1 = meta.numBytes > 1 ? d[1] : 0, d2 = meta.numBytes > 2 ? d[2] : 0;
-                    if (t.controls->monitor.load() || take != nullptr)
+                    const auto type = static_cast<std::uint8_t> (d[0] & 0xf0);
+                    const bool noteOn = type == 0x90 && d2 > 0;
+                    const bool noteOff = type == 0x80 || (type == 0x90 && d2 == 0);
+                    const bool pedal = type == 0xb0 && d1 == 64;
+                    const bool everythingOff = type == 0xb0 && (d1 == 120 || d1 == 123);
+                    auto& held = mi.liveHeld[static_cast<size_t> (d1 & 0x7f)];
+
+                    bool pass = audible;
+                    if (! pass)
+                        pass = (noteOff && held) || (pedal && d2 < 64 && mi.liveSustain) || everythingOff;
+
+                    if (pass)
+                    {
                         addMessage (d[0], d1, d2, std::clamp (meta.samplePosition, 0, n - 1));
-                    if (take != nullptr)
+                        if (noteOn && ! held)
+                        {
+                            held = true;
+                            ++mi.liveHeldCount;
+                        }
+                        else if (noteOff && held)
+                        {
+                            held = false;
+                            --mi.liveHeldCount;
+                        }
+                        else if (pedal)
+                        {
+                            mi.liveSustain = d2 >= 64;
+                        }
+                        else if (everythingOff)
+                        {
+                            mi.liveHeld.fill (false);
+                            mi.liveHeldCount = 0;
+                        }
+                    }
+                    if (take != nullptr && armed)
                     {
                         const auto index = take->midiCount.load (std::memory_order_relaxed);
                         if (index < take->midiMessages.size())
@@ -554,14 +593,22 @@ namespace amt::studio
         if (sr <= 0.0 || clickAccent.empty())
             return;
 
+        // Con el metrónomo apagado solo suenan los compases de cuenta previa antes de grabar
+        // (no al reproducir, ni al volver atrás o dar la vuelta a un bucle).
         const bool always = clickEnabled.load();
-        const auto countInEnd = recordingActive ? recordStartPos.load() : playStart.load();
+        const auto countInEnd = recordStartPos.load();
+        const bool countIn = countingIn && recordingActive;
+        if (countingIn && pos + n >= countInEnd)
+            countingIn = false;
+
+        if (! always && ! countIn && clickVoice == nullptr)
+            return;
 
         std::array<std::pair<int, bool>, 16> hits {};
         int numHits = 0;
         forEachBeat (pos, n, sr, tempo.load(), beatsPerBar.load(), [&] (int beatOffset, bool barStart)
         {
-            const bool inCountIn = pos + beatOffset < countInEnd;
+            const bool inCountIn = countIn && pos + beatOffset < countInEnd;
             if ((always || inCountIn) && numHits < static_cast<int> (hits.size()))
                 hits[static_cast<size_t> (numHits++)] = { beatOffset, barStart };
         });
@@ -2032,6 +2079,7 @@ namespace amt::studio
                         // El audio está parado: se puede tocar el estado del hilo de audio
                         t.midi->host.panic();
                         t.midi->sounding.fill (false);
+                        t.midi->resetLive();
                         t.midi->expectedPosition = -1;
                     }
                 }

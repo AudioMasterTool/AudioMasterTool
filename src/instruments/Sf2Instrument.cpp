@@ -91,7 +91,11 @@ namespace amt::instruments
             void allSoundOff() noexcept override
             {
                 for (int ch = 0; ch < midiChannels; ++ch)
+                {
+                    // Primero el pedal: si se quedó pisado, las notas siguientes no se soltarían nunca.
+                    tsf_channel_set_sustain (soundFont, ch, 0);
                     tsf_channel_sounds_off_all (soundFont, ch);
+                }
             }
 
             juce::StringArray programNames() const override { return names; }

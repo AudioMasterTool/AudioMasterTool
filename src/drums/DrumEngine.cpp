@@ -244,14 +244,16 @@ namespace amt::drums
     {
         if (source.load() == static_cast<int> (Source::instrument))
         {
+            // Solo suena si hay sitio para apagarla después (si no, se quedaría colgada)
+            if (numPendingOffs >= static_cast<int> (pendingOffs.size()))
+                return;
             const int note = juce::jlimit (0, 127, snap.notes[static_cast<size_t> (lane)]);
             midi.addEvent (juce::MidiMessage::noteOn (drumMidiChannel, note, static_cast<juce::uint8> (juce::jlimit (1, 127, velocity))), offset);
 
             const double sr = sampleRate.load();
             const int length = std::max (1, static_cast<int> (std::min (stepQuarters * spq * 0.9, 0.25 * sr)));
             const int off = offset + length;
-            if (numPendingOffs < static_cast<int> (pendingOffs.size()))
-                pendingOffs[static_cast<size_t> (numPendingOffs++)] = { note, off };
+            pendingOffs[static_cast<size_t> (numPendingOffs++)] = { note, off };
         }
         else
         {

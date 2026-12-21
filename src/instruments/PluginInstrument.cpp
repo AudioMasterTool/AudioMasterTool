@@ -1,6 +1,8 @@
 #include "instruments/Instrument.h"
 #include "i18n/I18n.h"
 
+#include <atomic>
+
 namespace amt::instruments
 {
     namespace
@@ -42,6 +44,17 @@ namespace amt::instruments
 
                 // processBlock puede modificar el MIDI (por ejemplo, arpegiadores): se le da una copia ya reservada.
                 midiCopy.clear();
+                if (silenceRequested.exchange (false))
+                {
+                    // Pánico: pedal suelto, todas las notas y todo el sonido apagados en los 16 canales,
+                    // antes que cualquier otro mensaje del bloque.
+                    for (int ch = 1; ch <= 16; ++ch)
+                    {
+                        midiCopy.addEvent (juce::MidiMessage::controllerEvent (ch, 64, 0), 0);
+                        midiCopy.addEvent (juce::MidiMessage::allNotesOff (ch), 0);
+                        midiCopy.addEvent (juce::MidiMessage::allSoundOff (ch), 0);
+                    }
+                }
                 midiCopy.addEvents (midi, 0, numSamples, 0);
                 plugin->processBlock (block, midiCopy);
 
@@ -55,6 +68,9 @@ namespace amt::instruments
                 out.copyFrom (0, 0, block, 0, 0, numSamples);
                 out.copyFrom (1, 0, block, outputs > 1 ? 1 : 0, 0, numSamples);
             }
+
+            /** Los plugins no tienen una llamada para callarse: se les manda el pánico por MIDI en el siguiente bloque. */
+            void allSoundOff() noexcept override { silenceRequested.store (true); }
 
             juce::StringArray programNames() const override
             {
@@ -93,6 +109,7 @@ namespace amt::instruments
             std::unique_ptr<juce::AudioPluginInstance> plugin;
             juce::AudioBuffer<float> buffer;
             juce::MidiBuffer midiCopy;
+            std::atomic<bool> silenceRequested { false };
         };
     }
 

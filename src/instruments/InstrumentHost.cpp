@@ -4,9 +4,23 @@
 
 namespace amt::instruments
 {
+    namespace
+    {
+        // Sitio para el MIDI de un bloque más el pánico completo (16 canales x 128 notas apagadas).
+        constexpr std::size_t filteredCapacity = 64 * 1024;
+
+        constexpr std::uint8_t noteOffStatus = 0x80;
+        constexpr std::uint8_t noteOnStatus  = 0x90;
+        constexpr std::uint8_t controlStatus = 0xb0;
+        constexpr std::uint8_t sustainPedal  = 64;
+        constexpr std::uint8_t allSoundOff   = 120;
+        constexpr std::uint8_t allNotesOff   = 123;
+    }
+
     InstrumentHost::InstrumentHost()
     {
         scratch.setSize (2, 512);
+        filtered.ensureSize (filteredCapacity);
     }
 
     InstrumentHost::~InstrumentHost()
@@ -28,6 +42,10 @@ namespace amt::instruments
 
         if (owned != nullptr)
             owned->prepare (sampleRate.load(), maxBlockSize);
+
+        // Al reiniciar el dispositivo se descartan los mensajes pendientes (también los de
+        // apagar): lo que sonara se corta para que no se quede colgado.
+        panicRequested.store (true);
     }
 
     std::unique_ptr<Instrument> InstrumentHost::setInstrument (std::unique_ptr<Instrument> instrument)
@@ -42,9 +60,107 @@ namespace amt::instruments
         while (audioBusy.load (std::memory_order_seq_cst))
             std::this_thread::yield();
 
+        // Las notas encendidas eran del anterior: el nuevo empieza sin ninguna.
+        trackingResetRequested.store (true);
+
         auto previous = std::move (owned);
         owned = std::move (instrument);
         return previous;
+    }
+
+    int InstrumentHost::countHeldNotes() const noexcept
+    {
+        return heldCount;
+    }
+
+    void InstrumentHost::resetTracking() noexcept
+    {
+        for (auto& channel : held)
+            channel.fill (false);
+        sustain.fill (false);
+        heldCount = 0;
+    }
+
+    void InstrumentHost::addMessage (std::uint8_t status, std::uint8_t data1, std::uint8_t data2, int sample) noexcept
+    {
+        const std::uint8_t bytes[3] = { status, data1, data2 };
+        filtered.addEvent (bytes, 3, sample);
+    }
+
+    void InstrumentHost::filterMidi (const juce::MidiBuffer& midi, bool addPanic) noexcept
+    {
+        filtered.clear();
+
+        if (addPanic)
+        {
+            // Primero se apaga una a una cada nota encendida y se suelta el pedal; después,
+            // «todo apagado» en los 16 canales para lo que no se haya podido seguir.
+            for (int ch = 0; ch < 16; ++ch)
+            {
+                const auto channel = static_cast<std::uint8_t> (ch);
+                for (int note = 0; note < 128; ++note)
+                    if (held[static_cast<size_t> (ch)][static_cast<size_t> (note)])
+                        addMessage (static_cast<std::uint8_t> (noteOffStatus | channel), static_cast<std::uint8_t> (note), 0, 0);
+                addMessage (static_cast<std::uint8_t> (controlStatus | channel), sustainPedal, 0, 0);
+                addMessage (static_cast<std::uint8_t> (controlStatus | channel), allNotesOff, 0, 0);
+            }
+            resetTracking();
+        }
+
+        for (const auto metadata : midi)
+        {
+            const auto* data = metadata.data;
+            const int size = metadata.numBytes;
+            if (data == nullptr || size <= 0)
+                continue;
+
+            const std::uint8_t status = data[0];
+            const std::uint8_t type = static_cast<std::uint8_t> (status & 0xf0);
+            const auto ch = static_cast<size_t> (status & 0x0f);
+            const int sample = metadata.samplePosition;
+
+            if ((type == noteOnStatus || type == noteOffStatus) && size >= 3)
+            {
+                const auto note = static_cast<size_t> (data[1] & 0x7f);
+                const bool on = type == noteOnStatus && data[2] > 0;
+                auto& slot = held[ch][note];
+
+                if (on)
+                {
+                    // Volver a pulsar una nota que no se había soltado: se apaga antes de
+                    // encenderla otra vez (una sola voz por nota, como un piano).
+                    if (slot)
+                        addMessage (static_cast<std::uint8_t> (noteOffStatus | ch), static_cast<std::uint8_t> (note), 0, sample);
+                    else
+                        ++heldCount;
+                    slot = true;
+                }
+                else if (slot)
+                {
+                    slot = false;
+                    --heldCount;
+                }
+                // Los apagados se pasan siempre (aunque no conste la nota): nunca sobran.
+            }
+            else if (type == controlStatus && size >= 3)
+            {
+                if (data[1] == sustainPedal)
+                {
+                    sustain[ch] = data[2] >= 64;
+                }
+                else if (data[1] == allNotesOff || data[1] == allSoundOff)
+                {
+                    for (auto& n : held[ch])
+                    {
+                        if (n)
+                            --heldCount;
+                        n = false;
+                    }
+                }
+            }
+
+            filtered.addEvent (data, size, sample);
+        }
     }
 
     void InstrumentHost::process (float* const* outputs, int numOutputs, int numSamples, const juce::MidiBuffer& midi) noexcept
@@ -52,10 +168,19 @@ namespace amt::instruments
         audioBusy.store (true, std::memory_order_seq_cst);
         auto* instrument = active.load (std::memory_order_seq_cst);
 
+        if (trackingResetRequested.exchange (false) || instrument != lastInstrument)
+        {
+            resetTracking();
+            lastInstrument = instrument;
+        }
+
         if (instrument != nullptr && numOutputs > 0)
         {
-            if (panicRequested.exchange (false))
+            const bool panicNow = panicRequested.exchange (false);
+            if (panicNow)
                 instrument->allSoundOff();
+
+            filterMidi (midi, panicNow);
 
             const float targetGain = gain.load();
             const int capacity = scratch.getNumSamples();
@@ -68,7 +193,7 @@ namespace amt::instruments
                 juce::AudioBuffer<float> block (scratch.getArrayOfWritePointers(), 2, chunk);
 
                 // Todo el MIDI del bloque llega al primer trozo (los eventos vienen con posición 0).
-                instrument->process (block, offset == 0 ? midi : emptyMidi);
+                instrument->process (block, offset == 0 ? filtered : emptyMidi);
 
                 // Rampa de volumen para evitar chasquidos al mover el control.
                 block.applyGainRamp (0, chunk, smoothedGain, targetGain);
@@ -90,6 +215,7 @@ namespace amt::instruments
         else
         {
             panicRequested.store (false);
+            resetTracking();
         }
 
         audioBusy.store (false, std::memory_order_release);

@@ -40,6 +40,13 @@ namespace amt::modules
         public:
             explicit Keyboard (juce::MidiKeyboardState& keyboardState);
             juce::String getWhiteNoteText (int midiNoteNumber) override;
+
+            /**
+                Suelta las teclas que el componente cree pulsadas (ratón y teclado del ordenador).
+                Hay que llamarlo antes de cambiar la octava del teclado del ordenador: el componente
+                calcula la nota al soltar con la octava nueva y la que sonaba no se apagaría nunca.
+            */
+            void releaseAllKeys();
         };
 
         /** Ventana con la interfaz propia de un plugin. */
@@ -75,6 +82,8 @@ namespace amt::modules
         void showScanMenu();
         void showFoldersDialog();
         void shiftOctave (int delta);
+        /** Suelta todo lo que se toca desde la página (teclas y notas del teclado en pantalla). */
+        void releaseScreenKeyboard();
 
         AudioEngine& engine;
         DeviceHub& hub;

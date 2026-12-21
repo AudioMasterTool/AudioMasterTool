@@ -234,6 +234,12 @@ namespace amt::modules
         setColour (upDownButtonArrowColourId, ui::Colours::brass);
     }
 
+    void InstrumentsComponent::Keyboard::releaseAllKeys()
+    {
+        // MidiKeyboardComponent suelta sus teclas al perder el foco (resetAnyKeysInUse es privado).
+        juce::MidiKeyboardComponent::focusLost (juce::Component::focusChangedDirectly);
+    }
+
     juce::String InstrumentsComponent::Keyboard::getWhiteNoteText (int midiNoteNumber)
     {
         if (midiNoteNumber % 12 == 0)
@@ -347,8 +353,8 @@ namespace amt::modules
         panicButton.setTooltip (ui::utf8 ("Corta todas las notas que se hayan quedado sonando"));
         panicButton.onClick = [this]
         {
+            releaseScreenKeyboard();
             engine.getInstruments().panic();
-            keyboardState.allNotesOff (0);
         };
 
         builtinButton.setButtonText ("Piano");
@@ -688,6 +694,7 @@ namespace amt::modules
     {
         closeEditor();
         saveCurrentPluginState();
+        releaseScreenKeyboard();
 
         auto previous = engine.getInstruments().setInstrument (std::move (instrument));
         previous.reset();   // se destruye aquí, ya fuera del hilo de audio
@@ -807,8 +814,17 @@ namespace amt::modules
         engine.getMidiQueue().push (e);
     }
 
+    void InstrumentsComponent::releaseScreenKeyboard()
+    {
+        keyboard.releaseAllKeys();
+        keyboardState.allNotesOff (0);
+    }
+
     void InstrumentsComponent::shiftOctave (int delta)
     {
+        // Las teclas pulsadas se sueltan antes: con la octava nueva no se podrían apagar.
+        // (Lo que llega de un teclado MIDI no depende de esta octava y sigue sonando.)
+        keyboard.releaseAllKeys();
         baseOctave = juce::jlimit (1, 7, baseOctave + delta);
         settings.setValue (Keys::octave, baseOctave);
 
@@ -844,7 +860,7 @@ namespace amt::modules
         else
         {
             stopTimer();
-            keyboardState.allNotesOff (0);
+            releaseScreenKeyboard();
         }
     }
 
