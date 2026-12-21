@@ -87,3 +87,32 @@ TEST_CASE ("Resampler: misma frecuencia, copia exacta")
     const auto out = r.process (in.data(), 3);
     CHECK (out == in);
 }
+
+TEST_CASE ("Resampler: las dos rutas (polifase y tabla) dan lo mismo")
+{
+    // 44,1 → 48 kHz va por polifase; con una frecuencia no entera, por la tabla interpolada
+    const auto in = sine (3000.0, 44100.0, 44100);
+    const Resampler fast (44100.0, 48000.0);
+    const Resampler table (44100.0, 48000.000001);
+    const auto a = fast.process (in.data(), static_cast<std::int64_t> (in.size()));
+    const auto b = table.process (in.data(), static_cast<std::int64_t> (in.size()));
+    CHECK (a.size() == b.size());
+    double worst = 0.0;
+    for (size_t i = 0; i < std::min (a.size(), b.size()); ++i)
+        worst = std::max (worst, static_cast<double> (std::abs (a[i] - b[i])));
+    CHECK (worst < 1.0e-4);
+    // Y la de la tabla también quita lo que no cabe al bajar
+    const Resampler odd (48000.0, 44099.5);
+    const auto high = sine (23000.0, 48000.0, 48000);
+    const auto out = odd.process (high.data(), static_cast<std::int64_t> (high.size()));
+    CHECK (levelDb (out, 44099.5 - 23000.0, 44099.5) < -90.0);
+}
+
+TEST_CASE ("Resampler: los bordes cuentan silencio fuera de la señal")
+{
+    const Resampler r (48000.0, 44100.0);
+    const std::vector<float> one { 1.0f };
+    const auto out = r.process (one.data(), 1);
+    CHECK (out.size() == 1);
+    CHECK (std::abs (out[0] - 44100.0f / 48000.0f * 0.95f) < 0.01f);   // pico del núcleo: la ganancia del filtro estrechado
+}

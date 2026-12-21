@@ -236,13 +236,14 @@ namespace amt::fx
             warmup -= quiet;
             if (quiet == n)
                 return;
+            // Después, fundido hacia lo que se pida ahora (puede haberse vuelto a puentear mientras)
+            const float target = wantOn ? 1.0f : 0.0f;
             for (int i = quiet; i < n; ++i)
             {
-                const float g = mix = std::max (0.0f, mix);
-                left[i] = left[i] * g + dryLeft[static_cast<size_t> (i)] * (1.0f - g);
+                mix = target > mix ? std::min (target, mix + mixStep) : std::max (target, mix - mixStep);
+                left[i] = left[i] * mix + dryLeft[static_cast<size_t> (i)] * (1.0f - mix);
                 if (! mono)
-                    right[i] = right[i] * g + dryRight[static_cast<size_t> (i)] * (1.0f - g);
-                mix = std::min (1.0f, mix + mixStep);
+                    right[i] = right[i] * mix + dryRight[static_cast<size_t> (i)] * (1.0f - mix);
             }
             return;
         }

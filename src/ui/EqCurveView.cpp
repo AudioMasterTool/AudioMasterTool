@@ -176,6 +176,35 @@ namespace amt::ui
         }
     }
 
+    const juce::Path& EqCurveView::responseCurve (juce::Rectangle<float> area, double sr)
+    {
+        const auto values = eq.currentValues();
+        if (! curvePath.isEmpty() && values == curveValues && area == curveArea && sr == curveRate)
+            return curvePath;
+        curveValues = values;
+        curveArea = area;
+        curveRate = sr;
+
+        std::vector<double> xs, hz, db;
+        for (float x = area.getX(); x <= area.getRight(); x += 1.5f)
+        {
+            xs.push_back (x);
+            hz.push_back (freqForX (x));
+        }
+        db.resize (hz.size());
+        dsp::fx::ParametricEq::responseDb (values, sr, hz.data(), db.data(), static_cast<int> (hz.size()));
+        curvePath.clear();
+        for (size_t i = 0; i < xs.size(); ++i)
+        {
+            const float y = std::clamp (yForDb (db[i]), area.getY() - 2.0f, area.getBottom() + 2.0f);
+            if (i == 0)
+                curvePath.startNewSubPath (static_cast<float> (xs[i]), y);
+            else
+                curvePath.lineTo (static_cast<float> (xs[i]), y);
+        }
+        return curvePath;
+    }
+
     void EqCurveView::paint (juce::Graphics& g)
     {
         const auto area = plotArea();
@@ -211,9 +240,14 @@ namespace amt::ui
             bool started = false;
             for (float x = area.getX(); x <= area.getRight(); x += 2.0f)
             {
-                const double hz = freqForX (x);
-                const auto bin = static_cast<size_t> (std::clamp (hz / sr * fftSize, 1.0, static_cast<double> (spectrumDb.size() - 1)));
-                const float db = std::clamp (spectrumDb[bin], -90.0f, 0.0f);
+                // Pico de todos los bins que caen en estos 2 px (en agudos son muchos)
+                const auto lastBin = static_cast<double> (spectrumDb.size() - 1);
+                const auto from = static_cast<size_t> (std::clamp (freqForX (x) / sr * fftSize, 1.0, lastBin));
+                const auto to = static_cast<size_t> (std::clamp (freqForX (x + 2.0f) / sr * fftSize, 1.0, lastBin));
+                float peak = spectrumDb[from];
+                for (auto b = from + 1; b < to; ++b)
+                    peak = std::max (peak, spectrumDb[b]);
+                const float db = std::clamp (peak, -90.0f, 0.0f);
                 const float y = area.getBottom() - (db + 90.0f) / 90.0f * area.getHeight();
                 if (! started) { spectrum.startNewSubPath (x, area.getBottom()); started = true; }
                 spectrum.lineTo (x, y);
@@ -225,19 +259,8 @@ namespace amt::ui
         }
 
         // Curva del ecualizador
-        const auto values = eq.currentValues();
-        juce::Path curve;
-        for (float x = area.getX(); x <= area.getRight(); x += 1.5f)
-        {
-            const double db = dsp::fx::ParametricEq::responseDb (values, sr > 0.0 ? sr : 48000.0, freqForX (x));
-            const float y = std::clamp (yForDb (db), area.getY() - 2.0f, area.getBottom() + 2.0f);
-            if (curve.isEmpty())
-                curve.startNewSubPath (x, y);
-            else
-                curve.lineTo (x, y);
-        }
         g.setColour (Colours::amber);
-        g.strokePath (curve, juce::PathStrokeType (2.0f));
+        g.strokePath (responseCurve (area, sr > 0.0 ? sr : 48000.0), juce::PathStrokeType (2.0f));
 
         // Puntos de las bandas
         for (size_t i = 0; i < handles.size(); ++i)

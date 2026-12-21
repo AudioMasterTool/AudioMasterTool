@@ -5,6 +5,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <array>
 #include <functional>
 #include <vector>
 
@@ -64,6 +65,13 @@ namespace amt::ui
         std::vector<double> windowed = std::vector<double> (fftSize), magnitudes;
         std::vector<float> spectrumDb;              // suavizado, bin a bin
         bool hasSpectrum = false;
+
+        // Curva calculada: solo se rehace si cambian los valores, el tamaño o la frecuencia
+        juce::Path curvePath;
+        std::array<float, dsp::fx::ParametricEq::numParameters> curveValues {};
+        juce::Rectangle<float> curveArea;
+        double curveRate = 0.0;
+        const juce::Path& responseCurve (juce::Rectangle<float> area, double sampleRate);
 
         static constexpr double minFreq = 20.0, maxFreq = 20000.0, rangeDb = 24.0;
 

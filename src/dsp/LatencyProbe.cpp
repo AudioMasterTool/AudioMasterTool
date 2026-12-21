@@ -6,6 +6,7 @@
 #include <complex>
 #include <numbers>
 #include <random>
+#include <thread>
 
 namespace amt::dsp
 {
@@ -33,7 +34,11 @@ namespace amt::dsp
 
     void LatencyProbe::start (double sampleRate, double maxLatencySeconds)
     {
+        // Si había una medida en marcha, se espera a que el hilo de audio salga de process()
+        // antes de tocar los vectores que lee (dura lo que un bloque como mucho).
         active.store (false);
+        while (inProcess.load())
+            std::this_thread::yield();
         const double sr = sampleRate > 0.0 ? sampleRate : 48000.0;
         burstLength = static_cast<int> (sr * 0.1);                       // 100 ms de ruido
         const auto gap = static_cast<std::int64_t> (sr * 0.4);
@@ -68,6 +73,14 @@ namespace amt::dsp
     {
         if (! active.load (std::memory_order_acquire))
             return;
+        // Orden secuencial (Dekker): o start() ve inProcess, o este hilo ve active = false
+        inProcess.store (true);
+        if (! active.load())
+        {
+            inProcess.store (false);
+            return;
+        }
+        struct Leave { std::atomic<bool>& flag; ~Leave() { flag.store (false); } } leave { inProcess };
         const int channels = std::min (numInputs, maxChannels);
         channelsSeen.store (std::max (channelsSeen.load (std::memory_order_relaxed), channels), std::memory_order_relaxed);
         for (int i = 0; i < numSamples && position < captureLength; ++i, ++position)

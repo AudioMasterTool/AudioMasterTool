@@ -124,6 +124,23 @@ namespace amt::dsp::fx
         return total;
     }
 
+    void ParametricEq::responseDb (const std::array<float, numParameters>& values, double sr,
+                                   const double* hz, double* resultDb, int count) noexcept
+    {
+        std::array<Band, 7> designedBands {};
+        for (int b = 0; b < 7; ++b)
+            designBand (designedBands[static_cast<size_t> (b)], values, b, sr);
+        for (int i = 0; i < count; ++i)
+        {
+            double total = static_cast<double> (values[output]);
+            for (const auto& band : designedBands)
+                if (band.active)
+                    for (int s = 0; s < band.sections; ++s)
+                        total += magnitudeDb (band.coeffs[static_cast<size_t> (s)], sr, hz[i]);
+            resultDb[i] = total;
+        }
+    }
+
     void ParametricEq::updateFilters() noexcept
     {
         bool changed = first;
@@ -150,11 +167,21 @@ namespace amt::dsp::fx
         }
         // Cambiar la pendiente vacía los filtros (otro número de etapas): se empiezan limpios
         const bool slopesChanged = ! first && (smoothed[hpSlope] != designed[hpSlope] || smoothed[lpSlope] != designed[lpSlope]);
+        const bool wasFirst = first;
         first = false;
         if (! changed)
             return;
         for (int b = 0; b < 7; ++b)
-            designBand (bands[static_cast<size_t> (b)], smoothed, b, sampleRate);
+        {
+            auto& band = bands[static_cast<size_t> (b)];
+            const bool wasActive = band.active;
+            designBand (band, smoothed, b, sampleRate);
+            // Una banda que vuelve a sonar no arrastra el estado de cuando se apagó
+            if (band.active && ! wasActive && ! wasFirst)
+                for (auto& ch : band.state)
+                    for (auto& s : ch)
+                        s.reset();
+        }
         if (slopesChanged)
         {
             for (auto& s : bands[0].state) for (auto& x : s) x.reset();

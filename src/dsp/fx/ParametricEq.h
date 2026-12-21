@@ -44,6 +44,9 @@ namespace amt::dsp::fx
 
         /** Respuesta total (dB) a la frecuencia 'hz' con unos valores de los parámetros (para dibujar la curva). */
         static double responseDb (const std::array<float, numParameters>& values, double sampleRate, double hz) noexcept;
+        /** Lo mismo para muchas frecuencias a la vez (los filtros se calculan una sola vez). */
+        static void responseDb (const std::array<float, numParameters>& values, double sampleRate,
+                                const double* hz, double* resultDb, int count) noexcept;
         std::array<float, numParameters> currentValues() const noexcept;
         double getSampleRate() const noexcept { return sampleRate; }
 
