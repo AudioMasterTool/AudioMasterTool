@@ -118,6 +118,7 @@ namespace amt::studio
         inputLatency.store (std::max (0, inLatency));
         outputLatency.store (std::max (0, outLatency));
 
+        declickLength.store (std::max (1, static_cast<int> (std::lround (sr * declickSeconds))));
         clickAccent = dsp::synthesiseClick (dsp::ClickSound::Woodblock, dsp::ClickType::Accent, sr);
         clickBeat = dsp::synthesiseClick (dsp::ClickSound::Woodblock, dsp::ClickType::Beat, sr);
         clickVoice = nullptr;
@@ -307,7 +308,12 @@ namespace amt::studio
 
             // Tomas grabadas (la pista que se está grabando no reproduce las suyas). Se leen
             // adelantadas lo que retrasan sus pedales (afinador, plugins...): así suenan en su sitio.
-            if (isPlaying && ! recordingThis && t.midi == nullptr)
+            // En directo, con fundidos cortos donde la lectura empieza, se para o salta.
+            if (! forExport && t.midi == nullptr)
+            {
+                readTrackDeclicked (t, left, right, n, pos, isPlaying && ! recordingThis);
+            }
+            else if (isPlaying && ! recordingThis && t.midi == nullptr)
             {
                 const auto readPos = pos + t.chain->latencySamples();
                 // Con bucle, lo que se lee por delante del final del bucle es el principio del bucle
@@ -381,10 +387,26 @@ namespace amt::studio
                         liveRight != nullptr ? liveRight + startIndex : zeroBlock.data()
                     };   // sin señal (canal desaparecido): silencio, para no desalinear la toma
 
-                    if (take->writer->write (channelData, count))
+                    // Si el disco no dio abasto, lo perdido se rellena con silencio en cuanto hay sitio:
+                    // la toma queda con un hueco pero en su sitio, sin adelantar todo lo que viene después.
+                    while (take->pendingSilence > 0)
+                    {
+                        const auto gap = static_cast<int> (std::min<std::int64_t> (take->pendingSilence, maxChunk));
+                        const float* silence[2] = { zeroBlock.data(), zeroBlock.data() };
+                        if (! take->writer->write (silence, gap))
+                            break;
+                        take->pendingSilence -= gap;
+                        take->written.fetch_add (gap);
+                    }
+                    if (take->pendingSilence == 0 && take->writer->write (channelData, count))
+                    {
                         take->written.fetch_add (count);
+                    }
                     else
+                    {
+                        take->pendingSilence += count;
                         take->overflow.store (true);
+                    }
                 }
             }
 
@@ -415,6 +437,131 @@ namespace amt::studio
         }
     }
 
+    void StudioEngine::readTrackDeclicked (const RtTrack& t, float* left, float* right, int n,
+                                           std::int64_t pos, bool reading) noexcept
+    {
+        auto& c = *t.controls;
+        const int fade = std::max (1, declickLength.load());
+        constexpr double halfPi = 1.57079632679489661923;
+        float* newL = declickBuffer.getWritePointer (0);
+        float* newR = declickBuffer.getWritePointer (1);
+        float* tailL = declickBuffer.getWritePointer (2);
+        float* tailR = declickBuffer.getWritePointer (3);
+
+        int tailStart = 0;              // dónde empieza en este trozo una cola nueva (si la hay)
+        bool newTail = false;
+        std::int64_t newTailRead = 0;
+        int fadeInAt = -1;              // dónde vuelve a empezar el fundido de entrada en este trozo
+
+        if (reading)
+        {
+            const auto readPos = pos + t.chain->latencySamples();
+            if (c.nextRead < 0)
+            {
+                fadeInAt = 0;                                   // arranca: entra con fundido
+            }
+            else if (readPos != c.nextRead)
+            {
+                newTail = true;                                 // salto: lo que sonaba se apaga
+                newTailRead = c.nextRead;
+                fadeInAt = 0;
+            }
+
+            juce::FloatVectorOperations::clear (newL, n);
+            juce::FloatVectorOperations::clear (newR, n);
+            // Con bucle, lo que se lee por delante del final del bucle es el principio del bucle
+            const auto ls = loopStart.load(), le = loopEnd.load();
+            const bool wrap = ! recordingActive && loopEnabled.load() && le - ls >= minClipLength && pos < le && readPos + n > le;
+            if (wrap && readPos < le)
+            {
+                const auto first = static_cast<int> (le - readPos);
+                readSegments (t, newL, newR, 0, readPos, first);
+                readSegments (t, newL, newR, first, ls, n - first);
+                // La vuelta del bucle se cruza: lo que seguía tras el final se apaga y el principio entra
+                if (! newTail)
+                {
+                    newTail = true;
+                    tailStart = first;
+                    newTailRead = le;
+                    fadeInAt = first;
+                }
+                c.nextRead = ls + (n - first);
+            }
+            else if (wrap)
+            {
+                readSegments (t, newL, newR, 0, ls + (readPos - le), n);
+                c.nextRead = ls + (readPos - le) + n;
+            }
+            else
+            {
+                readSegments (t, newL, newR, 0, readPos, n);
+                c.nextRead = readPos + n;
+            }
+
+            // Fundido de entrada (seno), solo donde hace falta
+            int done = c.fadeInDone;
+            bool fading = false;
+            for (int i = 0; i < n; ++i)
+            {
+                if (i == fadeInAt)
+                    done = 0;
+                if (done < fade)
+                {
+                    declickGain[static_cast<size_t> (i)] = static_cast<float> (std::sin (halfPi * (done + 0.5) / fade));
+                    ++done;
+                    fading = true;
+                }
+                else
+                {
+                    declickGain[static_cast<size_t> (i)] = 1.0f;
+                }
+            }
+            c.fadeInDone = done;
+            if (fading)
+            {
+                juce::FloatVectorOperations::multiply (newL, declickGain.data(), n);
+                juce::FloatVectorOperations::multiply (newR, declickGain.data(), n);
+            }
+            juce::FloatVectorOperations::add (left, newL, n);
+            juce::FloatVectorOperations::add (right, newR, n);
+        }
+        else if (c.nextRead >= 0)
+        {
+            newTail = true;                                     // se para: lo que sonaba se apaga
+            newTailRead = c.nextRead;
+            c.nextRead = -1;
+        }
+
+        // Cola que se apaga (coseno): la que venía de antes y, si empieza otra, desde su sitio
+        auto renderTail = [&] (int from, int count)
+        {
+            if (count <= 0)
+                return;
+            juce::FloatVectorOperations::clear (tailL + from, count);
+            juce::FloatVectorOperations::clear (tailR + from, count);
+            readSegments (t, tailL, tailR, from, c.tailRead, count);
+            for (int k = 0; k < count; ++k)
+            {
+                const int j = fade - c.tailLeft + k;            // muestras ya apagadas
+                const auto g = static_cast<float> (std::cos (halfPi * (j + 0.5) / fade));
+                left[from + k] += tailL[from + k] * g;
+                right[from + k] += tailR[from + k] * g;
+            }
+            c.tailRead += count;
+            c.tailLeft -= count;
+        };
+
+        const int oldUntil = newTail ? tailStart : n;
+        if (c.tailLeft > 0)
+            renderTail (0, std::min (c.tailLeft, oldUntil));
+        if (newTail)
+        {
+            c.tailRead = newTailRead;
+            c.tailLeft = fade;
+            renderTail (tailStart, std::min (fade, n - tailStart));
+        }
+    }
+
     void StudioEngine::readSegments (const RtTrack& t, float* left, float* right, int destOffset,
                                      std::int64_t readPos, int n) noexcept
     {
@@ -436,8 +583,12 @@ namespace amt::studio
 
             // Fundidos: solo se calculan muestra a muestra en sus zonas
             const auto inClip = from - s.placed.start;
+            const auto inSegment = from - s.start;
+            const bool inCrossfade = (s.xfadeIn > 0 && inSegment < s.xfadeIn)
+                                  || (s.xfadeOut > 0 && inSegment + count > s.length - s.xfadeOut);
             const bool inFade = (s.placed.fadeIn > 0 && inClip < s.placed.fadeIn)
-                             || (s.placed.fadeOut > 0 && inClip + count > s.placed.length - s.placed.fadeOut);
+                             || (s.placed.fadeOut > 0 && inClip + count > s.placed.length - s.placed.fadeOut)
+                             || inCrossfade;
             if (! inFade)
             {
                 juce::FloatVectorOperations::addWithMultiply (left + dest, l, s.gain, count);
@@ -446,7 +597,9 @@ namespace amt::studio
             }
             for (int i = 0; i < count; ++i)
             {
-                const float g = clipGainAt (s.placed, inClip + i);
+                float g = clipGainAt (s.placed, inClip + i);
+                if (inCrossfade)
+                    g *= crossfadeGain (s.length, s.xfadeIn, s.xfadeOut, inSegment + i);
                 left[dest + i] += l[i] * g;
                 right[dest + i] += r[i] * g;
             }
@@ -681,12 +834,17 @@ namespace amt::studio
                                                        && it->second->isMidi() == midiTrack)
                     valid.push_back (tc);
 
-            for (const auto& seg : resolveOverlaps (placementsOf (valid)))
+            // Audio: donde una toma tapa a otra (grabar encima, comping) se cruzan con un fundido
+            // corto en lugar de cambiar en seco. MIDI: las notas no se cruzan.
+            const auto placements = placementsOf (valid);
+            const double sr = sampleRate.load() > 0.0 ? sampleRate.load() : (clipsSampleRate > 0.0 ? clipsSampleRate : 48000.0);
+            const auto xfade = midiTrack ? std::int64_t { 0 } : static_cast<std::int64_t> (std::llround (sr * overlapCrossfadeSeconds));
+            for (const auto& seg : crossfadeOverlaps (resolveOverlaps (placements), placements, xfade))
             {
                 const auto& clip = clips.at (seg.clipId);
                 const auto& placed = valid[static_cast<size_t> (seg.placement)];
                 rt.segments.push_back ({ seg.start, seg.length, seg.sourceOffset, clip.get(), placed,
-                                         std::pow (10.0f, placed.gainDb / 20.0f) });
+                                         std::pow (10.0f, placed.gainDb / 20.0f), seg.fadeIn, seg.fadeOut });
                 a->clips.push_back (clip);
                 // Notas: la ganancia de la toma cambia la fuerza (±12 dB ≈ x4 / x0,25)
                 if (midiTrack && clip->isMidi())
@@ -1454,8 +1612,9 @@ namespace amt::studio
                 if (writer == nullptr)
                     return u ("No se puede crear el archivo de la toma en ") + audioFolder().getFullPathName();
 
+                // 20 s de margen por toma: aguanta pausas largas del disco (antivirus, otro programa...)
                 take->writer = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (
-                    writer.release(), writerThread, static_cast<int> (sr * 4.0));
+                    writer.release(), writerThread, static_cast<int> (sr * 20.0));
                 ++armedCount;
             }
             session->takes.push_back (std::move (take));
@@ -1566,7 +1725,7 @@ namespace amt::studio
             }
 
             if (take->overflow.load())
-                warnings.add (u ("Se perdió parte del audio de una toma (el disco no daba abasto). Prueba con un búfer de audio mayor."));
+                warnings.add (u ("El disco no daba abasto y se perdió un trozo de una toma: ese trozo ha quedado en silencio y el resto sigue en su sitio. Cierra otros programas que usen el disco o graba en un disco más rápido."));
 
             if (written <= 0 || track == nullptr)
             {

@@ -59,6 +59,7 @@ add_library(amt_dsp STATIC
     src/dsp/Mastering.cpp
     src/dsp/AudioEdit.cpp
     src/dsp/DjEq.cpp
+    src/dsp/Resampler.cpp
     src/drums/DrumPattern.cpp
 )
 target_include_directories(amt_dsp PUBLIC src)
@@ -144,6 +145,7 @@ if (AMT_BUILD_TESTS)
         tests/TestComposer.cpp
         tests/TestReport.cpp
         tests/TestDrumTranscription.cpp
+        tests/TestResampler.cpp
     )
     target_compile_definitions(amt_tests PRIVATE AMT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(amt_tests PRIVATE amt_dsp amt_convert amt_core_logic)
@@ -684,6 +686,30 @@ if (AMT_BUILD_APP)
                 juce::juce_recommended_config_flags
                 juce::juce_recommended_warning_flags)
         add_test(NAME amt_dj_tests COMMAND amt_dj_tests)
+
+        # amt_studio_tests: motor del estudio, cadena de pedales e instrumentos (necesitan JUCE)
+        juce_add_console_app(amt_studio_tests PRODUCT_NAME "amt_studio_tests")
+        target_sources(amt_studio_tests PRIVATE
+            tests/TestMain.cpp
+            tests/TestStudioEngine.cpp
+            tests/TestInstrumentHost.cpp
+            src/studio/StudioEngine.cpp
+            src/studio/AudioClip.cpp
+            src/fx/EffectChain.cpp
+            src/instruments/InstrumentHost.cpp
+            src/instruments/BuiltinInstrument.cpp)
+        target_include_directories(amt_studio_tests PRIVATE src)
+        target_compile_definitions(amt_studio_tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+        target_link_libraries(amt_studio_tests
+            PRIVATE
+                amt_dsp
+                amt_core_logic
+                juce::juce_audio_formats
+                juce::juce_audio_processors
+            PUBLIC
+                juce::juce_recommended_config_flags
+                juce::juce_recommended_warning_flags)
+        add_test(NAME amt_studio_tests COMMAND amt_studio_tests)
 
         # amt_i18n_tests: idiomas y tabla de traducciones incluida en el programa (necesita JUCE)
         juce_add_console_app(amt_i18n_tests PRODUCT_NAME "amt_i18n_tests")

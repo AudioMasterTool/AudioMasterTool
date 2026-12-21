@@ -100,6 +100,8 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 - **Cuenta previa**: al grabar, suenan 1 o 2 compases de metrónomo antes de empezar (aunque el metrónomo esté apagado). Al reproducir no hay cuenta previa.
 - El **metrónomo** se oye al reproducir y al grabar, pero nunca entra en las tomas ni en la exportación. Usa auriculares para que no se cuele en el micrófono.
 - **Siempre se graba en seco** (sin efectos): los efectos se pueden cambiar después todas las veces que quieras.
+- Al **grabar encima** de una toma, la nueva entra y sale con un fundido cruzado corto (10 ms), sin chasquidos. Arrancar, parar, saltar a otro punto y la vuelta del bucle también llevan un fundido muy corto.
+- Si el disco no da abasto, el trozo perdido queda en silencio pero la toma no se descuadra.
 ## Latencia
 - El retraso de la tarjeta se compensa solo. Si una toma queda adelantada o retrasada respecto a lo demás, ajústala en **Latencia**.
 - Algunos efectos necesitan un poco de tiempo para trabajar (el afinador automático, el armonizador y algunos plugins). Al reproducir lo grabado, el estudio lo compensa solo y todo suena en su sitio. Al escuchar en directo mientras grabas se nota ese pequeño retraso (unos 30-40 ms con el afinador); si molesta, quita el pedal mientras grabas y ponlo después.
@@ -165,7 +167,7 @@ Doble clic en una toma MIDI (o botón derecho → *Editar notas*). A la izquierd
 Cada pista del estudio tiene su pedalera: una fila de pedales por los que pasa el sonido, de izquierda a derecha.
 ## Manejo
 - **Pedal**: añade un efecto al final. **Presets**: carga una pedalera completa (guitarra, bajo, voz, teclados) o guarda la tuya en *Mis presets*. **Voz fácil**: el asistente para voces (ver el tema *Voz: afinación y efectos*).
-- El **conmutador** de abajo de cada pedal lo enciende o apaga (el piloto rojo indica que está encendido).
+- El **conmutador** de abajo de cada pedal lo enciende o apaga (el piloto rojo indica que está encendido). Se puede hacer con la canción sonando: cambia con un fundido corto y, si el pedal retrasa el sonido (limitador, afinador automático, algunos plugins), apagado sigue retrasándolo lo mismo para que nada se descoloque.
 - Las flechas mueven el pedal a la izquierda o a la derecha; la X lo quita.
 - **Doble clic** en un mando lo devuelve a su valor inicial. Los desplegables (tonalidad, escala…) se eligen de la lista.
 - También se pueden poner plugins VST3 de efecto de la biblioteca; **Interfaz** abre su ventana.
@@ -262,7 +264,7 @@ Guarda en MusicXML (lo abre MuseScore); abre MusicXML, .mxl y MIDI. **Exportar**
 - *Importar → Transcribir una grabación con IA*: elige un audio o un vídeo.
 - Se detecta el **tempo**, dónde cae el **primer tiempo** y la **tonalidad** probable. En el panel eliges el instrumento (piano a dos manos, guitarra, bajo, voz o melodía), la sensibilidad, el tempo (con /2 y x2 si sale al doble o a la mitad), el compás y la armadura. Con el tempo detectado (o su doble o su mitad), las notas siguen los pulsos reales de la grabación: aunque acelere o frene (un directo sin metrónomo), cada nota cae en su compás.
 - Luego: **partitura nueva**, **añadir las partes a la actual** o **guardar un MIDI sin cuantizar** para otro programa.
-- Funciona mejor con un solo instrumento: si la canción tiene varios, sepárala antes en **Separar pistas**. Si salen notas de más (una octava o una quinta por encima, más débiles), baja la sensibilidad.
+- Funciona mejor con un solo instrumento: si la canción tiene varios, sepárala antes en **Separar pistas**. Las notas fantasma más débiles una octava (o una octava y quinta) por encima de otra y las notas cortadas en trozos se arreglan solas con **Quitar armónicos fantasma y unir notas partidas** (activado). Si aun así salen notas de más, baja la sensibilidad.
 ## Transcribir las pistas separadas
 - En **Separar pistas**, marca las pistas que quieras y pulsa **A partitura las marcadas**. Se abre un panel con una fila por pista: si entra o no, su instrumento y su sensibilidad. El tempo, el primer tiempo, el compás y la armadura son comunes a todas, para que las partes cuadren compás a compás.
 - Cada pista se convierte en una parte de la misma partitura (hasta 16). *A partitura...* en una sola pista la transcribe sola, con el panel de siempre (en la batería, con el de las pistas). **Guardar MIDI sin cuantizar** guarda un .mid con una pista por cada una.

@@ -273,3 +273,42 @@ TEST_CASE ("Estudio: elegir toma por tramos (comping)")
     CHECK (! promoteRange (two, 0, 2000, 3000));   // fuera de la toma
     CHECK (! promoteRange (two, 5, 0, 100));
 }
+
+TEST_CASE ("Estudio: fundidos cruzados al grabar encima (pinchar) en vez de cortes secos")
+{
+    using namespace amt::studio;
+    // Toma 1 de 0 a 10000; la 2 la tapa de 4000 a 6000 (grabada encima)
+    const std::vector<ClipPlacement> placements { { 1, 0, 10000, 0 }, { 2, 4000, 2000, 0 } };
+    const auto segs = crossfadeOverlaps (resolveOverlaps (placements), placements, 480);
+    REQUIRE (segs.size() == 3);
+    // La de debajo sigue sonando 480 muestras dentro de la nueva mientras se apaga
+    CHECK (segs[0].start == 0 && segs[0].length == 4480 && segs[0].fadeOut == 480 && segs[0].fadeIn == 0);
+    CHECK (segs[1].clipId == 2 && segs[1].start == 4000 && segs[1].fadeIn == 480 && segs[1].fadeOut == 480);
+    // Y vuelve a entrar antes de que la nueva termine, desde su mismo sitio del audio
+    CHECK (segs[2].start == 5520 && segs[2].length == 4480 && segs[2].sourceOffset == 5520 && segs[2].fadeIn == 480);
+
+    // Potencia constante en el cruce: seno² + coseno² = 1
+    for (std::int64_t k = 0; k < 480; k += 37)
+    {
+        const float in = crossfadeGain (segs[1], k);
+        const float out = crossfadeGain (segs[0], 4000 + k);
+        CHECK (std::abs (in * in + out * out - 1.0f) < 1.0e-4f);
+    }
+    CHECK (crossfadeGain (segs[0], 100) == 1.0f);
+}
+
+TEST_CASE ("Estudio: sin cruce donde no hay audio para alargar ni entre trozos que se tocan sin taparse")
+{
+    using namespace amt::studio;
+    // La toma de debajo termina justo donde empieza la nueva: no hay que cruzar nada
+    const std::vector<ClipPlacement> side { { 1, 0, 1000, 0 }, { 2, 1000, 1000, 0 } };
+    const auto a = crossfadeOverlaps (resolveOverlaps (side), side, 480);
+    REQUIRE (a.size() == 2);
+    CHECK (a[0].fadeOut == 0 && a[1].fadeIn == 0 && a[0].length == 1000);
+
+    // Toma encima muy corta: el cruce se limita a la mitad de su longitud
+    const std::vector<ClipPlacement> shortTake { { 1, 0, 10000, 0 }, { 2, 5000, 200, 0 } };
+    const auto b = crossfadeOverlaps (resolveOverlaps (shortTake), shortTake, 480);
+    REQUIRE (b.size() == 3);
+    CHECK (b[1].fadeIn == 100 && b[1].fadeOut == 100);
+}

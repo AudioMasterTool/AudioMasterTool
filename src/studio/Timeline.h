@@ -35,6 +35,29 @@ namespace amt::studio
     */
     std::vector<Segment> resolveOverlaps (const std::vector<ClipPlacement>& clipsInRecordingOrder);
 
+    /** Trozo que suena con los fundidos cruzados de los cortes entre tomas que se tapan. */
+    struct FadedSegment : Segment
+    {
+        std::int64_t fadeIn = 0;        // fundido de potencia constante al empezar (muestras)
+        std::int64_t fadeOut = 0;       // y al terminar
+    };
+
+    /**
+        Fundidos cruzados automáticos donde una toma tapa a otra (grabar encima, comping): en
+        lugar de cambiar de una a otra en seco (chasquido), la que queda debajo sigue sonando
+        'fade' muestras más mientras se apaga y la de encima entra con un fundido. El cruce
+        ocurre dentro de la toma de encima, que es la que se grabó para ese tramo. Si la toma de
+        debajo no tiene audio para alargarse, o la de encima es muy corta, el cruce se acorta.
+        Los cortes entre trozos que empiezan o terminan ahí de forma natural no se tocan.
+        'segments' viene de resolveOverlaps (ordenado) con las mismas 'placements'.
+    */
+    std::vector<FadedSegment> crossfadeOverlaps (const std::vector<Segment>& segments,
+                                                 const std::vector<ClipPlacement>& placements, std::int64_t fade);
+
+    /** Ganancia de potencia constante de un trozo en la muestra 'index' (0..length-1). */
+    float crossfadeGain (const FadedSegment& segment, std::int64_t index) noexcept;
+    float crossfadeGain (std::int64_t length, std::int64_t fadeIn, std::int64_t fadeOut, std::int64_t index) noexcept;
+
     // ---------------------------------------------------------------------------------------
     // Edición de tomas (sin JUCE, con tests)
     // ---------------------------------------------------------------------------------------

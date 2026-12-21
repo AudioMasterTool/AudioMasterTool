@@ -97,7 +97,11 @@ namespace amt::modules
         tripletToggle.setToggleState (true, juce::dontSendNotification);
         bendsToggle.setButtonText (u ("Inflexiones de tono en el MIDI"));
         bendsToggle.setToggleState (true, juce::dontSendNotification);
-        for (auto* b : { &melodyToggle, &tripletToggle, &bendsToggle })
+        cleanToggle.setButtonText (u ("Quitar armónicos fantasma y unir notas partidas"));
+        cleanToggle.setTooltip (u ("Quita las notas débiles que aparecen una octava (o una octava y quinta) por encima de otra y une la misma nota cortada en trozos. Desactívalo si de verdad se tocan esas octavas muy suaves."));
+        cleanToggle.setToggleState (true, juce::dontSendNotification);
+        cleanToggle.onClick = [this] { scheduleDecode(); };
+        for (auto* b : { &melodyToggle, &tripletToggle, &bendsToggle, &cleanToggle })
             addAndMakeVisible (*b);
 
         auto setupSlider = [this] (juce::Slider& s, double lo, double hi, double step, double value, const juce::String& suffix)
@@ -184,7 +188,7 @@ namespace amt::modules
         instrumentBox.setSelectedId (instrumentId (instrument), juce::dontSendNotification);
         melodyToggle.setToggleState (instrument == Instrument::voice, juce::dontSendNotification);
         redecode();
-        setSize (720, 540);
+        setSize (720, 576);
     }
 
     TranscribePanel::~TranscribePanel()
@@ -242,6 +246,8 @@ namespace amt::modules
         stopTimer();
         const auto options = decodeOptions();
         notes = transcription::decodeNotes (analysis->activations, options);
+        if (cleanToggle.getToggleState())
+            notes = transcription::cleanNotes (std::move (notes));
         if (melodyToggle.getToggleState())
             notes = transcription::keepHighestLine (std::move (notes), options.minNoteMs / 1000.0);
         detectedKey = transcription::estimateKey (notes);
@@ -355,6 +361,9 @@ namespace amt::modules
         r = row();
         minLengthLabel.setBounds (r.removeFromLeft (labelWidth));
         minLengthSlider.setBounds (r);
+        r = row();
+        r.removeFromLeft (labelWidth);
+        cleanToggle.setBounds (r);
 
         area.removeFromTop (6);
         r = row();

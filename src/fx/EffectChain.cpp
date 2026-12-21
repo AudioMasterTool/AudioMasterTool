@@ -149,6 +149,119 @@ namespace amt::fx
     }
 
     // =====================================================================================
+    void ChainSlot::prepareBypass (double sampleRate, int maxBlockSize)
+    {
+        chunkCapacity = std::max (512, maxBlockSize);
+        dryLeft.assign (static_cast<size_t> (chunkCapacity), 0.0f);
+        dryRight.assign (static_cast<size_t> (chunkCapacity), 0.0f);
+        // Sitio para el retardo actual con margen (un plugin puede cambiarlo); al menos 1 s.
+        const int capacity = std::max (static_cast<int> (sampleRate > 0.0 ? sampleRate : 48000.0),
+                                       2 * std::max (0, latencySamples()) + chunkCapacity);
+        delayLeft.assign (static_cast<size_t> (capacity), 0.0f);
+        delayRight.assign (static_cast<size_t> (capacity), 0.0f);
+        delayPos = 0;
+        mixStep = static_cast<float> (1.0 / std::max (1.0, bypassFadeSeconds * (sampleRate > 0.0 ? sampleRate : 48000.0)));
+        mix = -1.0f;
+        warmup = 0;
+    }
+
+    void ChainSlot::run (float* left, float* right, int numSamples) noexcept
+    {
+        if (chunkCapacity <= 0)
+        {
+            // Sin preparar (no debería pasar): comportamiento simple
+            if (! isBypassed())
+                process (left, right, numSamples);
+            return;
+        }
+        const bool mono = left == right;
+        for (int offset = 0; offset < numSamples; offset += chunkCapacity)
+        {
+            const int n = std::min (chunkCapacity, numSamples - offset);
+            runChunk (left + offset, mono ? left + offset : right + offset, n, mono);
+        }
+    }
+
+    void ChainSlot::runChunk (float* left, float* right, int n, bool mono) noexcept
+    {
+        const bool wantOn = ! isBypassed();
+        if (mix < 0.0f)
+            mix = wantOn ? 1.0f : 0.0f;       // primer bloque: sin fundido
+
+        // Entrada retrasada lo que retrasa el pedal (la señal que suena puenteado)
+        const int size = static_cast<int> (delayLeft.size());
+        const int latency = std::clamp (latencySamples(), 0, size - 1);
+        for (int i = 0; i < n; ++i)
+        {
+            delayLeft[static_cast<size_t> (delayPos)] = left[i];
+            if (! mono)
+                delayRight[static_cast<size_t> (delayPos)] = right[i];
+            int read = delayPos - latency;
+            if (read < 0)
+                read += size;
+            dryLeft[static_cast<size_t> (i)] = delayLeft[static_cast<size_t> (read)];
+            if (! mono)
+                dryRight[static_cast<size_t> (i)] = delayRight[static_cast<size_t> (read)];
+            if (++delayPos >= size)
+                delayPos = 0;
+        }
+
+        // Puenteado del todo: solo la entrada retrasada, sin procesar
+        if (! wantOn && mix <= 0.0f)
+        {
+            std::copy (dryLeft.begin(), dryLeft.begin() + n, left);
+            if (! mono)
+                std::copy (dryRight.begin(), dryRight.begin() + n, right);
+            // Al volver, el pedal empieza limpio y procesa su retardo antes de oírse
+            warmup = -1;
+            return;
+        }
+
+        if (warmup < 0)
+        {
+            if (! isPlugin())
+                reset();                       // los incluidos no reservan ni bloquean al reiniciar
+            warmup = latency + 64;
+        }
+
+        process (left, right, n);              // en el sitio: ahora left/right son la salida del pedal
+
+        if (warmup > 0)
+        {
+            // Aún no tiene un retardo completo de señal nueva: se sigue oyendo la entrada
+            const int quiet = std::min (warmup, n);
+            std::copy (dryLeft.begin(), dryLeft.begin() + quiet, left);
+            if (! mono)
+                std::copy (dryRight.begin(), dryRight.begin() + quiet, right);
+            warmup -= quiet;
+            if (quiet == n)
+                return;
+            for (int i = quiet; i < n; ++i)
+            {
+                const float g = mix = std::max (0.0f, mix);
+                left[i] = left[i] * g + dryLeft[static_cast<size_t> (i)] * (1.0f - g);
+                if (! mono)
+                    right[i] = right[i] * g + dryRight[static_cast<size_t> (i)] * (1.0f - g);
+                mix = std::min (1.0f, mix + mixStep);
+            }
+            return;
+        }
+
+        if (wantOn && mix >= 1.0f)
+            return;                            // activo del todo: tal cual
+
+        // Fundido entre el pedal y la entrada retrasada (mismo instante en las dos)
+        const float target = wantOn ? 1.0f : 0.0f;
+        for (int i = 0; i < n; ++i)
+        {
+            mix = target > mix ? std::min (target, mix + mixStep) : std::max (target, mix - mixStep);
+            left[i] = left[i] * mix + dryLeft[static_cast<size_t> (i)] * (1.0f - mix);
+            if (! mono)
+                right[i] = right[i] * mix + dryRight[static_cast<size_t> (i)] * (1.0f - mix);
+        }
+    }
+
+    // =====================================================================================
     EffectChain::~EffectChain()
     {
         published.publish (nullptr);
@@ -162,6 +275,7 @@ namespace amt::fx
         for (auto& s : slots)
         {
             s->prepare (sr, bs);
+            s->prepareBypass (sr, bs);
             s->reset();
         }
     }
@@ -180,6 +294,7 @@ namespace amt::fx
         if (sampleRate > 0.0)
         {
             slot->prepare (sampleRate, blockSize);
+            slot->prepareBypass (sampleRate, blockSize);
             slot->reset();
         }
         index = juce::jlimit (0, size(), index);
@@ -267,8 +382,7 @@ namespace amt::fx
         if (! reader)
             return;
         for (auto* slot : reader->slots)
-            if (! slot->isBypassed())
-                slot->process (left, right, numSamples);
+            slot->run (left, right, numSamples);
     }
 
     int EffectChain::latencySamples() const noexcept
@@ -278,8 +392,7 @@ namespace amt::fx
             const typename RtPublisher<Snapshot>::Reader reader (published);
             if (reader)
                 for (auto* slot : reader->slots)
-                    if (! slot->isBypassed())
-                        total += slot->latencySamples();
+                    total += slot->latencySamples();   // también puenteados: el retardo no cambia
         }
         reportedLatency.store (total, std::memory_order_relaxed);
         return total;

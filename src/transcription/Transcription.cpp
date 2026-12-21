@@ -349,6 +349,67 @@ namespace amt::transcription
     }
 
     // =====================================================================================
+    std::vector<NoteEvent> cleanNotes (std::vector<NoteEvent> notes, const CleanOptions& options)
+    {
+        // 1. Notas partidas: misma altura, hueco muy corto y sin un ataque nuevo
+        std::sort (notes.begin(), notes.end(), [] (const NoteEvent& a, const NoteEvent& b)
+        {
+            return a.pitch != b.pitch ? a.pitch < b.pitch : a.start < b.start;
+        });
+        std::vector<NoteEvent> merged;
+        merged.reserve (notes.size());
+        for (auto& n : notes)
+        {
+            if (! merged.empty())
+            {
+                auto& last = merged.back();
+                if (last.pitch == n.pitch && n.start - last.end <= options.mergeGap
+                    && n.amplitude <= last.amplitude * static_cast<float> (options.mergeAttack))
+                {
+                    if (! n.bends.empty() || ! last.bends.empty())
+                        last.bends.clear();     // las inflexiones van por tramas desde el inicio: ya no encajan
+                    last.end = std::max (last.end, n.end);
+                    last.amplitude = std::max (last.amplitude, n.amplitude);
+                    continue;
+                }
+            }
+            merged.push_back (std::move (n));
+        }
+
+        // 2. Armónicos: mucho más débiles que una nota 12, 19 o 24 semitonos más grave que los contiene
+        std::vector<bool> ghost (merged.size(), false);
+        for (size_t i = 0; i < merged.size(); ++i)
+        {
+            const auto& g = merged[i];
+            const double length = g.end - g.start;
+            if (length <= 0.0)
+                continue;
+            for (size_t j = 0; j < merged.size() && ! ghost[i]; ++j)
+            {
+                const auto& b = merged[j];
+                const int interval = g.pitch - b.pitch;
+                if (interval != 12 && interval != 19 && interval != 24)
+                    continue;
+                if (g.start < b.start - 0.03 || static_cast<double> (g.amplitude) >= options.ghostRatio * static_cast<double> (b.amplitude))
+                    continue;
+                const double inside = std::min (g.end, b.end) - std::max (g.start, b.start);
+                if (inside >= options.ghostOverlap * length)
+                    ghost[i] = true;
+            }
+        }
+        std::vector<NoteEvent> out;
+        out.reserve (merged.size());
+        for (size_t i = 0; i < merged.size(); ++i)
+            if (! ghost[i])
+                out.push_back (std::move (merged[i]));
+
+        std::sort (out.begin(), out.end(), [] (const NoteEvent& a, const NoteEvent& b)
+        {
+            return a.start != b.start ? a.start < b.start : a.pitch < b.pitch;
+        });
+        return out;
+    }
+
     KeyEstimate estimateKey (const std::vector<NoteEvent>& notes)
     {
         static constexpr std::array<double, 12> majorProfile { 6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88 };

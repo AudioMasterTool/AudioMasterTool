@@ -1,4 +1,6 @@
 {
+"Quitar armónicos fantasma y unir notas partidas": "Remove ghost harmonics and join split notes",
+"Quita las notas débiles que aparecen una octava (o una octava y quinta) por encima de otra y une la misma nota cortada en trozos. Desactívalo si de verdad se tocan esas octavas muy suaves.": "Removes the weak notes that appear an octave (or an octave and a fifth) above another and joins the same note cut into pieces. Turn it off if those very soft octaves are really played.",
 "\n\nAyuda fija: F1 o Esc para quitarla": "\n\nSticky help: F1 or Esc to turn it off",
 "\n\nDoble clic para cargarlo. Clic en la estrella para marcarlo como favorito.": "\n\nDouble-click to load it. Click the star to mark it as a favourite.",
 "\n\nEl repositorio no declara licencia: sin permiso expreso del autor, úsalo solo para uso privado.": "\n\nThe repository doesn't declare a license: without the author's express permission, use it for private use only.",
@@ -2758,7 +2760,7 @@
 "Se oye mientras tocas pero nunca se graba ni se exporta": "It's heard while you play but it's never recorded or exported",
 "Se oyen al reproducir (con «Escuchar con los cambios») y se escriben con «Aplicar»": "They're heard on playback (with \"Listen with the changes\") and written with \"Apply\"",
 "Se pasa del compás ": "It goes past bar ",
-"Se perdió parte del audio de una toma (el disco no daba abasto). Prueba con un búfer de audio mayor.": "Part of a take's audio was lost (the disk couldn't keep up). Try a bigger audio buffer.",
+"El disco no daba abasto y se perdió un trozo de una toma: ese trozo ha quedado en silencio y el resto sigue en su sitio. Cierra otros programas que usen el disco o graba en un disco más rápido.": "The disk couldn't keep up and a piece of a take was lost: that piece is now silent and the rest stays in place. Close other programs that use the disk or record to a faster disk.",
 "Se permite usarlo para producir música, también comercial, pero no redistribuir ni vender las muestras.": "It can be used to produce music, commercial too, but the samples can't be redistributed or sold.",
 "Seguir al estudio": "Follow the studio",
 "Seguir con la mía": "Keep mine",

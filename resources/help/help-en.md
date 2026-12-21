@@ -100,6 +100,8 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - **Count-in**: when recording, 1 or 2 bars of metronome before it starts (even if the metronome is off). There is no count-in when playing.
 - The **metronome** is heard when playing and recording, but it never goes into the takes or the export. Use headphones so it does not leak into the microphone.
 - **It always records dry** (without effects): you can change the effects afterwards as many times as you like.
+- When you **record over** a take, the new one comes in and out with a short crossfade (10 ms), without clicks. Starting, stopping, jumping to another point and the loop going round also get a very short fade.
+- If the disk cannot keep up, the lost piece is left silent but the take does not slip out of place.
 ## Latency
 - The sound card's delay is compensated automatically. If a take ends up early or late against the rest, adjust it in **Latency**.
 - Some effects need a little time to work (auto-tune, the harmonizer and some plugins). When playing back what you recorded, the studio compensates by itself and everything sounds in place. When monitoring live while recording you notice that small delay (about 30-40 ms with auto-tune); if it bothers you, remove the pedal while recording and put it back afterwards.
@@ -165,7 +167,7 @@ Double-click a MIDI take (or right-click → *Edit notes*). On the left, the key
 Each studio track has its pedalboard: a row of pedals the sound goes through, from left to right.
 ## How to use it
 - **Pedal**: adds an effect at the end. **Presets**: loads a complete pedalboard (guitar, bass, vocals, keyboards) or saves yours in *My presets*. **Easy voice**: the vocal assistant (see the topic *Vocals: tuning and effects*).
-- The **footswitch** at the bottom of each pedal turns it on or off (the red light shows it is on).
+- The **footswitch** at the bottom of each pedal turns it on or off (the red light shows it is on). You can do it while the song plays: it switches with a short fade and, if the pedal delays the sound (limiter, auto-tune, some plugins), when off it keeps the same delay so nothing slips out of place.
 - The arrows move the pedal left or right; the X removes it.
 - **Double-click** a knob to return it to its initial value. Drop-down lists (key, scale…) are chosen from the list.
 - You can also add VST3 effect plugins from the library; **Interface** opens their window.
@@ -262,7 +264,7 @@ Saves as MusicXML (MuseScore opens it); opens MusicXML, .mxl and MIDI. **Export*
 - *Import → Transcribe a recording with AI*: choose an audio or video file.
 - It detects the **tempo**, where the **first beat** falls and the likely **key**. In the panel you choose the instrument (two-handed piano, guitar, bass, voice or melody), the sensitivity, the tempo (with /2 and x2 if it comes out double or half), the time signature and the key signature. With the detected tempo (or its double or half), the notes follow the real beats of the recording: even if it speeds up or slows down (a live take without a click), each note lands in its bar.
 - Then: **new score**, **add the parts to the current one** or **save an unquantized MIDI** for another program.
-- It works best with a single instrument: if the song has several, separate it first in **Stem separator**. If extra notes appear (an octave or a fifth above, quieter), lower the sensitivity.
+- It works best with a single instrument: if the song has several, separate it first in **Stem separator**. Quieter ghost notes an octave (or an octave and a fifth) above another and notes cut into pieces are fixed automatically with **Remove ghost harmonics and join split notes** (on). If extra notes still appear, lower the sensitivity.
 ## Transcribing the separated stems
 - In **Stem separator**, check the stems you want and press **Checked ones to score**. A panel opens with one row per stem: whether it goes in, its instrument and its sensitivity. The tempo, first beat, time signature and key signature are shared by all of them, so the parts line up bar by bar.
 - Each stem becomes a part of the same score (up to 16). *To score...* on a single stem transcribes only that one, with the usual panel (for drums, with the stems panel). **Save unquantized MIDI** saves a .mid with one track per stem.

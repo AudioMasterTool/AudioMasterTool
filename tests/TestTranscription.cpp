@@ -491,3 +491,25 @@ TEST_CASE ("Transcripcion: con un tempo que acelera, las notas siguen los pulsos
         CHECK (withGrid.ticks (t) == plain.ticks (t));
     CHECK_NEAR (withGrid.leadQuarters, plain.leadQuarters, 1e-9);
 }
+
+TEST_CASE ("Transcripcion: limpieza une notas partidas y quita armonicos fantasma")
+{
+    using namespace amt::transcription;
+    std::vector<NoteEvent> notes;
+    auto add = [&notes] (double s, double e, int p, float a) { NoteEvent n; n.start = s; n.end = e; n.pitch = p; n.amplitude = a; notes.push_back (n); };
+    add (0.00, 0.40, 60, 0.8f);      // Do partido en dos por un bajón
+    add (0.42, 0.90, 60, 0.7f);
+    add (0.05, 0.80, 72, 0.2f);      // armónico: octava encima, débil y dentro → fuera
+    add (0.10, 0.70, 79, 0.15f);     // octava y quinta encima, débil → fuera
+    add (1.00, 1.20, 64, 0.6f);      // Mi repetido de verdad: segundo ataque más fuerte
+    add (1.22, 1.40, 64, 0.9f);
+    add (2.00, 2.50, 48, 0.7f);      // octava tocada de verdad (fuerza parecida) → se queda
+    add (2.00, 2.50, 60, 0.6f);
+
+    const auto clean = cleanNotes (notes);
+    REQUIRE (clean.size() == 5);
+    CHECK (clean[0].pitch == 60 && clean[0].start == 0.0 && clean[0].end == 0.90 && clean[0].amplitude == 0.8f);
+    CHECK (clean[1].pitch == 64 && clean[1].end == 1.20);
+    CHECK (clean[2].pitch == 64 && clean[2].start == 1.22);
+    CHECK (clean[3].pitch == 48 && clean[4].pitch == 60 && clean[4].start == 2.0);
+}

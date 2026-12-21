@@ -2,6 +2,7 @@
 #include "i18n/I18n.h"
 
 #include "core/ErrorText.h"
+#include "dsp/Resampler.h"
 #include "ml/OrtRuntime.h"
 
 #include <cmath>
@@ -66,23 +67,13 @@ namespace amt::separation
     {
         if (std::abs (fromRate - toRate) < 0.01)
             return in;
-        const double ratio = fromRate / toRate;
-        const int outLength = static_cast<int> (std::ceil (in.getNumSamples() / ratio));
+        // Con filtro antialias: al bajar a 44,1 kHz (separador) o a 22,05 kHz (transcripción)
+        // lo que no cabe se quita en vez de plegarse en tonos falsos.
+        const dsp::Resampler resampler (fromRate, toRate);
+        const auto outLength = static_cast<int> (resampler.outputLength (in.getNumSamples()));
         juce::AudioBuffer<float> out (in.getNumChannels(), outLength);
         for (int c = 0; c < in.getNumChannels(); ++c)
-        {
-            juce::WindowedSincInterpolator interpolator;
-            // El filtro retrasa la salida 100 muestras de entrada: se generan unas muestras de más
-            // y se descartan las primeras, y se añaden ceros al final para vaciar su cola.
-            const double latency = juce::WindowedSincInterpolator::getBaseLatency();
-            const int skip = static_cast<int> (std::lround (latency / ratio));
-            std::vector<float> source (static_cast<size_t> (in.getNumSamples()) + 2 * static_cast<size_t> (latency) + 64, 0.0f);
-            std::copy (in.getReadPointer (c), in.getReadPointer (c) + in.getNumSamples(), source.begin());
-            std::vector<float> temp (static_cast<size_t> (outLength + skip));
-            interpolator.process (ratio, source.data(), temp.data(), outLength + skip,
-                                  static_cast<int> (source.size()), 0);
-            std::copy (temp.begin() + skip, temp.end(), out.getWritePointer (c));
-        }
+            resampler.process (in.getReadPointer (c), in.getNumSamples(), out.getWritePointer (c), outLength);
         return out;
     }
 
