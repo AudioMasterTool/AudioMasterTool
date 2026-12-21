@@ -298,6 +298,14 @@ namespace amt::studio
         /** Sustituye la cadena de efectos de una pista por la de un preset (los plugins se cargan aparte). */
         void loadChainPreset (int trackIndex, const juce::XmlElement& chainXml);
 
+        // --- Sidechain ------------------------------------------------------------------------
+        // Un pedal con sidechain sigue a otra pista por su Track::id (ChainSlot::setKeyTrack). La señal
+        // se toma después de los pedales de esa pista y antes de su volumen: silenciada también manda.
+        /** Posición de la pista con ese identificador, o -1. */
+        int trackIndexForId (int trackId) const noexcept;
+        /** true si seguir a 'sourceTrackId' desde esa pista cerraría un círculo (la otra ya depende de ella). */
+        bool sidechainWouldLoop (int trackIndex, int sourceTrackId) const;
+
         /** Marca el proyecto como modificado (p. ej. tras tocar un control atómico). */
         void markDirty() noexcept { dirty = true; }
 
@@ -552,6 +560,30 @@ namespace amt::studio
             std::vector<std::unique_ptr<Take>> takes;    // mismo orden que Arrangement::tracks (nullptr = no graba)
         };
 
+        /** Señales de las pistas ya procesadas en este trozo, para los sidechain (hilo lector). */
+        class TrackKeys final : public fx::KeySource
+        {
+        public:
+            TrackKeys (const Arrangement& a, const juce::AudioBuffer<float>& b, const std::vector<float>& zeros) noexcept
+                : arrangement (a), buffer (b), silence (zeros) {}
+            void getKey (int trackId, int numSamples, const float*& left, const float*& right) const noexcept override;
+            std::uint32_t ready = 0;     // pistas (por posición) cuya señal ya está en 'buffer'
+        private:
+            const Arrangement& arrangement;
+            const juce::AudioBuffer<float>& buffer;
+            const std::vector<float>& silence;
+        };
+        static_assert (maxTracks <= 32, "TrackKeys usa un bit por pista");
+
+        /** Orden de proceso de las pistas: las que mandan en un sidechain, antes que las que las siguen. */
+        struct ProcessOrder
+        {
+            std::array<int, maxTracks> index {};
+            int count = 0;
+            std::uint32_t keys = 0;      // pistas a las que sigue alguien
+        };
+        static ProcessOrder processOrder (const Arrangement& arrangement, int onlyTrack) noexcept;
+
         void rebuildArrangement();
         void pushUndo (const juce::String& description);
         void restoreSnapshot (std::vector<Track> snapshot);
@@ -683,6 +715,7 @@ namespace amt::studio
         std::vector<float> declickGain = std::vector<float> (static_cast<size_t> (maxChunk), 1.0f);
         std::atomic<int> declickLength { 240 };
         juce::AudioBuffer<float> mixBuffer { 2, maxChunk };
+        juce::AudioBuffer<float> keyBuffer { 2 * maxTracks, maxChunk };   // señal de cada pista que manda en un sidechain
         std::vector<float> zeroBlock = std::vector<float> (static_cast<size_t> (maxChunk), 0.0f);
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioEngine)

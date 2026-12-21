@@ -65,10 +65,7 @@ namespace
             const int t = studio.addTrack ("seno", studio::TrackSource::none, 0, false);
             if (t < 0 || studio.importAudio (t, file, 0).isNotEmpty())
                 return -1;
-            for (int i = 0; i < studio.getNumTracks(); ++i)
-                if (! studio.getTrack (i).clips.empty())
-                    return i;
-            return -1;
+            return studio.getTrack (t).clips.empty() ? -1 : t;
         }
 
         void run (int blocks)
@@ -616,4 +613,124 @@ TEST_CASE ("Estudio: el metrónomo puede ir solo por las salidas 3-4")
             peak = std::max (peak, std::abs (v));
     }
     CHECK (peak > 0.05f);
+}
+
+// =====================================================================================
+// Sidechain: una pista baja con la señal de otra
+// =====================================================================================
+namespace
+{
+    fx::ChainSlot* addSidechain (studio::StudioEngine& studio, int track, int sourceId)
+    {
+        auto slot = fx::createBuiltinSlot (juce::String ("sidechain"));
+        if (slot == nullptr)
+            return nullptr;
+        auto& effect = slot->getEffect();
+        effect.setParam (effect.paramIndex ("threshold"), -40.0f);
+        effect.setParam (effect.paramIndex ("ratio"), 20.0f);
+        effect.setParam (effect.paramIndex ("range"), 20.0f);
+        slot->setKeyTrack (sourceId);
+        auto* raw = slot.get();
+        auto& chain = studio.getChain (track);
+        chain.insert (chain.size(), std::move (slot));
+        return raw;
+    }
+}
+
+TEST_CASE ("Sidechain: sigue a otra pista aunque esté después y en silencio")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok && rig.track >= 0);
+    const int key = rig.addSine (60.0, 4.0, 0.5f);      // después de la que baja: hay que procesarla antes
+    REQUIRE (key > rig.track);
+    rig.studio.getControls (key).mute.store (true);
+    auto* slot = addSidechain (rig.studio, rig.track, fx::ChainSlot::noKeyTrack);
+    REQUIRE (slot != nullptr);
+
+    rig.studio.play();
+    rig.run (100);
+    CHECK (std::abs (rig.peak (50 * block) - 0.5f) < 0.01f);          // sin elegir pista no actúa
+
+    slot->setKeyTrack (rig.studio.getTrack (key).id);
+    rig.run (200);
+    CHECK (std::abs (rig.peak (250 * block) - 0.05f) < 0.005f);       // -20 dB (el tope)
+
+    rig.studio.removeTrack (key);                                      // sin la que manda, vuelve
+    rig.run (300);
+    CHECK (std::abs (rig.peak (550 * block) - 0.5f) < 0.02f);
+}
+
+TEST_CASE ("Sidechain: detecta los círculos y, si llegan en un proyecto, no se cuelga")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok && rig.track >= 0);
+    const int b = rig.addSine (60.0, 4.0, 0.5f);
+    const int c = rig.addSine (80.0, 4.0, 0.5f);
+    REQUIRE (b > 0 && c > b);
+    auto& s = rig.studio;
+    const auto id = [&s] (int t) { return s.getTrack (t).id; };
+    addSidechain (s, b, id (rig.track));
+    addSidechain (s, c, id (b));
+    CHECK (s.sidechainWouldLoop (rig.track, id (b)));
+    CHECK (s.sidechainWouldLoop (rig.track, id (c)));
+    CHECK (s.sidechainWouldLoop (b, id (b)));
+    CHECK (! s.sidechainWouldLoop (c, id (rig.track)));
+    addSidechain (s, rig.track, id (c));                               // forzado
+    s.play();
+    rig.run (100);
+    CHECK (std::isfinite (rig.peak (0)));
+    CHECK (rig.peak (50 * block) > 0.0f);
+}
+
+TEST_CASE ("Sidechain: se guarda, se reabre con la misma pista y un preset no la lleva")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok && rig.track >= 0);
+    const int key = rig.addSine (60.0, 4.0, 0.5f);
+    REQUIRE (key > rig.track);
+    rig.studio.setTrackName (key, "Bombo");
+    addSidechain (rig.studio, rig.track, rig.studio.getTrack (key).id);
+    const auto preset = rig.studio.getChain (rig.track).savePreset();
+    REQUIRE (preset->getChildByName ("PEDAL") != nullptr);
+    CHECK (! preset->getChildByName ("PEDAL")->hasAttribute ("keyTrack"));
+
+    rig.studio.moveTrack (key, 0);
+    const int count = rig.studio.getNumTracks(), follower = rig.track + 1;     // la que manda pasa delante
+    CHECK (rig.studio.saveProject().isEmpty());
+    const auto error = rig.studio.openProject (rig.folder);
+    CHECK (error.isEmpty());
+    REQUIRE (rig.studio.getNumTracks() == count);
+    CHECK (rig.studio.getTrack (0).name == "Bombo");
+    auto* slot = rig.studio.getChain (follower).getSlot (0);
+    REQUIRE (slot != nullptr);
+    CHECK (slot->getKeyTrack() == rig.studio.getTrack (0).id);
+}
+
+TEST_CASE ("Sidechain: la mezcla y las pistas por separado exportan lo mismo que suena")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok && rig.track >= 0);
+    const int key = rig.addSine (60.0, 4.0, 0.5f);
+    REQUIRE (key > rig.track);
+    rig.studio.getControls (key).mute.store (true);                     // solo manda: no se oye ni se exporta
+    addSidechain (rig.studio, rig.track, rig.studio.getTrack (key).id);
+
+    const auto levelOf = [&rig] (const juce::File& file)
+    {
+        std::unique_ptr<juce::AudioFormatReader> reader (rig.studio.getFormatManager().createReaderFor (file));
+        if (reader == nullptr)
+            return -1.0f;
+        juce::AudioBuffer<float> b (2, static_cast<int> (rate));
+        reader->read (&b, 0, b.getNumSamples(), static_cast<juce::int64> (rate * 2.0), true, true);
+        return b.getMagnitude (0, b.getNumSamples());
+    };
+
+    const auto mix = rig.folder.getChildFile ("mezcla.wav");
+    CHECK (rig.studio.exportMix (mix, {}).isEmpty());
+    CHECK (std::abs (levelOf (mix) - 0.05f) < 0.005f);
+
+    juce::Array<juce::File> stems;
+    CHECK (rig.studio.exportStems (rig.folder.getChildFile ("Pistas"), {}, false, &stems).isEmpty());
+    REQUIRE (stems.size() == 1);
+    CHECK (std::abs (levelOf (stems[0]) - 0.05f) < 0.005f);
 }

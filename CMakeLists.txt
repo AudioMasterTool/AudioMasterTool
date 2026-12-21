@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.28.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.29.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -47,6 +47,8 @@ add_library(amt_dsp STATIC
     src/dsp/fx/MatchedFilters.cpp
     src/dsp/fx/ParametricEq.cpp
     src/dsp/fx/Presets.cpp
+    src/dsp/fx/Sidechain.cpp
+    src/dsp/fx/TrebleFilter.cpp
     src/dsp/DrumSynth.cpp
     src/dsp/DrumSampler.cpp
     src/dsp/Fft.cpp
@@ -186,6 +188,8 @@ if (AMT_BUILD_TESTS)
         tests/TestDrumTranscription.cpp
         tests/TestResampler.cpp
         tests/TestParametricEq.cpp
+        tests/TestSidechain.cpp
+        tests/TestTrebleFilter.cpp
         tests/TestLatencyProbe.cpp
     )
     target_compile_definitions(amt_tests PRIVATE AMT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

@@ -5,12 +5,26 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <algorithm>
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <vector>
 
 namespace amt::fx
 {
+    /** De dónde sacan los pedales con sidechain la señal de otra pista (hilo lector). */
+    class KeySource
+    {
+    public:
+        virtual ~KeySource() = default;
+        /**
+            Señal de esa pista para el bloque en curso (al menos 'numSamples' muestras). Nunca nullptr:
+            si la pista no existe o no está lista, silencio.
+        */
+        virtual void getKey (int trackId, int numSamples, const float*& left, const float*& right) const noexcept = 0;
+    };
+
     /** Un pedal de la cadena: efecto incluido o plugin VST3. */
     class ChainSlot
     {
@@ -32,6 +46,18 @@ namespace amt::fx
         /** Retardo que añade el pedal (muestras). */
         virtual int latencySamples() const noexcept { return 0; }
 
+        // --- Sidechain ----------------------------------------------------------------------
+        /** El pedal puede seguir la señal de otra pista. */
+        virtual bool acceptsKey() const noexcept { return false; }
+        /** Hilo lector: clave para el siguiente process() (nullptr = su propia entrada). */
+        virtual void setKeyInput (const float* /*left*/, const float* /*right*/) noexcept {}
+
+        static constexpr int noKeyTrack = 0;     // sin elegir: el pedal no actúa
+        static constexpr int ownKeyTrack = -1;   // la propia pista
+        /** Identificador (Track::id) de la pista que manda, o una de las constantes. Cualquier hilo. */
+        void setKeyTrack (int trackId) noexcept { keyTrack.store (acceptsKey() ? std::max (trackId, ownKeyTrack) : noKeyTrack); }
+        int  getKeyTrack() const noexcept       { return keyTrack.load(); }
+
         void setBypassed (bool b) noexcept { bypassed.store (b); }
         bool isBypassed() const noexcept   { return bypassed.load(); }
 
@@ -47,7 +73,7 @@ namespace amt::fx
             señal lo mismo que el pedal: así la compensación de retardo del estudio no cambia y
             el audio no salta. Puenteado del todo no gasta procesador.
         */
-        void run (float* left, float* right, int numSamples) noexcept;
+        void run (float* left, float* right, int numSamples, const float* keyLeft = nullptr, const float* keyRight = nullptr) noexcept;
 
         static constexpr double bypassFadeSeconds = 0.010;
 
@@ -55,6 +81,7 @@ namespace amt::fx
         void runChunk (float* left, float* right, int n, bool mono) noexcept;
 
         std::atomic<bool> bypassed { false };
+        std::atomic<int> keyTrack { noKeyTrack };
 
         // Solo hilo lector (reservado en prepareBypass)
         std::vector<float> dryLeft, dryRight;        // entrada retrasada lo que retrasa el pedal
@@ -81,6 +108,8 @@ namespace amt::fx
         void process (float* l, float* r, int n) noexcept override { effect->process (l, r, n); }
         std::unique_ptr<juce::XmlElement> saveState() const override;
         int latencySamples() const noexcept override { return effect->latencySamples(); }
+        bool acceptsKey() const noexcept override { return effect->hasKeyInput(); }
+        void setKeyInput (const float* l, const float* r) noexcept override { effect->setKeyInput (l, r); }
 
     private:
         std::unique_ptr<dsp::fx::Effect> effect;
@@ -142,6 +171,13 @@ namespace amt::fx
         void clear();
 
         std::unique_ptr<juce::XmlElement> saveState() const;
+        /** Lo mismo sin las pistas de sidechain, que solo valen en su proyecto (para guardar presets). */
+        std::unique_ptr<juce::XmlElement> savePreset() const;
+
+        /** Cambia las pistas de sidechain de los pedales (al abrir un proyecto las pistas estrenan identificador). */
+        void remapKeyTracks (const std::function<int (int oldTrackId)>& newIdFor);
+        /** Pistas a las que siguen los pedales de esta cadena (puede haber repetidas). */
+        std::vector<int> getKeyTracks() const;
 
         /** Pedales incluidos del estado guardado; los plugins se devuelven para cargarlos aparte. */
         struct PendingPlugin
@@ -154,7 +190,20 @@ namespace amt::fx
         std::vector<PendingPlugin> restoreBuiltins (const juce::XmlElement& xml);
 
         // --- Hilo lector --------------------------------------------------------------------
-        void process (float* left, float* right, int numSamples) noexcept;
+        /** 'keys' da la señal de las otras pistas; sin él (máster, editor) los sidechain siguen su propia entrada. */
+        void process (float* left, float* right, int numSamples, const KeySource* keys = nullptr) noexcept;
+
+        /** Hilo lector: llama a visit (trackId) por cada pista a la que sigue algún pedal. */
+        template <typename Visitor>
+        void visitKeyTracks (Visitor&& visit) const noexcept
+        {
+            const typename RtPublisher<Snapshot>::Reader reader (published);
+            if (reader)
+                for (const auto* slot : reader->slots)
+                    if (const int id = slot->getKeyTrack(); id > 0)
+                        visit (id);
+        }
+
         void reset() noexcept;
         /**
             Retardo total de los pedales (muestras), también de los puenteados, que lo mantienen

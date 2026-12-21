@@ -87,6 +87,17 @@ namespace amt::dsp::fx
         return { b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0 };
     }
 
+    BiquadCoeffs designFirstOrderLowPass (double sampleRate, double freq) noexcept
+    {
+        freq = std::clamp (freq, 1.0, sampleRate * 0.49);
+        const double pole = std::exp (-2.0 * pi * freq / sampleRate);
+        const double nyquistRatio = 0.5 * sampleRate / freq;
+        const double nyquistGain = 1.0 / std::sqrt (1.0 + nyquistRatio * nyquistRatio);
+        // H(z) = (b0 + b1 z⁻¹) / (1 - pole z⁻¹), con H = 1 en 0 Hz y nyquistGain arriba
+        const double sum = 1.0 - pole, difference = nyquistGain * (1.0 + pole);
+        return { 0.5 * (sum + difference), 0.5 * (sum - difference), 0.0, -pole, 0.0 };
+    }
+
     BiquadCoeffs designMatched (EqShape shape, double sampleRate, double freq, double q, double gainDb) noexcept
     {
         q = std::max (q, 0.025);

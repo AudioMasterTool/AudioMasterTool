@@ -26,6 +26,12 @@ namespace amt::dsp::fx
     */
     BiquadCoeffs designMatched (EqShape shape, double sampleRate, double freq, double q, double gainDb) noexcept;
 
+    /**
+        Paso bajos de primer orden (6 dB por octava) que copia al analógico: su ganancia coincide en
+        0 Hz y en la mitad de la frecuencia de muestreo. Devuelve un biquad con b2 = a2 = 0.
+    */
+    BiquadCoeffs designFirstOrderLowPass (double sampleRate, double freq) noexcept;
+
     /** Lo mismo con la transformación bilineal (RBJ «Audio EQ Cookbook»). */
     BiquadCoeffs designBilinear (EqShape shape, double sampleRate, double freq, double q, double gainDb) noexcept;
 

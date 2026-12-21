@@ -177,16 +177,18 @@ Each studio track has its pedalboard: a row of pedals the sound goes through, fr
 - **Pedal**: adds an effect at the end. **Presets**: loads a complete pedalboard (guitar, bass, vocals, keyboards) or saves yours in *My presets*. **Easy voice**: the vocal assistant (see the topic *Vocals: tuning and effects*).
 - The **footswitch** at the bottom of each pedal turns it on or off (the red light shows it is on). You can do it while the song plays: it switches with a short fade and, if the pedal delays the sound (limiter, auto-tune, some plugins), when off it keeps the same delay so nothing slips out of place.
 - The arrows move the pedal left or right; the X removes it.
-- **Double-click** a knob to return it to its initial value. Drop-down lists (key, scale…) are chosen from the list.
+- **Double-click** a knob to return it to its initial value. Drag while holding **Ctrl** to move it very slowly. Drop-down lists (key, scale…) are chosen from the list.
 - You can also add VST3 effect plugins from the library; **Interface** opens their window.
 ## The built-in effects
 - **Noise gate**: silences what is below the threshold (background noise between phrases).
 - **Compressor**: evens out the volume by bringing down the peaks. Threshold (where it starts acting), ratio (how much it brings down), attack, release and make-up gain.
 - **Limiter**: lets nothing through above the ceiling (for example -1 dB). It goes at the end of the master.
+- **Sidechain**: turns this track down when another one plays (see below).
 - **Overdrive, Distortion and Fuzz**: saturation from less to more. Drive or gain, tone and level.
 - **Amplifier**: simulates a guitar amp with its cabinet (bass, mids, treble and master).
 - **Equalizer**: bass, mids (with their frequency), treble and output.
 - **Parametric EQ**: the studio equalizer. High-pass and low-pass (12, 24 or 48 dB/oct), low and high shelves and three bells with frequency, gain and Q. Its response is that of an analog equalizer in the highs too. **Curve** opens a window with the curve over the spectrum of what is playing: drag the points, the wheel changes the Q and double-click sets the band back to zero.
+- **Treble filter**: fine control of the top end. **Cut** from 6 to 48 dB/oct at the frequency you choose, with an optional **Peak** just before it, and **Brightness** from -12 to +12 dB in tenths. **Hear removed** plays only what the filter takes away: if you hear music instead of hiss, you are removing too much.
 - **Wah**: automatic (follows how hard you play) or manual (pedal position).
 - **Chorus, Flanger and Phaser**: modulation effects that add width and movement.
 - **Tremolo**: raises and lowers the volume rhythmically.
@@ -195,6 +197,13 @@ Each studio track has its pedalboard: a row of pedals the sound goes through, fr
 - **Auto-tune**, **Harmonizer**, **De-esser** and **Doubler**: for vocals, explained in the next topic.
 - **Ring modulator**: multiplies the sound by a tone; with low frequencies it gives the robot voice, and with high ones metallic or otherworldly sounds. **Movement** makes the frequency rise and fall slowly.
 - **Lo-fi**: lowers the quality on purpose (**Bits** and **Sample rate**): telephone, walkie-talkie or old video game.
+## Sidechain: making one track leave room for another
+1. On the track that has to go down (the bass, the pad, the music), add **Sidechain** at the end of its pedalboard, or load a *Sidechain* preset.
+2. In **Trigger track** choose who it follows: the kick, the drums or the vocals.
+3. Play and lower the **Threshold** until the **Reduction** meter moves with every hit. **Ratio** and **Max. reduction** decide how far it goes down; **Release**, how long it takes to come back.
+- If the kick is on the same track as the rest of the drums, set **Key: up to** to about 150 Hz: the pedal will only react to the kick. **Hear key** lets you listen to what it listens to.
+- The trigger track is taken after its pedals and before its volume: if you mute it, it still triggers. That way you can use a kick nobody hears just to drive the pumping.
+- Two tracks cannot trigger each other. On the master and in the audio editor the pedal follows its own signal.
 
 # Vocals: tuning and effects
 After recording the vocals you can tune them, give them a robotic effect, add backing vocals or get them ready for a podcast. Since recording is dry, everything can be changed afterwards without singing again.

@@ -143,6 +143,15 @@ err, sc, txt = call("set_track", {"project": PROJECT, "track": "Melodía", "effe
 check(err, "pedal que no existe rechazado")
 err, sc, txt = call("set_track", {"project": PROJECT, "track": "Melodía", "effects": [{"id": "compressor", "params": {"threshold": 999}}]})
 check(err, "valor fuera de rango rechazado: " + txt[:90])
+SC = {"id": "sidechain", "params": {"threshold": -40}, "sidechain_track": "Batería"}
+err, sc, txt = call("set_track", {"project": PROJECT, "track": "Bajo", "effects": [SC]})
+check(not err and sc["effects"][0]["sidechain_track"] == 3, "el bajo baja con la batería (sidechain): " + txt)
+err, sc, txt = call("set_track", {"project": PROJECT, "track": "Batería", "effects": [dict(SC, sidechain_track="Bajo")]})
+check(err, "sidechain en círculo rechazado: " + txt[:90])
+err, sc, txt = call("set_track", {"project": PROJECT, "track": "Melodía", "effects": [{"id": "reverb", "sidechain_track": 1}]})
+check(err, "sidechain_track solo en el pedal sidechain")
+err, sc, txt = call("set_master", {"project": PROJECT, "effects": [SC]})
+check(err, "sidechain_track no vale en el máster")
 if master_presets:
     err, sc, txt = call("set_master", {"project": PROJECT, "preset": master_presets[0], "volume_db": -1})
     check(not err and len(sc["master_effects"]) > 0, "set_master: " + txt)

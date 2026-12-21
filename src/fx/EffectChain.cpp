@@ -11,6 +11,8 @@ namespace amt::fx
         const auto& d = effect->descriptor();
         xml->setAttribute ("type", juce::String (d.id));
         xml->setAttribute ("bypass", isBypassed());
+        if (getKeyTrack() != noKeyTrack)
+            xml->setAttribute ("keyTrack", getKeyTrack());
         for (int i = 0; i < effect->numParams(); ++i)
         {
             auto* p = xml->createNewChildElement ("PARAM");
@@ -42,6 +44,7 @@ namespace amt::fx
                 effect.setParam (index, static_cast<float> (p->getDoubleAttribute ("value")));
         }
         slot->setBypassed (xml.getBoolAttribute ("bypass", false));
+        slot->setKeyTrack (xml.getIntAttribute ("keyTrack", ChainSlot::noKeyTrack));
         return slot;
     }
 
@@ -175,19 +178,23 @@ namespace amt::fx
         warmup = 0;
     }
 
-    void ChainSlot::run (float* left, float* right, int numSamples) noexcept
+    void ChainSlot::run (float* left, float* right, int numSamples, const float* keyLeft, const float* keyRight) noexcept
     {
         if (chunkCapacity <= 0)
         {
             // Sin preparar (no debería pasar): comportamiento simple
             if (! isBypassed())
+            {
+                setKeyInput (keyLeft, keyRight);
                 process (left, right, numSamples);
+            }
             return;
         }
         const bool mono = left == right;
         for (int offset = 0; offset < numSamples; offset += chunkCapacity)
         {
             const int n = std::min (chunkCapacity, numSamples - offset);
+            setKeyInput (keyLeft != nullptr ? keyLeft + offset : nullptr, keyRight != nullptr ? keyRight + offset : nullptr);
             runChunk (left + offset, mono ? left + offset : right + offset, n, mono);
         }
     }
@@ -363,6 +370,31 @@ namespace amt::fx
         return xml;
     }
 
+    std::unique_ptr<juce::XmlElement> EffectChain::savePreset() const
+    {
+        auto xml = saveState();
+        for (auto* pedal : xml->getChildWithTagNameIterator ("PEDAL"))
+            if (pedal->getIntAttribute ("keyTrack") > 0)
+                pedal->removeAttribute ("keyTrack");
+        return xml;
+    }
+
+    void EffectChain::remapKeyTracks (const std::function<int (int)>& newIdFor)
+    {
+        for (auto& s : slots)
+            if (const int id = s->getKeyTrack(); id > 0)
+                s->setKeyTrack (newIdFor (id));
+    }
+
+    std::vector<int> EffectChain::getKeyTracks() const
+    {
+        std::vector<int> ids;
+        for (const auto& s : slots)
+            if (const int id = s->getKeyTrack(); id > 0)
+                ids.push_back (id);
+        return ids;
+    }
+
     std::vector<EffectChain::PendingPlugin> EffectChain::restoreBuiltins (const juce::XmlElement& xml)
     {
         std::vector<PendingPlugin> pending;
@@ -387,13 +419,20 @@ namespace amt::fx
         return pending;
     }
 
-    void EffectChain::process (float* left, float* right, int numSamples) noexcept
+    void EffectChain::process (float* left, float* right, int numSamples, const KeySource* keys) noexcept
     {
         const typename RtPublisher<Snapshot>::Reader reader (published);
         if (! reader)
             return;
         for (auto* slot : reader->slots)
-            slot->run (left, right, numSamples);
+        {
+            const float* keyLeft = nullptr;
+            const float* keyRight = nullptr;
+            if (keys != nullptr && slot->acceptsKey())
+                if (const int id = slot->getKeyTrack(); id != ChainSlot::ownKeyTrack)
+                    keys->getKey (id, numSamples, keyLeft, keyRight);
+            slot->run (left, right, numSamples, keyLeft, keyRight);
+        }
     }
 
     int EffectChain::latencySamples() const noexcept

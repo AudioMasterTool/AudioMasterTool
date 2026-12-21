@@ -1,6 +1,8 @@
 #include "dsp/fx/Effect.h"
 #include "dsp/fx/Filters.h"
 #include "dsp/fx/ParametricEq.h"
+#include "dsp/fx/Sidechain.h"
+#include "dsp/fx/TrebleFilter.h"
 #include "dsp/PitchCorrector.h"
 
 #include <algorithm>
@@ -57,6 +59,18 @@ namespace amt::dsp::fx
                     { "ceiling",   "Techo", -12.0f, 0.0f, -1.0f, "dB" },
                     { "release",   "Suelta", 10.0f, 1000.0f, 120.0f, "ms" } } },
 
+                { EffectType::sidechain, "sidechain", "Sidechain", "Dinámica", 0xff2f6a5a,
+                  { { "threshold",  "Umbral", -60.0f, 0.0f, -30.0f, "dB" },
+                    { "ratio",      "Ratio", 1.0f, 20.0f, 6.0f, ":1" },
+                    { "attack",     "Ataque", 0.1f, 100.0f, 3.0f, "ms" },
+                    { "hold",       "Retención", 0.0f, 500.0f, 20.0f, "ms" },
+                    { "release",    "Suelta", 10.0f, 1000.0f, 180.0f, "ms" },
+                    { "range",      "Máx. reducción", 0.0f, 48.0f, 24.0f, "dB" },
+                    { "keyLowCut",  "Clave: desde", 20.0f, 2000.0f, 20.0f, "Hz" },
+                    { "keyHighCut", "Clave: hasta", 60.0f, 20000.0f, 20000.0f, "Hz" },
+                    { "mix",        "Mezcla", 0.0f, 1.0f, 1.0f, "%" },
+                    { "listen",     "Oír clave", 0.0f, 1.0f, 0.0f, "", true } } },
+
                 { EffectType::overdrive, "overdrive", "Overdrive", "Saturación", 0xff3f7a3a,
                   { { "drive", "Drive", 0.0f, 40.0f, 18.0f, "dB" },
                     { "tone",  "Tono", 0.0f, 1.0f, 0.5f, "%" },
@@ -106,6 +120,15 @@ namespace amt::dsp::fx
                     { "lpSlope",  "Paso bajos", 0.0f, 3.0f, 0.0f, "", false, { "Apagado", "12 dB/oct", "24 dB/oct", "48 dB/oct" } },
                     { "lpFreq",   "Frec. P. bajos", 1000.0f, 20000.0f, 18000.0f, "Hz" },
                     { "output",   "Salida", -18.0f, 18.0f, 0.0f, "dB" } } },
+
+                { EffectType::treble, "treble", "Filtro de agudos", "Filtro", 0xff5a6a8a,
+                  { { "cutSlope",  "Corte", 0.0f, 6.0f, 2.0f, "", false,
+                      { "Apagado", "6 dB/oct", "12 dB/oct", "18 dB/oct", "24 dB/oct", "36 dB/oct", "48 dB/oct" } },
+                    { "cutFreq",   "Frec. corte", 1000.0f, 20000.0f, 16000.0f, "Hz" },
+                    { "cutPeak",   "Realce", 0.0f, 12.0f, 0.0f, "dB" },
+                    { "shelfFreq", "Frec. brillo", 1500.0f, 16000.0f, 8000.0f, "Hz" },
+                    { "shelfGain", "Brillo", -12.0f, 12.0f, 0.0f, "dB" },
+                    { "listen",    "Oír lo quitado", 0.0f, 1.0f, 0.0f, "", true } } },
 
                 { EffectType::wah, "wah", "Wah", "Filtro", 0xff8a6a1d,
                   { { "mode",        "Auto", 0.0f, 1.0f, 1.0f, "", true },
@@ -1489,6 +1512,8 @@ namespace amt::dsp::fx
             case EffectType::lofi:       return std::make_unique<LoFi>();
             case EffectType::limiter:    return std::make_unique<Limiter>();
             case EffectType::parametricEq: return std::make_unique<ParametricEq>();
+            case EffectType::sidechain:  return std::make_unique<SidechainCompressor>();
+            case EffectType::treble:     return std::make_unique<TrebleFilter>();
         }
         return nullptr;
     }

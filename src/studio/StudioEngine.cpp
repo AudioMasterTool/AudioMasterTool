@@ -276,6 +276,67 @@ namespace amt::studio
         return used;
     }
 
+    void StudioEngine::TrackKeys::getKey (int trackId, int, const float*& left, const float*& right) const noexcept
+    {
+        for (size_t i = 0; i < arrangement.tracks.size(); ++i)
+            if (arrangement.tracks[i].trackId == trackId && (ready & (1u << i)) != 0)
+            {
+                left = buffer.getReadPointer (static_cast<int> (2 * i));
+                right = buffer.getReadPointer (static_cast<int> (2 * i + 1));
+                return;
+            }
+        left = right = silence.data();
+    }
+
+    StudioEngine::ProcessOrder StudioEngine::processOrder (const Arrangement& arr, int onlyTrack) noexcept
+    {
+        ProcessOrder order;
+        const auto count = std::min (arr.tracks.size(), static_cast<size_t> (maxTracks));
+        std::array<std::uint32_t, maxTracks> needs {};
+        for (size_t i = 0; i < count; ++i)
+            arr.tracks[i].chain->visitKeyTracks ([&] (int id)
+            {
+                for (size_t k = 0; k < count; ++k)
+                    if (k != i && arr.tracks[k].trackId == id)
+                        needs[i] |= 1u << k;
+            });
+
+        // Qué hay que procesar: todas, o una sola y las que necesita (también las de las que necesita)
+        std::uint32_t wanted = 0;
+        if (onlyTrack < 0)
+        {
+            for (size_t i = 0; i < count; ++i)
+                wanted |= 1u << i;
+        }
+        else if (static_cast<size_t> (onlyTrack) < count)
+        {
+            wanted = 1u << static_cast<unsigned> (onlyTrack);
+            for (std::uint32_t before = 0; before != wanted;)
+            {
+                before = wanted;
+                for (size_t i = 0; i < count; ++i)
+                    if ((wanted & (1u << i)) != 0)
+                        wanted |= needs[i];
+            }
+        }
+
+        // En el orden de siempre, salvo las que esperan a otra. Si hay un círculo (solo en un proyecto
+        // editado a mano), se rompe por la primera: su sidechain recibe silencio.
+        std::uint32_t done = 0;
+        while (done != wanted)
+        {
+            size_t next = count;
+            for (int pass = 0; pass < 2 && next == count; ++pass)
+                for (size_t i = 0; i < count && next == count; ++i)
+                    if ((wanted & ~done & (1u << i)) != 0 && (pass == 1 || (needs[i] & ~done) == 0))
+                        next = i;
+            done |= 1u << next;
+            order.keys |= needs[next];
+            order.index[static_cast<size_t> (order.count++)] = static_cast<int> (next);
+        }
+        return order;
+    }
+
     void StudioEngine::processChunk (const Arrangement* arr, RecordSession* session,
                                      const float* const* inputs, int numInputs, int inputOffset, const LiveSources& live,
                                      float* mixLeft, float* mixRight, int n, std::int64_t pos, bool isPlaying,
@@ -301,10 +362,12 @@ namespace amt::studio
             return inputs[channel] + inputOffset;
         };
 
-        for (size_t i = 0; i < arr->tracks.size(); ++i)
+        const auto order = processOrder (*arr, onlyTrack);
+        TrackKeys keys (*arr, keyBuffer, zeroBlock);
+
+        for (int step = 0; step < order.count; ++step)
         {
-            if (onlyTrack >= 0 && static_cast<int> (i) != onlyTrack)
-                continue;
+            const auto i = static_cast<size_t> (order.index[static_cast<size_t> (step)]);
             const auto& t = arr->tracks[i];
             auto& c = *t.controls;
             juce::FloatVectorOperations::clear (left, n);
@@ -433,7 +496,17 @@ namespace amt::studio
                 }
             }
 
-            t.chain->process (left, right, n);
+            t.chain->process (left, right, n, &keys);
+
+            // La sigue algún sidechain: su señal, antes de volumen y silencio
+            if ((order.keys & (1u << i)) != 0)
+            {
+                keyBuffer.copyFrom (static_cast<int> (2 * i), 0, left, n);
+                keyBuffer.copyFrom (static_cast<int> (2 * i + 1), 0, right, n);
+                keys.ready |= 1u << i;
+            }
+            if (onlyTrack >= 0 && static_cast<int> (i) != onlyTrack)
+                continue;       // solo hacía falta para el sidechain
 
             // Volumen, panorama, silencio y solo
             float targetL = 0.0f, targetR = 0.0f;
@@ -995,6 +1068,36 @@ namespace amt::studio
         rebuildArrangement();
         dirty = true;
         sendChangeMessage();
+    }
+
+    int StudioEngine::trackIndexForId (int trackId) const noexcept
+    {
+        for (int i = 0; i < getNumTracks(); ++i)
+            if (tracks[static_cast<size_t> (i)].id == trackId)
+                return i;
+        return -1;
+    }
+
+    bool StudioEngine::sidechainWouldLoop (int trackIndex, int sourceTrackId) const
+    {
+        if (! juce::isPositiveAndBelow (trackIndex, getNumTracks()))
+            return false;
+        const int target = tracks[static_cast<size_t> (trackIndex)].id;
+        std::vector<int> pending { sourceTrackId }, seen;
+        while (! pending.empty())
+        {
+            const int id = pending.back();
+            pending.pop_back();
+            if (id == target)
+                return true;
+            if (std::find (seen.begin(), seen.end(), id) != seen.end())
+                continue;
+            seen.push_back (id);
+            if (const int index = trackIndexForId (id); index >= 0)
+                for (const int next : tracks[static_cast<size_t> (index)].chain->getKeyTracks())
+                    pending.push_back (next);
+        }
+        return false;
     }
 
     void StudioEngine::loadChainPreset (int trackIndex, const juce::XmlElement& chainXml)
@@ -2117,6 +2220,7 @@ namespace amt::studio
         for (const auto& t : tracks)
         {
             auto* tx = xml->createNewChildElement ("TRACK");
+            tx->setAttribute ("id", t.id);       // para los sidechain; al abrir se asigna otro
             tx->setAttribute ("name", t.name);
             tx->setAttribute ("colour", t.colour.toString());
             tx->setAttribute ("source", sourceKey (t.source));
@@ -2366,6 +2470,7 @@ namespace amt::studio
 
         std::vector<std::pair<int, std::vector<fx::EffectChain::PendingPlugin>>> pendingPlugins;
         std::vector<std::tuple<int, InstrumentRef, juce::MemoryBlock>> pendingInstruments;
+        std::map<int, int> newTrackIds;      // identificador guardado -> el de ahora (sidechain)
         std::map<juce::String, std::shared_ptr<ClipData>> loadedFiles;   // un archivo dividido en trozos se carga una vez
         loopEnabled.store (xml.getBoolAttribute ("loop", false));
         loopStart.store (static_cast<std::int64_t> (std::llround (std::max (0.0, xml.getDoubleAttribute ("loopStart", 0.0)) * sr)));
@@ -2378,6 +2483,8 @@ namespace amt::studio
 
             Track t;
             t.id = ++lastTrackId;
+            if (const int savedId = tx->getIntAttribute ("id", 0); savedId > 0)
+                newTrackIds.emplace (savedId, t.id);
             t.name = tx->getStringAttribute ("name", u ("Pista ") + juce::String (t.id)).substring (0, 60);
             t.colour = juce::Colour::fromString (tx->getStringAttribute ("colour", colourForIndex (getNumTracks()).toString()));
             t.source = sourceFromKey (tx->getStringAttribute ("source"));
@@ -2480,6 +2587,12 @@ namespace amt::studio
             }
         }
 
+        for (auto& t : tracks)
+            t.chain->remapKeyTracks ([&newTrackIds] (int oldId)
+            {
+                const auto it = newTrackIds.find (oldId);
+                return it != newTrackIds.end() ? it->second : fx::ChainSlot::noKeyTrack;
+            });
         rebuildArrangement();
         locate (static_cast<std::int64_t> (std::max (0.0, xml.getDoubleAttribute ("cursor", 0.0)) * sr));
 

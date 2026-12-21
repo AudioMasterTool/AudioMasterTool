@@ -177,16 +177,18 @@ Cada pista del estudio tiene su pedalera: una fila de pedales por los que pasa e
 - **Pedal**: añade un efecto al final. **Presets**: carga una pedalera completa (guitarra, bajo, voz, teclados) o guarda la tuya en *Mis presets*. **Voz fácil**: el asistente para voces (ver el tema *Voz: afinación y efectos*).
 - El **conmutador** de abajo de cada pedal lo enciende o apaga (el piloto rojo indica que está encendido). Se puede hacer con la canción sonando: cambia con un fundido corto y, si el pedal retrasa el sonido (limitador, afinador automático, algunos plugins), apagado sigue retrasándolo lo mismo para que nada se descoloque.
 - Las flechas mueven el pedal a la izquierda o a la derecha; la X lo quita.
-- **Doble clic** en un mando lo devuelve a su valor inicial. Los desplegables (tonalidad, escala…) se eligen de la lista.
+- **Doble clic** en un mando lo devuelve a su valor inicial. Arrastra con **Ctrl** pulsado para moverlo muy despacio. Los desplegables (tonalidad, escala…) se eligen de la lista.
 - También se pueden poner plugins VST3 de efecto de la biblioteca; **Interfaz** abre su ventana.
 ## Los efectos incluidos
 - **Puerta de ruido**: silencia lo que está por debajo del umbral (ruido de fondo entre frase y frase).
 - **Compresor**: iguala el volumen bajando los picos. Umbral (desde dónde actúa), ratio (cuánto baja), ataque, suelta y ganancia de compensación.
 - **Limitador**: no deja pasar nada por encima del techo (por ejemplo -1 dB). Va al final del máster.
+- **Sidechain**: baja esta pista cuando suena otra (ver más abajo).
 - **Overdrive, Distorsión y Fuzz**: saturación de menos a más. Drive o ganancia, tono y nivel.
 - **Amplificador**: simula un amplificador de guitarra con su pantalla (graves, medios, agudos y master).
 - **Ecualizador**: graves, medios (con su frecuencia), agudos y salida.
 - **EQ paramétrico**: el ecualizador de estudio. Paso altos y paso bajos (12, 24 o 48 dB/oct), estantes de graves y agudos y tres campanas con frecuencia, ganancia y Q. Su respuesta es la de un ecualizador analógico también en los agudos. **Curva** abre una ventana con la curva sobre el espectro de lo que suena: arrastra los puntos, la rueda cambia la Q y el doble clic deja la banda a cero.
+- **Filtro de agudos**: control fino de la parte alta. **Corte** de 6 a 48 dB/oct desde la frecuencia que elijas, con un **Realce** opcional justo antes, y **Brillo** de -12 a +12 dB en décimas. **Oír lo quitado** deja sonar solo lo que el filtro elimina: si oyes música en vez de siseo, estás quitando de más.
 - **Wah**: automático (sigue la fuerza con que tocas) o manual (posición del pedal).
 - **Chorus, Flanger y Phaser**: efectos de modulación que dan amplitud y movimiento.
 - **Trémolo**: sube y baja el volumen rítmicamente.
@@ -195,6 +197,13 @@ Cada pista del estudio tiene su pedalera: una fila de pedales por los que pasa e
 - **Afinador automático**, **Armonizador**, **De-esser** y **Doblador**: para voces, explicados en el tema siguiente.
 - **Modulador en anillo**: multiplica el sonido por un tono; con frecuencias graves da la voz de robot y con agudas sonidos metálicos o de otro mundo. **Movimiento** hace que la frecuencia suba y baje despacio.
 - **Lo-fi**: baja la calidad a propósito (**Bits** y **Muestreo**): teléfono, walkie-talkie o videojuego antiguo.
+## Sidechain: que una pista deje sitio a otra
+1. En la pista que tiene que bajar (el bajo, el colchón, la música), añade **Sidechain** al final de su pedalera, o carga un preset de *Sidechain*.
+2. En **Pista que manda** elige a quién sigue: el bombo, la batería o la voz.
+3. Reproduce y baja el **Umbral** hasta que el medidor de **Reducción** se mueva con cada golpe. **Ratio** y **Máx. reducción** deciden cuánto baja; **Suelta**, lo que tarda en volver.
+- Si el bombo está en la misma pista que el resto de la batería, pon **Clave: hasta** en unos 150 Hz: el pedal solo hará caso al bombo. **Oír clave** te deja escuchar lo que él escucha.
+- La pista que manda se toma después de sus pedales y antes de su volumen: si la silencias, sigue mandando. Así puedes usar un bombo que no se oye solo para marcar el bombeo.
+- Dos pistas no pueden mandar la una en la otra. En el máster y en el editor de audio el pedal sigue su propia señal.
 
 # Voz: afinación y efectos
 Después de grabar la voz puedes afinarla, darle un efecto robótico, añadir coros o dejarla lista para un podcast. Como se graba en seco, todo se puede cambiar después sin volver a cantar.
