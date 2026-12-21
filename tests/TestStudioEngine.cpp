@@ -4,7 +4,11 @@
 #include "fx/EffectChain.h"
 #include "studio/StudioEngine.h"
 
+#include "media/WavRepair.h"
+
 #include <algorithm>
+#include <cstring>
+#include <thread>
 #include <cmath>
 #include <numbers>
 
@@ -47,7 +51,7 @@ namespace
                 b.setSample (0, i, v);
                 b.setSample (1, i, v);
             }
-            const auto file = folder.getChildFile ("seno.wav");
+            const auto file = folder.getChildFile ("seno.wav").getNonexistentSibling();
             {
                 juce::WavAudioFormat wav;
                 std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (file);
@@ -214,6 +218,7 @@ TEST_CASE ("Estudio: grabar en 32 bits coma flotante no recorta lo que pasa de 0
             rig.studio.process (inputs, 1, live, outputs, 2, block);
         }
         rig.studio.stop();
+        rig.studio.completeRecording (true);
         const auto& clips = rig.studio.getTrack (t).clips;
         REQUIRE (! clips.empty());
         const auto data = rig.studio.getClip (clips.back().clipId);
@@ -223,5 +228,256 @@ TEST_CASE ("Estudio: grabar en 32 bits coma flotante no recorta lo que pasa de 0
             CHECK (std::abs (peak - 1.5f) < 1.0e-3f);
         else
             CHECK (peak <= 1.0f);
+    }
+}
+
+namespace
+{
+    /** Graba 'blocks' bloques de una entrada mono que vale (índice global de muestra) / 1e6. */
+    void recordRamp (studio::StudioEngine& st, int blocks, std::int64_t& counter)
+    {
+        std::vector<float> in (block), l (block), r (block);
+        const float* inputs[1] = { in.data() };
+        float* outputs[2] = { l.data(), r.data() };
+        for (int b = 0; b < blocks; ++b)
+        {
+            for (auto& v : in)
+                v = static_cast<float> (static_cast<double> (counter++) * 1.0e-6);
+            st.beginBlock();
+            const studio::StudioEngine::LiveSources live {};
+            st.process (inputs, 1, live, outputs, 2, block);
+        }
+    }
+
+    std::uint32_t dataSizeOf (const juce::File& wav)
+    {
+        juce::MemoryBlock mb;
+        wav.loadFileAsData (mb);
+        const auto* d = static_cast<const unsigned char*> (mb.getData());
+        for (size_t pos = 12; pos + 8 <= mb.getSize();)
+        {
+            const std::uint32_t size = d[pos + 4] | (d[pos + 5] << 8) | (d[pos + 6] << 16) | (static_cast<std::uint32_t> (d[pos + 7]) << 24);
+            if (std::memcmp (d + pos, "data", 4) == 0)
+                return size;
+            pos += 8 + size + (size & 1);
+        }
+        return 0;
+    }
+}
+
+TEST_CASE ("Estudio: grabar desde el principio con latencia deja el archivo ya recortado y en su sitio")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok);
+    rig.studio.prepare (rate, block, 100, 50);             // latencia de entrada + salida = 150 muestras
+    const int t = rig.studio.addTrack ("entrada", studio::TrackSource::input, 0, false);
+    REQUIRE (t >= 0);
+    rig.studio.getControls (t).armed.store (true);
+    rig.studio.locate (0);
+    REQUIRE (rig.studio.record().isEmpty());
+
+    std::int64_t counter = 0;
+    recordRamp (rig.studio, 100, counter);
+    rig.studio.stop();
+    CHECK (rig.studio.isRecording());                      // las tomas se cargan en segundo plano
+    rig.studio.completeRecording (true);
+    CHECK (! rig.studio.isRecording());
+
+    const auto& clips = rig.studio.getTrack (t).clips;
+    REQUIRE (clips.size() == 1);
+    CHECK (clips[0].start == 0);
+    const auto data = rig.studio.getClip (clips[0].clipId);
+    REQUIRE (data != nullptr);
+    CHECK (data->audio.getNumSamples() == 100 * block - 150);
+    // La primera muestra de la toma es lo que entró 150 muestras después de empezar (lo que se tocó en el 0)
+    CHECK (std::abs (data->audio.getSample (0, 0) - 150.0e-6f) < 1.0e-7f);
+
+    // El archivo tiene exactamente lo mismo (no se reescribe al parar) y no queda su ficha
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (data->file));
+    REQUIRE (reader != nullptr);
+    CHECK (reader->lengthInSamples == 100 * block - 150);
+    CHECK (! data->file.getSiblingFile (data->file.getFileName() + ".amttoma").exists());
+}
+
+TEST_CASE ("Estudio: la cabecera de la toma se actualiza mientras se graba")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok);
+    const int t = rig.studio.addTrack ("entrada", studio::TrackSource::input, 0, false);
+    REQUIRE (t >= 0);
+    rig.studio.getControls (t).armed.store (true);
+    REQUIRE (rig.studio.record().isEmpty());
+
+    std::int64_t counter = 0;
+    recordRamp (rig.studio, static_cast<int> (3.0 * rate / block), counter);   // 3 s
+
+    // Sin parar: el WAV ya dice tener audio (si el programa se cerrase ahora, se podría abrir)
+    const auto audio = rig.folder.getChildFile ("Audio");
+    juce::File take;
+    for (const auto& e : juce::RangedDirectoryIterator (audio, false, "*.wav", juce::File::findFiles))
+        if (e.getFile().getFileName().startsWith ("entrada"))
+            take = e.getFile();
+    REQUIRE (take.existsAsFile());
+    CHECK (take.getSiblingFile (take.getFileName() + ".amttoma").existsAsFile());
+    std::uint32_t declared = 0;
+    for (int tries = 0; tries < 100 && declared == 0; ++tries)
+    {
+        std::this_thread::sleep_for (std::chrono::milliseconds (20));
+        declared = dataSizeOf (take);
+    }
+    CHECK (declared >= static_cast<std::uint32_t> (rate) * 4u);      // al menos un segundo (mono, 32 bits)
+
+    rig.studio.stop();
+    rig.studio.completeRecording (true);
+    CHECK (! rig.studio.getTrack (t).clips.empty());
+}
+
+TEST_CASE ("Estudio: una toma de una grabación cortada se recupera al abrir el proyecto")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok);
+    const int t = rig.studio.addTrack ("voz", studio::TrackSource::input, 0, false);
+    REQUIRE (t >= 0);
+    const int trackId = rig.studio.getTrack (t).id;
+    REQUIRE (rig.studio.saveProject().isEmpty());
+
+    // Toma «cortada»: WAV con la cabecera a cero (como la deja un cierre inesperado) y su ficha
+    const auto wav = rig.folder.getChildFile ("Audio").getChildFile ("voz cortada.wav");
+    {
+        juce::AudioBuffer<float> b (1, 4800);
+        for (int i = 0; i < b.getNumSamples(); ++i)
+            b.setSample (0, i, 0.25f);
+        juce::WavAudioFormat format;
+        std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (wav);
+        auto writer = format.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate)
+                                                          .withNumChannels (1).withBitsPerSample (32)
+                                                          .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
+        REQUIRE (writer != nullptr);
+        writer->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+    }
+    {
+        juce::MemoryBlock mb;
+        wav.loadFileAsData (mb);
+        auto* d = static_cast<unsigned char*> (mb.getData());
+        for (size_t pos = 12; pos + 8 <= mb.getSize();)
+        {
+            const std::uint32_t size = d[pos + 4] | (d[pos + 5] << 8) | (d[pos + 6] << 16) | (static_cast<std::uint32_t> (d[pos + 7]) << 24);
+            if (std::memcmp (d + pos, "data", 4) == 0)
+            {
+                std::memset (d + pos + 4, 0, 4);
+                break;
+            }
+            pos += 8 + size + (size & 1);
+        }
+        std::memset (d + 4, 0, 4);
+        wav.replaceWithData (mb.getData(), mb.getSize());
+    }
+    juce::XmlElement side ("AMTTAKE");
+    side.setAttribute ("track", trackId);
+    side.setAttribute ("name", "voz");
+    side.setAttribute ("start", "96000");
+    side.setAttribute ("rate", rate);
+    const auto sidecar = wav.getSiblingFile (wav.getFileName() + ".amttoma");
+    REQUIRE (side.writeTo (sidecar));
+    // Una grabación en marcha (archivo recién tocado) no se toca
+    CHECK (rig.studio.recoverInterruptedTakes() == 0);
+    wav.setLastModificationTime (juce::Time::getCurrentTime() - juce::RelativeTime::minutes (5));
+
+    REQUIRE (rig.studio.openProject (rig.folder).isEmpty());
+    CHECK (rig.studio.recoverInterruptedTakes() == 1);
+    CHECK (! sidecar.exists());
+    int index = -1;
+    for (int i = 0; i < rig.studio.getNumTracks(); ++i)
+        if (rig.studio.getTrack (i).id == trackId)
+            index = i;
+    REQUIRE (index >= 0);
+    const auto& clips = rig.studio.getTrack (index).clips;
+    REQUIRE (clips.size() == 1);
+    CHECK (clips[0].start == 96000);
+    CHECK (clips[0].length == 4800);
+    CHECK (! rig.studio.isDirty());                         // se guarda en el acto
+    CHECK (! rig.studio.takeWarnings().isEmpty());          // y se avisa
+}
+
+TEST_CASE ("Estudio: si el dispositivo se para grabando, se avisa y la toma se guarda")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok);
+    const int t = rig.studio.addTrack ("entrada", studio::TrackSource::input, 0, false);
+    REQUIRE (t >= 0);
+    rig.studio.getControls (t).armed.store (true);
+    REQUIRE (rig.studio.record().isEmpty());
+    CHECK (! rig.studio.takeRecordingInterrupted());
+    std::int64_t counter = 0;
+    recordRamp (rig.studio, 50, counter);
+
+    rig.studio.deviceStopped();                             // la interfaz se desconecta
+    rig.studio.prepare (rate, block, 0, 0);                 // y vuelve (o se cambian sus ajustes)
+    recordRamp (rig.studio, 50, counter);                   // el audio sigue, pero ya no graba (está parado)
+    CHECK (rig.studio.takeRecordingInterrupted());
+    CHECK (! rig.studio.takeRecordingInterrupted());        // se avisa una vez
+    rig.studio.stop();
+    rig.studio.completeRecording (true);
+    const auto& clips = rig.studio.getTrack (t).clips;
+    REQUIRE (clips.size() == 1);
+    CHECK (clips[0].length == 50 * block);
+}
+
+TEST_CASE ("Estudio: exportar pistas por separado da un WAV por pista, alineados y de la misma duración")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok && rig.track >= 0);
+    // Segunda pista: el mismo seno más corto (2 s) y a la izquierda; una tercera silenciada no se exporta
+    const int second = rig.addSine (100.0, 2.0, 0.25f);
+    REQUIRE (second >= 0);
+    rig.studio.setPanLaw (studio::PanLaw::constantPowerCentre);
+    for (int i = 0; i < rig.studio.getNumTracks(); ++i)
+        rig.studio.getControls (i).volume.store (1.0f);
+    const int last = rig.studio.getNumTracks() - 1;
+    rig.studio.getControls (last).pan.store (-1.0f);
+    const int muted = rig.addSine (100.0, 1.0, 0.5f);
+    REQUIRE (muted >= 0);
+    rig.studio.getControls (rig.studio.getNumTracks() - 1).mute.store (true);
+
+    const auto out = rig.folder.getChildFile ("Stems");
+    juce::Array<juce::File> files;
+    REQUIRE (rig.studio.exportStems (out, {}, false, &files).isEmpty());
+    REQUIRE (files.size() == 2);
+
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> a (fm.createReaderFor (files[0])), b (fm.createReaderFor (files[1]));
+    REQUIRE (a != nullptr && b != nullptr);
+    CHECK (a->lengthInSamples == b->lengthInSamples);
+    CHECK (a->lengthInSamples >= static_cast<juce::int64> (4.0 * rate));
+    CHECK (a->usesFloatingPointData);
+
+    juce::AudioBuffer<float> bb (2, static_cast<int> (b->lengthInSamples));
+    b->read (&bb, 0, bb.getNumSamples(), 0, true, true);
+    // A la izquierda con potencia constante compensada: +3 dB en la izquierda, nada en la derecha
+    CHECK (std::abs (bb.getMagnitude (0, 0, static_cast<int> (rate)) - 0.25f * std::sqrt (2.0f)) < 0.01f);
+    CHECK (bb.getMagnitude (1, 0, bb.getNumSamples()) < 1.0e-6f);
+    // Pasados sus 2 s, silencio hasta el final (relleno para igualar)
+    CHECK (bb.getMagnitude (0, static_cast<int> (2.1 * rate), static_cast<int> (b->lengthInSamples) - static_cast<int> (2.1 * rate)) < 1.0e-6f);
+}
+
+TEST_CASE ("Estudio: leyes de panorama")
+{
+    using studio::PanLaw;
+    auto g = studio::panGains (PanLaw::balance, 1.0f, 0.0f);
+    CHECK (std::abs (g.first - 1.0f) < 1e-6f && std::abs (g.second - 1.0f) < 1e-6f);
+    g = studio::panGains (PanLaw::balance, 1.0f, 0.5f);
+    CHECK (std::abs (g.first - 0.5f) < 1e-6f && std::abs (g.second - 1.0f) < 1e-6f);
+    g = studio::panGains (PanLaw::constantPower, 1.0f, 0.0f);
+    CHECK (std::abs (g.first - 0.70710678f) < 1e-6f && std::abs (g.second - 0.70710678f) < 1e-6f);
+    g = studio::panGains (PanLaw::constantPowerCentre, 1.0f, 0.0f);
+    CHECK (std::abs (g.first - 1.0f) < 1e-6f && std::abs (g.second - 1.0f) < 1e-6f);
+    // La potencia (L² + R²) no cambia al mover el panorama
+    for (const float pan : { -1.0f, -0.3f, 0.4f, 1.0f })
+    {
+        g = studio::panGains (PanLaw::constantPowerCentre, 0.8f, pan);
+        CHECK (std::abs (g.first * g.first + g.second * g.second - 2.0f * 0.64f) < 1e-4f);
     }
 }

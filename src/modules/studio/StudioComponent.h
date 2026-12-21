@@ -64,6 +64,8 @@ namespace amt::modules
         void openProjectFolder (const juce::File& folder);
         void saveProject();
         void exportMix();
+        /** Exporta cada pista a su WAV (en una carpeta nueva de Exportaciones). */
+        void exportStems (bool throughMaster);
         void importAudio (int trackIndex, const juce::File& file, std::int64_t position);
         void addTrack();
         void showTrackMenu (int trackIndex);

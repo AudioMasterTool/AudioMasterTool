@@ -25,6 +25,7 @@ AudioMasterTool existe gracias a mucha gente que ha publicado su trabajo para qu
 | [DirectML](https://github.com/microsoft/DirectML) 1.15.4 | Usar la tarjeta gráfica con la IA en Windows | Microsoft Corporation | Licencia de Microsoft (va junto al programa) |
 | [TagLib](https://taglib.org) 2.3.2 | Leer y escribir etiquetas y carátulas | Scott Wheeler, Lukas Lalinsky, Tsuda Kageyu, Stephen F. Booth, Urs Fleisch y colaboradores | LGPL-2.1 |
 | [utfcpp](https://github.com/nemtrif/utfcpp) 4.2.0 | Texto Unicode (parte de TagLib) | Nemanja Trifunovic | BSL-1.0 |
+| [Monocypher](https://monocypher.org) 4.0.2 | Comprobar la firma (Ed25519) de las actualizaciones | Loup Vaillant, Michael Savage, Fabio Scotoni | BSD-2-Clause o CC0 (se usa la BSD-2-Clause) |
 
 ## Programas y modelos que se usan aparte
 

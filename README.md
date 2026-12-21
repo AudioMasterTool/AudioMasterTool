@@ -66,7 +66,7 @@ It uses the work of many people and free projects: JUCE, sfizz, TinySoundFont, S
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, the Chakra Petch, Cinzel Decorative, Share Tech Mono and Bravura fonts,
 and the authors of the library instruments. The full list, with authors and licenses, is in [`CREDITS.md`](CREDITS.md).
 
-## Current status — v0.27.0
+## Current status — v0.28.0
 
 | Module | Status |
 |---|---|
@@ -90,7 +90,7 @@ and the authors of the library instruments. The full list, with authors and lice
 | Devices: MIDI keyboards and controllers over USB or Bluetooth (detected when plugged in and enabled automatically), connection notices, a meter for each audio input, automatic recovery of the chosen interface | ✅ |
 | Tuner: choosing the audio input where the instrument is | ✅ |
 | Studio: MIDI tracks with their own instrument (built-in, SFZ, SoundFont or VST3), recording notes from the MIDI keyboard (with sustain pedal and latency compensation), piano roll (add, move, lengthen, velocity, quantize at 100/50 %, transpose, copy and duplicate), importing and exporting .mid, drums on channel 10 with General MIDI names | ✅ |
-| Multitrack studio: layered recording from any input or the virtual instrument, a metronome that is never recorded, count-in, latency compensation (with automatic measurement), takes in 24-bit or 32-bit floating-point WAV, crossfades when recording over and no clicks when starting, stopping, jumping or looping, audio import with alias-free sample-rate conversion, trim, split, fades, comping, loop, undo, master with LUFS meter, normalized export to WAV / FLAC / MP3 | ✅ |
+| Multitrack studio: layered recording from any input or the virtual instrument, a metronome that is never recorded, count-in, latency compensation (with automatic measurement), takes in 32-bit floating-point WAV (or 24-bit) that are recovered by themselves if the program closes while recording, crossfades when recording over and no clicks when starting, stopping, jumping or looping, audio import with alias-free sample-rate conversion, trim, split, fades, comping, loop, undo, selectable pan law, master with LUFS meter, normalized export to WAV / FLAC / MP3 and of each track separately (stems) | ✅ |
 | Editing in the studio: selecting ranges on one or several tracks, copy, cut, paste (chained), duplicate, delete, remove time, insert silence, move takes between tracks, normalize and reverse a take, grid (bar, beat, 1/2, 1/4 or free), edit bar, context menu and shortcuts (Ctrl+C/X/V/D/A, Del, Esc) | ✅ |
 | Pedalboard per track and on the master: 22 effects (gate, compressor, limiter, overdrive, distortion, fuzz, amplifier with cabinet, equalizer, studio parametric EQ with curve and spectrum, wah, chorus, flanger, phaser, tremolo, delay, reverb, auto-tune, harmonizer, de-esser, doubler, ring modulator and lo-fi), VST3 effect plugins, presets | ✅ |
 | Vocals: auto-tune (from natural to the Cher / robot effect) and manual note-by-note tuning, harmonizer, de-esser and doubler; 35 vocal presets in five sections and the three-step "Easy voice" assistant with key detection from the take | ✅ |
@@ -100,7 +100,7 @@ and the authors of the library instruments. The full list, with authors and lice
 | Help: a detailed guide with search and help for what is under the mouse while holding Alt (F1 makes it sticky) | ✅ |
 | Learn: a 53-lesson self-production course in 10 blocks, each lesson with a foldable "Going deeper" section (basics, home studio, writing, recording, editing, mixing, mastering, releasing...), search, saved progress and practice tasks with a button that opens the tool or the help topic | ✅ |
 | Downloadable library: 43 verified free instruments and plugins, with their license marked, and a search for SFZ and SoundFont libraries on GitHub | ✅ |
-| Updates from the versions published on GitHub, checked with SHA-256, downloaded in the background and installed automatically when the program closes, rolling back if they fail | ✅ |
+| Updates from the versions published on GitHub, checked with SHA-256 and with an Ed25519 signature (once the repository has a key), downloaded in the background and installed automatically when the program closes, rolling back if they fail | ✅ |
 | Bug reports: a log that survives an unexpected close; on reopening, the program offers to send it by email or as a GitHub issue, with a preview, no personal data and the computer details only if ticked | ✅ |
 | Output protection: nothing goes over 0 dBFS and no broken value (NaN) goes out to the speakers; clipping and audio dropout warnings in the status bar | ✅ |
 | Manual: interactive HTML (every tool in detail, a reference of the 22 pedals with their controls, ranges and values, the 50 presets, usage recipes and the full course) and a 10-page PDF brochure (`docs/`), in English and Spanish, generated from the program's help, course and pedal catalogue | ✅ |

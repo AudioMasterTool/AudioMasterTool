@@ -2,6 +2,7 @@
 #include "i18n/I18n.h"
 
 #include "library/ContentCatalog.h"
+#include "update/Signature.h"
 
 #include <juce_cryptography/juce_cryptography.h>
 #include <juce_events/juce_events.h>
@@ -17,6 +18,9 @@
 #endif
 #ifndef AMT_UPDATE_PACKAGE
  #define AMT_UPDATE_PACKAGE "AudioMasterTool-windows-x64.zip"
+#endif
+#ifndef AMT_UPDATE_PUBLIC_KEY
+ #define AMT_UPDATE_PUBLIC_KEY ""
 #endif
 
 namespace amt::update
@@ -54,6 +58,21 @@ namespace amt::update
 
     juce::String repository()  { return AMT_UPDATE_REPOSITORY; }
     juce::String packageName() { return AMT_UPDATE_PACKAGE; }
+    juce::String updatePublicKey() { return AMT_UPDATE_PUBLIC_KEY; }
+
+    juce::String checkPackageSignature (const juce::String& publicKeyHex, const juce::String& package,
+                                        const juce::String& sha256Hex, const juce::String& signatureText)
+    {
+        const auto key = parsePublicKey (publicKeyHex.toStdString());
+        if (! key.has_value())
+            return u ("La clave pública de las actualizaciones no es válida.");
+        const auto signature = parseSignature (signatureText.toStdString());
+        if (! signature.has_value())
+            return u ("La firma de la versión publicada no tiene un formato válido. No se ha instalado nada.");
+        if (! verify (*key, signedStatement (package.toStdString(), sha256Hex.toStdString()), *signature))
+            return u ("La firma de la versión publicada no es válida: el paquete no lo ha publicado el autor del programa. No se ha instalado nada.");
+        return {};
+    }
 
     Version currentVersion()
     {
@@ -112,6 +131,10 @@ namespace amt::update
                     r.assetUrl = a.getProperty ("browser_download_url", {}).toString();
                     r.assetSize = static_cast<juce::int64> (a.getProperty ("size", 0));
                     r.sha256 = juce::String (checksumFromDigest (a.getProperty ("digest", {}).toString().toStdString()));
+                }
+                else if (name == assetName + ".sig")
+                {
+                    r.signatureUrl = a.getProperty ("browser_download_url", {}).toString();
                 }
                 else if (name.equalsIgnoreCase ("SHA256SUMS.txt") || name.equalsIgnoreCase ("SHA256SUMS"))
                 {
@@ -288,6 +311,29 @@ namespace amt::update
             {
                 package.deleteFile();
                 return u ("El paquete descargado no coincide con su huella SHA-256. No se ha instalado nada.");
+            }
+
+            // Firma: prueba que el paquete lo publicó quien tiene la clave privada (no basta con la huella,
+            // que viene de la misma publicación)
+            if (const auto key = updatePublicKey(); key.isNotEmpty())
+            {
+                if (! release.signatureUrl.startsWith ("https://"))
+                {
+                    package.deleteFile();
+                    return u ("La versión publicada no está firmada; por seguridad no se instala.");
+                }
+                int status = 0;
+                const auto signature = fetchText (juce::URL (release.signatureUrl), "User-Agent: AudioMasterTool\r\n", status);
+                if (status != 200)
+                {
+                    package.deleteFile();
+                    return u ("No se pudo descargar la firma de la actualización (código ") + juce::String (status) + ").";
+                }
+                if (const auto error = checkPackageSignature (key, release.assetName, hash, signature); error.isNotEmpty())
+                {
+                    package.deleteFile();
+                    return error;
+                }
             }
         }
 

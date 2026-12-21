@@ -1,4 +1,5 @@
 #include "dj/DjEngine.h"
+#include "media/WavRepair.h"
 #include "i18n/I18n.h"
 
 #include <algorithm>
@@ -140,6 +141,48 @@ namespace amt::dj
     {
         for (auto& d : decks)
             d.player.deviceStopped();
+        if (isRecording())
+        {
+            stopWriting.store (true);
+            interrupted.store (true);
+        }
+    }
+
+    namespace
+    {
+        juce::File recordingMarker (const juce::File& wav) { return wav.getSiblingFile (wav.getFileName() + ".amtgrabando"); }
+    }
+
+    juce::StringArray DjEngine::recoverInterruptedRecordings (const juce::File& folder)
+    {
+        juce::StringArray names;
+        if (! folder.isDirectory())
+            return names;
+        for (const auto& entry : juce::RangedDirectoryIterator (folder, false, "*.amtgrabando", juce::File::findFiles))
+        {
+            const auto marker = entry.getFile();
+            const auto wav = marker.getSiblingFile (marker.getFileNameWithoutExtension());
+            if (! wav.existsAsFile())
+            {
+                marker.deleteFile();
+                continue;
+            }
+            // Grabación en marcha en otra ventana del programa: no se toca
+            if (juce::Time::getCurrentTime() - wav.getLastModificationTime() < juce::RelativeTime::seconds (15.0))
+                continue;
+           #if JUCE_WINDOWS
+            const std::filesystem::path path (wav.getFullPathName().toWideCharPointer());
+           #else
+            const std::filesystem::path path (wav.getFullPathName().toStdString());
+           #endif
+            const auto result = media::repairWavLength (path);
+            if (result == media::WavRepair::repaired || result == media::WavRepair::alreadyOk)
+            {
+                marker.deleteFile();
+                names.add (wav.getFileName());
+            }
+        }
+        return names;
     }
 
     // =====================================================================================
@@ -328,11 +371,17 @@ namespace amt::dj
                                                        .withNumChannels (2).withBitsPerSample (24));
         if (writer == nullptr)
             return u ("No se puede crear el WAV.");
+        // Marca de «grabando»: si el programa se cierra a mitad, al volver se repara el archivo
+        recordingMarker (wavFile).replaceWithText ("AudioMasterTool");
         if (! writerThread.isThreadRunning())
             writerThread.startThread();
         // Unos 6 s de margen por si el disco va lento
         recorderOwner = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (writer.release(), writerThread,
                                                                                     static_cast<int> (sampleRate * 6.0));
+        // Cabecera al día cada segundo: un cierre inesperado pierde como mucho ese segundo
+        recorderOwner->setFlushInterval (std::max (1, static_cast<int> (sampleRate)));
+        interrupted.store (false);
+        stopWriting.store (false);
         recordedSamples.store (0);
         dropped.store (0);
         recordingRate.store (sampleRate);
@@ -348,6 +397,7 @@ namespace amt::dj
         while (recorderBusy.load (std::memory_order_seq_cst))
             juce::Thread::yield();
         recorderOwner.reset();     // escribe lo pendiente y cierra el archivo
+        recordingMarker (currentRecording).deleteFile();
     }
 
     double DjEngine::recordedSeconds() const noexcept
@@ -420,7 +470,7 @@ namespace amt::dj
 
         // Grabación de la sesión (lo que sale por el máster)
         recorderBusy.store (true, std::memory_order_seq_cst);
-        if (auto* w = recorder.load (std::memory_order_seq_cst))
+        if (auto* w = recorder.load (std::memory_order_seq_cst); w != nullptr && ! stopWriting.load())
         {
             const float* channels[2] = { master.getReadPointer (0), master.getReadPointer (1) };
             if (w->write (channels, n))

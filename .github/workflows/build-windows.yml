@@ -7,17 +7,47 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Por defecto, solo lectura. El permiso de escritura (publicar la release) lo tiene únicamente el
+# trabajo «release», que no compila nada ni ejecuta código del repositorio.
 permissions:
-  contents: write   # necesario solo para publicar releases al etiquetar una versión
+  contents: read
+
+# Las acciones van fijadas por commit (el comentario dice qué versión es): una etiqueta se puede mover,
+# un commit no.
 
 jobs:
+  # Pruebas de la lógica sin interfaz con AddressSanitizer y UndefinedBehaviorSanitizer (Linux, rápido):
+  # encuentran lecturas fuera de rango, memoria usada después de liberarla y operaciones no definidas.
+  tests-sanitizers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+
+      - name: Configurar (solo la lógica, con sanitizadores)
+        run: >
+          cmake -S . -B build-asan -DAMT_BUILD_APP=OFF -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS="-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
+          -DCMAKE_C_FLAGS="-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+
+      - name: Compilar
+        run: cmake --build build-asan --parallel
+
+      - name: Tests
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ctest --test-dir build-asan --output-on-failure
+
   build:
     runs-on: windows-2022
     timeout-minutes: 90
 
     steps:
       - name: Descargar el código
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
 
       - name: Comprobar que la etiqueta coincide con la versión de CMake
         if: startsWith(github.ref, 'refs/tags/v')
@@ -27,6 +57,17 @@ jobs:
           $line = Select-String -Path CMakeLists.txt -Pattern 'project\(AudioMasterTool VERSION ([0-9.]+)' | Select-Object -First 1
           $version = $line.Matches[0].Groups[1].Value
           if ($tag -ne $version) { throw "La etiqueta v$tag no coincide con la versión $version de CMakeLists.txt" }
+
+      # Las dependencias (JUCE, sfizz, ONNX Runtime, FFmpeg...) se guardan entre ejecuciones: no se vuelven
+      # a descargar mientras CMakeLists.txt no cambie. Lo descargado se sigue comprobando por commit o SHA-256.
+      - name: Caché de las dependencias
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+        with:
+          path: |
+            build/_deps/*-src
+            build/_deps/*-subbuild
+          key: deps-windows-${{ hashFiles('CMakeLists.txt') }}
+          restore-keys: deps-windows-
 
       - name: Configurar (CMake + Visual Studio 2022, x64)
         run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
@@ -52,25 +93,65 @@ jobs:
         shell: pwsh
         run: ./packaging/empaquetar.ps1 -BuildDir build -Config Release -OutDir dist
 
+      # Firma del paquete con la clave privada (secreto AMT_UPDATE_SIGNING_KEY). Si el repositorio tiene
+      # packaging/clave-actualizaciones.pub, el programa solo instala actualizaciones firmadas: publicar sin
+      # firma dejaría a todos sin poder actualizar, así que en ese caso falla.
+      - name: Firmar el paquete (solo al publicar una versión)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          AMT_UPDATE_SIGNING_KEY: ${{ secrets.AMT_UPDATE_SIGNING_KEY }}
+        run: |
+          $hasPublicKey = Test-Path -LiteralPath packaging/clave-actualizaciones.pub -PathType Leaf
+          if (-not $env:AMT_UPDATE_SIGNING_KEY) {
+            if ($hasPublicKey) { throw "Falta el secreto AMT_UPDATE_SIGNING_KEY: el programa no aceptaría esta versión sin firma." }
+            Write-Warning "Sin clave de firma: la versión se publica sin firmar (el programa aún no la exige)."
+            exit 0
+          }
+          $cli = "build/AudioMasterToolCLI_artefacts/Release/AudioMasterToolCLI.exe"
+          $zip = (Resolve-Path dist/AudioMasterTool-windows-x64.zip).Path
+          & $cli sign-release $zip
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       - name: Crear el instalador (AudioMasterTool-Setup.exe con Inno Setup)
         shell: pwsh
         run: ./packaging/crear-instalador.ps1 -OutDir dist -InstalarInnoSetup
 
       - name: Subir artefacto
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:
           name: AudioMasterTool-windows-x64
           path: |
             dist/AudioMasterTool-Setup.exe
             dist/AudioMasterTool-windows-x64.zip
+            dist/AudioMasterTool-windows-x64.zip.sig
             dist/SHA256SUMS.txt
           retention-days: 30
+
+  # Publica la release al crear una etiqueta vX.Y.Z. Es el único trabajo con permiso de escritura y solo
+  # usa los archivos que ha dejado «build» (no compila ni ejecuta nada del repositorio).
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ build, tests-sanitizers ]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Descargar el código (solo las notas de la versión)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          sparse-checkout: packaging/notas
+
+      - name: Descargar los archivos compilados
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          name: AudioMasterTool-windows-x64
+          path: dist
 
       # packaging/notas/vX.Y.Z.md: la primera línea ("# Título") es el título de la release y el resto, su
       # descripción. Sin ese archivo, GitHub genera las notas a partir de los cambios.
       - name: Notas de la versión
         id: notas
-        if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}"
@@ -86,9 +167,8 @@ jobs:
             "title=$tag" >> $env:GITHUB_OUTPUT; "body_path=" >> $env:GITHUB_OUTPUT; "generate=true" >> $env:GITHUB_OUTPUT
           }
 
-      - name: Publicar release (solo al crear una etiqueta vX.Y.Z)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v3
+      - name: Publicar release
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3   # v3.1.0
         with:
           name: ${{ steps.notas.outputs.title }}
           body_path: ${{ steps.notas.outputs.body_path }}
@@ -96,4 +176,5 @@ jobs:
           files: |
             dist/AudioMasterTool-Setup.exe
             dist/AudioMasterTool-windows-x64.zip
+            dist/AudioMasterTool-windows-x64.zip.sig
             dist/SHA256SUMS.txt

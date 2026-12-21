@@ -6,13 +6,16 @@
 #include "ai/ComposeTools.h"
 #include "ai/McpServer.h"
 #include "core/Paths.h"
+#include "update/Signature.h"
 
 #include <juce_core/juce_core.h>
 #include <juce_data_structures/juce_data_structures.h>
+#include <juce_cryptography/juce_cryptography.h>
 
 #include <cstdio>
 #include <cstring>
 #include <iostream>
+#include <random>
 #include <string>
 
 #if JUCE_WINDOWS
@@ -132,6 +135,8 @@ namespace
             "  AudioMasterToolCLI call <herramienta> '<json>'   Cualquier herramienta con sus argumentos\n"
             "  AudioMasterToolCLI --list-tools                  Herramientas y sus argumentos (JSON Schema)\n"
             "  AudioMasterToolCLI --mcp                         Servidor MCP por stdio (para asistentes de IA)\n"
+            "  AudioMasterToolCLI release-keys <carpeta>        Crea las claves para firmar las versiones publicadas\n"
+            "  AudioMasterToolCLI sign-release <paquete.zip>    Firma un paquete (clave en AMT_UPDATE_SIGNING_KEY)\n"
             "\n"
             "Para componer (create_project, add_track, write_chords, write_bass, write_drums, write_notes, copy_bars,\n"
             "set_track, set_master, render_mix...) usa \"call\" o el servidor MCP; --list-tools da sus argumentos.\n"
@@ -145,6 +150,95 @@ namespace
             "\n"
             "Nunca se sobrescribe un archivo ni se toca el original (salvo las etiquetas con write_tags).\n"
             "Código de salida: 0 si va bien, 1 si la herramienta falla, 2 si los argumentos no son válidos."));
+    }
+
+    // --- Firma de las versiones publicadas ------------------------------------------------
+    /**
+        Crea el par de claves de las actualizaciones en 'folder': clave-actualizaciones.pub (pública:
+        va en packaging/ del repositorio) y clave-actualizaciones-PRIVADA.txt (secreta: va en el
+        secreto AMT_UPDATE_SIGNING_KEY de GitHub y en ningún otro sitio). No sobrescribe nada.
+    */
+    int createReleaseKeys (const juce::File& folder)
+    {
+        const auto pub = folder.getChildFile ("clave-actualizaciones.pub");
+        const auto secret = folder.getChildFile ("clave-actualizaciones-PRIVADA.txt");
+        if (! folder.isDirectory())
+        {
+            writeError (u ("No existe la carpeta «") + folder.getFullPathName() + u ("»."));
+            return 2;
+        }
+        if (pub.exists() || secret.exists())
+        {
+            writeError (u ("Ya hay claves en esa carpeta; no se sobrescriben."));
+            return 2;
+        }
+        std::random_device device;      // generador del sistema (criptográfico en Windows y Linux)
+        std::array<std::uint8_t, 32> seed {};
+        for (auto& b : seed)
+            b = static_cast<std::uint8_t> (device() & 0xff);
+        auto pair = update::keyPairFromSeed (seed);
+        const auto publicHex = update::toHex (pair.publicKey.data(), pair.publicKey.size());
+        const auto secretHex = update::toHex (pair.secretKey.data(), pair.secretKey.size());
+        std::fill (pair.secretKey.begin(), pair.secretKey.end(), std::uint8_t { 0 });
+        if (! pub.replaceWithText (juce::String (publicHex) + "\n") || ! secret.replaceWithText (juce::String (secretHex) + "\n"))
+        {
+            writeError (u ("No se pudieron escribir las claves."));
+            return 1;
+        }
+        writeLine (u ("Clave pública: ") + pub.getFullPathName());
+        writeLine (u ("Clave privada: ") + secret.getFullPathName()
+                   + u (" (cópiala en el secreto AMT_UPDATE_SIGNING_KEY de GitHub y bórrala de aquí)"));
+        return 0;
+    }
+
+    /**
+        Firma un paquete con la clave privada de la variable de entorno AMT_UPDATE_SIGNING_KEY
+        (así la clave no pasa por ningún archivo) y escribe <paquete>.sig junto a él.
+    */
+    int signRelease (const juce::File& package)
+    {
+        if (! package.existsAsFile())
+        {
+            writeError (u ("No existe el paquete «") + package.getFullPathName() + u ("»."));
+            return 2;
+        }
+        auto secret = update::parseSecretKey (juce::SystemStats::getEnvironmentVariable ("AMT_UPDATE_SIGNING_KEY", {}).toStdString());
+        if (! secret.has_value())
+        {
+            writeError (u ("Falta la clave privada en la variable de entorno AMT_UPDATE_SIGNING_KEY (128 cifras hexadecimales)."));
+            return 2;
+        }
+        juce::FileInputStream in (package);
+        if (! in.openedOk())
+        {
+            writeError (u ("No se puede leer el paquete."));
+            return 1;
+        }
+        const auto hash = juce::SHA256 (in).toHexString();
+        const auto statement = update::signedStatement (package.getFileName().toStdString(), hash.toStdString());
+        const auto signature = update::sign (*secret, statement);
+        std::fill (secret->begin(), secret->end(), std::uint8_t { 0 });
+
+        // Se comprueba con la clave pública del repositorio, si está: así no se publica algo que no pasaría
+        const auto pubFile = juce::File::getCurrentWorkingDirectory().getChildFile ("packaging").getChildFile ("clave-actualizaciones.pub");
+        if (pubFile.existsAsFile())
+        {
+            const auto key = update::parsePublicKey (pubFile.loadFileAsString().trim().toStdString());
+            if (! key.has_value() || ! update::verify (*key, statement, signature))
+            {
+                writeError (u ("La clave privada no corresponde a packaging/clave-actualizaciones.pub."));
+                return 1;
+            }
+        }
+
+        const auto sigFile = package.getSiblingFile (package.getFileName() + ".sig");
+        if (! sigFile.replaceWithText (juce::String (update::toHex (signature.data(), signature.size())) + "\n"))
+        {
+            writeError (u ("No se pudo escribir la firma."));
+            return 1;
+        }
+        writeLine (u ("Firma: ") + sigFile.getFullPathName());
+        return 0;
     }
 
     int runTool (const juce::String& name, const juce::var& args, const ai::ToolContext& ctx)
@@ -271,6 +365,10 @@ int main (int argc, char* argv[])
     }
     if (command == "presets" && rest.size() == 1)
         return runTool ("list_mastering_presets", {}, ctx);
+    if (command == "release-keys" && rest.size() == 2)
+        return createReleaseKeys (fileFromPath (rest[1]));
+    if (command == "sign-release" && rest.size() == 2)
+        return signRelease (fileFromPath (rest[1]));
     if (command == "call" && (rest.size() == 2 || rest.size() == 3))
     {
         juce::var parsed (new juce::DynamicObject());

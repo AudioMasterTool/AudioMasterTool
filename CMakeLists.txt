@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.27.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.28.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -82,6 +82,38 @@ set_target_properties(amt_convert PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(amt_convert PUBLIC amt_i18n)
 
 # -----------------------------------------------------------------------------
+# Monocypher 4.0.2 (BSD-2 o CC0): firmas Ed25519 de las versiones publicadas.
+# Se fija por commit; solo los dos archivos .c que hacen falta.
+# -----------------------------------------------------------------------------
+include(FetchContent)
+FetchContent_Declare(monocypher
+    GIT_REPOSITORY https://github.com/LoupVaillant/Monocypher.git
+    GIT_TAG        0d85f98c9d9b0227e42cf795cb527dff372b40a4
+    SOURCE_SUBDIR  no-cmake)
+FetchContent_MakeAvailable(monocypher)
+add_library(amt_monocypher STATIC
+    "${monocypher_SOURCE_DIR}/src/monocypher.c"
+    "${monocypher_SOURCE_DIR}/src/optional/monocypher-ed25519.c")
+target_include_directories(amt_monocypher SYSTEM PUBLIC
+    "${monocypher_SOURCE_DIR}/src" "${monocypher_SOURCE_DIR}/src/optional")
+set_target_properties(amt_monocypher PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Clave pública con la que se comprueban las actualizaciones (packaging/clave-actualizaciones.pub,
+# 64 cifras hexadecimales). Sin ese archivo, las actualizaciones se comprueban solo con su huella.
+set(AMT_UPDATE_PUBLIC_KEY "")
+if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/clave-actualizaciones.pub")
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/packaging/clave-actualizaciones.pub" AMT_UPDATE_PUBLIC_KEY)
+    string(STRIP "${AMT_UPDATE_PUBLIC_KEY}" AMT_UPDATE_PUBLIC_KEY)
+    if (NOT AMT_UPDATE_PUBLIC_KEY MATCHES "^[0-9a-fA-F]+$")
+        message(FATAL_ERROR "packaging/clave-actualizaciones.pub no es una clave pública válida")
+    endif()
+    string(LENGTH "${AMT_UPDATE_PUBLIC_KEY}" AMT_KEY_LENGTH)
+    if (NOT AMT_KEY_LENGTH EQUAL 64)
+        message(FATAL_ERROR "packaging/clave-actualizaciones.pub tiene que tener 64 cifras hexadecimales")
+    endif()
+endif()
+
+# -----------------------------------------------------------------------------
 # MIDI (cola hacia el hilo de audio) y catálogo de la biblioteca. Sin JUCE.
 # -----------------------------------------------------------------------------
 add_library(amt_core_logic STATIC
@@ -93,6 +125,7 @@ add_library(amt_core_logic STATIC
     src/theory/MusicTheory.cpp
     src/compose/Composer.cpp
     src/update/Version.cpp
+    src/update/Signature.cpp
     src/score/Score.cpp
     src/score/MidiFile.cpp
     src/score/LeadSheet.cpp
@@ -100,11 +133,12 @@ add_library(amt_core_logic STATIC
     src/transcription/DrumTranscription.cpp
     src/help/HelpDoc.cpp
     src/support/ReportText.cpp
+    src/media/WavRepair.cpp
 )
 target_include_directories(amt_core_logic PUBLIC src)
 set_target_properties(amt_core_logic PROPERTIES POSITION_INDEPENDENT_CODE ON)
 find_package(Threads REQUIRED)
-target_link_libraries(amt_core_logic PUBLIC Threads::Threads amt_dsp)
+target_link_libraries(amt_core_logic PUBLIC Threads::Threads amt_dsp PRIVATE amt_monocypher)
 
 foreach (lib amt_i18n amt_dsp amt_convert amt_core_logic)
     if (MSVC)
@@ -147,6 +181,8 @@ if (AMT_BUILD_TESTS)
         tests/TestDjEq.cpp
         tests/TestComposer.cpp
         tests/TestReport.cpp
+        tests/TestWavRepair.cpp
+        tests/TestSignature.cpp
         tests/TestDrumTranscription.cpp
         tests/TestResampler.cpp
         tests/TestParametricEq.cpp
@@ -320,7 +356,8 @@ if (AMT_BUILD_APP)
         "Cinzel Decorative|${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/OFL-CinzelDecorative.txt"
         "Share Tech Mono|${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/OFL-ShareTechMono.txt"
         "Bravura (tipografía musical SMuFL)|${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/OFL-Bravura.txt"
-        "Basic Pitch (modelo de transcripción de Spotify)|${CMAKE_CURRENT_SOURCE_DIR}/resources/models/BASIC-PITCH-LICENSE.txt")
+        "Basic Pitch (modelo de transcripción de Spotify)|${CMAKE_CURRENT_SOURCE_DIR}/resources/models/BASIC-PITCH-LICENSE.txt"
+        "Monocypher (firmas de las actualizaciones; se usa bajo la licencia BSD de 2 cláusulas)|${monocypher_SOURCE_DIR}/LICENCE.md")
     foreach (entry IN LISTS AMT_LICENSE_FILES)
         string(FIND "${entry}" "|" bar)
         string(SUBSTRING "${entry}" 0 ${bar} licenseName)
@@ -519,6 +556,7 @@ if (AMT_BUILD_APP)
         JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:AudioMasterTool,JUCE_VERSION>"
         AMT_UPDATE_REPOSITORY="${AMT_UPDATE_REPOSITORY}"
         AMT_UPDATE_PACKAGE="${AMT_UPDATE_PACKAGE}"
+        AMT_UPDATE_PUBLIC_KEY="${AMT_UPDATE_PUBLIC_KEY}"
         AMT_SUPPORT_EMAIL="${AMT_SUPPORT_EMAIL}")
 
     target_link_libraries(AudioMasterTool
@@ -662,6 +700,7 @@ if (AMT_BUILD_APP)
             juce::juce_audio_formats
             juce::juce_audio_processors
             juce::juce_data_structures
+            juce::juce_cryptography
             $<$<PLATFORM_ID:Windows>:shell32>
         PUBLIC
             juce::juce_recommended_config_flags
@@ -687,6 +726,7 @@ if (AMT_BUILD_APP)
         target_link_libraries(amt_dj_tests
             PRIVATE
                 amt_dsp
+                amt_core_logic
                 juce::juce_audio_formats
             PUBLIC
                 juce::juce_recommended_config_flags

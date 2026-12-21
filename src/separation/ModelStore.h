@@ -21,7 +21,19 @@ namespace amt::separation
         juce::String repository;                // usuario/repositorio en Hugging Face
         std::vector<juce::StringArray> files;   // un archivo por elemento (nombres preferidos, en orden)
         int stems = 4;                          // pistas que da cada archivo
+        juce::String commit;                    // versión fijada del repositorio (40 cifras hexadecimales)
     };
+
+    /** Huella y tamaño fijados de un archivo de modelo (lo único que se acepta al descargarlo). */
+    struct PinnedFile
+    {
+        const char* name;
+        const char* sha256;
+        juce::int64 size;
+    };
+
+    /** Huella fijada de un archivo del modelo (nullptr si no está en la lista). */
+    const PinnedFile* pinnedFile (const ModelInfo& model, const juce::String& fileName);
 
     /** Todos los modelos, en el orden en que se ofrecen (el primero es el de siempre). */
     const std::vector<ModelInfo>& modelCatalog();

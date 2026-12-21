@@ -5,7 +5,7 @@
 What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
 release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
 
-Last reviewed: 21 Dec 2026 (v0.27.0).
+Last reviewed: 21 Dec 2026 (v0.28.0).
 
 ## Not yet tested on real hardware
 
@@ -72,8 +72,9 @@ set of annotated real recordings. With real music the figures will be lower.
   the take and changing its volume (lessons 6.1 and 6.9 of the course).
 - There are no **sends to buses** (one reverb for several tracks) or group tracks. Work around it with the same settings
   on each track or by exporting groups (lesson 6.10).
-- There is no one-step **export of separate tracks (stems)**: do it by soloing each group.
-- **Panning** is a balance control: with mono sources, one side is about 3 dB quieter than the centre.
+- **Separate tracks (stems)** export gives one file per track: it does not group several tracks into one stem.
+- All of a project's audio is held in memory (each stereo minute takes about 23 MB): projects with many long tracks need a lot of RAM.
+- A take from a recording that was cut short is recovered with what was recorded up to one second before the crash.
 - One tempo and one time signature per project (no changes mid-song).
 - The **metronome** comes out of the same outputs as the mix; there is no separate click output for live shows.
 - Undo covers takes and tracks, not knobs or pedals.

@@ -1922,6 +1922,11 @@ namespace amt::modules
         devices.setControllerDevices (controllerNames);
         midiPoll = std::make_unique<MidiPoll> (*this);
         startTimerHz (30);
+
+        // Sesiones que se cortaron (el programa se cerró grabando): se reparan para que se puedan abrir
+        const auto recovered = dj::DjEngine::recoverInterruptedRecordings (recordingsFolder());
+        if (! recovered.isEmpty())
+            showMessage (u ("Se ha recuperado una sesión que se cortó al cerrarse el programa: ") + recovered.joinIntoString (", "));
     }
 
     DjComponent::~DjComponent()
@@ -2744,6 +2749,15 @@ namespace amt::modules
 
     void DjComponent::timerCallback()
     {
+        // El dispositivo se paró grabando (interfaz desconectada o cambio de ajustes): se cierra la sesión
+        if (dj.takeRecordingInterrupted())
+        {
+            const auto file = dj.recordingFile();
+            stopRecording();
+            showMessage (u ("La grabación de la sesión se ha parado porque el dispositivo de audio dejó de funcionar. Se ha guardado hasta ese momento: ")
+                         + file.getFullPathName());
+        }
+
         for (auto& v : deckViews)
             v->refresh();
         // La lista marca las canciones cargadas y las compatibles con la que suena: se repinta entera si cambian

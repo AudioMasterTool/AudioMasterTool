@@ -94,7 +94,7 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 ## Pistas
 - Cada pista graba una **entrada de audio** (micrófono, guitarra…; mono o un par estéreo), el **instrumento virtual** (como audio), la **caja de ritmos** o **MIDI** (notas que se editan en el piano roll).
 - Botones de cada pista: **punto rojo** = armar para grabar; **auriculares** = escuchar lo que entra (con los efectos); **M** = silencio; **S** = solo; **FX** = abrir su pedalera.
-- Volumen y panorama con sus mandos.
+- Volumen y panorama con sus mandos. La **ley de panorama** se elige en **Latencia** (menú del proyecto): *potencia constante con 0 dB en el centro* (la de los proyectos nuevos: una fuente mono suena igual de fuerte en cualquier posición), *potencia constante con -3 dB en el centro* o *balance* (la de los proyectos de versiones anteriores, que siguen sonando igual).
 ## Grabar
 - Arma las pistas que quieras grabar y pulsa el botón redondo (o la tecla **R**). Graba encima de lo que ya hay: la toma nueva tapa a la anterior solo en el tramo grabado.
 - **Cuenta previa**: al grabar, suenan 1 o 2 compases de metrónomo antes de empezar (aunque el metrónomo esté apagado). Al reproducir no hay cuenta previa.
@@ -102,10 +102,12 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 - **Siempre se graba en seco** (sin efectos): los efectos se pueden cambiar después todas las veces que quieras.
 - Al **grabar encima** de una toma, la nueva entra y sale con un fundido cruzado corto (10 ms), sin chasquidos. Arrancar, parar, saltar a otro punto y la vuelta del bucle también llevan un fundido muy corto.
 - Si el disco no da abasto, el trozo perdido queda en silencio pero la toma no se descuadra.
+- Mientras grabas, el archivo de cada toma se pone al día cada segundo. Si el programa se cierra de golpe (un corte de luz, un fallo), al volver a abrir el proyecto las tomas se **recuperan** solas en su pista y en su sitio, con todo lo grabado hasta un segundo antes.
+- Si la interfaz de audio se desconecta o cambias sus ajustes mientras grabas, la grabación se para sola y se guarda lo grabado hasta ese momento.
 ## Latencia
 - El retraso de la tarjeta se compensa solo. Si una toma queda adelantada o retrasada respecto a lo demás, ajústala en **Latencia**.
 - **Latencia → Medir la latencia automáticamente** lo calcula por ti: conecta con un cable una salida a una entrada (o pon el micrófono delante del altavoz) y suenan tres ráfagas cortas; el estudio mide cuánto tardan en volver y te propone el ajuste.
-- En el mismo menú eliges el formato de las tomas nuevas: **WAV 24 bits** o **WAV 32 bits coma flotante**, que nunca recorta en el archivo (ocupa un tercio más).
+- En el mismo menú eliges el formato de las tomas nuevas: **WAV 32 bits coma flotante** (la de los proyectos nuevos: nunca recorta en el archivo aunque la señal pase de 0 dB) o **WAV 24 bits** (ocupa un cuarto menos).
 - Algunos efectos necesitan un poco de tiempo para trabajar (el afinador automático, el armonizador y algunos plugins). Al reproducir lo grabado, el estudio lo compensa solo y todo suena en su sitio. Al escuchar en directo mientras grabas se nota ese pequeño retraso (unos 30-40 ms con el afinador); si molesta, quita el pedal mientras grabas y ponlo después.
 ## Tomas
 - Arrástralas para moverlas (se ajustan al tiempo; con **Mayús** se mueven libres). **Supr** borra la seleccionada.
@@ -161,6 +163,7 @@ Doble clic en una toma MIDI (o botón derecho → *Editar notas*). A la izquierd
 - Al reproducir, la pantalla muestra la **sonoridad** en LUFS (la de los últimos 3 segundos y la media desde que diste a reproducir) y el pico. Las plataformas de música bajan las canciones más fuertes que unos -14 LUFS.
 ## Exportar
 - Mezcla todo a **WAV** de 24 bits, **FLAC** o **MP3** de 320 kbps en *Documentos\AudioMasterTool\Exportaciones*.
+- **Pistas por separado (stems)**: cada pista que suena (no las silenciadas) en su propio WAV de 32 bits, en una carpeta nueva de *Exportaciones*. Todas empiezan en el 0 y duran lo mismo, así se colocan alineadas en cualquier otro programa. *Sin el máster* van con sus pedales, volumen y panorama; *con el máster*, además pasan por la pedalera y el volumen del máster. Los solos no cuentan.
 - En el menú de exportar, **Volumen del archivo**: *Tal cual*, o ajustado a **-14 LUFS** (Spotify, YouTube), **-16 LUFS** (Apple Music, podcasts) o **-23 LUFS** (televisión y radio). El programa mide la mezcla, ajusta el volumen y limita los picos a -1 dB; al terminar te dice la sonoridad conseguida.
 ## Teclas
 - **Espacio**: reproducir o parar. **R**: grabar o parar. **Inicio**: ir al principio. **Supr**: borrar la toma seleccionada. **S**: dividir. **L**: bucle. **Ctrl+Z / Ctrl+Y**: deshacer y rehacer.
