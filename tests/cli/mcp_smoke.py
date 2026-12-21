@@ -28,6 +28,13 @@ def click_track(path, bpm=120.0, seconds=30.0, sr=44100):
 
 SONG = os.path.join(allowed, "Canción á.wav")
 click_track(SONG)
+# Para cancelar hace falta un análisis que dure: 30 s de audio se analizan en menos de 0,3 s en una
+# máquina rápida y entonces la respuesta llega antes que la cancelación (carrera en la prueba, no fallo).
+LONG = os.path.join(allowed, "larga.wav")
+with wave.open(SONG, "rb") as src:
+    params, data = src.getparams(), src.readframes(src.getnframes())
+with wave.open(LONG, "wb") as w:
+    w.setparams(params); w.writeframes(data * 20)   # 10 minutos
 shutil.copy(SONG, os.path.join(outside, "x.wav"))
 # Mensajes en español: las comprobaciones de texto son en español
 p=subprocess.Popen([C,"--lang","es","--mcp","--allow",allowed],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
@@ -86,7 +93,7 @@ while True:
 check(prog>3 and r["id"]==10 and r["result"]["resultType"]=="complete" and abs(r["result"]["structuredContent"]["tempo"]["bpm"]-120)<1,"analyze moderno con %d avisos de progreso"%prog)
 check(" mayor" in r["result"]["structuredContent"]["key"]["name"] or " menor" in r["result"]["structuredContent"]["key"]["name"],"nombres en solfeo: "+r["result"]["structuredContent"]["key"]["name"])
 # cancelar
-send({"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"analyze_audio","arguments":{"path":SONG}}})
+send({"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"analyze_audio","arguments":{"path":LONG}}})
 time.sleep(0.3)
 send({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":11,"reason":"prueba"}})
 send({"jsonrpc":"2.0","id":12,"method":"ping"})
