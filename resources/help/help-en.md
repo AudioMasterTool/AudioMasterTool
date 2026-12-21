@@ -409,8 +409,11 @@ Ideas for writing songs: chord progressions that work, the circle of fifths and 
 
 # Stem separator
 Splits a song into **drums**, **bass**, **others** (guitars, keyboards…) and **vocals** with artificial intelligence, on your own computer.
-- The first time, press **Download model** (it is downloaded once and checked to be the right one).
-- Open a song or a video (or drag it) and press **Separate**. The four stems are saved automatically in *Documents\AudioMasterTool\Separaciones*.
+- **Model**: choose which one to separate with. Each one is downloaded once with **Download model** (it is checked to be the right one) and you can keep several:
+  - *HT-Demucs (4 stems)*: the fastest.
+  - *Fine-tuned HT-Demucs*: four specialists, one per stem. Its authors say it takes about four times longer and may separate a bit better.
+  - *6-stem HT-Demucs*: also separates **guitar** and **piano**. Its authors warn that guitar comes out acceptable, but piano does not work well yet.
+- Open a song or a video (or drag it) and press **Separate**. The stems are saved automatically in *Documents\AudioMasterTool\Separaciones*.
 - Check the stems you want to hear or choose a mix: **No vocals (karaoke)**, **Vocals only**, **No drums** (to play them yourself)…
 - Take them to **Practice**, to the **studio** (one track for each) or to a WAV.
 - **Checked ones to score** transcribes all the checked stems at once, each into its own part (drums too); *To score...* on a stem transcribes only that one. The *Scores* topic explains it.

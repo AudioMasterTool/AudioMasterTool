@@ -2,6 +2,7 @@
 
 #include "core/AudioEngine.h"
 #include "practice/PracticePlayer.h"
+#include "separation/ModelStore.h"
 #include "separation/StemSeparator.h"
 #include "ui/Widgets.h"
 
@@ -40,7 +41,7 @@ namespace amt::modules
         /** Se llama con el WAV de una pista (no la batería) para transcribirla a partitura. */
         std::function<void (const juce::File&, int stem)> onTranscribe;
         /** Se llama con los WAV de varias pistas (o de la batería) para transcribirlas juntas a una partitura. */
-        std::function<void (const juce::String& song, const juce::Array<juce::File>& files, const juce::Array<int>& stems)> onTranscribeStems;
+        std::function<void (const juce::String& song, const juce::Array<juce::File>& files, const juce::Array<int>& stems, int totalStems)> onTranscribeStems;
 
         bool hasResult() const noexcept { return result != nullptr; }
         const separation::StemSeparator::Stems* getStems() const noexcept { return result != nullptr ? &result->stems : nullptr; }
@@ -52,7 +53,7 @@ namespace amt::modules
 
         struct Result
         {
-            separation::StemSeparator::Stems stems;   // 44,1 kHz
+            separation::StemSeparator::Stems stems;   // 44,1 kHz, 4 o 6 pistas
             juce::String name;
             juce::File folder;
             double seconds = 0.0;
@@ -62,6 +63,10 @@ namespace amt::modules
 
         void openDialog();
         void downloadModel();
+        /** Modelo elegido en la lista (el de siempre si no hay ninguno guardado). */
+        const separation::ModelInfo& currentModel() const;
+        void fillModelBox();
+        int visibleStems() const;
         void refresh();
         void applyPreset (int preset);
         juce::AudioBuffer<float> mixChecked() const;
@@ -84,9 +89,9 @@ namespace amt::modules
         ui::IconTextButton openButton { {}, ui::Icon::open };
         juce::TextButton separateButton, downloadButton, removeModelButton;
         juce::ToggleButton gpuToggle;
-        juce::ComboBox qualityBox;
-        std::array<juce::ToggleButton, separation::numStems> stemToggles;
-        std::array<juce::TextButton, separation::numStems> stemSaveButtons, stemScoreButtons;
+        juce::ComboBox qualityBox, modelBox;
+        std::array<juce::ToggleButton, separation::maxStems> stemToggles;
+        std::array<juce::TextButton, separation::maxStems> stemSaveButtons, stemScoreButtons;
         juce::ComboBox presetBox;
         juce::TextButton practiceButton, studioButton, scoreButton, mixButton, folderButton;
         std::unique_ptr<juce::FileChooser> chooser;

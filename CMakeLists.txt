@@ -699,6 +699,8 @@ if (AMT_BUILD_APP)
             tests/TestMain.cpp
             tests/TestStudioEngine.cpp
             tests/TestInstrumentHost.cpp
+            tests/TestModelStore.cpp
+            src/separation/ModelStore.cpp
             src/studio/StudioEngine.cpp
             src/studio/AudioClip.cpp
             src/fx/EffectChain.cpp
@@ -710,8 +712,10 @@ if (AMT_BUILD_APP)
             PRIVATE
                 amt_dsp
                 amt_core_logic
+                amt_i18n
                 juce::juce_audio_formats
                 juce::juce_audio_processors
+                juce::juce_cryptography
             PUBLIC
                 juce::juce_recommended_config_flags
                 juce::juce_recommended_warning_flags)
