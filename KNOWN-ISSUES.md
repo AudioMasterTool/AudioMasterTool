@@ -76,7 +76,6 @@ set of annotated real recordings. With real music the figures will be lower.
 - All of a project's audio is held in memory (each stereo minute takes about 23 MB): projects with many long tracks need a lot of RAM.
 - A take from a recording that was cut short is recovered with what was recorded up to one second before the crash.
 - One tempo and one time signature per project (no changes mid-song).
-- The **metronome** comes out of the same outputs as the mix; there is no separate click output for live shows.
 - Undo covers takes and tracks, not knobs or pedals.
 - The automatic fades (10 ms when recording over, 5 ms when starting, stopping or jumping) have a fixed length.
 - Automatic latency measurement needs an input that receives the signal (cable or microphone) and adjusts microphone

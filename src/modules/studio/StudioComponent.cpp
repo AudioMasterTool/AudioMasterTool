@@ -1301,6 +1301,7 @@ namespace amt::modules
         latencyButton.setTooltip (u ("Latencia de grabación (medirla o ajustarla a mano) y formato de las tomas"));
         latencyButton.onClick = [this] { showLatencyMenu(); };
         studio.setLatencyOffsetMs (settings.getDoubleValue ("studio.latencyOffsetMs", 0.0));
+        studio.setClickOutputPair (settings.getIntValue ("studio.clickOutputs", 0));
         undoButton.setTooltip (u ("Deshacer (Ctrl+Z)"));
         redoButton.setTooltip (u ("Rehacer (Ctrl+Y)"));
         loopButton.setTooltip (u ("Repetir un tramo: arrástralo sobre la regla (L)"));
@@ -1475,6 +1476,7 @@ namespace amt::modules
             if (error.isNotEmpty())
                 showWarnings (juce::StringArray::fromLines (error));
             studio.recoverInterruptedTakes();     // sus avisos salen con los de la grabación
+            offerAutosave();
         }
 
         rebuildRows();
@@ -1679,6 +1681,14 @@ namespace amt::modules
         // Las tomas que se cargaban en segundo plano entran en sus pistas
         if (studio.completeRecording (false))
             updateControls();
+
+        // Autoguardado cada 2 minutos si hay cambios sin guardar (en project.autosave.xml)
+        if (++autosaveTicks >= 30 * 120)
+        {
+            autosaveTicks = 0;
+            if (const auto error = studio.autosave(); error.isNotEmpty())
+                studio.addWarning (error);
+        }
 
         if (! isShowing())
             return;
@@ -2295,6 +2305,17 @@ namespace amt::modules
         m.addItem (201, u ("Potencia constante, 0 dB en el centro (recomendado)"), true, law == studio::PanLaw::constantPowerCentre);
         m.addItem (202, u ("Potencia constante, -3 dB en el centro"), true, law == studio::PanLaw::constantPower);
         m.addItem (203, u ("Balance (como en las versiones anteriores)"), true, law == studio::PanLaw::balance);
+        m.addSeparator();
+        m.addSectionHeader (u ("Salidas del metrónomo"));
+        int activeOutputs = 2;
+        if (auto* device = engine.getDeviceManager().getCurrentAudioDevice())
+            activeOutputs = device->getActiveOutputChannels().countNumberOfSetBits();
+        for (int pair = 0; pair < 4; ++pair)
+        {
+            const auto label = pair == 0 ? u ("Salidas 1-2 (con la mezcla)")
+                                         : u ("Salidas ") + juce::String (pair * 2 + 1) + "-" + juce::String (pair * 2 + 2) + u (" (solo el metrónomo)");
+            m.addItem (301 + pair, label, pair == 0 || pair * 2 < activeOutputs, studio.getClickOutputPair() == pair);
+        }
 
         std::weak_ptr<bool> weak = alive;
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&latencyButton), [this, weak, offsets] (int r)
@@ -2310,6 +2331,12 @@ namespace amt::modules
             {
                 studio.setRecordFloat (r == 102);
                 studio.markDirty();
+                return;
+            }
+            if (r >= 301 && r <= 304)
+            {
+                studio.setClickOutputPair (r - 301);
+                settings.setValue ("studio.clickOutputs", r - 301);
                 return;
             }
             if (r >= 201 && r <= 203)
@@ -2634,6 +2661,7 @@ namespace amt::modules
         {
             settings.setValue (lastProjectKey, folder.getFullPathName());
             studio.recoverInterruptedTakes();
+            offerAutosave();
         }
         viewStart = 0.0;
         selectedTrack = 0;
@@ -2693,6 +2721,36 @@ namespace amt::modules
         updateScrollRange();
         if (error.isNotEmpty())
             showWarnings (juce::StringArray::fromLines (error));
+    }
+
+    void StudioComponent::offerAutosave()
+    {
+        if (! studio.hasAutosave())
+            return;
+        std::weak_ptr<bool> weak = alive;
+        juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, u ("Recuperar cambios"),
+            u ("Este proyecto tiene cambios que no llegaron a guardarse (el programa se cerró antes). "
+               "¿Quieres recuperarlos? Si no, se abre tal como se guardó la última vez."),
+            u ("Recuperar"), u ("No, abrirlo como estaba"), nullptr,
+            juce::ModalCallbackFunction::create ([this, weak] (int result)
+            {
+                if (weak.lock() == nullptr)
+                    return;
+                if (result == 0)
+                {
+                    studio.discardAutosave();
+                    return;
+                }
+                pedalboard.detach();
+                trackList->rows.clear();
+                trackList->removeAllChildren();
+                const auto error = studio.restoreAutosave();
+                rebuildRows();
+                updateControls();
+                updateScrollRange();
+                if (error.isNotEmpty())
+                    showWarnings (juce::StringArray::fromLines (error));
+            }));
     }
 
     void StudioComponent::saveProject()
@@ -2897,9 +2955,14 @@ namespace amt::modules
         };
         const double target = settings.getDoubleValue ("studio.exportLufs", 0.0);
 
+        const int bits = settings.getIntValue ("studio.exportBits", 24);
+        const double outRate = settings.getDoubleValue ("studio.exportRate", 0.0);
+        const double projectRate = sampleRate();
+
         juce::PopupMenu m;
         m.addSectionHeader (u ("Formato"));
-        m.addItem (1, u ("WAV 24 bits (sin pérdida)"));
+        m.addItem (1, bits == 16 ? u ("WAV 16 bits (CD, con tramado)") : bits == 32 ? u ("WAV 32 bits coma flotante (para seguir trabajando)")
+                                 : u ("WAV 24 bits (sin pérdida)"));
         m.addItem (2, u ("FLAC (sin pérdida, ocupa menos)"));
         m.addItem (3, u ("MP3 320 kbps (para compartir)"));
         m.addSectionHeader (u ("Pistas por separado (stems)"));
@@ -2908,12 +2971,34 @@ namespace amt::modules
         m.addSectionHeader (u ("Volumen del archivo (elige antes del formato)"));
         for (int i = 0; i < 4; ++i)
             m.addItem (10 + i, u (targets[i].second), true, std::abs (target - targets[i].first) < 0.01);
+        m.addSectionHeader (u ("Bits del WAV (elige antes del formato)"));
+        m.addItem (20, u ("16 bits con tramado (CD)"), true, bits == 16);
+        m.addItem (21, u ("24 bits"), true, bits == 24);
+        m.addItem (22, u ("32 bits coma flotante"), true, bits == 32);
+        m.addSectionHeader (u ("Frecuencia del archivo (elige antes del formato)"));
+        m.addItem (30, u ("La del proyecto (") + juce::String (projectRate / 1000.0, 1).replaceCharacter ('.', ',') + " kHz)", true, outRate <= 0.0);
+        for (const double r : { 44100.0, 48000.0, 96000.0 })
+            if (std::abs (r - projectRate) > 0.5)
+                m.addItem (31 + (r > 90000.0 ? 2 : r > 45000.0 ? 1 : 0), juce::String (r / 1000.0, 1).replaceCharacter ('.', ',') + " kHz",
+                           true, std::abs (outRate - r) < 0.5);
 
         std::weak_ptr<bool> weak = alive;
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&exportButton), [this, weak] (int r)
         {
             if (weak.lock() == nullptr || r <= 0)
                 return;
+            if (r >= 20 && r <= 22)
+            {
+                settings.setValue ("studio.exportBits", r == 20 ? 16 : r == 21 ? 24 : 32);
+                exportMix();
+                return;
+            }
+            if (r >= 30 && r <= 33)
+            {
+                settings.setValue ("studio.exportRate", r == 30 ? 0.0 : r == 31 ? 44100.0 : r == 32 ? 48000.0 : 96000.0);
+                exportMix();
+                return;
+            }
             if (r >= 10)
             {
                 settings.setValue ("studio.exportLufs", targets[r - 10].first);
@@ -2929,6 +3014,10 @@ namespace amt::modules
             studio::StudioEngine::ExportOptions options;
             options.targetLufs = settings.getDoubleValue ("studio.exportLufs", 0.0);
             options.normalize = options.targetLufs < -1.0;
+            options.outputRate = settings.getDoubleValue ("studio.exportRate", 0.0);
+            // Los bits elegidos son los del WAV; para FLAC y MP3 el intermedio va a 24 (o 16 si se pidió CD)
+            const int wavBits = settings.getIntValue ("studio.exportBits", 24);
+            options.bitDepth = r == 1 ? wavBits : (wavBits == 16 ? 16 : 24);
 
             const auto format = r == 1 ? convert::OutputFormat::wav : (r == 2 ? convert::OutputFormat::flac : convert::OutputFormat::mp3);
             const auto extension = juce::String (convert::formatInfo (format).extension);

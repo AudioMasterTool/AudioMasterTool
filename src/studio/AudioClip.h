@@ -60,4 +60,7 @@ namespace amt::studio
     /** WAV de 24 bits o, con 'floatingPoint', de 32 bits en coma flotante (no recorta nunca en el archivo). */
     std::unique_ptr<juce::AudioFormatWriter> createWavWriter (const juce::File& file, double sampleRate, int channels,
                                                               bool floatingPoint = false);
+
+    /** WAV para exportar: 16 o 24 bits enteros, o 32 bits en coma flotante (nullptr si falla). */
+    std::unique_ptr<juce::AudioFormatWriter> createExportWavWriter (const juce::File& file, double sampleRate, int channels, int bits);
 }

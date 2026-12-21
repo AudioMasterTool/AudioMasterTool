@@ -381,7 +381,7 @@ if (AMT_BUILD_APP)
         PRODUCT_NAME  "AudioMasterTool"
         COMPANY_NAME  "AudioMasterTool"
         COMPANY_COPYRIGHT "${AMT_COPYRIGHT}"
-        COMPANY_WEBSITE "https://github.com/ccorderodev/AudioMasterTool"
+        COMPANY_WEBSITE "https://github.com/${AMT_UPDATE_REPOSITORY}"
         ICON_BIG      "${AMT_ICON_BIG}"
         ICON_SMALL    "${AMT_ICON_SMALL}"
         VERSION       ${PROJECT_VERSION}
@@ -645,7 +645,7 @@ if (AMT_BUILD_APP)
         PRODUCT_NAME "AudioMasterToolCLI"
         COMPANY_NAME "AudioMasterTool"
         COMPANY_COPYRIGHT "${AMT_COPYRIGHT}"
-        COMPANY_WEBSITE "https://github.com/ccorderodev/AudioMasterTool"
+        COMPANY_WEBSITE "https://github.com/${AMT_UPDATE_REPOSITORY}"
         ICON_BIG     "${AMT_ICON_BIG}"
         ICON_SMALL   "${AMT_ICON_SMALL}"
         VERSION      ${PROJECT_VERSION})

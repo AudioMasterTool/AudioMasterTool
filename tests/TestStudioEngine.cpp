@@ -7,6 +7,7 @@
 #include "media/WavRepair.h"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <thread>
 #include <cmath>
@@ -480,4 +481,139 @@ TEST_CASE ("Estudio: leyes de panorama")
         g = studio::panGains (PanLaw::constantPowerCentre, 0.8f, pan);
         CHECK (std::abs (g.first * g.first + g.second * g.second - 2.0f * 0.64f) < 1e-4f);
     }
+}
+
+TEST_CASE ("Estudio: copias de seguridad al guardar y proyecto dañado que se abre desde la copia")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok);
+    const auto backups = rig.folder.getChildFile ("Copias de seguridad");
+    for (int i = 0; i < 3; ++i)
+    {
+        rig.studio.setTempo (90.0 + i);
+        REQUIRE (rig.studio.saveProject().isEmpty());
+        juce::Thread::sleep (1100);      // la copia lleva la hora en el nombre
+    }
+    const auto list = backups.findChildFiles (juce::File::findFiles, false, "project *.xml");
+    CHECK (list.size() >= 2);
+    CHECK (list.size() <= studio::StudioEngine::maxProjectBackups);
+
+    // project.xml roto (a medias): se abre la última copia buena y queda para guardar
+    rig.folder.getChildFile ("project.xml").replaceWithText ("<AMTPROJECT version=\"1\" tempo=");
+    const auto result = rig.studio.openProject (rig.folder);
+    CHECK (rig.studio.hasProject());
+    CHECK (result.contains ("project.xml"));
+    CHECK (rig.studio.isDirty());
+    REQUIRE (rig.studio.saveProject().isEmpty());
+    CHECK (juce::XmlDocument::parse (rig.folder.getChildFile ("project.xml")) != nullptr);
+}
+
+TEST_CASE ("Estudio: el autoguardado recupera los cambios que no se guardaron")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok);
+    REQUIRE (rig.studio.saveProject().isEmpty());
+    CHECK (rig.studio.autosave().isEmpty());                 // sin cambios no escribe nada
+    CHECK (! rig.folder.getChildFile ("project.autosave.xml").exists());
+
+    rig.studio.setTempo (133.0);                              // cambio sin guardar
+    juce::Thread::sleep (1100);
+    REQUIRE (rig.studio.autosave().isEmpty());
+    CHECK (rig.studio.hasAutosave());
+
+    // «Se cierra el programa» sin guardar y se vuelve a abrir
+    REQUIRE (rig.studio.openProject (rig.folder).isEmpty());
+    CHECK (std::abs (rig.studio.getTempo() - 133.0) > 0.5);
+    CHECK (rig.studio.hasAutosave());
+    REQUIRE (rig.studio.restoreAutosave().isEmpty());
+    CHECK (std::abs (rig.studio.getTempo() - 133.0) < 1e-6);
+    CHECK (rig.studio.isDirty());
+    REQUIRE (rig.studio.saveProject().isEmpty());
+    CHECK (! rig.studio.hasAutosave());                       // guardar lo deja sin autoguardado
+}
+
+TEST_CASE ("Estudio: exportar a 16 bits con tramado, 32 bits y a otra frecuencia")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok && rig.track >= 0);
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+
+    struct Case { int bits; double rate; };
+    for (const auto c : { Case { 16, 0.0 }, Case { 32, 0.0 }, Case { 24, 44100.0 }, Case { 16, 44100.0 } })
+    {
+        const auto file = rig.folder.getChildFile ("mezcla-" + juce::String (c.bits) + "-" + juce::String (c.rate, 0) + ".wav");
+        studio::StudioEngine::ExportOptions options;
+        options.bitDepth = c.bits;
+        options.outputRate = c.rate;
+        REQUIRE (rig.studio.exportMix (file, {}, options, nullptr).isEmpty());
+        std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (file));
+        REQUIRE (r != nullptr);
+        CHECK (static_cast<int> (r->bitsPerSample) == c.bits);
+        CHECK (r->usesFloatingPointData == (c.bits == 32));
+        const double expectedRate = c.rate > 0.0 ? c.rate : rate;
+        CHECK (std::abs (r->sampleRate - expectedRate) < 0.5);
+        // 4 s de seno (más la cola) a la frecuencia del archivo, con su nivel
+        CHECK (r->lengthInSamples >= static_cast<juce::int64> (3.99 * expectedRate));
+        juce::AudioBuffer<float> b (2, static_cast<int> (r->lengthInSamples));
+        r->read (&b, 0, b.getNumSamples(), 0, true, true);
+        CHECK (std::abs (b.getMagnitude (0, static_cast<int> (expectedRate), static_cast<int> (expectedRate)) - 0.5f) < 0.01f);
+    }
+}
+
+TEST_CASE ("Estudio: el metrónomo puede ir solo por las salidas 3-4")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok);
+    rig.studio.getControls (rig.track).mute.store (true);
+    rig.studio.setClickEnabled (true);
+    rig.studio.setClickVolume (1.0f);
+
+    auto runFour = [&rig] (int blocks)
+    {
+        std::array<std::vector<float>, 4> out;
+        std::vector<float> a (block), b (block), c (block), d (block);
+        float* outputs[4] = { a.data(), b.data(), c.data(), d.data() };
+        for (int i = 0; i < blocks; ++i)
+        {
+            for (auto* o : outputs)
+                std::fill (o, o + block, 0.0f);
+            rig.studio.beginBlock();
+            const studio::StudioEngine::LiveSources live {};
+            rig.studio.process (nullptr, 0, live, outputs, 4, block);
+            for (size_t ch = 0; ch < 4; ++ch)
+                out[ch].insert (out[ch].end(), outputs[ch], outputs[ch] + block);
+        }
+        std::array<float, 4> peaks {};
+        for (size_t ch = 0; ch < 4; ++ch)
+            for (const float v : out[ch])
+                peaks[ch] = std::max (peaks[ch], std::abs (v));
+        return peaks;
+    };
+
+    rig.studio.setClickOutputPair (1);
+    rig.studio.locate (0);
+    rig.studio.play();
+    auto p = runFour (200);
+    rig.studio.stop();
+    CHECK (p[0] < 1.0e-6f && p[1] < 1.0e-6f);
+    CHECK (p[2] > 0.05f && p[3] > 0.05f);
+
+    // Con solo dos salidas, la elección se ignora y suena por la 1-2
+    rig.studio.locate (0);
+    rig.studio.play();
+    std::vector<float> l (block), r (block);
+    float* two[2] = { l.data(), r.data() };
+    float peak = 0.0f;
+    for (int i = 0; i < 200; ++i)
+    {
+        std::fill (l.begin(), l.end(), 0.0f);
+        std::fill (r.begin(), r.end(), 0.0f);
+        rig.studio.beginBlock();
+        const studio::StudioEngine::LiveSources live {};
+        rig.studio.process (nullptr, 0, live, two, 2, block);
+        for (const float v : l)
+            peak = std::max (peak, std::abs (v));
+    }
+    CHECK (peak > 0.05f);
 }

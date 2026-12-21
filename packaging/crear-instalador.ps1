@@ -71,7 +71,13 @@ if (-not (Test-Path -LiteralPath (Join-Path $source "AudioMasterTool.exe") -Path
 $setup = Join-Path $out "AudioMasterTool-Setup.exe"
 if (Test-Path -LiteralPath $setup) { Remove-Item -LiteralPath $setup -Force }
 
-& $iscc "/Qp" "/DAppVersion=$version" "/DSourceDir=$source" "/DOutputDir=$out" (Join-Path $PSScriptRoot "instalador.iss")
+# Repositorio del proyecto (el mismo que usan las actualizaciones): así, si cambia de dueño, basta con CMakeLists.txt
+$cmakeText = Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\CMakeLists.txt") -Raw -Encoding utf8
+$repoMatch = [regex]::Match($cmakeText, 'set\(AMT_UPDATE_REPOSITORY "([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)"')
+if (-not $repoMatch.Success) { throw "No se encuentra AMT_UPDATE_REPOSITORY en CMakeLists.txt." }
+$appUrl = "https://github.com/" + $repoMatch.Groups[1].Value
+
+& $iscc "/Qp" "/DAppVersion=$version" "/DSourceDir=$source" "/DOutputDir=$out" "/DAppUrl=$appUrl" (Join-Path $PSScriptRoot "instalador.iss")
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup ha fallado (código $LASTEXITCODE)." }
 Remove-Item -LiteralPath $source -Recurse -Force
 if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) { throw "No se ha generado $setup." }

@@ -106,7 +106,14 @@ namespace amt::fx
 
             juce::AudioBuffer<float> view (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), chunk);
             midi.clear();
-            plugin->processBlock (view, midi);
+            {
+                // Como el reproductor de JUCE: el plugin no procesa mientras la interfaz le cambia el estado
+                // (cargar un preset, restaurar el proyecto) ni si se ha suspendido. En ese caso el bloque pasa sin
+                // procesar en vez de esperar (el hilo de audio no se bloquea nunca).
+                const juce::ScopedTryLock lock (plugin->getCallbackLock());
+                if (lock.isLocked() && ! plugin->isSuspended())
+                    plugin->processBlock (view, midi);
+            }
 
             if (outputs <= 0)
                 continue;
@@ -144,7 +151,10 @@ namespace amt::fx
     {
         juce::MemoryBlock state;
         if (state.fromBase64Encoding (xml.getStringAttribute ("state")) && state.getSize() > 0)
+        {
+            const juce::ScopedLock lock (plugin->getCallbackLock());   // el audio deja pasar ese bloque sin procesar
             plugin->setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+        }
         setBypassed (xml.getBoolAttribute ("bypass", false));
     }
 

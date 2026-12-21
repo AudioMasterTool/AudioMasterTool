@@ -64,6 +64,8 @@ namespace amt::modules
         void openProjectFolder (const juce::File& folder);
         void saveProject();
         void exportMix();
+        /** Si el proyecto abierto tiene un autoguardado más nuevo, pregunta si recuperarlo. */
+        void offerAutosave();
         /** Exporta cada pista a su WAV (en una carpeta nueva de Exportaciones). */
         void exportStems (bool throughMaster);
         void importAudio (int trackIndex, const juce::File& file, std::int64_t position);
@@ -183,6 +185,7 @@ namespace amt::modules
         std::unique_ptr<juce::FileChooser> chooser;
         std::shared_ptr<bool> alive = std::make_shared<bool> (true);
         int diskCheckTicks = 0;
+        int autosaveTicks = 0;
         bool askingReload = false;
 
         static constexpr int headerWidth = 290;

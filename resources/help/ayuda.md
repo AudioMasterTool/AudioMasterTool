@@ -91,6 +91,8 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 ## Proyectos
 - **Nuevo** crea una carpeta en *Documentos\AudioMasterTool\Proyectos* con el nombre que pongas. **Abrir** abre uno existente.
 - Las tomas se guardan solas al terminar de grabar. El resto de cambios, con **Guardar** (y también al cambiar de proyecto o cerrar el programa).
+- **Autoguardado**: cada 2 minutos, si hay cambios sin guardar, se copian aparte (sin tocar lo guardado). Si el programa se cierra sin guardar, al abrir el proyecto te pregunta si quieres recuperarlos.
+- **Copias de seguridad**: cada vez que guardas, la versión anterior se queda en la carpeta *Copias de seguridad* del proyecto (las 10 últimas). Si el archivo del proyecto se estropea, se abre solo la copia más reciente.
 ## Pistas
 - Cada pista graba una **entrada de audio** (micrófono, guitarra…; mono o un par estéreo), el **instrumento virtual** (como audio), la **caja de ritmos** o **MIDI** (notas que se editan en el piano roll).
 - Botones de cada pista: **punto rojo** = armar para grabar; **auriculares** = escuchar lo que entra (con los efectos); **M** = silencio; **S** = solo; **FX** = abrir su pedalera.
@@ -98,7 +100,7 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 ## Grabar
 - Arma las pistas que quieras grabar y pulsa el botón redondo (o la tecla **R**). Graba encima de lo que ya hay: la toma nueva tapa a la anterior solo en el tramo grabado.
 - **Cuenta previa**: al grabar, suenan 1 o 2 compases de metrónomo antes de empezar (aunque el metrónomo esté apagado). Al reproducir no hay cuenta previa.
-- El **metrónomo** se oye al reproducir y al grabar, pero nunca entra en las tomas ni en la exportación. Usa auriculares para que no se cuele en el micrófono.
+- El **metrónomo** se oye al reproducir y al grabar, pero nunca entra en las tomas ni en la exportación. Usa auriculares para que no se cuele en el micrófono. En **Latencia → Salidas del metrónomo** puedes mandarlo solo a las salidas 3-4 (o 5-6, 7-8) de la interfaz, por ejemplo a los auriculares del batería, sin que salga por los altavoces.
 - **Siempre se graba en seco** (sin efectos): los efectos se pueden cambiar después todas las veces que quieras.
 - Al **grabar encima** de una toma, la nueva entra y sale con un fundido cruzado corto (10 ms), sin chasquidos. Arrancar, parar, saltar a otro punto y la vuelta del bucle también llevan un fundido muy corto.
 - Si el disco no da abasto, el trozo perdido queda en silencio pero la toma no se descuadra.
@@ -163,6 +165,7 @@ Doble clic en una toma MIDI (o botón derecho → *Editar notas*). A la izquierd
 - Al reproducir, la pantalla muestra la **sonoridad** en LUFS (la de los últimos 3 segundos y la media desde que diste a reproducir) y el pico. Las plataformas de música bajan las canciones más fuertes que unos -14 LUFS.
 ## Exportar
 - Mezcla todo a **WAV** de 24 bits, **FLAC** o **MP3** de 320 kbps en *Documentos\AudioMasterTool\Exportaciones*.
+- **Bits y frecuencia**: el WAV puede ser de **16 bits** (CD; con tramado, para que el redondeo no ensucie el sonido), **24 bits** o **32 bits coma flotante** (para seguir trabajando en otro programa sin perder nada). La **frecuencia** puede ser la del proyecto o 44,1, 48 o 96 kHz (se convierte con un filtro de calidad de estudio, sin aliasing).
 - **Pistas por separado (stems)**: cada pista que suena (no las silenciadas) en su propio WAV de 32 bits, en una carpeta nueva de *Exportaciones*. Todas empiezan en el 0 y duran lo mismo, así se colocan alineadas en cualquier otro programa. *Sin el máster* van con sus pedales, volumen y panorama; *con el máster*, además pasan por la pedalera y el volumen del máster. Los solos no cuentan.
 - En el menú de exportar, **Volumen del archivo**: *Tal cual*, o ajustado a **-14 LUFS** (Spotify, YouTube), **-16 LUFS** (Apple Music, podcasts) o **-23 LUFS** (televisión y radio). El programa mide la mezcla, ajusta el volumen y limita los picos a -1 dB; al terminar te dice la sonoridad conseguida.
 ## Teclas
