@@ -66,13 +66,13 @@ It uses the work of many people and free projects: JUCE, sfizz, TinySoundFont, S
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, the Chakra Petch, Cinzel Decorative, Share Tech Mono and Bravura fonts,
 and the authors of the library instruments. The full list, with authors and licenses, is in [`CREDITS.md`](CREDITS.md).
 
-## Current status — v0.26.1
+## Current status — v0.27.0
 
 | Module | Status |
 |---|---|
 | Audio engine (ASIO, WASAPI / DirectSound), persistent device settings | ✅ |
 | Languages: English and Spanish in the interface, help, course, manuals and command-line tool; the Windows language the first time, changed in *Settings* (with a restart) | ✅ |
-| Stem separator: vocals, drums, bass and the rest with AI (HT-Demucs, on your own computer, with the graphics card via DirectML or with the processor); karaoke, vocals only, no drums...; to Practice, to the studio, to WAV or to a score | ✅ |
+| Stem separator: vocals, drums, bass and the rest with AI (4-stem HT-Demucs, the fine-tuned one with a specialist per stem or the 6-stem one, which adds guitar and piano; on your own computer, with the graphics card via DirectML or with the processor); karaoke, vocals only, no drums...; to Practice, to the studio, to WAV or to a score | ✅ |
 | Downloads: audio (MP3 / WAV) or MP4 video from web pages with yt-dlp; extracting the audio of a video on your computer | ✅ |
 | Analyze: tempo and beats, time signature (4/4 or 3/4) and the "1", key, tuning (A4), chords (basic or with sevenths, sus4, diminished and inversions) and loudness (LUFS, true peak, LRA); playback with the current and next chord, transposing (the audio too), speed, tuning to 440, suggested capo; chord sheet, .lab and a score with chord symbols, piano and bass | ✅ |
 | Mastering: styles, final loudness (EBU R128) and true-peak ceiling; high-pass, equalization, matching a reference song (linear-phase FIR), 3-band multiband (Linkwitz-Riley), bus compressor, x4 oversampled saturation, width and mono bass, true-peak limiter with lookahead; A/B comparison at the same loudness; WAV 24/16 (with dither), FLAC or MP3, one song or a batch | ✅ |
@@ -82,7 +82,7 @@ and the authors of the library instruments. The full list, with authors and lice
 | Audio editor: selection with zoom down to the sample, cut, copy, paste (also between files, with sample-rate conversion), delete, trim, silence, fades (3 curves), normalize to peak or loudness (LUFS with a true-peak limiter), reverse, polarity, DC offset, mono/stereo, noise removal with a learned profile; Process panel with volume, pan, tempo, pitch, fine tune and speed, and an effects pedalboard (the 22 pedals, presets and VST3) with preview and applying to the selection; monitor volume; undo and redo; saving to WAV 24/16, FLAC or MP3 with no risk to the original; batches | ✅ |
 | Practice: opens a song (WAV, MP3, FLAC, OGG, M4A, video...), changes the tempo (25–200 %) without changing the pitch and the pitch (±12 semitones and cents) without changing the tempo, A-B loop with the tempo rising on each pass, saving to WAV or to the studio | ✅ |
 | Scores: staff, tablature (guitar, bass, ukulele...), drums and chord symbols; writing with the mouse, the computer keyboard or a MIDI keyboard, recording by playing; playback with the instrument you choose for each part; opening and saving MusicXML and MIDI; exporting to PDF, WAV or the studio | ✅ |
-| Transcribing a recording to a score or MIDI with AI (Spotify's Basic Pitch, included): detected tempo and first beat, likely key, two-handed piano, guitar, bass or melody; the separated stems at once, each into its own part with the same tempo, drums included (bass drum, snare, closed and open hi-hat and cymbals) | ✅ |
+| Transcribing a recording to a score or MIDI with AI (Spotify's Basic Pitch, included): detected tempo and first beat, likely key, two-handed piano, guitar, bass or melody; removes ghost harmonics and joins split notes; the separated stems at once, each into its own part with the same tempo, drums included (bass drum, snare, closed and open hi-hat and cymbals) | ✅ |
 | Metronome: 20–300 BPM, 1–16 beats, beat note value, subdivisions (2, 3, 4), accent / normal / silent per beat, 3 sounds, volume, tap tempo, keyboard shortcuts | ✅ |
 | Tuner: chromatic + 11 tunings (guitar, 4/5-string bass, ukulele, violin, viola, cello…), A4 from 415 to 466 Hz, C D E or Do Re Mi notation, input meter | ✅ |
 | Batch converter (FFmpeg): any audio or video and headerless PCM (.raw/.pcm) to WAV, AIFF, FLAC, ALAC, MP3, AAC, Ogg Vorbis, Opus or RAW; quality, sample rate and channels; several conversions at once | ✅ |
@@ -90,7 +90,7 @@ and the authors of the library instruments. The full list, with authors and lice
 | Devices: MIDI keyboards and controllers over USB or Bluetooth (detected when plugged in and enabled automatically), connection notices, a meter for each audio input, automatic recovery of the chosen interface | ✅ |
 | Tuner: choosing the audio input where the instrument is | ✅ |
 | Studio: MIDI tracks with their own instrument (built-in, SFZ, SoundFont or VST3), recording notes from the MIDI keyboard (with sustain pedal and latency compensation), piano roll (add, move, lengthen, velocity, quantize at 100/50 %, transpose, copy and duplicate), importing and exporting .mid, drums on channel 10 with General MIDI names | ✅ |
-| Multitrack studio: layered recording from any input or the virtual instrument, a metronome that is never recorded, count-in, latency compensation, audio import, trim, split, fades, comping, loop, undo, master with LUFS meter, normalized export to WAV / FLAC / MP3 | ✅ |
+| Multitrack studio: layered recording from any input or the virtual instrument, a metronome that is never recorded, count-in, latency compensation (with automatic measurement), takes in 24-bit or 32-bit floating-point WAV, crossfades when recording over and no clicks when starting, stopping, jumping or looping, audio import with alias-free sample-rate conversion, trim, split, fades, comping, loop, undo, master with LUFS meter, normalized export to WAV / FLAC / MP3 | ✅ |
 | Editing in the studio: selecting ranges on one or several tracks, copy, cut, paste (chained), duplicate, delete, remove time, insert silence, move takes between tracks, normalize and reverse a take, grid (bar, beat, 1/2, 1/4 or free), edit bar, context menu and shortcuts (Ctrl+C/X/V/D/A, Del, Esc) | ✅ |
 | Pedalboard per track and on the master: 22 effects (gate, compressor, limiter, overdrive, distortion, fuzz, amplifier with cabinet, equalizer, studio parametric EQ with curve and spectrum, wah, chorus, flanger, phaser, tremolo, delay, reverb, auto-tune, harmonizer, de-esser, doubler, ring modulator and lo-fi), VST3 effect plugins, presets | ✅ |
 | Vocals: auto-tune (from natural to the Cher / robot effect) and manual note-by-note tuning, harmonizer, de-esser and doubler; 35 vocal presets in five sections and the three-step "Easy voice" assistant with key detection from the take | ✅ |
@@ -142,21 +142,26 @@ with glowing nixie-style digits and coloured pilot lights.
 ## Studio
 
 - **Project**: *New* creates a folder in `Documents\AudioMasterTool\Proyectos\<name>` with `project.xml` and the
-  `Audio` subfolder with the takes (24-bit WAV). Takes are saved automatically when you finish recording; other
+  `Audio` subfolder with the takes (24-bit WAV, or 32-bit floating point if you choose it in *Latency*). Takes are saved automatically when you finish recording; other
   changes, with *Save* (and also when you change project or close the program).
 - **Tracks**: each one records an audio input (mono or a stereo pair) or the **virtual instrument** (whatever is
   loaded in *Instruments*, played with the MIDI keyboard or the on-screen one; it also works for SFZ drums).
   Buttons: red dot = arm for recording, headphones = monitor the input with the effects, M mute, S solo, FX pedalboard.
 - **Recording** (round button or R key): records on all the armed tracks over what is already recorded. The new take covers the previous one
-  only in the recorded section. With *Count-in*, 1 or 2 bars of metronome play before it starts.
+  only in the recorded section, coming in and out with a 10 ms crossfade. Starting, stopping, jumping and the loop
+  wrap use a 5 ms fade, with no clicks. With *Count-in*, 1 or 2 bars of metronome play before it starts. If the disk
+  cannot keep up (each take has a 20 s buffer), the lost section is left silent and the rest of the take stays in place.
 - **Metronome**: heard while you play back or record, but it never goes into the takes or the export.
   Use headphones when recording with a microphone so it does not leak in through the air.
 - **Latency**: compensated automatically with what the audio interface reports. If a take ends up early or late,
-  adjust it in *Latency* (±5 to ±30 ms). The pedals' own delay (auto-tune and the harmonizer, about
+  adjust it in *Latency* (±5 to ±30 ms) or use *Latency → Measure latency automatically*: with a cable from an
+  output to an input (or the microphone in front of the speaker) three noise bursts play, the time they take to come
+  back is measured and the adjustment is proposed. The pedals' own delay (auto-tune and the harmonizer, about
   38 ms with a medium voice at 48 kHz, and whatever VST3 plugins declare) is also compensated on playback and export, so
   the track stays in place; when monitoring the input live that delay is heard.
 - **Effects**: it always records dry; the pedalboard is applied on playback, when monitoring the input and on export,
-  so it can be changed afterwards. Double-clicking a knob returns it to its initial value. VST3 effect plugins
+  so it can be changed afterwards. Bypassing or enabling a pedal while playing uses a 10 ms crossfade and keeps its
+  delay, so the track does not jump. Double-clicking a knob returns it to its initial value. VST3 effect plugins
   from the library can also go on the pedalboard.
 - **Takes**: drag them to move them (they snap to the beat; with Shift they move freely), Del deletes the selected one.
   Drag an audio file (WAV, AIFF, FLAC, OGG) onto a track to import it.
@@ -399,14 +404,20 @@ with glowing nixie-style digits and coloured pilot lights.
 
 ## Stem separator
 
-- Open a song or a video (or drag it) and press **Separate**. It comes out in four stems: drums, bass, others
-  (guitars, keyboards...) and vocals, which are saved automatically as WAV in `Documents\AudioMasterTool\Separaciones\<song>`.
+- Open a song or a video (or drag it) and press **Separate**. It comes out in four stems (drums, bass, others
+  and vocals) or six with the 6-stem model (also guitar and piano), which are saved automatically as WAV in `Documents\AudioMasterTool\Separaciones\<song>`.
 - Check the stems you want to hear (or choose *No vocals (karaoke)*, *Vocals only*, *No drums*...) and take them to
   **Practice** (tempo, pitch and loop), to the **studio** (one track for each), to a WAV with the mix or to a score
   (**Checked ones to score**, see [Scores](#transcribing-the-separated-stems-and-the-drums)).
-- Model: Meta's **HT-Demucs** in ONNX format (`StemSplitio/htdemucs-onnx` repository on Hugging Face, MIT license).
-  It does not come with the program: it is downloaded once with the *Download model* button, pinned to a specific version of the
-  repository and checking its SHA-256 fingerprint. It is saved in `%APPDATA%\AudioMasterTool\Modelos`.
+- Models: Meta's **HT-Demucs** in ONNX format, exported by StemSplitio on Hugging Face (MIT license). Chosen in the
+  *Model* list:
+  - *HT-Demucs (4 stems)* (`StemSplitio/htdemucs-onnx`): the fastest.
+  - *Fine-tuned HT-Demucs* (`StemSplitio/htdemucs-ft-onnx`): one specialist per stem; according to the Demucs authors it
+    takes about four times longer and may separate a bit better.
+  - *6-stem HT-Demucs* (`StemSplitio/htdemucs-6s-onnx`): adds guitar and piano; the authors warn that guitar comes out
+    acceptable but piano does not work well yet.
+  They do not come with the program: each one is downloaded once with the *Download model* button, pinned to a specific
+  version of the repository and checking the SHA-256 fingerprint of each file. They are saved in `%APPDATA%\AudioMasterTool\Modelos`.
 - It runs with **ONNX Runtime 1.22** (MIT), which comes next to the executable. With *Use the graphics card*
   **DirectML** is used (AMD, Intel or NVIDIA cards with DirectX 12); if it is not available or fails, the processor is used, which
   is quite a lot slower (several minutes per song), also if the card fails halfway: it continues from that section.

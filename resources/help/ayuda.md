@@ -409,8 +409,11 @@ Ideas para componer: progresiones de acordes que funcionan, el círculo de quint
 
 # Separar pistas
 Separa una canción en **batería**, **bajo**, **otros** (guitarras, teclados…) y **voz** con inteligencia artificial, en tu propio equipo.
-- La primera vez pulsa **Descargar modelo** (se descarga una vez y se comprueba que es el correcto).
-- Abre una canción o un vídeo (o arrástralo) y pulsa **Separar**. Las cuatro pistas se guardan solas en *Documentos\AudioMasterTool\Separaciones*.
+- **Modelo**: elige con cuál separar. Cada uno se descarga una vez con **Descargar modelo** (se comprueba que es el correcto) y puedes tener varios:
+  - *HT-Demucs (4 pistas)*: el más rápido.
+  - *HT-Demucs afinado*: cuatro especialistas, uno por pista. Sus autores dicen que tarda unas cuatro veces más y que puede que separe algo mejor.
+  - *HT-Demucs de 6 pistas*: además separa **guitarra** y **piano**. Sus autores avisan de que la guitarra sale aceptable, pero el piano todavía no funciona bien.
+- Abre una canción o un vídeo (o arrástralo) y pulsa **Separar**. Las pistas se guardan solas en *Documentos\AudioMasterTool\Separaciones*.
 - Marca las pistas que quieras oír o elige una mezcla: **Sin voz (karaoke)**, **Solo la voz**, **Sin batería** (para tocarla tú)…
 - Llévalas a **Práctica**, al **estudio** (una pista por cada una) o a un WAV.
 - **A partitura las marcadas** transcribe todas las pistas marcadas a la vez, cada una en su parte (también la batería); *A partitura...* en una pista transcribe solo esa. Lo explica el tema *Partituras*.

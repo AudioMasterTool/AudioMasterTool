@@ -49,6 +49,7 @@ namespace amt::dsp
         std::vector<float> emitted;
         std::vector<std::vector<float>> captured;
         std::atomic<bool> active { false }, finished { false };
+        std::atomic<bool> inProcess { false };   // el hilo de audio está dentro de process()
         std::int64_t position = 0;          // solo hilo de audio mientras está activa
         std::int64_t captureLength = 0;
         std::int64_t maxLag = 0;

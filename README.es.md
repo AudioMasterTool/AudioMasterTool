@@ -66,12 +66,12 @@ Usa el trabajo de muchas personas y proyectos libres: JUCE, sfizz, TinySoundFont
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, las tipografías Chakra Petch, Cinzel Decorative, Share Tech Mono y Bravura,
 y los autores de los instrumentos de la biblioteca. La lista completa, con autores y licencias, está en [`CREDITOS.md`](CREDITOS.md).
 
-## Estado actual — v0.26.1
+## Estado actual — v0.27.0
 
 | Módulo | Estado |
 |---|---|
 | Motor de audio (ASIO, WASAPI / DirectSound), ajustes de dispositivo persistentes | ✅ |
-| Separar pistas: voz, batería, bajo y resto con IA (HT-Demucs, en el propio equipo, con la tarjeta gráfica vía DirectML o con el procesador); karaoke, solo voz, sin batería...; a Práctica, al estudio o a WAV | ✅ |
+| Separar pistas: voz, batería, bajo y resto con IA (HT-Demucs de 4 pistas, el afinado con un especialista por pista o el de 6 pistas, que añade guitarra y piano; en el propio equipo, con la tarjeta gráfica vía DirectML o con el procesador); karaoke, solo voz, sin batería...; a Práctica, al estudio o a WAV | ✅ |
 | Descargas: audio (MP3 / WAV) o vídeo MP4 de páginas de internet con yt-dlp; sacar el audio de un vídeo del equipo | ✅ |
 | Analizar: tempo y pulsos, compás (4/4 o 3/4) y «1», tonalidad, afinación (La4), acordes (básicos o con séptimas, sus4, disminuidos e inversiones) y sonoridad (LUFS, pico real, LRA); reproducción con el acorde que suena y el siguiente, transporte (también del audio), velocidad, afinar a 440, cejilla sugerida; hoja de acordes, .lab y partitura con cifrado, piano y bajo | ✅ |
 | Masterizar: estilos, sonoridad final (EBU R128) y techo de pico real; paso alto, ecualización, igualar a una canción de referencia (FIR de fase lineal), multibanda de 3 bandas (Linkwitz-Riley), compresor de bus, saturación con sobremuestreo x4, anchura y graves en mono, limitador de pico real con anticipación; comparación A/B con la misma sonoridad; WAV 24/16 (con tramado), FLAC o MP3, una canción o un lote | ✅ |
@@ -81,7 +81,7 @@ y los autores de los instrumentos de la biblioteca. La lista completa, con autor
 | Editor de audio: seleccionar con zoom hasta la muestra, cortar, copiar, pegar (también entre archivos, con conversión de frecuencia), borrar, recortar, silencio, fundidos (3 curvas), normalizar a pico o a sonoridad (LUFS con limitador de pico real), dar la vuelta, polaridad, continua, mono/estéreo, quitar ruido con perfil aprendido; panel Procesar con volumen, panorama, tempo, tono, ajuste fino y velocidad, y pedalera de efectos (los 22 pedales, presets y VST3) con escucha previa y aplicar a la selección; volumen de escucha; deshacer y rehacer; guardar en WAV 24/16, FLAC o MP3 sin riesgo para el original; lotes | ✅ |
 | Práctica: abre una canción (WAV, MP3, FLAC, OGG, M4A, vídeo...), cambia el tempo (25–200 %) sin cambiar el tono y el tono (±12 semitonos y cents) sin cambiar el tempo, bucle A-B con subida de tempo en cada vuelta, guardar en WAV o en el estudio | ✅ |
 | Partituras: pentagrama, tablatura (guitarra, bajo, ukelele...), batería y cifrado; escribir con ratón, teclado o teclado MIDI, grabar tocando; reproducir con el instrumento que elijas en cada parte; abrir y guardar MusicXML y MIDI; exportar a PDF, WAV o al estudio | ✅ |
-| Transcribir una grabación a partitura o MIDI con IA (Basic Pitch de Spotify, incluido): tempo y primer tiempo detectados, tonalidad probable, piano a dos manos, guitarra, bajo o melodía; las pistas separadas a la vez, cada una en su parte y con el mismo tempo, batería incluida (bombo, caja, charles cerrado y abierto y platos) | ✅ |
+| Transcribir una grabación a partitura o MIDI con IA (Basic Pitch de Spotify, incluido): tempo y primer tiempo detectados, tonalidad probable, piano a dos manos, guitarra, bajo o melodía; quita armónicos fantasma y une notas partidas; las pistas separadas a la vez, cada una en su parte y con el mismo tempo, batería incluida (bombo, caja, charles cerrado y abierto y platos) | ✅ |
 | Idiomas: español e inglés en la interfaz, la ayuda, el curso, los manuales y la herramienta de consola; el de Windows la primera vez y se cambia en *Ajustes* (con reinicio) | ✅ |
 | Metrónomo: 20–300 BPM, 1–16 tiempos, figura del pulso, subdivisiones (2, 3, 4), acento / normal / silencio por tiempo, 3 sonidos, volumen, tap tempo, atajos de teclado | ✅ |
 | Afinador: cromático + 11 afinaciones (guitarra, bajo 4/5, ukelele, violín, viola, chelo…), La4 de 415 a 466 Hz, notación C D E o Do Re Mi, medidor de entrada | ✅ |
@@ -90,7 +90,7 @@ y los autores de los instrumentos de la biblioteca. La lista completa, con autor
 | Dispositivos: teclados y controladores MIDI por USB o Bluetooth (se detectan al enchufarlos y se activan solos), avisos de conexión, medidor por cada entrada de audio, recuperación automática de la interfaz elegida | ✅ |
 | Afinador: elección de la entrada de audio donde está el instrumento | ✅ |
 | Estudio: pistas MIDI con su propio instrumento (incluido, SFZ, SoundFont o VST3), grabación de notas desde el teclado MIDI (con pedal de sostenido y compensación de latencia), piano roll (añadir, mover, alargar, fuerza, cuantizar al 100/50 %, transponer, copiar y duplicar), importar y exportar .mid, baterías por el canal 10 con nombres General MIDI | ✅ |
-| Estudio multipista: grabación por capas desde cualquier entrada o el instrumento virtual, metrónomo que no se graba, cuenta previa, compensación de latencia, importación de audio, recortar, dividir, fundidos, comping, bucle, deshacer, máster con medidor LUFS, exportación a WAV / FLAC / MP3 normalizada | ✅ |
+| Estudio multipista: grabación por capas desde cualquier entrada o el instrumento virtual, metrónomo que no se graba, cuenta previa, compensación de latencia (con medida automática), tomas en WAV de 24 o 32 bits coma flotante, fundidos cruzados al grabar encima y sin chasquidos al arrancar, parar, saltar o en el bucle, importación de audio con conversión de frecuencia sin aliasing, recortar, dividir, fundidos, comping, bucle, deshacer, máster con medidor LUFS, exportación a WAV / FLAC / MP3 normalizada | ✅ |
 | Edición en el estudio: seleccionar tramos en una o varias pistas, copiar, cortar, pegar (encadenado), duplicar, borrar, quitar tiempo, insertar silencio, mover tomas entre pistas, normalizar y dar la vuelta a una toma, rejilla (compás, tiempo, 1/2, 1/4 o libre), barra de edición, menú contextual y atajos (Ctrl+C/X/V/D/A, Supr, Esc) | ✅ |
 | Pedalera por pista y de máster: 22 efectos (puerta, compresor, limitador, overdrive, distorsión, fuzz, amplificador con pantalla, ecualizador, EQ paramétrico de estudio con curva y espectro, wah, chorus, flanger, phaser, trémolo, delay, reverb, afinador automático, armonizador, de-esser, doblador, modulador en anillo y lo-fi), plugins VST3 de efecto, presets | ✅ |
 | Voz: afinación automática (de natural a efecto Cher / robot) y a mano nota a nota, armonizador, de-esser y doblador; 35 presets de voz en cinco apartados y asistente «Voz fácil» en tres pasos con detección de la tonalidad de la toma | ✅ |
@@ -142,21 +142,27 @@ con cifras luminosas tipo nixie y pilotos de colores.
 ## Estudio
 
 - **Proyecto**: *Nuevo* crea una carpeta en `Documentos\AudioMasterTool\Proyectos\<nombre>` con `project.xml` y la
-  subcarpeta `Audio` con las tomas (WAV de 24 bits). Las tomas se guardan solas al terminar de grabar; el resto de
+  subcarpeta `Audio` con las tomas (WAV de 24 bits, o de 32 bits en coma flotante si lo eliges en *Latencia*). Las tomas se guardan solas al terminar de grabar; el resto de
   cambios, con *Guardar* (y también al cambiar de proyecto o cerrar el programa).
 - **Pistas**: cada una graba una entrada de audio (mono o un par estéreo) o el **instrumento virtual** (lo que esté
   cargado en *Instrumentos*, tocado con el teclado MIDI o el de pantalla; sirve también para baterías SFZ).
   Botones: punto rojo = armar para grabar, auriculares = escuchar la entrada con los efectos, M silencio, S solo, FX pedalera.
 - **Grabar** (botón redondo o tecla R): graba en todas las pistas armadas encima de lo ya grabado. La toma nueva tapa a la anterior
-  solo en el tramo grabado. Con *Cuenta previa* suena 1 o 2 compases de metrónomo antes de empezar.
+  solo en el tramo grabado y entra y sale con un fundido cruzado de 10 ms. Arrancar, parar, saltar y la vuelta del
+  bucle llevan un fundido de 5 ms, sin chasquidos. Con *Cuenta previa* suena 1 o 2 compases de metrónomo antes de
+  empezar. Si el disco no da abasto (cada toma tiene 20 s de margen), el trozo perdido queda en silencio y el resto de
+  la toma sigue en su sitio.
 - **Metrónomo**: se oye mientras reproduces o grabas, pero nunca entra en las tomas ni en la exportación.
   Usa auriculares al grabar con micrófono para que no se cuele por el aire.
 - **Latencia**: se compensa sola con lo que informa la interfaz de audio. Si una toma queda adelantada o retrasada,
-  ajústala en *Latencia* (±5 a ±30 ms). El retraso propio de los pedales (el afinador automático y el armonizador, unos
+  ajústala en *Latencia* (±5 a ±30 ms) o usa *Latencia → Medir la latencia automáticamente*: con un cable de una
+  salida a una entrada (o el micrófono delante del altavoz) suenan tres ráfagas de ruido, se mide cuánto tardan en
+  volver y se propone el ajuste. El retraso propio de los pedales (el afinador automático y el armonizador, unos
   38 ms con voz media a 48 kHz, y el que declaren los plugins VST3) también se compensa al reproducir y exportar, así
   que la pista sigue en su sitio; al escuchar la entrada en directo ese retraso sí se oye.
 - **Efectos**: siempre se graba en seco; la pedalera se aplica al reproducir, al escuchar la entrada y al exportar,
-  así que se puede cambiar después. Doble clic en un mando lo devuelve a su valor inicial. Los plugins VST3 de efecto
+  así que se puede cambiar después. Puentear o activar un pedal sonando hace un fundido de 10 ms y mantiene su retardo,
+  así que la pista no salta. Doble clic en un mando lo devuelve a su valor inicial. Los plugins VST3 de efecto
   de la biblioteca también se pueden poner en la pedalera.
 - **Tomas**: arrástralas para moverlas (se ajustan al tiempo; con Mayús se mueven libres), Supr borra la seleccionada.
   Arrastra un archivo de audio (WAV, AIFF, FLAC, OGG) a una pista para importarlo.
@@ -397,13 +403,19 @@ con cifras luminosas tipo nixie y pilotos de colores.
 
 ## Separar pistas
 
-- Abre una canción o un vídeo (o arrástralo) y pulsa **Separar**. Sale en cuatro pistas: batería, bajo, otros
-  (guitarras, teclados...) y voz, que se guardan solas en WAV en `Documentos\AudioMasterTool\Separaciones\<canción>`.
+- Abre una canción o un vídeo (o arrástralo) y pulsa **Separar**. Sale en cuatro pistas (batería, bajo, otros
+  y voz) o en seis con el modelo de 6 pistas (además guitarra y piano), que se guardan solas en WAV en `Documentos\AudioMasterTool\Separaciones\<canción>`.
 - Marca las pistas que quieras oír (o elige *Sin voz (karaoke)*, *Solo la voz*, *Sin batería*...) y llévalas a
   **Práctica** (tempo, tono y bucle), al **estudio** (una pista por cada una) o a un WAV con la mezcla.
-- Modelo: **HT-Demucs** de Meta en formato ONNX (repositorio `StemSplitio/htdemucs-onnx` de Hugging Face, licencia MIT).
-  No viene con el programa: se descarga una vez con el botón *Descargar modelo*, fijado a una versión concreta del
-  repositorio y comprobando su huella SHA-256. Se guarda en `%APPDATA%\AudioMasterTool\Modelos`.
+- Modelos: **HT-Demucs** de Meta en formato ONNX, exportados por StemSplitio en Hugging Face (licencia MIT). Se elige
+  en la lista *Modelo*:
+  - *HT-Demucs (4 pistas)* (`StemSplitio/htdemucs-onnx`): el más rápido.
+  - *HT-Demucs afinado* (`StemSplitio/htdemucs-ft-onnx`): un especialista por pista; según los autores de Demucs tarda
+    unas cuatro veces más y puede que separe algo mejor.
+  - *HT-Demucs de 6 pistas* (`StemSplitio/htdemucs-6s-onnx`): añade guitarra y piano; los autores avisan de que la
+    guitarra sale aceptable pero el piano aún no funciona bien.
+  No vienen con el programa: cada uno se descarga una vez con el botón *Descargar modelo*, fijado a una versión concreta
+  del repositorio y comprobando la huella SHA-256 de cada archivo. Se guardan en `%APPDATA%\AudioMasterTool\Modelos`.
 - Se ejecuta con **ONNX Runtime 1.22** (MIT), que va junto al ejecutable. Con *Usar la tarjeta gráfica* se usa
   **DirectML** (tarjetas AMD, Intel o NVIDIA con DirectX 12); si no está disponible o falla, se usa el procesador, que
   es bastante más lento (varios minutos por canción), también si la tarjeta falla a mitad: se sigue desde ese trozo.

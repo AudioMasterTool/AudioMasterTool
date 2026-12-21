@@ -7,6 +7,7 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <vector>
 
 namespace amt::separation
 {
@@ -20,9 +21,11 @@ namespace amt::separation
     */
     constexpr int modelSampleRate = 44100;
     constexpr int segmentSamples = 343980;          // 7,8 s, lo que espera el modelo
-    constexpr int numStems = 4;
-    enum Stem { drums = 0, bass = 1, other = 2, vocals = 3 };
-    const char* stemName (int stem) noexcept;       // en español, UTF-8
+    constexpr int numStems = 4;                     // modelos de 4 pistas
+    constexpr int maxStems = 6;                     // htdemucs_6s: además guitarra y piano
+    enum Stem { drums = 0, bass = 1, other = 2, vocals = 3, guitar = 4, piano = 5 };
+    /** Nombre de la pista; con 6 pistas «otros» ya no lleva guitarras ni teclados. */
+    const char* stemName (int stem, int totalStems = numStems) noexcept;   // en español, UTF-8
     const char* stemFileName (int stem) noexcept;   // sin tildes ni espacios
 
     /** Ventanas de procesado (con solape de un cuarto) para una canción de 'length' muestras. */
@@ -46,14 +49,22 @@ namespace amt::separation
         StemSeparator();
         ~StemSeparator();
 
-        /** Carga el modelo (puede tardar). Devuelve el error o vacío. 'usingGpu' dice qué se usó. */
-        juce::String load (const juce::File& model, const Options& options);
+        /**
+            Carga el modelo (puede tardar). Devuelve el error o vacío. Con varios archivos es un
+            conjunto de especialistas (htdemucs_ft): el archivo k da la pista k. 'stems' es el
+            número de pistas que devuelve cada archivo (4 o 6).
+        */
+        juce::String load (const std::vector<juce::File>& models, int stems, const Options& options);
+        juce::String load (const juce::File& model, const Options& options) { return load (std::vector<juce::File> { model }, numStems, options); }
         bool isLoaded() const noexcept;
+        /** Pistas que da el modelo cargado (4 o 6). */
+        int getNumStems() const noexcept { return loadedStems; }
         bool isUsingGpu() const noexcept { return usingGpu; }
         /** Se pidió la tarjeta gráfica pero falló (al cargar o a mitad) y se usa el procesador. */
         bool fellBackToCpu() const noexcept { return fellBack; }
 
-        using Stems = std::array<juce::AudioBuffer<float>, numStems>;
+        /** Una pista por elemento (4 o 6, en el orden de Stem). */
+        using Stems = std::vector<juce::AudioBuffer<float>>;
 
         /**
             Separa una mezcla estéreo a 44,1 kHz. keepGoing recibe el progreso (0..1) y
@@ -85,6 +96,7 @@ namespace amt::separation
         bool usingGpu = false;
         bool fellBack = false;
         int numPasses = 1;
+        int loadedStems = numStems;
     };
 
     /** Cambia la frecuencia de muestreo (sinc con ventana) de un búfer estéreo. */

@@ -5,17 +5,19 @@
 What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
 release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
 
-Last reviewed: 21 Dec 2026 (v0.26.1).
+Last reviewed: 21 Dec 2026 (v0.27.0).
 
 ## Not yet tested on real hardware
 
-The program is developed and tested automatically on Linux (more than 170 tests) and built on Windows with GitHub
+The program is developed and tested automatically on Linux (more than 190 tests) and built on Windows with GitHub
 Actions, but these parts **have not yet been tested with real hardware or real content**:
 
 - Real ASIO audio interfaces, and the DJ decks with headphones on outputs 3-4.
 - Physical MIDI controllers (DJ and keyboards), including mappings imported from Mixxx.
 - Third-party VST3 plugins (instruments and effects).
-- The stem separator with the real model and graphics-card acceleration (DirectML).
+- The stem separator with the real models (the three you can choose) and graphics-card acceleration (DirectML). The
+  fine-tuned model opens four models at once and uses more memory; how much has not been measured.
+- The studio's automatic latency measurement with real interfaces (tested with simulated signals).
 - The complete automatic update with a published release.
 
 ## Automatic recognition
@@ -47,6 +49,15 @@ set of annotated real recordings. With real music the figures will be lower.
 - **Tempo.** Notes follow the real beats only if you use the detected tempo (or its double or half). With any other
   tempo typed in by hand, a constant tempo is used.
 - **Vocals.** The melody is kept as a single line; glissandos and fast ornaments are quantized and may be lost.
+- **Note cleanup.** It removes weak notes an octave (or an octave and a fifth) above another one and joins the same note
+  split into pieces. If those very soft octaves are really played, or the same note is repeated very fast without an
+  accent, turn it off in the transcription panel.
+
+## Stem separator
+
+- The **6-stem** model separates guitar and piano, but its authors warn that piano does not work well yet (a lot of
+  the other instruments bleed in). That model's "others" stem is whatever is not guitar or piano.
+- The **fine-tuned** model takes about four times longer than the normal one.
 
 ## Vocal tuning
 
@@ -66,6 +77,9 @@ set of annotated real recordings. With real music the figures will be lower.
 - One tempo and one time signature per project (no changes mid-song).
 - The **metronome** comes out of the same outputs as the mix; there is no separate click output for live shows.
 - Undo covers takes and tracks, not knobs or pedals.
+- The automatic fades (10 ms when recording over, 5 ms when starting, stopping or jumping) have a fixed length.
+- Automatic latency measurement needs an input that receives the signal (cable or microphone) and adjusts microphone
+  and guitar tracks, not virtual-instrument tracks.
 - Two notes of the same pitch that overlap in the piano roll sound as one: the second one stops when the first one ends.
 
 ## DJ decks

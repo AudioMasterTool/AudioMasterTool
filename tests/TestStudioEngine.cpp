@@ -169,6 +169,28 @@ TEST_CASE ("Estudio: puentear un pedal con retardo sonando no salta ni chasquea"
     }
 }
 
+TEST_CASE ("Estudio: volver a puentear un pedal mientras arranca acaba sonando sin él")
+{
+    Rig rig (0.2f);
+    REQUIRE (rig.ok && rig.track >= 0);
+    auto slot = fx::createBuiltinSlot (juce::String ("limiter"));
+    REQUIRE (slot != nullptr);
+    auto* limiter = slot.get();
+    limiter->getEffect().setParam (0, 12.0f);     // aplasta: con el pedal el nivel cambia mucho
+    rig.studio.getChain (rig.track).insert (0, std::move (slot));
+    limiter->setBypassed (true);
+    rig.studio.play();
+    rig.run (20);
+    const auto dryPeak = rig.peak (10 * block);
+    limiter->setBypassed (false);
+    rig.run (1);                                   // en pleno calentamiento del pedal
+    limiter->setBypassed (true);
+    rig.run (40);
+    const auto from = rig.out.size() - 10 * block;
+    CHECK (std::abs (rig.peak (from) - dryPeak) < 0.01f);   // suena la señal sin procesar
+    CHECK (rig.maxStep (10 * block) < naturalStep (0.2f) * 1.6f);
+}
+
 TEST_CASE ("Estudio: grabar en 32 bits coma flotante no recorta lo que pasa de 0 dBFS")
 {
     for (const bool floating : { false, true })

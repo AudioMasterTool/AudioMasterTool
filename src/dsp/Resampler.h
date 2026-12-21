@@ -16,6 +16,10 @@ namespace amt::dsp
 
         Fuera de la señal se cuenta silencio. No tiene retardo: la muestra k de la salida
         corresponde al instante k / toRate de la entrada.
+
+        Si las dos frecuencias son enteras y su relación cabe en pocas fases (44,1 ↔ 48 kHz son
+        160), los coeficientes de cada fase se calculan una vez y la conversión es un producto
+        escalar por muestra (varias veces más rápido); si no, se interpola en la tabla del núcleo.
     */
     class Resampler
     {
@@ -44,5 +48,12 @@ namespace amt::dsp
 
         static constexpr int resolution = 2048;
         float kernel (double x) const noexcept;    // x en pasos del filtro (ya escalado)
+
+        // Polifase (relación racional): salida k = entrada desde (k·down)/up con la fase (k·down) % up
+        static constexpr std::int64_t maxPhases = 4096;
+        std::int64_t up = 0, down = 0;             // 0: sin polifase
+        int taps = 0, firstTap = 0;                // coeficientes por fase y desplazamiento del primero
+        std::vector<float> phases;                 // up × taps, ya multiplicados por 'scale'
+        void processPolyphase (const float* in, std::int64_t inLength, float* out, std::int64_t outLength) const noexcept;
     };
 }

@@ -312,12 +312,13 @@ namespace amt
                     {
                         const auto instrument = stem == separation::bass   ? transcription::Instrument::bass
                                               : stem == separation::vocals ? transcription::Instrument::voice
+                                              : stem == separation::guitar ? transcription::Instrument::guitar
                                                                            : transcription::Instrument::piano;
                         showModule (indexOf ("score"));
                         scorePageComponent->transcribeFile (file, instrument);
                     }
                 };
-                separator->onTranscribeStems = [this] (const juce::String& song, const juce::Array<juce::File>& files, const juce::Array<int>& stems)
+                separator->onTranscribeStems = [this] (const juce::String& song, const juce::Array<juce::File>& files, const juce::Array<int>& stems, int totalStems)
                 {
                     if (auto* scorePageComponent = dynamic_cast<modules::ScoreComponent*> (scorePage))
                     {
@@ -327,10 +328,11 @@ namespace amt
                             const int stem = stems[i];
                             modules::ScoreComponent::StemFile f;
                             f.file = files[i];
-                            f.name = ui::utf8 (separation::stemName (stem));
+                            f.name = ui::utf8 (separation::stemName (stem, totalStems));
                             f.drums = stem == separation::drums;
                             f.instrument = stem == separation::bass   ? transcription::Instrument::bass
                                          : stem == separation::vocals ? transcription::Instrument::voice
+                                         : stem == separation::guitar ? transcription::Instrument::guitar
                                                                       : transcription::Instrument::piano;
                             list.push_back (std::move (f));
                         }

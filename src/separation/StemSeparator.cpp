@@ -5,6 +5,7 @@
 #include "dsp/Resampler.h"
 #include "ml/OrtRuntime.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace amt::separation
@@ -16,14 +17,16 @@ namespace amt::separation
         constexpr int overlapSamples = segmentSamples / 4;
     }
 
-    const char* stemName (int stem) noexcept
+    const char* stemName (int stem, int totalStems) noexcept
     {
         switch (stem)
         {
             case drums:  return "Batería";
             case bass:   return "Bajo";
-            case other:  return "Otros (guitarras, teclados...)";
+            case other:  return totalStems > numStems ? "Otros" : "Otros (guitarras, teclados...)";
             case vocals: return "Voz";
+            case guitar: return "Guitarra";
+            case piano:  return "Piano";
             default:     return "?";
         }
     }
@@ -36,6 +39,8 @@ namespace amt::separation
             case bass:   return "bajo";
             case other:  return "otros";
             case vocals: return "voz";
+            case guitar: return "guitarra";
+            case piano:  return "piano";
             default:     return "pista";
         }
     }
@@ -86,18 +91,28 @@ namespace amt::separation
     // =====================================================================================
     struct StemSeparator::Impl
     {
-        std::unique_ptr<Ort::Session> session;
+        std::vector<std::unique_ptr<Ort::Session>> sessions;   // una por archivo (especialistas: una por pista)
         std::string inputName, outputName;
-        juce::File model;
+        std::vector<juce::File> models;
+        int stems = numStems;
         Options options;
        #if AMT_TESTING
         int failingRuns = 0;
        #endif
 
-        /** Crea la sesión en la tarjeta (DirectML) o en el procesador y comprueba el modelo. */
+        bool loaded() const noexcept { return ! sessions.empty(); }
+        void reset() { sessions.clear(); }
+
+        /** Crea las sesiones en la tarjeta (DirectML) o en el procesador y comprueba los modelos. */
         void open (bool gpu)
         {
-            session.reset();
+            sessions.clear();
+            for (const auto& model : models)
+                sessions.push_back (openOne (model, gpu));
+        }
+
+        std::unique_ptr<Ort::Session> openOne (const juce::File& model, bool gpu)
+        {
             Ort::SessionOptions so;
             so.SetGraphOptimizationLevel (GraphOptimizationLevel::ORT_ENABLE_ALL);
             if (options.threads > 0)
@@ -119,7 +134,7 @@ namespace amt::separation
            #else
             const std::string path = model.getFullPathName().toStdString();
            #endif
-            session = std::make_unique<Ort::Session> (ml::environment(), path.c_str(), so);
+            auto session = std::make_unique<Ort::Session> (ml::environment(), path.c_str(), so);
 
             Ort::AllocatorWithDefaultOptions allocator;
             if (session->GetInputCount() != 1 || session->GetOutputCount() != 1)
@@ -129,29 +144,37 @@ namespace amt::separation
             const auto inShape = session->GetInputTypeInfo (0).GetTensorTypeAndShapeInfo().GetShape();
             const auto outShape = session->GetOutputTypeInfo (0).GetTensorTypeAndShapeInfo().GetShape();
             const bool okIn = inShape.size() == 3 && inShape[1] == 2 && (inShape[2] == segmentSamples || inShape[2] < 0);
-            const bool okOut = outShape.size() == 4 && outShape[1] == numStems && outShape[2] == 2;
+            const bool okOut = outShape.size() == 4 && outShape[1] == stems && outShape[2] == 2;
             if (! okIn || ! okOut)
-                throw std::runtime_error ("el modelo no es HT-Demucs de 4 pistas");
+                throw std::runtime_error ("el modelo no es HT-Demucs con el número de pistas esperado");
+            return session;
         }
     };
 
     StemSeparator::StemSeparator() : impl (std::make_unique<Impl>()) {}
     StemSeparator::~StemSeparator() = default;
 
-    bool StemSeparator::isLoaded() const noexcept { return impl->session != nullptr; }
+    bool StemSeparator::isLoaded() const noexcept { return impl->loaded(); }
 
-    juce::String StemSeparator::load (const juce::File& model, const Options& options)
+    juce::String StemSeparator::load (const std::vector<juce::File>& models, int stems, const Options& options)
     {
-        impl->session.reset();
+        impl->reset();
         usingGpu = false;
         fellBack = false;
         const auto& rt = ml::runtime();
         if (rt.api == nullptr)
             return rt.error;
-        if (! model.existsAsFile())
+        if (models.empty() || std::any_of (models.begin(), models.end(), [] (const juce::File& f) { return ! f.existsAsFile(); }))
             return u ("No se encuentra el modelo de separación. Descárgalo primero.");
-        impl->model = model;
+        if (stems != numStems && stems != maxStems)
+            return u ("Modelo de separación no válido.");
+        // Especialistas: un archivo por pista, cada uno con las 4 pistas (se toma la suya)
+        if (models.size() > 1 && static_cast<int> (models.size()) != stems)
+            return u ("Modelo de separación no válido.");
+        impl->models = models;
+        impl->stems = stems;
         impl->options = options;
+        loadedStems = stems;
 
         if (options.useGpu && rt.appendDml != nullptr)
         {
@@ -166,7 +189,7 @@ namespace amt::separation
                 // La tarjeta no sirve (o no tiene memoria): se usa el procesador
                 DBG ("DirectML no disponible: " << errorText (e));
                 juce::ignoreUnused (e);   // DBG no existe en Release
-                impl->session.reset();
+                impl->reset();
                 fellBack = true;
             }
         }
@@ -176,7 +199,7 @@ namespace amt::separation
         }
         catch (const std::exception& e)
         {
-            impl->session.reset();
+            impl->reset();
             return u ("No se pudo cargar el modelo: ") + errorText (e);
         }
         return {};
@@ -196,12 +219,13 @@ namespace amt::separation
     {
         if (numPasses <= 1)
             return separateOnce (mix, out, keepGoing);
-        if (impl->session == nullptr)
+        if (! impl->loaded())
             return u ("El modelo no está cargado.");
 
         const int length = mix.getNumSamples();
         if (length <= 0 || mix.getNumChannels() < 1)
             return u ("No hay audio que separar.");
+        out.assign (static_cast<size_t> (impl->stems), {});
         for (auto& s : out)
         {
             s.setSize (2, length);
@@ -225,9 +249,9 @@ namespace amt::separation
             });
             if (error.isNotEmpty())
                 return error;
-            for (int s = 0; s < numStems; ++s)
+            for (size_t s = 0; s < out.size(); ++s)
                 for (int c = 0; c < 2; ++c)
-                    out[static_cast<size_t> (s)].addFrom (c, 0, part[static_cast<size_t> (s)], c, shift, length, 1.0f / static_cast<float> (numPasses));
+                    out[s].addFrom (c, 0, part[s], c, shift, length, 1.0f / static_cast<float> (numPasses));
         }
         return {};
     }
@@ -235,12 +259,15 @@ namespace amt::separation
     juce::String StemSeparator::separateOnce (const juce::AudioBuffer<float>& mix, Stems& out,
                                               const std::function<bool (double)>& keepGoing)
     {
-        if (impl->session == nullptr)
+        if (! impl->loaded())
             return u ("El modelo no está cargado.");
         const auto length = static_cast<std::int64_t> (mix.getNumSamples());
         if (length <= 0 || mix.getNumChannels() < 1)
             return u ("No hay audio que separar.");
 
+        const int stems = impl->stems;
+        const bool specialists = impl->models.size() > 1;
+        out.assign (static_cast<size_t> (stems), {});
         for (auto& s : out)
         {
             s.setSize (2, static_cast<int> (length));
@@ -251,6 +278,8 @@ namespace amt::separation
         const auto chunks = planChunks (length);
         const std::array<std::int64_t, 3> inShape { 1, 2, segmentSamples };
         const auto memory = Ort::MemoryInfo::CreateCpu (OrtArenaAllocator, OrtMemTypeDefault);
+        const auto runs = static_cast<double> (chunks.size() * impl->models.size());
+        double done = 0.0;
 
         for (size_t k = 0; k < chunks.size(); ++k)
         {
@@ -262,66 +291,76 @@ namespace amt::separation
                 std::copy (src + chunk.start, src + chunk.start + chunk.length, input.begin() + c * segmentSamples);
             }
 
-            std::vector<Ort::Value> result;
-            for (int attempt = 0; result.empty(); ++attempt)
-            {
-                try
-                {
-                    auto tensor = Ort::Value::CreateTensor<float> (memory, input.data(), input.size(), inShape.data(), inShape.size());
-                    const char* inputNames[] = { impl->inputName.c_str() };
-                    const char* outputNames[] = { impl->outputName.c_str() };
-                   #if AMT_TESTING
-                    if (impl->failingRuns > 0)
-                    {
-                        --impl->failingRuns;
-                        throw std::runtime_error ("fallo simulado");
-                    }
-                   #endif
-                    result = impl->session->Run (Ort::RunOptions { nullptr }, inputNames, &tensor, 1, outputNames, 1);
-                }
-                catch (const std::exception& e)
-                {
-                    if (! usingGpu || attempt > 0)
-                        return u ("Error al separar: ") + errorText (e);
-                    // La tarjeta ha fallado a mitad (por ejemplo, sin memoria): se sigue con el
-                    // procesador desde este mismo trozo, sin perder lo ya separado.
-                    DBG ("DirectML ha fallado al separar: " << errorText (e));
-                    try
-                    {
-                        impl->open (false);
-                    }
-                    catch (const std::exception& e2)
-                    {
-                        impl->session.reset();
-                        usingGpu = false;
-                        return u ("Error al separar: ") + errorText (e2);
-                    }
-                    usingGpu = false;
-                    fellBack = true;
-                }
-            }
-
-            const float* stems = result.front().GetTensorData<float>();
-            const auto shape = result.front().GetTensorTypeAndShapeInfo().GetShape();
-            const auto outLength = shape.size() == 4 ? shape[3] : 0;
-            if (outLength < chunk.length)
-                return u ("El modelo devolvió un resultado de tamaño inesperado.");
-
             const bool first = k == 0;
             const bool last = k + 1 == chunks.size();
             for (int i = 0; i < chunk.length; ++i)
                 weightSum[static_cast<size_t> (chunk.start + i)] += chunkWeight (i, chunk.length, overlapSamples, first, last);
-            for (int s = 0; s < numStems; ++s)
-                for (int c = 0; c < 2; ++c)
+
+            // Un modelo, o un especialista por pista (el especialista k da la pista k)
+            for (size_t m = 0; m < impl->sessions.size(); ++m)
+            {
+                std::vector<Ort::Value> result;
+                for (int attempt = 0; result.empty(); ++attempt)
                 {
-                    float* dest = out[static_cast<size_t> (s)].getWritePointer (c, static_cast<int> (chunk.start));
-                    const float* src = stems + (static_cast<std::int64_t> (s) * 2 + c) * outLength;
-                    for (int i = 0; i < chunk.length; ++i)
-                        dest[i] += src[i] * chunkWeight (i, chunk.length, overlapSamples, first, last);
+                    try
+                    {
+                        auto tensor = Ort::Value::CreateTensor<float> (memory, input.data(), input.size(), inShape.data(), inShape.size());
+                        const char* inputNames[] = { impl->inputName.c_str() };
+                        const char* outputNames[] = { impl->outputName.c_str() };
+                       #if AMT_TESTING
+                        if (impl->failingRuns > 0)
+                        {
+                            --impl->failingRuns;
+                            throw std::runtime_error ("fallo simulado");
+                        }
+                       #endif
+                        result = impl->sessions[m]->Run (Ort::RunOptions { nullptr }, inputNames, &tensor, 1, outputNames, 1);
+                    }
+                    catch (const std::exception& e)
+                    {
+                        if (! usingGpu || attempt > 0)
+                            return u ("Error al separar: ") + errorText (e);
+                        // La tarjeta ha fallado a mitad (por ejemplo, sin memoria): se sigue con el
+                        // procesador desde este mismo trozo, sin perder lo ya separado.
+                        DBG ("DirectML ha fallado al separar: " << errorText (e));
+                        try
+                        {
+                            impl->open (false);
+                        }
+                        catch (const std::exception& e2)
+                        {
+                            impl->reset();
+                            usingGpu = false;
+                            return u ("Error al separar: ") + errorText (e2);
+                        }
+                        usingGpu = false;
+                        fellBack = true;
+                    }
                 }
 
-            if (keepGoing && ! keepGoing (static_cast<double> (k + 1) / static_cast<double> (chunks.size())))
-                return u ("Cancelado.");
+                const float* data = result.front().GetTensorData<float>();
+                const auto shape = result.front().GetTensorTypeAndShapeInfo().GetShape();
+                const auto outLength = shape.size() == 4 ? shape[3] : 0;
+                if (outLength < chunk.length || shape[1] != stems)
+                    return u ("El modelo devolvió un resultado de tamaño inesperado.");
+
+                for (int s = 0; s < stems; ++s)
+                {
+                    if (specialists && s != static_cast<int> (m))
+                        continue;
+                    for (int c = 0; c < 2; ++c)
+                    {
+                        float* dest = out[static_cast<size_t> (s)].getWritePointer (c, static_cast<int> (chunk.start));
+                        const float* src = data + (static_cast<std::int64_t> (s) * 2 + c) * outLength;
+                        for (int i = 0; i < chunk.length; ++i)
+                            dest[i] += src[i] * chunkWeight (i, chunk.length, overlapSamples, first, last);
+                    }
+                }
+
+                done += 1.0;
+                if (keepGoing && ! keepGoing (done / runs))
+                    return u ("Cancelado.");
+            }
         }
 
         for (auto& s : out)
@@ -329,7 +368,11 @@ namespace amt::separation
             {
                 float* d = s.getWritePointer (c);
                 for (std::int64_t i = 0; i < length; ++i)
-                    d[i] /= std::max (1.0e-6f, weightSum[static_cast<size_t> (i)]);
+                {
+                    const float w = weightSum[static_cast<size_t> (i)];
+                    if (w > 0.0f)
+                        d[i] /= w;
+                }
             }
         return {};
     }
@@ -343,7 +386,7 @@ namespace amt::separation
     StemSeparator::StemSeparator() : impl (std::make_unique<Impl>()) {}
     StemSeparator::~StemSeparator() = default;
     bool StemSeparator::isLoaded() const noexcept { return false; }
-    juce::String StemSeparator::load (const juce::File&, const Options&)
+    juce::String StemSeparator::load (const std::vector<juce::File>&, int, const Options&)
     {
         return u ("El separador no está disponible en este sistema (falta ONNX Runtime).");
     }

@@ -33,7 +33,7 @@ AudioMasterTool exists thanks to many people who have published their work so th
 | [FFmpeg](https://ffmpeg.org) (LGPL build from [FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds)) | Converter, MP3/AAC/Opus, reading videos | The FFmpeg developers | LGPLv3 (separate program, not linked) |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Downloads (downloaded from within the program) | The yt-dlp developers | Unlicense |
 | [Demucs / HT-Demucs](https://github.com/facebookresearch/demucs) | Stem separation | Simon Rouard, Francisco Massa and Alexandre Défossez (Meta AI Research) | MIT |
-| [htdemucs-onnx](https://huggingface.co/StemSplitio/htdemucs-onnx) | ONNX version of the model above (downloaded from within the program) | StemSplitio (Hugging Face) | MIT |
+| [htdemucs-onnx](https://huggingface.co/StemSplitio/htdemucs-onnx), [htdemucs-ft-onnx](https://huggingface.co/StemSplitio/htdemucs-ft-onnx) and [htdemucs-6s-onnx](https://huggingface.co/StemSplitio/htdemucs-6s-onnx) | ONNX versions of the model above, its fine-tuned version and its 6-stem version (downloaded from within the program) | StemSplitio (Hugging Face) | MIT |
 | [Basic Pitch](https://github.com/spotify/basic-pitch) | Transcribing audio to notes (included) | Spotify AB (Rachel Bittner, Juan José Bosch, David Rubinstein, Gabriel Meseguer-Brocal and Sebastian Ewert) | Apache-2.0 |
 
 ## Fonts
@@ -108,6 +108,8 @@ AudioMasterTool's code is its own, but it builds on work published by others:
 - **Drum transcription**: semi-adaptive non-negative matrix factorization (NMF) by Christian Dittmar and Daniel Gärtner (2014).
 - **Reverb**: the structure of Freeverb by Jezar at Dreampoint (public domain).
 - **Crossover filters**: Linkwitz-Riley (Siegfried Linkwitz and Russ Riley).
+- **Parametric EQ**: matched second-order filters ("Matched Second Order Digital Filters", Martin Vicanek, 2016) and cascaded Butterworth sections for the high- and low-pass filters.
+- **Sample-rate conversion**: Kaiser-windowed sinc (James F. Kaiser).
 - **Noise reduction**: Wiener filtering with a noise profile.
 - **DJ keys**: Camelot wheel notation, popularised by Mark Davis and Mixed In Key.
 - **MIDI controllers**: the importer reads the [Mixxx](https://mixxx.org) mapping format (the mappings belong to their authors and the Mixxx community).

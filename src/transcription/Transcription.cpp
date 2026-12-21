@@ -3,6 +3,7 @@
 #include "dsp/BeatTracker.h"
 
 #include <algorithm>
+#include <map>
 #include <array>
 #include <cmath>
 #include <queue>
@@ -377,6 +378,10 @@ namespace amt::transcription
         }
 
         // 2. Armónicos: mucho más débiles que una nota 12, 19 o 24 semitonos más grave que los contiene
+        // Índice por altura: solo se miran las notas de las tres alturas candidatas
+        std::map<int, std::vector<size_t>> byPitch;
+        for (size_t i = 0; i < merged.size(); ++i)
+            byPitch[merged[i].pitch].push_back (i);
         std::vector<bool> ghost (merged.size(), false);
         for (size_t i = 0; i < merged.size(); ++i)
         {
@@ -384,17 +389,22 @@ namespace amt::transcription
             const double length = g.end - g.start;
             if (length <= 0.0)
                 continue;
-            for (size_t j = 0; j < merged.size() && ! ghost[i]; ++j)
+            for (const int interval : { 12, 19, 24 })
             {
-                const auto& b = merged[j];
-                const int interval = g.pitch - b.pitch;
-                if (interval != 12 && interval != 19 && interval != 24)
+                const auto found = byPitch.find (g.pitch - interval);
+                if (found == byPitch.end())
                     continue;
-                if (g.start < b.start - 0.03 || static_cast<double> (g.amplitude) >= options.ghostRatio * static_cast<double> (b.amplitude))
-                    continue;
-                const double inside = std::min (g.end, b.end) - std::max (g.start, b.start);
-                if (inside >= options.ghostOverlap * length)
-                    ghost[i] = true;
+                for (const auto j : found->second)
+                {
+                    if (ghost[i])
+                        break;
+                    const auto& b = merged[j];
+                    if (g.start < b.start - 0.03 || static_cast<double> (g.amplitude) >= options.ghostRatio * static_cast<double> (b.amplitude))
+                        continue;
+                    const double inside = std::min (g.end, b.end) - std::max (g.start, b.start);
+                    if (inside >= options.ghostOverlap * length)
+                        ghost[i] = true;
+                }
             }
         }
         std::vector<NoteEvent> out;
