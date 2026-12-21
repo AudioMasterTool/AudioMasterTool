@@ -126,7 +126,7 @@ Un archivo de audio digital guarda la onda como una lista de números. Dos datos
 - **CD**: WAV de 16 bits y 44,1 kHz con tramado.
 - **Compartir**: MP3 de 320 kbps o AAC. Para vídeo, lo que pida la plataforma (normalmente AAC a 48 kHz).
 ## En AudioMasterTool
-- El Estudio graba en WAV de 24 bits. El Conversor pasa entre formatos por lotes y conserva las etiquetas.
+- El Estudio graba en WAV de 32 bits coma flotante (o de 24, si lo eliges en *Latencia*). El Conversor pasa entre formatos por lotes y conserva las etiquetas.
 - Masterizar y el Editor exportan a WAV de 24 o 16 bits (con tramado), FLAC o MP3 de 320 kbps.
 ## Para saber más
 - La frecuencia de muestreo marca la frecuencia más alta que se puede guardar: la mitad (teorema de Nyquist). A 44,1 kHz caben hasta 22 050 Hz, por encima de lo que oye casi nadie.
@@ -873,6 +873,7 @@ Procesar varias pistas juntas (todas las voces, toda la batería) da cohesión. 
 - Los stems también sirven para entregar tu canción a otra persona (para mezclar, masterizar o hacer un remix) o para tocar en directo con pistas.
 ## Cómo hacerlo en AudioMasterTool
 - Pon en **solo** (S) las pistas del grupo y **exporta**: el archivo contiene solo lo que suena. Repite con cada grupo.
+- Para sacar **cada pista en su archivo** de una vez: *Exportar → Pistas por separado*. Todas empiezan en el 0 y duran lo mismo.
 - En un proyecto nuevo (o en el mismo, silenciando las originales), **importa** cada stem a una pista arrastrando el archivo y pon en ella la pedalera del grupo.
 ## Para saber más
 - Exporta los stems sin normalizar y sin limitador en el máster, todos desde el principio de la canción: así, al importarlos, quedan alineados.

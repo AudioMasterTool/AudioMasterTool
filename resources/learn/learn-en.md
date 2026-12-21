@@ -126,7 +126,7 @@ A digital audio file stores the wave as a list of numbers. Two figures define it
 - **CD**: 16-bit, 44.1 kHz WAV with dither.
 - **Sharing**: 320 kbps MP3 or AAC. For video, whatever the platform asks for (usually AAC at 48 kHz).
 ## In AudioMasterTool
-- The Studio records 24-bit WAV. The Converter converts between formats in batches and keeps the tags.
+- The Studio records 32-bit floating-point WAV (or 24-bit, if you choose it in *Latency*). The Converter converts between formats in batches and keeps the tags.
 - Mastering and the Editor export to 24- or 16-bit WAV (with dither), FLAC or 320 kbps MP3.
 ## Going deeper
 - The sample rate sets the highest frequency that can be stored: half of it (the Nyquist theorem). At 44.1 kHz everything up to 22,050 Hz fits, above what almost anyone hears.
@@ -873,6 +873,7 @@ Processing several tracks together (all the vocals, the whole drum kit) gives co
 - Stems are also used to hand your song to someone else (for mixing, mastering or a remix) or to play live with backing tracks.
 ## How to do it in AudioMasterTool
 - **Solo** (S) the tracks in the group and **export**: the file contains only what is playing. Repeat with each group.
+- To get **each track in its own file** in one go: *Export → Separate tracks*. They all start at 0 and have the same length.
 - In a new project (or in the same one, muting the originals), **import** each stem onto a track by dragging the file and put the group's pedalboard on it.
 ## Going deeper
 - Export the stems without normalizing and with no limiter on the master, all from the start of the song: that way, when you import them, they line up.
