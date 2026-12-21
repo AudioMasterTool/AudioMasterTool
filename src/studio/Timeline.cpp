@@ -44,6 +44,84 @@ namespace amt::studio
         return segments;
     }
 
+    std::vector<FadedSegment> crossfadeOverlaps (const std::vector<Segment>& segments,
+                                                 const std::vector<ClipPlacement>& placements, std::int64_t fade)
+    {
+        std::vector<FadedSegment> out;
+        out.reserve (segments.size());
+        for (const auto& s : segments)
+        {
+            FadedSegment f;
+            static_cast<Segment&> (f) = s;
+            out.push_back (f);
+        }
+        if (fade <= 0)
+            return out;
+
+        auto placementOf = [&placements] (const Segment& s) -> const ClipPlacement*
+        {
+            return s.placement >= 0 && static_cast<size_t> (s.placement) < placements.size()
+                       ? &placements[static_cast<size_t> (s.placement)] : nullptr;
+        };
+
+        for (size_t i = 0; i + 1 < out.size(); ++i)
+        {
+            auto& a = out[i];
+            auto& b = out[i + 1];
+            if (a.start + a.length != b.start || a.placement == b.placement)
+                continue;
+            const auto* pa = placementOf (a);
+            const auto* pb = placementOf (b);
+            if (pa == nullptr || pb == nullptr)
+                continue;
+            const bool aEndsNaturally = a.start + a.length == pa->start + pa->length;
+            const bool bStartsNaturally = b.start == pb->start;
+
+            if (bStartsNaturally && ! aEndsNaturally)
+            {
+                // b entra tapando a a: a sigue sonando dentro de b mientras se apaga
+                const auto available = (pa->start + pa->length) - (a.start + a.length);
+                const auto x = std::min ({ fade, b.length / 2, available });
+                if (x <= 0)
+                    continue;
+                a.length += x;
+                a.fadeOut = x;
+                b.fadeIn = x;
+            }
+            else if (aEndsNaturally && ! bStartsNaturally)
+            {
+                // a (la de encima) termina y b vuelve a oírse: b empieza antes, dentro de a
+                const auto available = b.start - pb->start;
+                const auto x = std::min ({ fade, a.length / 2, available });
+                if (x <= 0)
+                    continue;
+                b.start -= x;
+                b.sourceOffset -= x;
+                b.length += x;
+                b.fadeIn = x;
+                a.fadeOut = x;
+            }
+        }
+        return out;
+    }
+
+    float crossfadeGain (std::int64_t length, std::int64_t fadeIn, std::int64_t fadeOut, std::int64_t index) noexcept
+    {
+        constexpr double halfPi = 1.5707963267948966;
+        double g = 1.0;
+        if (fadeIn > 0 && index < fadeIn)
+            g *= std::sin (halfPi * (static_cast<double> (std::max<std::int64_t> (index, 0)) + 0.5) / static_cast<double> (fadeIn));
+        const auto fromEnd = length - 1 - index;
+        if (fadeOut > 0 && fromEnd < fadeOut)
+            g *= std::sin (halfPi * (static_cast<double> (std::max<std::int64_t> (fromEnd, 0)) + 0.5) / static_cast<double> (fadeOut));
+        return static_cast<float> (g);
+    }
+
+    float crossfadeGain (const FadedSegment& segment, std::int64_t index) noexcept
+    {
+        return crossfadeGain (segment.length, segment.fadeIn, segment.fadeOut, index);
+    }
+
     // =====================================================================================
     // Edición de tomas
     // =====================================================================================

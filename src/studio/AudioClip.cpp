@@ -1,5 +1,6 @@
 #include "studio/AudioClip.h"
 #include "i18n/I18n.h"
+#include "dsp/Resampler.h"
 
 #include <cmath>
 
@@ -10,25 +11,12 @@ namespace amt::studio
         if (fromRate <= 0.0 || toRate <= 0.0 || std::abs (fromRate - toRate) < 1.0e-6)
             return input;
 
-        const double ratio = fromRate / toRate;   // muestras de entrada por muestra de salida
-        const int inLength = input.getNumSamples();
-        const auto outLength = static_cast<int> (std::llround (static_cast<double> (inLength) / ratio));
-        const auto latencyOut = static_cast<int> (std::ceil (juce::WindowedSincInterpolator::getBaseLatency() / ratio));
-        const int padding = 2 * static_cast<int> (std::ceil (juce::WindowedSincInterpolator::getBaseLatency() * std::max (1.0, ratio))) + 8;
-
+        // Conversor con filtro antialias: lo que no cabe a la frecuencia nueva se quita, no se pliega.
+        const dsp::Resampler resampler (fromRate, toRate);
+        const auto outLength = static_cast<int> (resampler.outputLength (input.getNumSamples()));
         juce::AudioBuffer<float> output (input.getNumChannels(), outLength);
-        std::vector<float> padded (static_cast<size_t> (inLength + padding), 0.0f);
-        std::vector<float> temp (static_cast<size_t> (outLength + latencyOut), 0.0f);
-
         for (int ch = 0; ch < input.getNumChannels(); ++ch)
-        {
-            std::copy (input.getReadPointer (ch), input.getReadPointer (ch) + inLength, padded.begin());
-            std::fill (padded.begin() + inLength, padded.end(), 0.0f);
-
-            juce::WindowedSincInterpolator interpolator;
-            interpolator.process (ratio, padded.data(), temp.data(), outLength + latencyOut);
-            output.copyFrom (ch, 0, temp.data() + latencyOut, outLength);
-        }
+            resampler.process (input.getReadPointer (ch), input.getNumSamples(), output.getWritePointer (ch), outLength);
         return output;
     }
 

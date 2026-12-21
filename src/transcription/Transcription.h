@@ -105,6 +105,24 @@ namespace amt::transcription
     */
     std::vector<NoteEvent> keepHighestLine (std::vector<NoteEvent> notes, double minLength);
 
+    /** Limpieza de lo que detecta el modelo (ver cleanNotes). */
+    struct CleanOptions
+    {
+        double mergeGap = 0.035;         // s: una nota partida en dos con un hueco así de corto se une
+        double mergeAttack = 1.15;       // ...salvo que la segunda entre bastante más fuerte (nuevo ataque)
+        double ghostRatio = 0.45;        // un armónico es una nota mucho más débil que la de debajo
+        double ghostOverlap = 0.7;       // ...que suena casi entera dentro de ella
+    };
+
+    /**
+        Quita los dos errores más habituales del modelo, sin tocar lo que se toca de verdad:
+        - notas partidas: la misma nota cortada en trozos por un bajón de volumen se une;
+        - armónicos: notas fantasma una octava, una octava y quinta o dos octavas por encima
+          de otra, mucho más débiles y sonando dentro de ella, se quitan.
+        Devuelve las notas ordenadas por inicio y altura.
+    */
+    std::vector<NoteEvent> cleanNotes (std::vector<NoteEvent> notes, const CleanOptions& options = {});
+
     // --- Tonalidad --------------------------------------------------------------------------
     struct KeyEstimate
     {

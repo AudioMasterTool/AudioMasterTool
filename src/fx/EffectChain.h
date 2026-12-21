@@ -35,8 +35,35 @@ namespace amt::fx
         void setBypassed (bool b) noexcept { bypassed.store (b); }
         bool isBypassed() const noexcept   { return bypassed.load(); }
 
+        /**
+            Reserva lo necesario para puentear sin cortes (hilo de interfaz, con el audio sin
+            usar este pedal). Lo llama EffectChain al preparar o insertar el pedal.
+        */
+        void prepareBypass (double sampleRate, int maxBlockSize);
+
+        /**
+            Hilo lector: procesa respetando el bypass. Al activar o puentear el pedal se pasa de
+            uno a otro con un fundido corto (sin chasquidos), y puenteado sigue retrasando la
+            señal lo mismo que el pedal: así la compensación de retardo del estudio no cambia y
+            el audio no salta. Puenteado del todo no gasta procesador.
+        */
+        void run (float* left, float* right, int numSamples) noexcept;
+
+        static constexpr double bypassFadeSeconds = 0.010;
+
     private:
+        void runChunk (float* left, float* right, int n, bool mono) noexcept;
+
         std::atomic<bool> bypassed { false };
+
+        // Solo hilo lector (reservado en prepareBypass)
+        std::vector<float> dryLeft, dryRight;        // entrada retrasada lo que retrasa el pedal
+        std::vector<float> delayLeft, delayRight;    // línea de retardo circular
+        int delayPos = 0;
+        int chunkCapacity = 0;
+        float mix = -1.0f;                           // 1 = suena el pedal, 0 = puenteado; < 0: sin empezar
+        float mixStep = 0.01f;
+        int warmup = 0;                              // muestras que el pedal procesa antes de volver a oírse
     };
 
     /** Efecto incluido (lógica en dsp/fx). */
@@ -130,7 +157,8 @@ namespace amt::fx
         void process (float* left, float* right, int numSamples) noexcept;
         void reset() noexcept;
         /**
-            Retardo total de los pedales activos (muestras). El estudio lee las tomas adelantadas
+            Retardo total de los pedales (muestras), también de los puenteados, que lo mantienen
+            para que no cambie al activarlos o quitarlos. El estudio lee las tomas adelantadas
             esta cantidad para que lo procesado suene en su sitio.
         */
         int latencySamples() const noexcept;

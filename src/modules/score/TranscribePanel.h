@@ -57,7 +57,7 @@ namespace amt::modules
         juce::Label titleLabel, summaryLabel, instrumentLabel, sensitivityLabel, onsetLabel, minLengthLabel,
                     tempoLabel, tempoInfo, firstBeatLabel, meterLabel, keyLabel, noteLabel;
         juce::ComboBox instrumentBox, meterBox, keyBox;
-        juce::ToggleButton melodyToggle, tripletToggle, bendsToggle;
+        juce::ToggleButton melodyToggle, tripletToggle, bendsToggle, cleanToggle;
         juce::Slider sensitivitySlider, onsetSlider, minLengthSlider, tempoSlider, firstBeatSlider;
         juce::TextButton halfButton, doubleButton, newButton, addButton, midiButton, closeButton;
         std::unique_ptr<juce::FileChooser> chooser;

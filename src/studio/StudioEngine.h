@@ -79,6 +79,11 @@ namespace amt::studio
 
         // Solo hilo de audio
         float gainLeft = 0.0f, gainRight = 0.0f;
+        // Fundidos para que arrancar, parar, saltar o dar la vuelta al bucle no chasquee
+        std::int64_t nextRead = -1;      // lo que tocaría leer si nada salta (-1: no se estaba leyendo)
+        std::int64_t tailRead = 0;       // cola: lo que seguía sonando, mientras se apaga
+        int tailLeft = 0;
+        int fadeInDone = 1 << 30;        // muestras de fundido de entrada ya hechas
     };
 
     /** Toma en una pista (muestras a la frecuencia del dispositivo): qué parte suena, fundidos y ganancia. */
@@ -131,6 +136,10 @@ namespace amt::studio
 
         /** Tamaño máximo de bloque que acepta process(). */
         static constexpr int maxChunk = 2048;
+        /** Fundido cruzado automático donde una toma tapa a otra (grabar encima, comping). */
+        static constexpr double overlapCrossfadeSeconds = 0.010;
+        /** Fundido para que arrancar, parar, saltar o dar la vuelta al bucle no chasquee. */
+        static constexpr double declickSeconds = 0.005;
 
         struct Transport
         {
@@ -421,6 +430,7 @@ namespace amt::studio
             const ClipData* clip;
             PlacedClip placed;      // la toma a la que pertenece (fundidos y ganancia)
             float gain;             // ganancia lineal de la toma
+            std::int64_t xfadeIn = 0, xfadeOut = 0;   // fundidos cruzados donde una toma tapa a otra
         };
 
         struct RtTrack
@@ -454,6 +464,7 @@ namespace amt::studio
             std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> writer;
             std::atomic<std::int64_t> written { 0 };
             std::atomic<bool> overflow { false };
+            std::int64_t pendingSilence = 0;    // muestras perdidas (disco lento) que se escriben como silencio (hilo de audio)
             std::int64_t latency = 0;
 
             // Tomas MIDI (no hay archivo hasta el final): mensajes con su posición del proyecto
@@ -478,6 +489,8 @@ namespace amt::studio
                            float* left, float* right, int n, std::int64_t pos, bool isPlaying,
                            bool forExport, int& used) noexcept;
         void readSegments (const RtTrack& t, float* left, float* right, int destOffset, std::int64_t readPos, int n) noexcept;
+        /** Lee las tomas de una pista con fundidos donde la lectura arranca, se para o salta. */
+        void readTrackDeclicked (const RtTrack& t, float* left, float* right, int n, std::int64_t pos, bool reading) noexcept;
         void processMidiTrack (const RtTrack& t, Take* take, const LiveSources& live, float* left, float* right, int n,
                                std::int64_t pos, bool playClips, bool forExport) noexcept;
         void addScheduledMidi (const RtTrack& t, juce::MidiBuffer& buffer, int destOffset, std::int64_t readPos, int n) noexcept;
@@ -576,6 +589,9 @@ namespace amt::studio
 
         // Búferes de trabajo (reservados en el constructor)
         juce::AudioBuffer<float> trackBuffer { 2, maxChunk };
+        juce::AudioBuffer<float> declickBuffer { 4, maxChunk };      // lectura nueva (0-1) y cola (2-3)
+        std::vector<float> declickGain = std::vector<float> (static_cast<size_t> (maxChunk), 1.0f);
+        std::atomic<int> declickLength { 240 };
         juce::AudioBuffer<float> mixBuffer { 2, maxChunk };
         std::vector<float> zeroBlock = std::vector<float> (static_cast<size_t> (maxChunk), 0.0f);
 

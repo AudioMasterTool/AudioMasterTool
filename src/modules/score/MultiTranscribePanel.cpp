@@ -265,7 +265,7 @@ namespace amt::modules
             {
                 out.instrument = instrumentFromId (row->instrument.getSelectedId());
                 const auto options = transcription::decodeOptionsFor (out.instrument, row->sensitivity.getValue(), 50.0, 127.7);
-                out.notes = transcription::decodeNotes (source.activations, options);
+                out.notes = transcription::cleanNotes (transcription::decodeNotes (source.activations, options));
                 if (out.instrument == Instrument::voice)
                     out.notes = transcription::keepHighestLine (std::move (out.notes), options.minNoteMs / 1000.0);
                 out.hits.clear();
