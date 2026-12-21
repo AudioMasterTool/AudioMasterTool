@@ -1474,6 +1474,7 @@ namespace amt::modules
             const auto error = studio.openProject (last);
             if (error.isNotEmpty())
                 showWarnings (juce::StringArray::fromLines (error));
+            studio.recoverInterruptedTakes();     // sus avisos salen con los de la grabación
         }
 
         rebuildRows();
@@ -1509,6 +1510,7 @@ namespace amt::modules
     {
         if (studio.isRecording())
             studio.stop();
+        studio.completeRecording (true);     // las tomas que se estaban cerrando entran antes de guardar
         if (studio.hasProject() && studio.isDirty())
             studio.saveProject();
     }
@@ -1666,6 +1668,18 @@ namespace amt::modules
     // =====================================================================================
     void StudioComponent::timerCallback()
     {
+        // Grabación: aunque la página no se vea. Si el dispositivo se paró grabando (interfaz
+        // desconectada, cambio de ajustes), las tomas se cierran con lo grabado hasta ese momento.
+        if (studio.takeRecordingInterrupted())
+        {
+            studio.stop();
+            studio.addWarning (u ("La grabación se ha parado porque el dispositivo de audio dejó de funcionar "
+                                  "(¿se desconectó la interfaz o se cambiaron sus ajustes?). Lo grabado hasta ese momento se ha guardado."));
+        }
+        // Las tomas que se cargaban en segundo plano entran en sus pistas
+        if (studio.completeRecording (false))
+            updateControls();
+
         if (! isShowing())
             return;
 
@@ -2604,7 +2618,10 @@ namespace amt::modules
         trackList->removeAllChildren();
         const auto error = studio.openProject (folder);
         if (studio.hasProject())
+        {
             settings.setValue (lastProjectKey, folder.getFullPathName());
+            studio.recoverInterruptedTakes();
+        }
         viewStart = 0.0;
         selectedTrack = 0;
         rebuildRows();

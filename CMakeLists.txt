@@ -100,6 +100,7 @@ add_library(amt_core_logic STATIC
     src/transcription/DrumTranscription.cpp
     src/help/HelpDoc.cpp
     src/support/ReportText.cpp
+    src/media/WavRepair.cpp
 )
 target_include_directories(amt_core_logic PUBLIC src)
 set_target_properties(amt_core_logic PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -147,6 +148,7 @@ if (AMT_BUILD_TESTS)
         tests/TestDjEq.cpp
         tests/TestComposer.cpp
         tests/TestReport.cpp
+        tests/TestWavRepair.cpp
         tests/TestDrumTranscription.cpp
         tests/TestResampler.cpp
         tests/TestParametricEq.cpp
@@ -687,6 +689,7 @@ if (AMT_BUILD_APP)
         target_link_libraries(amt_dj_tests
             PRIVATE
                 amt_dsp
+                amt_core_logic
                 juce::juce_audio_formats
             PUBLIC
                 juce::juce_recommended_config_flags

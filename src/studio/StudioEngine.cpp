@@ -5,6 +5,7 @@
 #include "dsp/Mastering.h"
 #include "dsp/fx/Effect.h"
 #include "instruments/Instrument.h"
+#include "media/WavRepair.h"
 
 #include <algorithm>
 #include <cmath>
@@ -95,6 +96,8 @@ namespace amt::studio
     {
         *alive = false;
         recordSession.publish (nullptr);
+        if (pendingTakes != nullptr && pendingTakes->worker.joinable())
+            pendingTakes->worker.join();     // sus fichas .amttoma permiten recuperarlas al abrir el proyecto
         arrangement.publish (nullptr);
         writerThread.stopThread (4000);
     }
@@ -141,6 +144,12 @@ namespace amt::studio
     {
         running.store (false);
         playing.store (false);
+        deviceInterrupted.store (true);     // si se estaba grabando, la interfaz cierra las tomas (takeRecordingInterrupted)
+    }
+
+    bool StudioEngine::takeRecordingInterrupted() noexcept
+    {
+        return recordSession.get() != nullptr && deviceInterrupted.exchange (false);
     }
 
     float StudioEngine::consumeMasterPeak (int channel) noexcept
@@ -378,7 +387,15 @@ namespace amt::studio
             // Grabación (en seco, antes de los efectos)
             if (recordingThis && session != nullptr && take->writer != nullptr && t.midi == nullptr)
             {
-                const auto startIndex = static_cast<int> (std::clamp<std::int64_t> (session->recordStart - pos, 0, n));
+                auto startIndex = static_cast<int> (std::clamp<std::int64_t> (session->recordStart - pos, 0, n));
+                // La parte de la latencia que caería antes del principio del proyecto no se escribe:
+                // así el archivo ya empieza donde empieza la toma y no hay que reescribirlo al parar.
+                if (take->skipRemaining > 0 && startIndex < n)
+                {
+                    const auto drop = static_cast<int> (std::min<std::int64_t> (take->skipRemaining, n - startIndex));
+                    take->skipRemaining -= drop;
+                    startIndex += drop;
+                }
                 const int count = n - startIndex;
                 if (count > 0)
                 {
@@ -1602,19 +1619,37 @@ namespace amt::studio
                 }
                 take->channels = (t.source == TrackSource::input && ! t.stereoInput) ? 1 : 2;
                 take->file = uniqueAudioFile (t.name);
+                take->sidecar = take->file.getSiblingFile (take->file.getFileName() + ".amttoma");
                 // Entrada: lo que se toca llega tarde (entrada + salida). Instrumento: quien toca
                 // reacciona a lo que oye (salida). Caja de ritmos: va alineada con el estudio.
                 take->latency = t.source == TrackSource::drums      ? 0
                               : t.source == TrackSource::instrument ? outputLatency.load()
                                                                     : inputLatency.load() + outputLatency.load() + offset;
+                const auto placed = compensateLatency (start, take->latency);
+                take->placedStart = placed.start;
+                take->skipRemaining = placed.skipSamples;
 
                 auto writer = createWavWriter (take->file, sr, take->channels, recordFloat.load());
                 if (writer == nullptr)
+                {
+                    for (auto& made : session->takes)
+                        if (made != nullptr && made->writer != nullptr)
+                        {
+                            made->writer.reset();
+                            made->file.deleteFile();
+                            made->sidecar.deleteFile();
+                        }
                     return u ("No se puede crear el archivo de la toma en ") + audioFolder().getFullPathName();
+                }
+
+                // Ficha de la toma: si el programa se cierra grabando, al abrir el proyecto se recupera en su sitio
+                writeTakeSidecar (take->sidecar, t.id, t.name, take->placedStart, sr);
 
                 // 20 s de margen por toma: aguanta pausas largas del disco (antivirus, otro programa...)
                 take->writer = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (
                     writer.release(), writerThread, static_cast<int> (sr * 20.0));
+                // Cabecera del WAV al día cada segundo: un cierre inesperado pierde como mucho ese segundo
+                take->writer->setFlushInterval (std::max (1, static_cast<int> (sr)));
                 ++armedCount;
             }
             session->takes.push_back (std::move (take));
@@ -1627,6 +1662,7 @@ namespace amt::studio
             clipsSampleRate = sr;
 
         recordStartPos.store (start);
+        deviceInterrupted.store (false);
         recordSession.publish (std::move (session));
 
         const auto countIn = static_cast<std::int64_t> (std::llround (samplesPerBeat (sr, tempo.load())
@@ -1648,7 +1684,7 @@ namespace amt::studio
         arrangement.waitUntilIdle();    // el bloque que estuviera en curso ya ha terminado
         position.store (back);
 
-        if (isRecording())
+        if (recordSession.get() != nullptr)
             finishRecording();
 
         sendChangeMessage();
@@ -1663,22 +1699,85 @@ namespace amt::studio
             position.store (pos);
     }
 
+    void StudioEngine::writeTakeSidecar (const juce::File& sidecar, int trackId, const juce::String& trackName,
+                                         std::int64_t start, double sr)
+    {
+        juce::XmlElement xml ("AMTTAKE");
+        xml.setAttribute ("track", trackId);
+        xml.setAttribute ("name", trackName);
+        xml.setAttribute ("start", juce::String (start));
+        xml.setAttribute ("rate", sr);
+        xml.writeTo (sidecar);
+    }
+
     void StudioEngine::finishRecording()
     {
         auto session = recordSession.publish (nullptr);   // el audio ya no escribe
         if (session == nullptr)
             return;
 
-        const double sr = sampleRate.load() > 0.0 ? sampleRate.load() : clipsSampleRate;
+        // Se cierran los archivos aquí (vacía lo pendiente); cargarlos, que es lo lento, va en otro hilo.
+        for (auto& take : session->takes)
+            if (take != nullptr)
+                take->writer.reset();
+
+        auto pending = std::make_unique<PendingTakes>();
+        pending->sampleRate = sampleRate.load() > 0.0 ? sampleRate.load() : clipsSampleRate;
+        pending->loaded.resize (session->takes.size());
+        pending->errors.resize (session->takes.size());
+        pending->session = std::move (session);
+
+        auto* job = pending.get();
+        pendingTakes = std::move (pending);
+        job->worker = std::thread ([this, job]
+        {
+            for (size_t i = 0; i < job->session->takes.size(); ++i)
+            {
+                const auto& take = job->session->takes[i];
+                if (take == nullptr || take->source == TrackSource::midi || take->written.load() <= 0)
+                    continue;
+                try
+                {
+                    juce::String error;
+                    job->loaded[i] = loadClip (formats, take->file, job->sampleRate, 0, error);
+                    job->errors[i] = error;
+                }
+                catch (const std::bad_alloc&)
+                {
+                    job->errors[i] = u ("No hay memoria suficiente para cargar la toma ") + take->file.getFileName()
+                                   + u (". El archivo está guardado en la carpeta Audio del proyecto.");
+                }
+            }
+            job->done.store (true);
+        });
+    }
+
+    bool StudioEngine::completeRecording (bool wait)
+    {
+        if (pendingTakes == nullptr || (! wait && ! pendingTakes->done.load()))
+            return false;
+        if (pendingTakes->worker.joinable())
+            pendingTakes->worker.join();
+        auto pending = std::move (pendingTakes);     // isRecording() pasa a false al terminar
+        integrateTakes (*pending);
+        sendChangeMessage();
+        return true;
+    }
+
+    void StudioEngine::integrateTakes (PendingTakes& pending)
+    {
+        auto& session = *pending.session;
+        const double sr = pending.sampleRate;
         bool added = false;
         auto before = tracks;   // para deshacer la grabación entera en un paso
+        juce::Array<juce::File> placedSidecars;
 
-        for (auto& take : session->takes)
+        for (size_t i = 0; i < session.takes.size(); ++i)
         {
+            auto& take = session.takes[i];
             if (take == nullptr)
                 continue;
 
-            take->writer.reset();      // vacía el búfer y cierra el archivo
             const auto written = take->written.load();
 
             auto* track = [&]() -> Track*
@@ -1701,12 +1800,12 @@ namespace amt::studio
                 for (std::size_t m = 0; m < count; ++m)
                 {
                     const auto& msg = take->midiMessages[m];
-                    const double seconds = static_cast<double> (msg.position - take->latency - session->recordStart) / sr;
+                    const double seconds = static_cast<double> (msg.position - take->latency - session.recordStart) / sr;
                     if (seconds < -0.25)
                         continue;           // lo tocado en la cuenta previa (salvo lo que se adelanta un poco)
                     messages.push_back ({ std::max (0.0, seconds), msg.status, msg.data1, msg.data2 });
                 }
-                const double length = static_cast<double> (std::max<std::int64_t> (0, take->lastPosition.load() - session->recordStart)) / sr;
+                const double length = static_cast<double> (std::max<std::int64_t> (0, take->lastPosition.load() - session.recordStart)) / sr;
                 auto seq = sequenceFromMessages (messages, length);
                 if (seq.notes.empty())
                     continue;
@@ -1717,7 +1816,7 @@ namespace amt::studio
                 pendingMidi.insert (clip->id);
                 TrackClip tc;
                 tc.clipId = clip->id;
-                tc.start = session->recordStart;
+                tc.start = session.recordStart;
                 tc.length = clip->length();
                 track->clips.push_back (tc);
                 added = true;
@@ -1730,34 +1829,28 @@ namespace amt::studio
             if (written <= 0 || track == nullptr)
             {
                 take->file.deleteFile();
+                take->sidecar.deleteFile();
                 continue;
             }
 
-            const auto placed = compensateLatency (session->recordStart, take->latency);
-            juce::String error;
-            auto clip = loadClip (formats, take->file, sr, placed.skipSamples, error);
+            auto clip = pending.loaded[i];
             if (clip == nullptr)
             {
-                warnings.add (error);
+                // El archivo y su ficha se quedan: al volver a abrir el proyecto se intenta recuperar
+                warnings.add (pending.errors[i].isNotEmpty() ? pending.errors[i]
+                                                             : u ("No se pudo cargar la toma ") + take->file.getFileName());
                 continue;
-            }
-
-            if (placed.skipSamples > 0)
-            {
-                // Se reescribe sin la parte descartada para que el archivo coincida con la toma.
-                const auto rewrite = writeWav (take->file, clip->audio, sr, recordFloat.load());
-                if (rewrite.isNotEmpty())
-                    warnings.add (rewrite);
             }
 
             clip->id = nextClipId();
             clips[clip->id] = clip;
             TrackClip tc;
             tc.clipId = clip->id;
-            tc.start = placed.start;
+            tc.start = take->placedStart;
             tc.length = clip->length();
             track->clips.push_back (tc);
             track->controls->armed.store (true);
+            placedSidecars.add (take->sidecar);
             added = true;
         }
 
@@ -1773,6 +1866,133 @@ namespace amt::studio
             if (saveError.isNotEmpty())
                 warnings.add (saveError);
         }
+
+        // Las tomas que ya están en el proyecto guardado no necesitan su ficha (si no se pudo guardar,
+        // se quedan: al abrir el proyecto se recuperarían)
+        if (! dirty)
+            for (const auto& sidecar : placedSidecars)
+                sidecar.deleteFile();
+    }
+
+    int StudioEngine::recoverInterruptedTakes()
+    {
+        if (! hasProject())
+            return 0;
+
+        std::set<juce::String> used;
+        for (const auto& [id, clip] : clips)
+            if (clip != nullptr && clip->file != juce::File())
+                used.insert (clip->file.getFullPathName());
+
+        int recovered = 0;
+        juce::StringArray failed;
+        for (const auto& entry : juce::RangedDirectoryIterator (audioFolder(), false, "*.amttoma", juce::File::findFiles))
+        {
+            const auto sidecar = entry.getFile();
+            const auto wav = sidecar.getSiblingFile (sidecar.getFileNameWithoutExtension());
+            if (! wav.existsAsFile() || used.count (wav.getFullPathName()) > 0)
+            {
+                sidecar.deleteFile();       // ya está en el proyecto (o no llegó a crearse)
+                continue;
+            }
+            // Un archivo que ha cambiado hace poco puede ser una grabación en marcha (otra ventana del
+            // programa): no se toca
+            if (juce::Time::getCurrentTime() - wav.getLastModificationTime() < juce::RelativeTime::seconds (15.0))
+                continue;
+
+            const auto xml = juce::XmlDocument::parse (sidecar);
+            if (xml == nullptr || ! xml->hasTagName ("AMTTAKE"))
+            {
+                failed.add (wav.getFileName());
+                continue;
+            }
+
+           #if JUCE_WINDOWS
+            const std::filesystem::path path (wav.getFullPathName().toWideCharPointer());
+           #else
+            const std::filesystem::path path (wav.getFullPathName().toStdString());
+           #endif
+            const auto repair = media::repairWavLength (path);
+            if (repair == media::WavRepair::failed || repair == media::WavRepair::notWav)
+            {
+                failed.add (wav.getFileName());
+                continue;
+            }
+
+            const double rate = clipsSampleRate > 0.0 ? clipsSampleRate : xml->getDoubleAttribute ("rate", sampleRate.load());
+            juce::String error;
+            std::shared_ptr<ClipData> clip;
+            try
+            {
+                clip = loadClip (formats, wav, rate, 0, error);
+            }
+            catch (const std::bad_alloc&)
+            {
+                clip = nullptr;
+            }
+            if (clip == nullptr || clip->length() <= 0)
+            {
+                if (clip != nullptr)
+                {
+                    // Se cortó antes de grabar nada: no hay nada que recuperar
+                    wav.deleteFile();
+                    sidecar.deleteFile();
+                }
+                else
+                {
+                    failed.add (wav.getFileName());
+                }
+                continue;
+            }
+
+            if (clipsSampleRate <= 0.0)
+                clipsSampleRate = rate;
+
+            const int trackId = xml->getIntAttribute ("track", -1);
+            int index = -1;
+            for (size_t t = 0; t < tracks.size(); ++t)
+                if (tracks[t].id == trackId && ! tracks[t].isMidi())
+                    index = static_cast<int> (t);
+            if (index < 0)
+            {
+                auto name = xml->getStringAttribute ("name").trim();
+                index = addTrack ((name.isNotEmpty() ? name + " " : juce::String()) + u ("(recuperada)"), TrackSource::input, 0, clip->audio.getNumChannels() > 1);
+                if (index < 0)
+                {
+                    failed.add (wav.getFileName());     // no caben más pistas
+                    continue;
+                }
+            }
+
+            clip->id = nextClipId();
+            clips[clip->id] = clip;
+            TrackClip tc;
+            tc.clipId = clip->id;
+            tc.start = std::max<std::int64_t> (0, xml->getStringAttribute ("start").getLargeIntValue());
+            tc.length = clip->length();
+            tracks[static_cast<size_t> (index)].clips.push_back (tc);
+            sidecar.deleteFile();
+            ++recovered;
+        }
+
+        if (recovered > 0)
+        {
+            // Sin paso de deshacer: es audio que ya era del proyecto
+            undoStack.clear();
+            redoStack.clear();
+            rebuildArrangement();
+            dirty = true;
+            if (const auto error = saveProject(); error.isNotEmpty())
+                warnings.add (error);
+            warnings.add (recovered == 1
+                              ? u ("Se ha recuperado una toma de una grabación que se cortó (el programa se cerró mientras grababa). Está en su pista, en su sitio.")
+                              : u ("Se han recuperado ") + juce::String (recovered)
+                                    + u (" tomas de una grabación que se cortó (el programa se cerró mientras grababa). Están en sus pistas, en su sitio."));
+        }
+        if (! failed.isEmpty())
+            warnings.add (u ("No se pudieron recuperar estas tomas de una grabación que se cortó (siguen en la carpeta Audio del proyecto): ")
+                          + failed.joinIntoString (", "));
+        return recovered;
     }
 
     juce::StringArray StudioEngine::takeWarnings()
@@ -1809,8 +2029,9 @@ namespace amt::studio
     void StudioEngine::closeProject()
     {
         jassert (! exporting.load());   // la interfaz no lo permite mientras se exporta
-        if (isRecording())
+        if (recordSession.get() != nullptr)
             stop();
+        completeRecording (true);        // las tomas que se estaban cerrando entran en el proyecto antes de cerrarlo
         command.store (static_cast<int> (Command::stop));
         playing.store (false);
 
@@ -1851,6 +2072,7 @@ namespace amt::studio
         clipsSampleRate = sampleRate.load();
         tempo.store (100.0);
         beatsPerBar.store (4);
+        recordFloat.store (true);
 
         addTrack (u ("Guitarra"), TrackSource::input, 0, false);
         addTrack (u ("Voz"), TrackSource::input, 0, false);
@@ -2022,7 +2244,7 @@ namespace amt::studio
         tempo.store (juce::jlimit (30.0, 300.0, xml.getDoubleAttribute ("tempo", 100.0)));
         beatsPerBar.store (juce::jlimit (1, 12, xml.getIntAttribute ("beatsPerBar", 4)));
         clickEnabled.store (xml.getBoolAttribute ("click", true));
-        recordFloat.store (xml.getBoolAttribute ("recordFloat", false));
+        recordFloat.store (xml.getBoolAttribute ("recordFloat", true));
         clickVolume.store (juce::jlimit (0.0f, 1.0f, static_cast<float> (xml.getDoubleAttribute ("clickVolume", 0.7))));
         countInBars.store (juce::jlimit (0, 4, xml.getIntAttribute ("countIn", 1)));
         masterVolume.store (juce::jlimit (0.0f, 1.5f, static_cast<float> (xml.getDoubleAttribute ("master", 1.0))));

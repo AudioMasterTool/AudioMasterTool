@@ -17,6 +17,7 @@
 #include <map>
 #include <set>
 #include <memory>
+#include <thread>
 #include <vector>
 
 namespace amt::studio
@@ -364,16 +365,39 @@ namespace amt::studio
         // --- Transporte -----------------------------------------------------------------------
         void play();
         juce::String record();
+        /** Para. Si se grababa, las tomas se cierran y se cargan en segundo plano (ver completeRecording). */
         void stop();
         void locate (std::int64_t position);
         bool isPlaying() const noexcept   { return playing.load(); }
-        bool isRecording() const noexcept { return recordSession.get() != nullptr; }
+        /** Grabando, o cerrando las tomas de la última grabación (mientras tanto no se edita). */
+        bool isRecording() const noexcept { return recordSession.get() != nullptr || pendingTakes != nullptr; }
+
+        /**
+            Coloca en sus pistas las tomas de la última grabación cuando terminan de cargarse en
+            segundo plano (hilo de interfaz). Con 'wait' espera a que terminen. Devuelve true si
+            ha colocado algo (o descartado una grabación vacía).
+        */
+        bool completeRecording (bool wait);
+
+        /**
+            true (una vez) si el dispositivo de audio se paró en mitad de una grabación (interfaz
+            desconectada o cambio de ajustes). La interfaz debe llamar a stop() para cerrar las tomas.
+        */
+        bool takeRecordingInterrupted() noexcept;
+
+        /**
+            Busca tomas de una grabación que se cortó (el programa se cerró grabando), repara su
+            cabecera y las coloca en su pista. Se llama al abrir un proyecto; devuelve cuántas.
+        */
+        int recoverInterruptedTakes();
         bool isExporting() const noexcept { return exporting.load(); }
         std::int64_t getPosition() const noexcept  { return position.load(); }
         std::int64_t getPlayStart() const noexcept { return playStart.load(); }
 
         /** Mensajes de la última grabación (desbordamientos, tomas descartadas...). */
         juce::StringArray takeWarnings();
+        /** Añade un aviso para la interfaz (sale con los de la grabación). */
+        void addWarning (const juce::String& text) { warnings.add (text); }
 
         float consumeMasterPeak (int channel) noexcept;
 
@@ -469,6 +493,9 @@ namespace amt::studio
             std::atomic<bool> overflow { false };
             std::int64_t pendingSilence = 0;    // muestras perdidas (disco lento) que se escriben como silencio (hilo de audio)
             std::int64_t latency = 0;
+            std::int64_t placedStart = 0;       // dónde empieza la toma en el proyecto (ya compensada)
+            std::int64_t skipRemaining = 0;     // muestras del principio que no se escriben (la latencia que cae antes del 0; hilo de audio)
+            juce::File sidecar;                 // ficha .amttoma junto al WAV mientras la toma no está en el proyecto
 
             // Tomas MIDI (no hay archivo hasta el final): mensajes con su posición del proyecto
             struct MidiMessage { std::int64_t position; std::uint8_t status, data1, data2; };
@@ -503,6 +530,20 @@ namespace amt::studio
         juce::File uniqueMidiFile (const juce::String& baseName) const;
         void renderClick (float* const* outputs, int numOutputs, int offset, int n, std::int64_t pos) noexcept;
         void finishRecording();
+        /** Tomas ya cerradas que se cargan en un hilo aparte (ver completeRecording). */
+        struct PendingTakes
+        {
+            std::unique_ptr<RecordSession> session;
+            double sampleRate = 0.0;
+            std::vector<std::shared_ptr<ClipData>> loaded;     // por toma (nullptr = no se pudo o no es de audio)
+            std::vector<juce::String> errors;
+            std::thread worker;
+            std::atomic<bool> done { false };
+        };
+        std::unique_ptr<PendingTakes> pendingTakes;
+        void integrateTakes (PendingTakes& pending);
+        static void writeTakeSidecar (const juce::File& sidecar, int trackId, const juce::String& trackName,
+                                      std::int64_t start, double sampleRate);
         juce::String restoreFromXml (const juce::XmlElement& xml);
         std::unique_ptr<juce::XmlElement> createXml() const;
         int  nextClipId() { return ++lastClipId; }
@@ -555,7 +596,8 @@ namespace amt::studio
         std::atomic<double> tempo { 100.0 };
         std::atomic<int> beatsPerBar { 4 };
         std::atomic<bool> clickEnabled { true };
-        std::atomic<bool> recordFloat { false };
+        std::atomic<bool> recordFloat { true };          // tomas en coma flotante de 32 bits (no se recortan por encima de 0 dB)
+        std::atomic<bool> deviceInterrupted { false };   // el dispositivo se paró (se mira al grabar)
         std::atomic<float> clickVolume { 0.7f };
         std::atomic<int> countInBars { 1 };
         std::atomic<float> masterVolume { 1.0f };

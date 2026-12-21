@@ -102,6 +102,19 @@ namespace amt::dj
         int droppedBlocks() const noexcept { return dropped.load(); }
 
         /**
+            true (una vez) si el dispositivo de audio se paró mientras se grababa. Desde ese momento
+            no se escribe nada más (al volver podría ir a otra frecuencia); la interfaz debe parar la
+            grabación para cerrar el archivo.
+        */
+        bool takeRecordingInterrupted() noexcept { return isRecording() && interrupted.exchange (false); }
+
+        /**
+            Sesiones que se quedaron a medias (el programa se cerró grabando) en esa carpeta: repara
+            la cabecera de cada WAV para que se pueda abrir. Devuelve sus nombres.
+        */
+        static juce::StringArray recoverInterruptedRecordings (const juce::File& folder);
+
+        /**
             Hilo de audio: suma el máster a las salidas 1-2 (y los auriculares a 3-4 o
             divididos). Escribe en el archivo de la sesión si se está grabando.
         */
@@ -160,6 +173,8 @@ namespace amt::dj
         std::atomic<int> dropped { 0 };
         juce::File currentRecording;
         std::atomic<double> recordingRate { 0.0 };
+        std::atomic<bool> interrupted { false };      // el dispositivo se paró grabando (no se escribe más)
+        std::atomic<bool> stopWriting { false };
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DjEngine)
     };

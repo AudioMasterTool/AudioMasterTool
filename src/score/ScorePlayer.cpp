@@ -197,7 +197,10 @@ namespace amt::score
 
     void ScorePlayer::play (int fromTick, bool loop, int loopStartTick, int loopEndTick)
     {
-        const RtPublisher<Snapshot>::Reader snap (snapshot);
+        // Hilo de interfaz: se usa el objeto publicado directamente. Un Reader aquí pisaría la marca
+        // de «en uso» del hilo de audio (el publicador admite un solo lector) y un setScore justo
+        // después podría destruir la partitura que el audio aún está leyendo.
+        const Snapshot* snap = snapshot.get();
         const double from = snap ? snap->map.secondsAt (std::max (0, fromTick)) : 0.0;
         if (snap && loop && loopEndTick > loopStartTick)
         {
@@ -218,7 +221,7 @@ namespace amt::score
 
     void ScorePlayer::record (int fromTick, int part)
     {
-        const RtPublisher<Snapshot>::Reader snap (snapshot);
+        const Snapshot* snap = snapshot.get();     // hilo de interfaz (ver play)
         if (! snap)
             return;
         fromTick = std::max (0, fromTick);

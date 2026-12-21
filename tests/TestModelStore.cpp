@@ -95,3 +95,22 @@ TEST_CASE ("ModelStore: no acepta nombres de archivo con rutas en el marcador")
     CHECK (installedModelFiles (defaultModel(), t.folder).empty());
     t.folder.getParentDirectory().getChildFile ("fuera.onnx").deleteFile();
 }
+
+TEST_CASE ("ModelStore: cada modelo tiene su versión y la huella de todos sus archivos fijadas")
+{
+    for (const auto& m : modelCatalog())
+    {
+        CHECK (m.commit.length() == 40 && m.commit.containsOnly ("0123456789abcdef"));
+        for (const auto& choices : m.files)
+            for (const auto& name : choices)
+            {
+                const auto* pin = pinnedFile (m, name);
+                REQUIRE (pin != nullptr);
+                CHECK (juce::String (pin->sha256).length() == 64 && juce::String (pin->sha256).containsOnly ("0123456789abcdef"));
+                CHECK (pin->size > 1000000);
+            }
+        // La huella es de ese modelo: el nombre de otro no vale
+        CHECK (pinnedFile (m, "otro.onnx") == nullptr);
+    }
+    CHECK (pinnedFile (*findModel ("htdemucs"), "htdemucs_6s.onnx") == nullptr);
+}

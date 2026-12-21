@@ -5,6 +5,7 @@
 #include "dj/DjEngine.h"
 
 #include <cmath>
+#include <cstring>
 #include <numbers>
 #include <vector>
 
@@ -284,4 +285,75 @@ TEST_CASE ("DjEngine: la ganancia de actuación corta el plato pero deja la cola
         CHECK (late < 0.002);
         CHECK (allFinite (o[0]));
     }
+}
+
+TEST_CASE ("DjEngine: grabando, si el dispositivo se para no se escribe más y se avisa una vez")
+{
+    dj::DjEngine e;
+    e.prepare (sr, blockSize);
+    e.player (0).setTrack (makeTone (3.0, 220.0, 0.3f));
+    e.player (0).play();
+    const auto file = juce::File::createTempFile (".wav");
+    const auto marker = file.getSiblingFile (file.getFileName() + ".amtgrabando");
+    CHECK (e.startRecording (file).isEmpty());
+    CHECK (marker.existsAsFile());                 // marca de «grabando» mientras dura
+    run (e, 2, 20);
+    CHECK (! e.takeRecordingInterrupted());
+    e.deviceStopped();
+    e.prepare (sr, blockSize);                     // vuelve el dispositivo
+    run (e, 2, 20);                                // ya no se graba
+    CHECK (e.takeRecordingInterrupted());
+    CHECK (! e.takeRecordingInterrupted());
+    CHECK_NEAR (e.recordedSeconds() * sr, 20.0 * blockSize, 0.5);
+    e.stopRecording();
+    CHECK (! marker.exists());
+    file.deleteFile();
+}
+
+TEST_CASE ("DjEngine: una sesión cortada se repara al volver a abrir la mesa")
+{
+    const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                            .getChildFile ("amt-pruebas-dj").getNonexistentSibling();
+    REQUIRE (folder.createDirectory());
+    const auto wav = folder.getChildFile ("Sesion.wav");
+    {
+        dj::DjEngine e;
+        e.prepare (sr, blockSize);
+        e.player (0).setTrack (makeTone (3.0, 220.0, 0.3f));
+        e.player (0).play();
+        REQUIRE (e.startRecording (wav).isEmpty());
+        run (e, 2, 40);
+        e.stopRecording();
+    }
+    // Se simula el cierre inesperado: cabecera a cero y la marca de «grabando» sin borrar
+    {
+        juce::MemoryBlock mb;
+        wav.loadFileAsData (mb);
+        auto* d = static_cast<unsigned char*> (mb.getData());
+        for (size_t pos = 12; pos + 8 <= mb.getSize();)
+        {
+            const std::uint32_t size = d[pos + 4] | (d[pos + 5] << 8) | (d[pos + 6] << 16) | (static_cast<std::uint32_t> (d[pos + 7]) << 24);
+            if (std::memcmp (d + pos, "data", 4) == 0)
+            {
+                std::memset (d + pos + 4, 0, 4);
+                break;
+            }
+            pos += 8 + size + (size & 1);
+        }
+        wav.replaceWithData (mb.getData(), mb.getSize());
+    }
+    const auto marker = wav.getSiblingFile (wav.getFileName() + ".amtgrabando");
+    REQUIRE (marker.replaceWithText ("x"));
+    wav.setLastModificationTime (juce::Time::getCurrentTime() - juce::RelativeTime::minutes (5));
+
+    const auto names = dj::DjEngine::recoverInterruptedRecordings (folder);
+    CHECK (names.size() == 1);
+    CHECK (! marker.exists());
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (wav));
+    REQUIRE (r != nullptr);
+    CHECK_NEAR (static_cast<double> (r->lengthInSamples), 40.0 * blockSize, 0.5);
+    r.reset();
+    folder.deleteRecursively();
 }
