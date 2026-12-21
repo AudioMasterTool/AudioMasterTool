@@ -112,6 +112,21 @@ namespace amt::studio
         return wav.createWriterFor (stream, options);
     }
 
+    std::unique_ptr<juce::AudioFormatWriter> createExportWavWriter (const juce::File& file, double sampleRate, int channels, int bits)
+    {
+        if (bits == 32)
+            return createWavWriter (file, sampleRate, channels, true);
+        file.getParentDirectory().createDirectory();
+        std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (file);
+        if (! static_cast<juce::FileOutputStream*> (stream.get())->openedOk())
+            return nullptr;
+        static_cast<juce::FileOutputStream*> (stream.get())->setPosition (0);
+        static_cast<juce::FileOutputStream*> (stream.get())->truncate();
+        juce::WavAudioFormat wav;
+        return wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (sampleRate)
+                                                .withNumChannels (channels).withBitsPerSample (bits == 16 ? 16 : 24));
+    }
+
     juce::String writeWav (const juce::File& file, const juce::AudioBuffer<float>& audio, double sampleRate, bool floatingPoint)
     {
         auto writer = createWavWriter (file, sampleRate, audio.getNumChannels(), floatingPoint);

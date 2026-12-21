@@ -6,6 +6,7 @@
 #include "dsp/fx/Effect.h"
 #include "instruments/Instrument.h"
 #include "media/WavRepair.h"
+#include "dsp/Resampler.h"
 
 #include <algorithm>
 #include <cmath>
@@ -788,6 +789,11 @@ namespace amt::studio
         });
 
         const float volume = clickVolume.load();
+        // Salidas del metrónomo: las elegidas si existen; si no, la 1-2
+        int firstOut = clickOutputPair.load() * 2;
+        if (firstOut >= numOutputs || outputs[firstOut] == nullptr)
+            firstOut = 0;
+        const int lastOut = std::min (firstOut + 2, numOutputs);
         int hitIndex = 0;
         for (int i = 0; i < n; ++i)
         {
@@ -806,7 +812,7 @@ namespace amt::studio
             }
 
             const float v = (*clickVoice)[static_cast<size_t> (clickVoicePos)] * volume;
-            for (int ch = 0; ch < std::min (2, numOutputs); ++ch)
+            for (int ch = firstOut; ch < lastOut; ++ch)
                 if (outputs[ch] != nullptr)
                     outputs[ch][offset + i] += v;
 
@@ -2169,14 +2175,79 @@ namespace amt::studio
         if (auto error = writePendingMidi(); error.isNotEmpty())
             return error;
         const auto file = projectFolder.getChildFile ("project.xml");
+
+        // Copia de seguridad del que había (si se escribió con este motor y no es igual): las 10 últimas
+        if (file.existsAsFile())
+        {
+            const auto backups = projectFolder.getChildFile ("Copias de seguridad");
+            if (backups.createDirectory())
+            {
+                const auto name = "project " + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S") + ".xml";
+                file.copyFileTo (backups.getChildFile (name).getNonexistentSibling());
+                auto list = backups.findChildFiles (juce::File::findFiles, false, "project *.xml");
+                std::sort (list.begin(), list.end(), [] (const juce::File& a, const juce::File& b)
+                           { return a.getFileName() > b.getFileName(); });
+                for (int i = maxProjectBackups; i < list.size(); ++i)
+                    list.getReference (i).deleteFile();
+            }
+        }
+
         juce::TemporaryFile temp (file);
         if (! createXml()->writeTo (temp.getFile()) || ! temp.overwriteTargetFileWithTemporary())
             return u ("No se pudo guardar el proyecto en ") + file.getFullPathName();
 
         dirty = false;
+        projectFolder.getChildFile ("project.autosave.xml").deleteFile();
         rememberProjectFile();
         sendChangeMessage();
         return {};
+    }
+
+    juce::String StudioEngine::autosave()
+    {
+        if (! hasProject() || ! dirty || structureLocked())
+            return {};
+        if (auto error = writePendingMidi(); error.isNotEmpty())
+            return error;
+        const auto file = projectFolder.getChildFile ("project.autosave.xml");
+        juce::TemporaryFile temp (file);
+        if (! createXml()->writeTo (temp.getFile()) || ! temp.overwriteTargetFileWithTemporary())
+            return u ("No se pudo hacer el autoguardado en ") + file.getFullPathName();
+        return {};
+    }
+
+    bool StudioEngine::hasAutosave() const
+    {
+        if (! hasProject())
+            return false;
+        const auto autosaved = projectFolder.getChildFile ("project.autosave.xml");
+        const auto saved = projectFolder.getChildFile ("project.xml");
+        return autosaved.existsAsFile() && (! saved.existsAsFile() || autosaved.getLastModificationTime() > saved.getLastModificationTime());
+    }
+
+    juce::String StudioEngine::restoreAutosave()
+    {
+        if (! hasProject())
+            return u ("No hay ningún proyecto abierto.");
+        const auto folder = projectFolder;
+        const auto file = folder.getChildFile ("project.autosave.xml");
+        auto xml = juce::XmlDocument::parse (file);
+        if (xml == nullptr || ! xml->hasTagName ("AMTPROJECT") || xml->getIntAttribute ("version", 0) > projectVersion)
+            return u ("El autoguardado no se puede leer: ") + file.getFullPathName();
+        file.copyFileTo (folder.getChildFile ("project.autosave-recuperado.xml"));    // por si acaso
+        closeProject();
+        projectFolder = folder;
+        auto error = restoreFromXml (*xml);
+        dirty = true;                       // lo recuperado aún no está en project.xml
+        rememberProjectFile();
+        sendChangeMessage();
+        return error;
+    }
+
+    void StudioEngine::discardAutosave()
+    {
+        if (hasProject())
+            projectFolder.getChildFile ("project.autosave.xml").deleteFile();
     }
 
     void StudioEngine::rememberProjectFile()
@@ -2199,8 +2270,36 @@ namespace amt::studio
     juce::String StudioEngine::openProject (const juce::File& folder)
     {
         const auto file = folder.getChildFile ("project.xml");
-        auto xml = juce::XmlDocument::parse (file);
-        if (xml == nullptr || ! xml->hasTagName ("AMTPROJECT"))
+        juce::XmlDocument document (file);
+        auto xml = document.getDocumentElement();
+        // XML cortado: JUCE a veces da lo que pudo leer sin quejarse, así que también se mira que el archivo termine
+        // donde termina el elemento (como lo escribe createXml)
+        const auto ending = file.loadFileAsString().trimEnd();
+        const bool damaged = document.getLastParseError().isNotEmpty()
+                          || ! (ending.endsWith ("</AMTPROJECT>") || ending.endsWith ("/>"));
+        juce::String notice;
+        if ((xml == nullptr || damaged || ! xml->hasTagName ("AMTPROJECT")) && file.existsAsFile())
+        {
+            // project.xml dañado (un corte de luz mientras se guardaba en otro programa, un disco con fallos):
+            // se abre la copia de seguridad más reciente que se pueda leer
+            auto list = folder.getChildFile ("Copias de seguridad").findChildFiles (juce::File::findFiles, false, "project *.xml");
+            std::sort (list.begin(), list.end(), [] (const juce::File& a, const juce::File& b) { return a.getFileName() > b.getFileName(); });
+            for (const auto& backup : list)
+            {
+                juce::XmlDocument backupDocument (backup);
+                auto candidate = backupDocument.getDocumentElement();
+                const auto backupEnding = backup.loadFileAsString().trimEnd();
+                if (candidate != nullptr && backupDocument.getLastParseError().isEmpty() && candidate->hasTagName ("AMTPROJECT")
+                    && (backupEnding.endsWith ("</AMTPROJECT>") || backupEnding.endsWith ("/>")))
+                {
+                    xml = std::move (candidate);
+                    notice = u ("project.xml estaba dañado: se ha abierto la copia de seguridad ") + backup.getFileName()
+                           + u (". Guarda el proyecto para arreglarlo.");
+                    break;
+                }
+            }
+        }
+        if (xml == nullptr || ! xml->hasTagName ("AMTPROJECT") || (damaged && notice.isEmpty()))
             return u ("No es un proyecto de AudioMasterTool: ") + folder.getFullPathName();
         if (xml->getIntAttribute ("version", 0) > projectVersion)
             return u ("El proyecto se creó con una versión más nueva del programa.");
@@ -2208,6 +2307,14 @@ namespace amt::studio
         closeProject();
         projectFolder = folder;
         auto error = restoreFromXml (*xml);
+        if (notice.isNotEmpty())
+        {
+            error = error.isNotEmpty() ? notice + "\n" + error : notice;
+            dirty = true;
+            rememberProjectFile();
+            sendChangeMessage();
+            return error;
+        }
         dirty = false;
         rememberProjectFile();
         sendChangeMessage();
@@ -2546,15 +2653,46 @@ namespace amt::studio
         juce::String error;
         std::unique_ptr<juce::AudioFormatWriter> writer;
 
-        if (options.normalize)
+        const double outRate = options.outputRate > 0.0 ? options.outputRate : sr;
+        const bool convertRate = std::abs (outRate - sr) > 0.5;
+        const int bits = options.bitDepth == 16 || options.bitDepth == 32 ? options.bitDepth : 24;
+
+        // Escritor final: 16 bits (con tramado TPDF al redondear), 24 bits o 32 bits en coma flotante
+        juce::Random ditherNoise (0x5eed);
+        std::vector<float> ditherL (static_cast<size_t> (maxChunk)), ditherR (static_cast<size_t> (maxChunk));
+        auto writeBlock = [&] (const float* l, const float* r, int n) -> bool
         {
-            // Pasada 1: la mezcla tal cual, en memoria. Pasada 2: volumen y limitador de pico real del
-            // masterizador (anticipación, detección x4 entre muestras y varias vueltas hasta la sonoridad
-            // pedida). Un limitador de muestras no basta: el pico real se le escapa, había que bajar el
-            // techo y la sonoridad no llegaba al objetivo.
+            if (bits != 16)
+            {
+                const float* data[2] = { l, r };
+                return writer->writeFromFloatArrays (data, 2, n);
+            }
+            // Tramado triangular de ±1 LSB: el redondeo a 16 bits deja ruido blanco en vez de distorsión
+            constexpr float lsb = 1.0f / 32768.0f;
+            for (int offset = 0; offset < n; offset += maxChunk)
+            {
+                const int m = std::min (maxChunk, n - offset);
+                for (int i = 0; i < m; ++i)
+                {
+                    ditherL[static_cast<size_t> (i)] = l[offset + i] + (ditherNoise.nextFloat() - ditherNoise.nextFloat()) * lsb;
+                    ditherR[static_cast<size_t> (i)] = r[offset + i] + (ditherNoise.nextFloat() - ditherNoise.nextFloat()) * lsb;
+                }
+                const float* data[2] = { ditherL.data(), ditherR.data() };
+                if (! writer->writeFromFloatArrays (data, 2, m))
+                    return false;
+            }
+            return true;
+        };
+
+        if (options.normalize || convertRate)
+        {
+            // Pasada 1: la mezcla tal cual, en memoria. Después, si hace falta, otra frecuencia de muestreo
+            // (conversor sin aliasing) y el volumen con el limitador de pico real del masterizador
+            // (anticipación, detección x4 entre muestras y varias vueltas hasta la sonoridad pedida).
+            // Un limitador de muestras no basta: el pico real se le escapa.
             constexpr double maxNormalizeSeconds = 60.0 * 60.0;
             if (static_cast<double> (total) > sr * (maxNormalizeSeconds + 20.0))
-                error = u ("Para ajustar el volumen la canción no puede pasar de una hora: expórtala sin ajustar y masterízala aparte.");
+                error = u ("Para ajustar el volumen o cambiar la frecuencia la canción no puede pasar de una hora: expórtala tal cual y conviértela aparte.");
 
             std::vector<float> mixL, mixR;
             if (error.isEmpty())
@@ -2588,9 +2726,28 @@ namespace amt::studio
             if (error.isEmpty() && mixL.empty())
                 error = u ("La mezcla está vacía.");
 
+            if (error.isEmpty() && convertRate)
+            {
+                try
+                {
+                    const dsp::Resampler resampler (sr, outRate);
+                    auto newL = resampler.process (mixL.data(), static_cast<std::int64_t> (mixL.size()));
+                    mixL = {};
+                    auto newR = resampler.process (mixR.data(), static_cast<std::int64_t> (mixR.size()));
+                    mixL = std::move (newL);
+                    mixR = std::move (newR);
+                }
+                catch (const std::bad_alloc&)
+                {
+                    error = u ("No hay memoria suficiente para cambiar la frecuencia de muestreo: expórtala tal cual y conviértela aparte.");
+                }
+                if (error.isEmpty() && keepGoing && ! keepGoing (0.5))
+                    error = u ("Exportación cancelada.");
+            }
+
             std::vector<std::vector<float>> mastered;
             dsp::mastering::Report masterReport;
-            if (error.isEmpty())
+            if (error.isEmpty() && options.normalize)
             {
                 dsp::mastering::Settings settings;     // solo volumen y limitador: la mezcla no cambia de sonido
                 settings.highPassHz = 0.0;
@@ -2599,7 +2756,7 @@ namespace amt::studio
                 settings.ceilingDbTp = std::clamp (options.ceilingDb, -6.0, 0.0);
                 const float* input[2] = { mixL.data(), mixR.data() };
                 bool cancelled = false;
-                const bool done = dsp::mastering::process (input, 2, mixL.size(), sr, settings, nullptr, mastered, &masterReport,
+                const bool done = dsp::mastering::process (input, 2, mixL.size(), outRate, settings, nullptr, mastered, &masterReport,
                                                            [&keepGoing, &cancelled] (double x)
                                                            {
                                                                if (keepGoing && ! keepGoing (0.5 + 0.5 * x))
@@ -2610,40 +2767,46 @@ namespace amt::studio
                     error = cancelled ? u ("Exportación cancelada.") : u ("No se pudo ajustar el volumen de la mezcla.");
                 else if (mastered.size() < 2 || mastered[0].size() != mixL.size())
                     error = u ("No se pudo ajustar el volumen de la mezcla.");
-            }
-            if (error.isEmpty())
-            {
-                if (masterReport.inLufs <= dsp::LoudnessMeter::silence || masterReport.inLufs < -70.0)
+                if (error.isEmpty() && (masterReport.inLufs <= dsp::LoudnessMeter::silence || masterReport.inLufs < -70.0))
                     error = u ("La mezcla está en silencio: no se puede ajustar su volumen.");
+                if (error.isEmpty())
+                {
+                    mixL = {};
+                    mixR = {};
+                    info.integratedBefore = masterReport.inLufs;
+                    info.integrated = masterReport.outLufs;
+                    info.truePeak = masterReport.outTruePeak;
+                    info.appliedGainDb = masterReport.gainDb;
+                    info.limiterMaxDb = masterReport.limiterMaxDb;
+                    for (const auto& w : masterReport.warnings)
+                        info.warnings.add (juce::String::fromUTF8 (w.c_str()));
+                }
             }
+            else if (error.isEmpty())
+            {
+                // Solo otra frecuencia: la sonoridad se mide en lo que se escribe
+                dsp::LoudnessMeter meter2;
+                meter2.prepare (outRate);
+                meter2.process (mixL.data(), mixR.data(), static_cast<int> (mixL.size()));
+                info.integrated = info.integratedBefore = meter2.integratedLufs();
+                info.truePeak = meter2.truePeakDb();
+                mastered.push_back (std::move (mixL));
+                mastered.push_back (std::move (mixR));
+            }
+
             if (error.isEmpty())
             {
-                mixL.clear();
-                mixL.shrink_to_fit();
-                mixR.clear();
-                mixR.shrink_to_fit();
-                writer = createWavWriter (wavFile, sr, 2);
+                writer = createExportWavWriter (wavFile, outRate, 2, bits);
                 if (writer == nullptr)
                     error = u ("No se puede crear el archivo: ") + wavFile.getFullPathName();
-                else
-                {
-                    const float* data[2] = { mastered[0].data(), mastered[1].data() };
-                    if (! writer->writeFromFloatArrays (data, 2, static_cast<int> (mastered[0].size())))
-                        error = u ("Error al escribir el archivo exportado (¿disco lleno?).");
-                }
-                info.integratedBefore = masterReport.inLufs;
-                info.integrated = masterReport.outLufs;
-                info.truePeak = masterReport.outTruePeak;
-                info.appliedGainDb = masterReport.gainDb;
-                info.limiterMaxDb = masterReport.limiterMaxDb;
-                for (const auto& w : masterReport.warnings)
-                    info.warnings.add (juce::String::fromUTF8 (w.c_str()));
+                else if (! writeBlock (mastered[0].data(), mastered[1].data(), static_cast<int> (mastered[0].size())))
+                    error = u ("Error al escribir el archivo exportado (¿disco lleno?).");
             }
         }
         else
         {
             // Una pasada: la mezcla tal cual
-            writer = createWavWriter (wavFile, sr, 2);
+            writer = createExportWavWriter (wavFile, sr, 2, bits);
             if (writer == nullptr)
                 error = u ("No se puede crear el archivo: ") + wavFile.getFullPathName();
             else
@@ -2653,8 +2816,7 @@ namespace amt::studio
                 error = renderPass (0, [&] (float* l, float* r, int n)
                 {
                     finalMeter.process (l, r, n);
-                    const float* data[2] = { l, r };
-                    return writer->writeFromFloatArrays (data, 2, n);
+                    return writeBlock (l, r, n);
                 });
                 info.integrated = info.integratedBefore = finalMeter.integratedLufs();
                 info.truePeak = finalMeter.truePeakDb();

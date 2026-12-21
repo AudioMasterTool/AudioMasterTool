@@ -19,7 +19,10 @@
 
 #define AppName "AudioMasterTool"
 #define AppExe "AudioMasterTool.exe"
-#define AppUrl "https://github.com/ccorderodev/AudioMasterTool"
+; La dirección del repositorio la pasa crear-instalador.ps1 (sale de AMT_UPDATE_REPOSITORY en CMakeLists.txt)
+#ifndef AppUrl
+  #define AppUrl "https://github.com/ccorderodev/AudioMasterTool"
+#endif
 
 [Setup]
 ; Identificador fijo: con él, cada versión nueva se instala encima de la anterior. No cambiarlo nunca

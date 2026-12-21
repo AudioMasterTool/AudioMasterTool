@@ -55,8 +55,28 @@ namespace amt::instruments
                         midiCopy.addEvent (juce::MidiMessage::allSoundOff (ch), 0);
                     }
                 }
+                // MIDI de bloques que el plugin no pudo procesar (se le estaba cambiando el estado): va primero,
+                // para que ningún apagado de nota se pierda
+                if (! heldMidi.isEmpty())
+                {
+                    for (const auto m : heldMidi)
+                        midiCopy.addEvent (m.data, m.numBytes, 0);
+                    heldMidi.clear();
+                }
                 midiCopy.addEvents (midi, 0, numSamples, 0);
-                plugin->processBlock (block, midiCopy);
+                {
+                    // Como el reproductor de JUCE: no procesa mientras la interfaz le cambia el estado ni si está
+                    // suspendido (sin esperar: el hilo de audio no se bloquea nunca)
+                    const juce::ScopedTryLock lock (plugin->getCallbackLock());
+                    if (! lock.isLocked() || plugin->isSuspended())
+                    {
+                        for (const auto m : midiCopy)
+                            heldMidi.addEvent (m.data, m.numBytes, 0);
+                        out.clear();
+                        return;
+                    }
+                    plugin->processBlock (block, midiCopy);
+                }
 
                 const int outputs = plugin->getTotalNumOutputChannels();
                 if (outputs <= 0)
@@ -85,7 +105,11 @@ namespace amt::instruments
             }
 
             int  currentProgram() const override      { return plugin->getCurrentProgram(); }
-            void selectProgram (int index) override   { plugin->setCurrentProgram (index); }
+            void selectProgram (int index) override
+            {
+                const juce::ScopedLock lock (plugin->getCallbackLock());
+                plugin->setCurrentProgram (index);
+            }
 
             bool hasEditor() const override { return plugin->hasEditor(); }
             juce::AudioProcessorEditor* createEditor() override { return plugin->createEditorAndMakeActive(); }
@@ -100,14 +124,22 @@ namespace amt::instruments
             void restoreState (const juce::MemoryBlock& state) override
             {
                 if (state.getSize() > 0)
+                {
+                    const juce::ScopedLock lock (plugin->getCallbackLock());
                     plugin->setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+                }
             }
 
-            void reserveMidi (int bytes) { midiCopy.ensureSize (static_cast<size_t> (bytes)); }
+            void reserveMidi (int bytes)
+            {
+                midiCopy.ensureSize (static_cast<size_t> (bytes));
+                heldMidi.ensureSize (static_cast<size_t> (bytes));
+            }
 
         private:
             std::unique_ptr<juce::AudioPluginInstance> plugin;
             juce::AudioBuffer<float> buffer;
+            juce::MidiBuffer heldMidi;          // MIDI pendiente de un bloque que no se pudo procesar (hilo de audio)
             juce::MidiBuffer midiCopy;
             std::atomic<bool> silenceRequested { false };
         };

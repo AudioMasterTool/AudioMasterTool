@@ -181,8 +181,27 @@ namespace amt::studio
 
         /** Crea un proyecto vacío en una carpeta nueva. */
         juce::String newProject (const juce::File& folder);
+        /**
+            Abre un proyecto. Si project.xml está dañado, abre la copia de seguridad más reciente que se
+            pueda leer (y lo avisa en el texto devuelto, que entonces no es un error que impida trabajar).
+        */
         juce::String openProject (const juce::File& folder);
+        /** Guarda project.xml. Antes guarda el anterior en «Copias de seguridad» (las 10 últimas). */
         juce::String saveProject();
+
+        // --- Autoguardado -----------------------------------------------------------------------
+        /**
+            Guarda los cambios sin guardar en project.autosave.xml (no toca project.xml). La interfaz lo
+            llama cada pocos minutos; no hace nada si no hay cambios, si se graba o si se exporta.
+        */
+        juce::String autosave();
+        /** Hay un autoguardado más nuevo que project.xml (el programa se cerró sin guardar). */
+        bool hasAutosave() const;
+        /** Abre el proyecto con lo del autoguardado (queda con cambios sin guardar). */
+        juce::String restoreAutosave();
+        /** Borra el autoguardado (se decidió no recuperarlo). */
+        void discardAutosave();
+        static constexpr int maxProjectBackups = 10;
         void closeProject();
 
         bool hasProject() const noexcept { return projectFolder != juce::File(); }
@@ -210,6 +229,13 @@ namespace amt::studio
         /** Tomas en WAV de 32 bits en coma flotante en vez de 24 bits. */
         void   setRecordFloat (bool f) noexcept { recordFloat.store (f); }
         bool   isRecordFloat() const noexcept   { return recordFloat.load(); }
+        /**
+            Salidas por las que suena el metrónomo: 0 = 1-2 (con la mezcla), 1 = 3-4, 2 = 5-6, 3 = 7-8 (para
+            mandarlo solo a los auriculares del batería o a un directo). Si el dispositivo no tiene esas
+            salidas, suena por la 1-2.
+        */
+        void setClickOutputPair (int pair) noexcept { clickOutputPair.store (juce::jlimit (0, 3, pair)); }
+        int  getClickOutputPair() const noexcept    { return clickOutputPair.load(); }
         /** Ley de panorama de las pistas (se guarda en el proyecto). */
         void   setPanLaw (PanLaw law) noexcept  { panLaw.store (static_cast<int> (law)); dirty = true; }
         PanLaw getPanLaw() const noexcept       { return static_cast<PanLaw> (panLaw.load()); }
@@ -425,6 +451,8 @@ namespace amt::studio
             bool normalize = false;        // ajustar el volumen a una sonoridad
             double targetLufs = -14.0;     // Spotify / YouTube -14, Apple Music -16, EBU R128 -23
             double ceilingDb = -1.0;       // techo del limitador final
+            int bitDepth = 24;             // 16 (con tramado TPDF), 24 o 32 (coma flotante)
+            double outputRate = 0.0;       // frecuencia del archivo (0: la del proyecto)
         };
 
         struct ExportReport
@@ -613,6 +641,7 @@ namespace amt::studio
         std::atomic<bool> recordFloat { true };          // tomas en coma flotante de 32 bits (no se recortan por encima de 0 dB)
         std::atomic<bool> deviceInterrupted { false };   // el dispositivo se paró (se mira al grabar)
         std::atomic<int> panLaw { static_cast<int> (PanLaw::balance) };
+        std::atomic<int> clickOutputPair { 0 };
         std::atomic<float> clickVolume { 0.7f };
         std::atomic<int> countInBars { 1 };
         std::atomic<float> masterVolume { 1.0f };
