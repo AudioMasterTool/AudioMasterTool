@@ -91,6 +91,8 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 ## Projects
 - **New** creates a folder in *Documents\AudioMasterTool\Proyectos* with the name you give it. **Open** opens an existing one.
 - Takes are saved automatically when you finish recording. Other changes are saved with **Save** (and also when you change project or close the program).
+- **Autosave**: every 2 minutes, if there are unsaved changes, they are copied aside (without touching what is saved). If the program closes without saving, when you open the project it asks whether you want to recover them.
+- **Backups**: every time you save, the previous version stays in the project's *Copias de seguridad* folder (the last 10). If the project file gets damaged, the most recent backup opens by itself.
 ## Tracks
 - Each track records an **audio input** (microphone, guitar…; mono or a stereo pair), the **virtual instrument** (as audio), the **drum machine** or **MIDI** (notes you edit in the piano roll).
 - Buttons on each track: **red dot** = arm for recording; **headphones** = monitor what comes in (with the effects); **M** = mute; **S** = solo; **FX** = open its pedalboard.
@@ -98,7 +100,7 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 ## Recording
 - Arm the tracks you want to record and press the round button (or the **R** key). It records over what is already there: the new take covers the previous one only where you recorded.
 - **Count-in**: when recording, 1 or 2 bars of metronome before it starts (even if the metronome is off). There is no count-in when playing.
-- The **metronome** is heard when playing and recording, but it never goes into the takes or the export. Use headphones so it does not leak into the microphone.
+- The **metronome** is heard when playing and recording, but it never goes into the takes or the export. Use headphones so it does not leak into the microphone. In **Latency → Metronome outputs** you can send it only to outputs 3-4 (or 5-6, 7-8) of the interface, for example to the drummer's headphones, without it coming out of the speakers.
 - **It always records dry** (without effects): you can change the effects afterwards as many times as you like.
 - When you **record over** a take, the new one comes in and out with a short crossfade (10 ms), without clicks. Starting, stopping, jumping to another point and the loop going round also get a very short fade.
 - If the disk cannot keep up, the lost piece is left silent but the take does not slip out of place.
@@ -163,6 +165,7 @@ Double-click a MIDI take (or right-click → *Edit notes*). On the left, the key
 - While playing, the display shows the **loudness** in LUFS (over the last 3 seconds and the average since you pressed play) and the peak. Music platforms turn down songs louder than about -14 LUFS.
 ## Export
 - Mixes everything down to 24-bit **WAV**, **FLAC** or 320 kbps **MP3** in *Documents\AudioMasterTool\Exportaciones*.
+- **Bit depth and sample rate**: the WAV can be **16-bit** (CD; with dither, so rounding does not dirty the sound), **24-bit** or **32-bit float** (to keep working in another program without losing anything). The **sample rate** can be the project's or 44.1, 48 or 96 kHz (converted with a studio-quality filter, without aliasing).
 - **Separate tracks (stems)**: every track that plays (not muted ones) to its own 32-bit WAV, in a new folder in *Exportaciones*. They all start at 0 and have the same length, so they line up in any other program. *Without the master* they keep their pedals, volume and pan; *with the master*, they also go through the master pedalboard and volume. Solos are ignored.
 - In the export menu, **File volume**: *As it is*, or adjusted to **-14 LUFS** (Spotify, YouTube), **-16 LUFS** (Apple Music, podcasts) or **-23 LUFS** (TV and radio). The program measures the mix, adjusts the volume and limits the peaks to -1 dB; when it finishes it tells you the loudness it reached.
 ## Keys

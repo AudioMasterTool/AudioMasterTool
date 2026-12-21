@@ -76,7 +76,6 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - Todo el audio de un proyecto está en memoria (cada minuto estéreo ocupa unos 23 MB): proyectos con muchas pistas largas necesitan mucha RAM.
 - Una toma de una grabación cortada se recupera con lo grabado hasta un segundo antes del cierre.
 - Un solo tempo y un solo compás por proyecto (sin cambios a mitad de canción).
-- El **metrónomo** sale por las mismas salidas que la mezcla; no hay salida de clic aparte para directos.
 - Deshacer cubre las tomas y pistas, no los mandos ni los pedales.
 - Los fundidos automáticos (10 ms al grabar encima, 5 ms al arrancar, parar o saltar) tienen una duración fija.
 - La medida automática de latencia necesita una entrada que reciba la señal (cable o micrófono) y ajusta las pistas de
