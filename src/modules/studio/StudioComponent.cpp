@@ -1298,7 +1298,7 @@ namespace amt::modules
         ui::setPrimary (playButton);
         addTrackButton.setTooltip (u ("Añadir una pista"));
         addTrackButton.onClick = [this] { addTrack(); };
-        latencyButton.setTooltip (u ("Ajuste fino de la sincronía de lo que grabas con lo que suena"));
+        latencyButton.setTooltip (u ("Latencia de grabación (medirla o ajustarla a mano) y formato de las tomas"));
         latencyButton.onClick = [this] { showLatencyMenu(); };
         studio.setLatencyOffsetMs (settings.getDoubleValue ("studio.latencyOffsetMs", 0.0));
         undoButton.setTooltip (u ("Deshacer (Ctrl+Z)"));
@@ -2267,15 +2267,101 @@ namespace amt::modules
                                (offsets[i] > 0 ? u ("Adelantar ") : u ("Retrasar ")) + juce::String (std::abs (offsets[i]), 0) + " ms";
             m.addItem (i + 1, label, true, std::abs (current - offsets[i]) < 0.01);
         }
+        if (std::none_of (std::begin (offsets), std::end (offsets), [current] (double o) { return std::abs (current - o) < 0.01; }))
+            m.addItem (99, (current > 0 ? u ("Adelantar ") : u ("Retrasar ")) + juce::String (std::abs (current), 1) + u (" ms (medido)"), true, true);
+        m.addSeparator();
+        m.addItem (100, u ("Medir la latencia automáticamente…"), sr > 0.0);
+        m.addSeparator();
+        m.addSectionHeader (u ("Formato de las tomas nuevas"));
+        m.addItem (101, u ("WAV 24 bits"), true, ! studio.isRecordFloat());
+        m.addItem (102, u ("WAV 32 bits coma flotante (nunca recorta en el archivo)"), true, studio.isRecordFloat());
 
         std::weak_ptr<bool> weak = alive;
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&latencyButton), [this, weak, offsets] (int r)
         {
-            if (weak.lock() == nullptr || r <= 0)
+            if (weak.lock() == nullptr || r <= 0 || r == 99)
                 return;
+            if (r == 100)
+            {
+                measureLatency();
+                return;
+            }
+            if (r == 101 || r == 102)
+            {
+                studio.setRecordFloat (r == 102);
+                studio.markDirty();
+                return;
+            }
             studio.setLatencyOffsetMs (offsets[r - 1]);
             settings.setValue ("studio.latencyOffsetMs", offsets[r - 1]);
         });
+    }
+
+    void StudioComponent::measureLatency()
+    {
+        std::weak_ptr<bool> weak = alive;
+        juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::InfoIcon, u ("Medir la latencia"),
+            u ("Conecta con un cable una salida de tu interfaz a una entrada (lo más fiable) o pon el micrófono delante "
+               "del altavoz. Baja antes el volumen de los auriculares: sonarán tres ráfagas cortas de ruido.\n\n"
+               "La medida tarda unos dos segundos."),
+            u ("Medir"), u ("Cancelar"), this,
+            juce::ModalCallbackFunction::create ([this, weak] (int ok)
+            {
+                if (weak.lock() == nullptr || ok == 0)
+                    return;
+                const double sr = sampleRate();
+                if (sr <= 0.0)
+                    return;
+                if (studio.isPlaying())
+                    studio.stop();
+                auto& probe = engine.getLatencyProbe();
+                probe.start (sr);
+                latencyButton.setEnabled (false);
+
+                // Se espera a que termine sin bloquear la interfaz (como mucho 5 s)
+                latencyPollTicks = 0;
+                latencyPoll = std::make_unique<PollTimer>();
+                latencyPoll->tick = [this, weak, sr]
+                {
+                    auto& p = engine.getLatencyProbe();
+                    if (! p.isFinished() && ++latencyPollTicks < 50)
+                        return;
+                    latencyPoll->stopTimer();
+                    juce::MessageManager::callAsync ([this, weak] { if (weak.lock() != nullptr) latencyPoll.reset(); });
+                    latencyButton.setEnabled (true);
+                    if (! p.isFinished())
+                    {
+                        p.cancel();
+                        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, u ("Medir la latencia"),
+                                                                u ("El dispositivo de audio no ha respondido. Comprueba que está funcionando en Ajustes."));
+                        return;
+                    }
+                    const auto result = p.analyse();
+                    if (! result.ok)
+                    {
+                        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, u ("Medir la latencia"),
+                                                                u (result.problem));
+                        return;
+                    }
+                    const double measuredMs = static_cast<double> (result.latencySamples) * 1000.0 / sr;
+                    const double reportedMs = studio.getReportedLatency() * 1000.0 / sr;
+                    const double offset = std::round ((measuredMs - reportedMs) * 10.0) / 10.0;
+                    const auto text = u ("Ida y vuelta medida: ") + juce::String (measuredMs, 1) + u (" ms (en la entrada ")
+                                    + juce::String (result.channel + 1) + u (").\nEl dispositivo dice: ") + juce::String (reportedMs, 1)
+                                    + u (" ms.\n\nAjuste que se aplicará a las tomas de micrófono y guitarra: ")
+                                    + juce::String (offset, 1) + " ms.";
+                    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::InfoIcon, u ("Medir la latencia"), text,
+                        u ("Aplicar"), u ("Cancelar"), this,
+                        juce::ModalCallbackFunction::create ([this, weak, offset] (int apply)
+                        {
+                            if (weak.lock() == nullptr || apply == 0)
+                                return;
+                            studio.setLatencyOffsetMs (offset);
+                            settings.setValue ("studio.latencyOffsetMs", offset);
+                        }));
+                };
+                latencyPoll->startTimer (100);
+            }));
     }
 
     void StudioComponent::addTrack()

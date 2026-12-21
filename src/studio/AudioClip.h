@@ -54,8 +54,10 @@ namespace amt::studio
     void computePeaks (ClipData& clip);
 
     /** Escribe un WAV de 24 bits. Devuelve un mensaje de error o vacío. */
-    juce::String writeWav (const juce::File& file, const juce::AudioBuffer<float>& audio, double sampleRate);
+    juce::String writeWav (const juce::File& file, const juce::AudioBuffer<float>& audio, double sampleRate, bool floatingPoint = false);
 
     /** Crea un escritor WAV de 24 bits (nullptr si falla). */
-    std::unique_ptr<juce::AudioFormatWriter> createWavWriter (const juce::File& file, double sampleRate, int channels);
+    /** WAV de 24 bits o, con 'floatingPoint', de 32 bits en coma flotante (no recorta nunca en el archivo). */
+    std::unique_ptr<juce::AudioFormatWriter> createWavWriter (const juce::File& file, double sampleRate, int channels,
+                                                              bool floatingPoint = false);
 }

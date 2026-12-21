@@ -404,6 +404,223 @@
       ]
     },
     {
+      "id": "peq",
+      "name": "EQ paramétrico",
+      "category": "Filtro",
+      "colour": "ff3d5a66",
+      "help": "EQ paramétrico: el ecualizador de estudio. Corta graves y agudos que sobran, ajusta estantes y tres campanas con su frecuencia, ganancia y anchura (Q). Pulsa «Curva» para verlo y moverlo sobre el espectro de lo que suena.",
+      "params": [
+        {
+          "id": "hpSlope",
+          "name": "Paso altos",
+          "min": 0.0,
+          "max": 3.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Apagado",
+            "12 dB/oct",
+            "24 dB/oct",
+            "48 dB/oct"
+          ],
+          "help": "Paso altos: quita lo que está por debajo de su frecuencia. 12, 24 o 48 dB por octava (más = corte más brusco). Apagado por defecto."
+        },
+        {
+          "id": "hpFreq",
+          "name": "Frec. P. altos",
+          "min": 20.0,
+          "max": 1000.0,
+          "default": 80.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Frec. P. altos: desde dónde corta el paso altos. Voces: 80-120 Hz; guitarras: 80-100 Hz."
+        },
+        {
+          "id": "lowFreq",
+          "name": "Frec. graves",
+          "min": 20.0,
+          "max": 1000.0,
+          "default": 100.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Frec. graves: dónde empieza el estante de graves."
+        },
+        {
+          "id": "lowGain",
+          "name": "Graves",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Graves: sube o baja todo lo que está por debajo de su frecuencia."
+        },
+        {
+          "id": "b1Freq",
+          "name": "Frec. 1",
+          "min": 20.0,
+          "max": 20000.0,
+          "default": 250.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Frec. 1: centro de la primera campana."
+        },
+        {
+          "id": "b1Gain",
+          "name": "Banda 1",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Banda 1: cuánto sube o baja la primera campana."
+        },
+        {
+          "id": "b1Q",
+          "name": "Q 1",
+          "min": 0.1,
+          "max": 10.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [],
+          "help": "Q 1: anchura de la primera campana. Baja = ancha y suave; alta = estrecha (para quitar una resonancia)."
+        },
+        {
+          "id": "b2Freq",
+          "name": "Frec. 2",
+          "min": 20.0,
+          "max": 20000.0,
+          "default": 1000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Frec. 2: centro de la segunda campana."
+        },
+        {
+          "id": "b2Gain",
+          "name": "Banda 2",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Banda 2: cuánto sube o baja la segunda campana."
+        },
+        {
+          "id": "b2Q",
+          "name": "Q 2",
+          "min": 0.1,
+          "max": 10.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [],
+          "help": "Q 2: anchura de la segunda campana."
+        },
+        {
+          "id": "b3Freq",
+          "name": "Frec. 3",
+          "min": 20.0,
+          "max": 20000.0,
+          "default": 4000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Frec. 3: centro de la tercera campana."
+        },
+        {
+          "id": "b3Gain",
+          "name": "Banda 3",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Banda 3: cuánto sube o baja la tercera campana."
+        },
+        {
+          "id": "b3Q",
+          "name": "Q 3",
+          "min": 0.1,
+          "max": 10.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [],
+          "help": "Q 3: anchura de la tercera campana."
+        },
+        {
+          "id": "highFreq",
+          "name": "Frec. agudos",
+          "min": 1000.0,
+          "max": 20000.0,
+          "default": 10000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Frec. agudos: dónde empieza el estante de agudos."
+        },
+        {
+          "id": "highGain",
+          "name": "Agudos",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Agudos: brillo y aire por encima de su frecuencia."
+        },
+        {
+          "id": "lpSlope",
+          "name": "Paso bajos",
+          "min": 0.0,
+          "max": 3.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Apagado",
+            "12 dB/oct",
+            "24 dB/oct",
+            "48 dB/oct"
+          ],
+          "help": "Paso bajos: quita lo que está por encima de su frecuencia (siseo, agudos ásperos). Apagado por defecto."
+        },
+        {
+          "id": "lpFreq",
+          "name": "Frec. P. bajos",
+          "min": 1000.0,
+          "max": 20000.0,
+          "default": 18000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Frec. P. bajos: desde dónde corta el paso bajos."
+        },
+        {
+          "id": "output",
+          "name": "Salida",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Salida: volumen después de ecualizar."
+        }
+      ]
+    },
+    {
       "id": "wah",
       "name": "Wah",
       "category": "Filtro",

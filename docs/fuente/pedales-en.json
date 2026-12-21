@@ -404,6 +404,223 @@
       ]
     },
     {
+      "id": "peq",
+      "name": "Parametric EQ",
+      "category": "Filter",
+      "colour": "ff3d5a66",
+      "help": "Parametric EQ: the studio equalizer. Cut lows and highs you don't need, adjust shelves and three bells with their frequency, gain and width (Q). Press «Curve» to see it and move it over the spectrum of what is playing.",
+      "params": [
+        {
+          "id": "hpSlope",
+          "name": "High-pass",
+          "min": 0.0,
+          "max": 3.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Off",
+            "12 dB/oct",
+            "24 dB/oct",
+            "48 dB/oct"
+          ],
+          "help": "High-pass: removes what is below its frequency. 12, 24 or 48 dB per octave (more = steeper cut). Off by default."
+        },
+        {
+          "id": "hpFreq",
+          "name": "HP freq.",
+          "min": 20.0,
+          "max": 1000.0,
+          "default": 80.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "HP freq.: where the high-pass starts cutting. Vocals: 80-120 Hz; guitars: 80-100 Hz."
+        },
+        {
+          "id": "lowFreq",
+          "name": "Low freq.",
+          "min": 20.0,
+          "max": 1000.0,
+          "default": 100.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Low freq.: where the low shelf starts."
+        },
+        {
+          "id": "lowGain",
+          "name": "Low",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Low: raises or lowers everything below its frequency."
+        },
+        {
+          "id": "b1Freq",
+          "name": "Freq. 1",
+          "min": 20.0,
+          "max": 20000.0,
+          "default": 250.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Freq. 1: centre of the first bell."
+        },
+        {
+          "id": "b1Gain",
+          "name": "Band 1",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Band 1: how much the first bell raises or lowers."
+        },
+        {
+          "id": "b1Q",
+          "name": "Q 1",
+          "min": 0.1,
+          "max": 10.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [],
+          "help": "Q 1: width of the first bell. Low = wide and gentle; high = narrow (to remove a resonance)."
+        },
+        {
+          "id": "b2Freq",
+          "name": "Freq. 2",
+          "min": 20.0,
+          "max": 20000.0,
+          "default": 1000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Freq. 2: centre of the second bell."
+        },
+        {
+          "id": "b2Gain",
+          "name": "Band 2",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Band 2: how much the second bell raises or lowers."
+        },
+        {
+          "id": "b2Q",
+          "name": "Q 2",
+          "min": 0.1,
+          "max": 10.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [],
+          "help": "Q 2: width of the second bell."
+        },
+        {
+          "id": "b3Freq",
+          "name": "Freq. 3",
+          "min": 20.0,
+          "max": 20000.0,
+          "default": 4000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Freq. 3: centre of the third bell."
+        },
+        {
+          "id": "b3Gain",
+          "name": "Band 3",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Band 3: how much the third bell raises or lowers."
+        },
+        {
+          "id": "b3Q",
+          "name": "Q 3",
+          "min": 0.1,
+          "max": 10.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [],
+          "help": "Q 3: width of the third bell."
+        },
+        {
+          "id": "highFreq",
+          "name": "High freq.",
+          "min": 1000.0,
+          "max": 20000.0,
+          "default": 10000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "High freq.: where the high shelf starts."
+        },
+        {
+          "id": "highGain",
+          "name": "High",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "High: brightness and air above its frequency."
+        },
+        {
+          "id": "lpSlope",
+          "name": "Low-pass",
+          "min": 0.0,
+          "max": 3.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Off",
+            "12 dB/oct",
+            "24 dB/oct",
+            "48 dB/oct"
+          ],
+          "help": "Low-pass: removes what is above its frequency (hiss, harsh highs). Off by default."
+        },
+        {
+          "id": "lpFreq",
+          "name": "LP freq.",
+          "min": 1000.0,
+          "max": 20000.0,
+          "default": 18000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "LP freq.: where the low-pass starts cutting."
+        },
+        {
+          "id": "output",
+          "name": "Output",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Output: volume after equalizing."
+        }
+      ]
+    },
+    {
       "id": "wah",
       "name": "Wah",
       "category": "Filter",

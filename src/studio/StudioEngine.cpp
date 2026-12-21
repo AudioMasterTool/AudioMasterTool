@@ -1064,7 +1064,7 @@ namespace amt::studio
         if (nameSuffix.isNotEmpty() && base.endsWith (nameSuffix))
             base = base.dropLastCharacters (nameSuffix.length());
         const auto file = uniqueAudioFile (base + nameSuffix);
-        if (auto error = writeWav (file, audio, sr); error.isNotEmpty())
+        if (auto error = writeWav (file, audio, sr, recordFloat.load()); error.isNotEmpty())
             return error;
 
         auto clip = std::make_shared<ClipData>();
@@ -1344,7 +1344,7 @@ namespace amt::studio
         reversed.reverse (0, reversed.getNumSamples());
         const double sr = old->second->sampleRate > 0.0 ? old->second->sampleRate : clipsSampleRate;
         const auto file = uniqueAudioFile (old->second->file.getFileNameWithoutExtension() + u ("-al-reves"));
-        if (auto error = writeWav (file, reversed, sr); error.isNotEmpty())
+        if (auto error = writeWav (file, reversed, sr, recordFloat.load()); error.isNotEmpty())
             return error;
         auto clip = std::make_shared<ClipData>();
         clip->id = nextClipId();
@@ -1455,7 +1455,7 @@ namespace amt::studio
             return u ("El dispositivo ha cambiado de frecuencia: espera a que se recargue el proyecto.");
 
         const auto file = uniqueAudioFile (trackName);
-        if (auto error = writeWav (file, audio, sr); error.isNotEmpty())
+        if (auto error = writeWav (file, audio, sr, recordFloat.load()); error.isNotEmpty())
             return error;
 
         auto clip = std::make_shared<ClipData>();
@@ -1522,7 +1522,7 @@ namespace amt::studio
 
         // Copia dentro del proyecto para que sea autónomo
         const auto dest = uniqueAudioFile (file.getFileNameWithoutExtension());
-        error = writeWav (dest, clip->audio, sr);
+        error = writeWav (dest, clip->audio, sr, recordFloat.load());
         if (error.isNotEmpty())
             return error;
 
@@ -1608,7 +1608,7 @@ namespace amt::studio
                               : t.source == TrackSource::instrument ? outputLatency.load()
                                                                     : inputLatency.load() + outputLatency.load() + offset;
 
-                auto writer = createWavWriter (take->file, sr, take->channels);
+                auto writer = createWavWriter (take->file, sr, take->channels, recordFloat.load());
                 if (writer == nullptr)
                     return u ("No se puede crear el archivo de la toma en ") + audioFolder().getFullPathName();
 
@@ -1745,7 +1745,7 @@ namespace amt::studio
             if (placed.skipSamples > 0)
             {
                 // Se reescribe sin la parte descartada para que el archivo coincida con la toma.
-                const auto rewrite = writeWav (take->file, clip->audio, sr);
+                const auto rewrite = writeWav (take->file, clip->audio, sr, recordFloat.load());
                 if (rewrite.isNotEmpty())
                     warnings.add (rewrite);
             }
@@ -1869,6 +1869,7 @@ namespace amt::studio
         xml->setAttribute ("tempo", tempo.load());
         xml->setAttribute ("beatsPerBar", beatsPerBar.load());
         xml->setAttribute ("click", clickEnabled.load());
+        xml->setAttribute ("recordFloat", recordFloat.load());
         xml->setAttribute ("clickVolume", static_cast<double> (clickVolume.load()));
         xml->setAttribute ("countIn", countInBars.load());
         xml->setAttribute ("master", static_cast<double> (masterVolume.load()));
@@ -2021,6 +2022,7 @@ namespace amt::studio
         tempo.store (juce::jlimit (30.0, 300.0, xml.getDoubleAttribute ("tempo", 100.0)));
         beatsPerBar.store (juce::jlimit (1, 12, xml.getIntAttribute ("beatsPerBar", 4)));
         clickEnabled.store (xml.getBoolAttribute ("click", true));
+        recordFloat.store (xml.getBoolAttribute ("recordFloat", false));
         clickVolume.store (juce::jlimit (0.0f, 1.0f, static_cast<float> (xml.getDoubleAttribute ("clickVolume", 0.7))));
         countInBars.store (juce::jlimit (0, 4, xml.getIntAttribute ("countIn", 1)));
         masterVolume.store (juce::jlimit (0.0f, 1.5f, static_cast<float> (xml.getDoubleAttribute ("master", 1.0))));

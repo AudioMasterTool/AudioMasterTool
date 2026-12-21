@@ -104,6 +104,8 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - If the disk cannot keep up, the lost piece is left silent but the take does not slip out of place.
 ## Latency
 - The sound card's delay is compensated automatically. If a take ends up early or late against the rest, adjust it in **Latency**.
+- **Latency → Measure the latency automatically** works it out for you: connect an output to an input with a cable (or put the microphone in front of the speaker) and three short bursts play; the studio measures how long they take to come back and suggests the adjustment.
+- In the same menu you choose the format of new takes: **WAV 24-bit** or **WAV 32-bit float**, which never clips in the file (it takes a third more space).
 - Some effects need a little time to work (auto-tune, the harmonizer and some plugins). When playing back what you recorded, the studio compensates by itself and everything sounds in place. When monitoring live while recording you notice that small delay (about 30-40 ms with auto-tune); if it bothers you, remove the pedal while recording and put it back afterwards.
 ## Takes
 - Drag them to move them (they snap to the beat; with **Shift** they move freely). **Delete** removes the selected one.
@@ -178,6 +180,7 @@ Each studio track has its pedalboard: a row of pedals the sound goes through, fr
 - **Overdrive, Distortion and Fuzz**: saturation from less to more. Drive or gain, tone and level.
 - **Amplifier**: simulates a guitar amp with its cabinet (bass, mids, treble and master).
 - **Equalizer**: bass, mids (with their frequency), treble and output.
+- **Parametric EQ**: the studio equalizer. High-pass and low-pass (12, 24 or 48 dB/oct), low and high shelves and three bells with frequency, gain and Q. Its response is that of an analog equalizer in the highs too. **Curve** opens a window with the curve over the spectrum of what is playing: drag the points, the wheel changes the Q and double-click sets the band back to zero.
 - **Wah**: automatic (follows how hard you play) or manual (pedal position).
 - **Chorus, Flanger and Phaser**: modulation effects that add width and movement.
 - **Tremolo**: raises and lowers the volume rhythmically.

@@ -7,6 +7,7 @@
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Drawing.h"
 #include "ui/EffectHelp.h"
+#include "ui/EqCurveView.h"
 #include "ui/Help.h"
 
 #include <algorithm>
@@ -69,6 +70,36 @@ namespace amt::modules
             setUsingNativeTitleBar (true);
             setContentOwned (editor, true);
             setResizable (editor->isResizable(), false);
+            centreWithSize (getWidth(), getHeight());
+            setVisible (true);
+        }
+
+        void closeButtonPressed() override
+        {
+            if (onClose)
+                onClose();
+        }
+
+    private:
+        std::function<void()> onClose;
+    };
+
+    // =====================================================================================
+    /** Ventana con la curva y el espectro del EQ paramétrico. */
+    class CurveWindow final : public juce::DocumentWindow
+    {
+    public:
+        CurveWindow (dsp::fx::ParametricEq& eq, const juce::String& name, std::function<void (int)> onParam, std::function<void()> onCloseRequest)
+            : juce::DocumentWindow (name, ui::Colours::background, juce::DocumentWindow::closeButton | juce::DocumentWindow::minimiseButton),
+              onClose (std::move (onCloseRequest))
+        {
+            setUsingNativeTitleBar (true);
+            auto* view = new ui::EqCurveView (eq);
+            view->onParamChanged = std::move (onParam);
+            view->setSize (760, 360);
+            setContentOwned (view, true);
+            setResizable (true, true);
+            setResizeLimits (480, 240, 1800, 900);
             centreWithSize (getWidth(), getHeight());
             setVisible (true);
         }
@@ -170,6 +201,15 @@ namespace amt::modules
                         column = 92;   // los desplegables necesitan más sitio que una rueda
                     controls.push_back (std::move (control));
                 }
+
+                // EQ paramétrico: ventana con la curva y el espectro
+                if (auto* peq = dynamic_cast<dsp::fx::ParametricEq*> (&effect))
+                {
+                    curveButton.setTooltip (u ("Abre la curva del ecualizador con el espectro de lo que suena"));
+                    curveButton.onClick = [this, peq] { openCurve (*peq); };
+                    curveButton.setWantsKeyboardFocus (false);
+                    addAndMakeVisible (curveButton);
+                }
             }
             else
             {
@@ -196,6 +236,7 @@ namespace amt::modules
         ~Pedal() override
         {
             window.reset();   // el editor se destruye antes que el plugin
+            curveWindow.reset();
         }
 
         int preferredWidth() const
@@ -252,6 +293,8 @@ namespace amt::modules
             leftButton.setBounds (sw.getX() - 34, sw.getCentreY() - 12, 26, 24);
             rightButton.setBounds (sw.getRight() + 8, sw.getCentreY() - 12, 26, 24);
             removeButton.setBounds (getWidth() - 34, 8, 24, 22);
+            if (curveButton.isVisible())
+                curveButton.setBounds (getWidth() - 34 - 84, 7, 80, 24);
 
             if (controls.empty())
             {
@@ -297,7 +340,7 @@ namespace amt::modules
             rightButton.setEnabled (i < count - 1);
         }
 
-        void closeEditor() { window.reset(); }
+        void closeEditor() { window.reset(); curveWindow.reset(); }
 
     private:
         int column = knobColumn;
@@ -348,6 +391,40 @@ namespace amt::modules
             owner.chainChanged();   // el usuario puede cambiar el estado desde el editor
         }
 
+        void openCurve (dsp::fx::ParametricEq& eq)
+        {
+            if (curveWindow != nullptr)
+            {
+                curveWindow->toFront (true);
+                return;
+            }
+            curveWindow = std::make_unique<CurveWindow> (eq, slot.getName(),
+                [safe = juce::Component::SafePointer<Pedal> (this)] (int param)
+                {
+                    // La curva cambió un parámetro: se refleja en su mando del pedal
+                    if (safe == nullptr || ! juce::isPositiveAndBelow (param, static_cast<int> (safe->controls.size())))
+                        return;
+                    auto& c = *safe->controls[static_cast<size_t> (param)];
+                    auto* builtin = dynamic_cast<fx::BuiltinSlot*> (&safe->slot);
+                    if (builtin == nullptr)
+                        return;
+                    const float v = builtin->getEffect().getParam (param);
+                    if (c.knob != nullptr)
+                        c.knob->setValue (v, juce::dontSendNotification);
+                    else if (c.choice != nullptr)
+                        c.choice->setSelectedId (static_cast<int> (std::lround (v)) + 1, juce::dontSendNotification);
+                    safe->owner.chainChanged();
+                },
+                [safe = juce::Component::SafePointer<Pedal> (this)]
+                {
+                    juce::MessageManager::callAsync ([safe]
+                    {
+                        if (safe != nullptr)
+                            safe->curveWindow.reset();
+                    });
+                });
+        }
+
         PedalboardComponent& owner;
         fx::ChainSlot& slot;
         int index;
@@ -357,7 +434,9 @@ namespace amt::modules
         ui::IconTextButton leftButton { {}, ui::Icon::chevronLeft };
         ui::IconTextButton rightButton { {}, ui::Icon::chevronRight };
         ui::IconTextButton removeButton { {}, ui::Icon::remove };
+        ui::IconTextButton curveButton { "Curva", ui::Icon::sliders };
         std::unique_ptr<PluginWindow> window;
+        std::unique_ptr<CurveWindow> curveWindow;
     };
 
     // =====================================================================================
