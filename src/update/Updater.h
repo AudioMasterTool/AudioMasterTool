@@ -17,6 +17,11 @@ namespace amt::update
         o se lee de un archivo SHA256SUMS.txt publicado junto al paquete. Sin huella
         no se instala nada.
 
+        Si el programa se compiló con una clave pública (packaging/clave-actualizaciones.pub),
+        además exige la firma del paquete (<paquete>.sig, ver update/Signature.h): sin ella, o
+        si no es de esa clave, no se instala. La huella de GitHub solo prueba que el archivo llegó
+        entero; la firma prueba que lo publicó quien tiene la clave privada.
+
         La instalación descarga y comprueba el paquete, lo extrae en
         %APPDATA%\AudioMasterTool\Actualizaciones y, al cerrar el programa,
         un script de PowerShell copia los archivos nuevos sobre la carpeta del
@@ -31,6 +36,7 @@ namespace amt::update
         juce::String tag, name, notes, pageUrl;
         juce::String assetName, assetUrl, sha256;
         juce::String checksumsUrl;     // SHA256SUMS.txt si no hay digest
+        juce::String signatureUrl;     // <paquete>.sig (firma Ed25519)
         juce::int64 assetSize = 0;
     };
 
@@ -45,6 +51,15 @@ namespace amt::update
     /** Repositorio y nombre del paquete (fijados al compilar). */
     juce::String repository();
     juce::String packageName();
+    /** Clave pública de las firmas (hexadecimal; vacía si el programa no exige firma). */
+    juce::String updatePublicKey();
+
+    /**
+        Comprueba la firma (texto hexadecimal del .sig) de un paquete con esa huella SHA-256.
+        Devuelve un error o vacío.
+    */
+    juce::String checkPackageSignature (const juce::String& publicKeyHex, const juce::String& packageName,
+                                        const juce::String& sha256Hex, const juce::String& signatureText);
     Version currentVersion();
 
     /** Interpreta la respuesta de /releases/latest (separado para poder probarlo). */

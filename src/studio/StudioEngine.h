@@ -210,6 +210,9 @@ namespace amt::studio
         /** Tomas en WAV de 32 bits en coma flotante en vez de 24 bits. */
         void   setRecordFloat (bool f) noexcept { recordFloat.store (f); }
         bool   isRecordFloat() const noexcept   { return recordFloat.load(); }
+        /** Ley de panorama de las pistas (se guarda en el proyecto). */
+        void   setPanLaw (PanLaw law) noexcept  { panLaw.store (static_cast<int> (law)); dirty = true; }
+        PanLaw getPanLaw() const noexcept       { return static_cast<PanLaw> (panLaw.load()); }
         void   setClickEnabled (bool e) noexcept { clickEnabled.store (e); }
         bool   isClickEnabled() const noexcept   { return clickEnabled.load(); }
         void   setClickVolume (float v) noexcept { clickVolume.store (juce::jlimit (0.0f, 1.0f, v)); }
@@ -448,6 +451,17 @@ namespace amt::studio
             return exportMix (wavFile, keepGoing, ExportOptions(), nullptr);
         }
 
+        /**
+            Exporta cada pista que suena (no silenciada y con tomas) a su propio WAV de 32 bits en coma
+            flotante dentro de 'folder': «01 - Nombre.wav»... Todas empiezan en el 0 del proyecto y
+            duran lo mismo, así se colocan alineadas en cualquier programa. Cada pista va con sus
+            pedales, volumen y panorama; con 'throughMaster' también pasa por la cadena del máster y el
+            volumen general (si no, quedan para mezclarlas o masterizarlas fuera). Los solos se ignoran.
+            Bloquea (hilo de trabajo). 'files' recibe los archivos escritos.
+        */
+        juce::String exportStems (const juce::File& folder, const std::function<bool (double progress)>& keepGoing,
+                                  bool throughMaster, juce::Array<juce::File>* files = nullptr);
+
         juce::AudioFormatManager& getFormatManager() noexcept { return formats; }
 
     private:
@@ -517,7 +531,7 @@ namespace amt::studio
         void processChunk (const Arrangement* arrangement, RecordSession* session,
                            const float* const* inputs, int numInputs, int inputOffset, const LiveSources& live,
                            float* left, float* right, int n, std::int64_t pos, bool isPlaying,
-                           bool forExport, int& used) noexcept;
+                           bool forExport, int& used, int onlyTrack = -1) noexcept;
         void readSegments (const RtTrack& t, float* left, float* right, int destOffset, std::int64_t readPos, int n) noexcept;
         /** Lee las tomas de una pista con fundidos donde la lectura arranca, se para o salta. */
         void readTrackDeclicked (const RtTrack& t, float* left, float* right, int n, std::int64_t pos, bool reading) noexcept;
@@ -598,6 +612,7 @@ namespace amt::studio
         std::atomic<bool> clickEnabled { true };
         std::atomic<bool> recordFloat { true };          // tomas en coma flotante de 32 bits (no se recortan por encima de 0 dB)
         std::atomic<bool> deviceInterrupted { false };   // el dispositivo se paró (se mira al grabar)
+        std::atomic<int> panLaw { static_cast<int> (PanLaw::balance) };
         std::atomic<float> clickVolume { 0.7f };
         std::atomic<int> countInBars { 1 };
         std::atomic<float> masterVolume { 1.0f };

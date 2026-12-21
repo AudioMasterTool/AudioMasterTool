@@ -397,4 +397,23 @@ namespace amt::studio
         }
         clips = std::move (result);
     }
+
+    std::pair<float, float> panGains (PanLaw law, float volume, float pan) noexcept
+    {
+        pan = std::isfinite (pan) ? std::clamp (pan, -1.0f, 1.0f) : 0.0f;
+        switch (law)
+        {
+            case PanLaw::constantPower:
+            case PanLaw::constantPowerCentre:
+            {
+                // cos/sin: L² + R² constante. Sin compensar, -3 dB en el centro; compensada, 0 dB en el centro.
+                const double angle = (static_cast<double> (pan) + 1.0) * 0.25 * 3.14159265358979323846;
+                const double scale = law == PanLaw::constantPowerCentre ? 1.4142135623730951 : 1.0;
+                return { static_cast<float> (volume * scale * std::cos (angle)), static_cast<float> (volume * scale * std::sin (angle)) };
+            }
+            case PanLaw::balance:
+            default:
+                return { volume * (pan <= 0.0f ? 1.0f : 1.0f - pan), volume * (pan >= 0.0f ? 1.0f : 1.0f + pan) };
+        }
+    }
 }

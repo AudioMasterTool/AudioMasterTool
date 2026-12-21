@@ -278,14 +278,17 @@ namespace amt::studio
     void StudioEngine::processChunk (const Arrangement* arr, RecordSession* session,
                                      const float* const* inputs, int numInputs, int inputOffset, const LiveSources& live,
                                      float* mixLeft, float* mixRight, int n, std::int64_t pos, bool isPlaying,
-                                     bool forExport, int& used) noexcept
+                                     bool forExport, int& used, int onlyTrack) noexcept
     {
         if (arr == nullptr)
             return;
 
+        // Una sola pista (exportar pistas por separado): los solos no cuentan
         bool anySolo = false;
-        for (const auto& t : arr->tracks)
-            anySolo = anySolo || t.controls->solo.load();
+        if (onlyTrack < 0)
+            for (const auto& t : arr->tracks)
+                anySolo = anySolo || t.controls->solo.load();
+        const auto law = static_cast<PanLaw> (panLaw.load());
 
         float* left = trackBuffer.getWritePointer (0);
         float* right = trackBuffer.getWritePointer (1);
@@ -299,6 +302,8 @@ namespace amt::studio
 
         for (size_t i = 0; i < arr->tracks.size(); ++i)
         {
+            if (onlyTrack >= 0 && static_cast<int> (i) != onlyTrack)
+                continue;
             const auto& t = arr->tracks[i];
             auto& c = *t.controls;
             juce::FloatVectorOperations::clear (left, n);
@@ -433,10 +438,9 @@ namespace amt::studio
             float targetL = 0.0f, targetR = 0.0f;
             if (! c.mute.load() && (! anySolo || c.solo.load()))
             {
-                const float vol = c.volume.load();
-                const float pan = c.pan.load();
-                targetL = vol * (pan <= 0.0f ? 1.0f : 1.0f - pan);
-                targetR = vol * (pan >= 0.0f ? 1.0f : 1.0f + pan);
+                const auto gains = panGains (law, c.volume.load(), c.pan.load());
+                targetL = gains.first;
+                targetR = gains.second;
             }
             trackBuffer.applyGainRamp (0, 0, n, c.gainLeft, targetL);
             trackBuffer.applyGainRamp (1, 0, n, c.gainRight, targetR);
@@ -2073,6 +2077,7 @@ namespace amt::studio
         tempo.store (100.0);
         beatsPerBar.store (4);
         recordFloat.store (true);
+        panLaw.store (static_cast<int> (PanLaw::constantPowerCentre));
 
         addTrack (u ("Guitarra"), TrackSource::input, 0, false);
         addTrack (u ("Voz"), TrackSource::input, 0, false);
@@ -2094,6 +2099,7 @@ namespace amt::studio
         xml->setAttribute ("recordFloat", recordFloat.load());
         xml->setAttribute ("clickVolume", static_cast<double> (clickVolume.load()));
         xml->setAttribute ("countIn", countInBars.load());
+        xml->setAttribute ("panLaw", panLaw.load());
         xml->setAttribute ("master", static_cast<double> (masterVolume.load()));
         xml->setAttribute ("cursor", static_cast<double> (position.load()) / sr);
         xml->setAttribute ("loop", loopEnabled.load());
@@ -2247,6 +2253,8 @@ namespace amt::studio
         recordFloat.store (xml.getBoolAttribute ("recordFloat", true));
         clickVolume.store (juce::jlimit (0.0f, 1.0f, static_cast<float> (xml.getDoubleAttribute ("clickVolume", 0.7))));
         countInBars.store (juce::jlimit (0, 4, xml.getIntAttribute ("countIn", 1)));
+        // Proyectos anteriores: balance (como sonaban)
+        panLaw.store (juce::jlimit (0, 2, xml.getIntAttribute ("panLaw", static_cast<int> (PanLaw::balance))));
         masterVolume.store (juce::jlimit (0.0f, 1.5f, static_cast<float> (xml.getDoubleAttribute ("master", 1.0))));
 
         std::vector<std::pair<int, std::vector<fx::EffectChain::PendingPlugin>>> pendingPlugins;
@@ -2660,6 +2668,184 @@ namespace amt::studio
             wavFile.deleteFile();
         else if (report != nullptr)
             *report = info;
+        return error;
+    }
+
+    juce::String StudioEngine::exportStems (const juce::File& folder, const std::function<bool (double)>& keepGoing,
+                                            bool throughMaster, juce::Array<juce::File>* files)
+    {
+        const double sr = clipsSampleRate > 0.0 ? clipsSampleRate : sampleRate.load();
+        if (sr <= 0.0)
+            return u ("No hay frecuencia de muestreo.");
+        if (! folder.isDirectory() && ! folder.createDirectory())
+            return u ("No se puede crear la carpeta ") + folder.getFullPathName();
+        if (exporting.exchange (true))
+            return u ("Ya hay una exportación en marcha.");
+
+        suspended.store (true, std::memory_order_seq_cst);
+        while (processing.load (std::memory_order_seq_cst))
+            juce::Thread::yield();
+
+        const auto* arr = arrangement.get();
+        auto resetChains = [this, arr]
+        {
+            if (arr != nullptr)
+                for (const auto& t : arr->tracks)
+                {
+                    t.chain->reset();
+                    t.controls->gainLeft = t.controls->gainRight = 0.0f;
+                    if (t.midi != nullptr)
+                    {
+                        t.midi->host.panic();
+                        t.midi->sounding.fill (false);
+                        t.midi->resetLive();
+                        t.midi->expectedPosition = -1;
+                    }
+                }
+            masterChain->reset();
+        };
+
+        // Pistas que suenan: no silenciadas y con algo que tocar
+        std::int64_t end = 0;
+        std::vector<int> stems;
+        if (arr != nullptr)
+            for (size_t i = 0; i < arr->tracks.size(); ++i)
+            {
+                const auto& t = arr->tracks[i];
+                std::int64_t trackEnd = 0;
+                for (const auto& seg : t.segments)
+                    trackEnd = std::max (trackEnd, seg.start + seg.length);
+                if (trackEnd <= 0 || t.controls->mute.load())
+                    continue;
+                stems.push_back (static_cast<int> (i));
+                end = std::max (end, trackEnd);
+            }
+
+        juce::String error;
+        if (stems.empty())
+            error = u ("No hay ninguna pista con tomas que exportar (las silenciadas no se exportan).");
+
+        // Un archivo por pista; se quedan abiertos para igualar al final la duración de todos
+        struct Stem
+        {
+            juce::File file;
+            std::unique_ptr<juce::AudioFormatWriter> writer;
+            std::int64_t written = 0;
+        };
+        std::vector<Stem> outputs;
+        if (error.isEmpty())
+        {
+            int number = 0;
+            for (const int index : stems)
+            {
+                ++number;
+                juce::String trackName;
+                for (const auto& t : tracks)
+                    if (t.id == arr->tracks[static_cast<size_t> (index)].trackId)
+                        trackName = t.name;
+                auto name = juce::File::createLegalFileName (trackName.trim());
+                if (name.isEmpty())
+                    name = u ("Pista");
+                Stem stem;
+                stem.file = folder.getChildFile (juce::String (number).paddedLeft ('0', 2) + " - " + name + ".wav").getNonexistentSibling (true);
+                stem.writer = createWavWriter (stem.file, sr, 2, true);
+                if (stem.writer == nullptr)
+                {
+                    error = u ("No se puede crear el archivo: ") + stem.file.getFullPathName();
+                    break;
+                }
+                outputs.push_back (std::move (stem));
+            }
+        }
+
+        // Cada pista en su pasada (así los pedales del máster, si se usan, no mezclan el estado de varias)
+        const auto maxTail = static_cast<std::int64_t> (sr * 20.0);
+        const auto silenceNeeded = static_cast<std::int64_t> (sr * 0.5);
+        constexpr float silenceLevel = 3.1623e-5f;     // -90 dBFS
+        const float master = masterVolume.load();
+        const LiveSources none {};
+        for (size_t k = 0; k < outputs.size() && error.isEmpty(); ++k)
+        {
+            resetChains();
+            auto& stem = outputs[k];
+            int unused = 0;
+            std::int64_t silentRun = 0;
+            for (std::int64_t pos = 0; pos < end + maxTail; pos += maxChunk)
+            {
+                const int n = static_cast<int> (std::min<std::int64_t> (maxChunk, end + maxTail - pos));
+                float* left = mixBuffer.getWritePointer (0);
+                float* right = mixBuffer.getWritePointer (1);
+                juce::FloatVectorOperations::clear (left, n);
+                juce::FloatVectorOperations::clear (right, n);
+                processChunk (arr, nullptr, nullptr, 0, 0, none, left, right, n, pos, true, true, unused, stems[k]);
+                if (throughMaster)
+                {
+                    masterChain->process (left, right, n);
+                    mixBuffer.applyGain (0, n, master);
+                }
+                const float* data[2] = { left, right };
+                if (! stem.writer->writeFromFloatArrays (data, 2, n))
+                {
+                    error = u ("Error al escribir el archivo exportado (¿disco lleno?).");
+                    break;
+                }
+                stem.written += n;
+
+                // Tras la última toma, la cola (reverb, delay) hasta que se queda en silencio
+                if (pos + n > end)
+                {
+                    const auto range = mixBuffer.findMinMax (0, 0, n), rangeR = mixBuffer.findMinMax (1, 0, n);
+                    const float peak = std::max ({ std::abs (range.getStart()), std::abs (range.getEnd()),
+                                                   std::abs (rangeR.getStart()), std::abs (rangeR.getEnd()) });
+                    silentRun = peak < silenceLevel ? silentRun + n : 0;
+                    if (silentRun >= silenceNeeded)
+                        break;
+                }
+
+                const double done = (static_cast<double> (k) + std::min (1.0, static_cast<double> (pos + n) / static_cast<double> (end + silenceNeeded)))
+                                  / static_cast<double> (outputs.size());
+                if (keepGoing && ! keepGoing (done))
+                {
+                    error = u ("Exportación cancelada.");
+                    break;
+                }
+            }
+        }
+
+        // Todas duran lo mismo (se completan con silencio)
+        if (error.isEmpty())
+        {
+            std::int64_t length = 0;
+            for (const auto& stem : outputs)
+                length = std::max (length, stem.written);
+            juce::AudioBuffer<float> silence (2, maxChunk);
+            silence.clear();
+            for (auto& stem : outputs)
+                while (stem.written < length && error.isEmpty())
+                {
+                    const auto n = static_cast<int> (std::min<std::int64_t> (maxChunk, length - stem.written));
+                    if (! stem.writer->writeFromAudioSampleBuffer (silence, 0, n))
+                        error = u ("Error al escribir el archivo exportado (¿disco lleno?).");
+                    stem.written += n;
+                }
+        }
+
+        for (auto& stem : outputs)
+            stem.writer.reset();
+        if (error.isNotEmpty())
+        {
+            for (const auto& stem : outputs)
+                stem.file.deleteFile();
+        }
+        else if (files != nullptr)
+        {
+            for (const auto& stem : outputs)
+                files->add (stem.file);
+        }
+
+        resetChains();
+        suspended.store (false, std::memory_order_seq_cst);
+        exporting.store (false);
         return error;
     }
 

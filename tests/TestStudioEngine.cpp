@@ -51,7 +51,7 @@ namespace
                 b.setSample (0, i, v);
                 b.setSample (1, i, v);
             }
-            const auto file = folder.getChildFile ("seno.wav");
+            const auto file = folder.getChildFile ("seno.wav").getNonexistentSibling();
             {
                 juce::WavAudioFormat wav;
                 std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (file);
@@ -423,4 +423,61 @@ TEST_CASE ("Estudio: si el dispositivo se para grabando, se avisa y la toma se g
     const auto& clips = rig.studio.getTrack (t).clips;
     REQUIRE (clips.size() == 1);
     CHECK (clips[0].length == 50 * block);
+}
+
+TEST_CASE ("Estudio: exportar pistas por separado da un WAV por pista, alineados y de la misma duración")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok && rig.track >= 0);
+    // Segunda pista: el mismo seno más corto (2 s) y a la izquierda; una tercera silenciada no se exporta
+    const int second = rig.addSine (100.0, 2.0, 0.25f);
+    REQUIRE (second >= 0);
+    rig.studio.setPanLaw (studio::PanLaw::constantPowerCentre);
+    for (int i = 0; i < rig.studio.getNumTracks(); ++i)
+        rig.studio.getControls (i).volume.store (1.0f);
+    const int last = rig.studio.getNumTracks() - 1;
+    rig.studio.getControls (last).pan.store (-1.0f);
+    const int muted = rig.addSine (100.0, 1.0, 0.5f);
+    REQUIRE (muted >= 0);
+    rig.studio.getControls (rig.studio.getNumTracks() - 1).mute.store (true);
+
+    const auto out = rig.folder.getChildFile ("Stems");
+    juce::Array<juce::File> files;
+    REQUIRE (rig.studio.exportStems (out, {}, false, &files).isEmpty());
+    REQUIRE (files.size() == 2);
+
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> a (fm.createReaderFor (files[0])), b (fm.createReaderFor (files[1]));
+    REQUIRE (a != nullptr && b != nullptr);
+    CHECK (a->lengthInSamples == b->lengthInSamples);
+    CHECK (a->lengthInSamples >= static_cast<juce::int64> (4.0 * rate));
+    CHECK (a->usesFloatingPointData);
+
+    juce::AudioBuffer<float> bb (2, static_cast<int> (b->lengthInSamples));
+    b->read (&bb, 0, bb.getNumSamples(), 0, true, true);
+    // A la izquierda con potencia constante compensada: +3 dB en la izquierda, nada en la derecha
+    CHECK (std::abs (bb.getMagnitude (0, 0, static_cast<int> (rate)) - 0.25f * std::sqrt (2.0f)) < 0.01f);
+    CHECK (bb.getMagnitude (1, 0, bb.getNumSamples()) < 1.0e-6f);
+    // Pasados sus 2 s, silencio hasta el final (relleno para igualar)
+    CHECK (bb.getMagnitude (0, static_cast<int> (2.1 * rate), static_cast<int> (b->lengthInSamples) - static_cast<int> (2.1 * rate)) < 1.0e-6f);
+}
+
+TEST_CASE ("Estudio: leyes de panorama")
+{
+    using studio::PanLaw;
+    auto g = studio::panGains (PanLaw::balance, 1.0f, 0.0f);
+    CHECK (std::abs (g.first - 1.0f) < 1e-6f && std::abs (g.second - 1.0f) < 1e-6f);
+    g = studio::panGains (PanLaw::balance, 1.0f, 0.5f);
+    CHECK (std::abs (g.first - 0.5f) < 1e-6f && std::abs (g.second - 1.0f) < 1e-6f);
+    g = studio::panGains (PanLaw::constantPower, 1.0f, 0.0f);
+    CHECK (std::abs (g.first - 0.70710678f) < 1e-6f && std::abs (g.second - 0.70710678f) < 1e-6f);
+    g = studio::panGains (PanLaw::constantPowerCentre, 1.0f, 0.0f);
+    CHECK (std::abs (g.first - 1.0f) < 1e-6f && std::abs (g.second - 1.0f) < 1e-6f);
+    // La potencia (L² + R²) no cambia al mover el panorama
+    for (const float pan : { -1.0f, -0.3f, 0.4f, 1.0f })
+    {
+        g = studio::panGains (PanLaw::constantPowerCentre, 0.8f, pan);
+        CHECK (std::abs (g.first * g.first + g.second * g.second - 2.0f * 0.64f) < 1e-4f);
+    }
 }

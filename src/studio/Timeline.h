@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace amt::studio
@@ -57,6 +58,17 @@ namespace amt::studio
     /** Ganancia de potencia constante de un trozo en la muestra 'index' (0..length-1). */
     float crossfadeGain (const FadedSegment& segment, std::int64_t index) noexcept;
     float crossfadeGain (std::int64_t length, std::int64_t fadeIn, std::int64_t fadeOut, std::int64_t index) noexcept;
+
+    /** Ley de panorama de las pistas. */
+    enum class PanLaw
+    {
+        balance = 0,              // balance: en el centro las dos salidas a tope (una fuente mono suena 3 dB más baja a un lado)
+        constantPower = 1,        // potencia constante: -3 dB en el centro, el mismo volumen en cualquier posición
+        constantPowerCentre = 2   // potencia constante sin bajar el centro (0 dB en el centro, +3 dB a un lado)
+    };
+
+    /** Ganancias izquierda/derecha de una pista con ese volumen (lineal) y panorama (-1..1). */
+    std::pair<float, float> panGains (PanLaw law, float volume, float pan) noexcept;
 
     // ---------------------------------------------------------------------------------------
     // Edición de tomas (sin JUCE, con tests)
