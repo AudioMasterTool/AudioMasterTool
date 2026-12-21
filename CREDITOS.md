@@ -33,7 +33,7 @@ AudioMasterTool existe gracias a mucha gente que ha publicado su trabajo para qu
 | [FFmpeg](https://ffmpeg.org) (compilación LGPL de [FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds)) | Conversor, MP3/AAC/Opus, leer vídeos | Los desarrolladores de FFmpeg | LGPLv3 (programa aparte, no enlazado) |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Descargas (se baja desde el programa) | Los desarrolladores de yt-dlp | Unlicense |
 | [Demucs / HT-Demucs](https://github.com/facebookresearch/demucs) | Separar pistas | Simon Rouard, Francisco Massa y Alexandre Défossez (Meta AI Research) | MIT |
-| [htdemucs-onnx](https://huggingface.co/StemSplitio/htdemucs-onnx) | Versión ONNX del modelo anterior (se baja desde el programa) | StemSplitio (Hugging Face) | MIT |
+| [htdemucs-onnx](https://huggingface.co/StemSplitio/htdemucs-onnx), [htdemucs-ft-onnx](https://huggingface.co/StemSplitio/htdemucs-ft-onnx) y [htdemucs-6s-onnx](https://huggingface.co/StemSplitio/htdemucs-6s-onnx) | Versiones ONNX de los modelos anterior, afinado y de 6 pistas (se bajan desde el programa) | StemSplitio (Hugging Face) | MIT |
 | [Basic Pitch](https://github.com/spotify/basic-pitch) | Transcribir audio a notas (va incluido) | Spotify AB (Rachel Bittner, Juan José Bosch, David Rubinstein, Gabriel Meseguer-Brocal y Sebastian Ewert) | Apache-2.0 |
 
 ## Tipografías
@@ -108,6 +108,8 @@ El código de AudioMasterTool es propio, pero se apoya en trabajos publicados po
 - **Transcripción de batería**: factorización no negativa semiadaptativa (NMF) de Christian Dittmar y Daniel Gärtner (2014).
 - **Reverb**: estructura del Freeverb de Jezar at Dreampoint (dominio público).
 - **Filtros de cruce**: Linkwitz-Riley (Siegfried Linkwitz y Russ Riley).
+- **EQ paramétrico**: filtros de segundo orden ajustados («Matched Second Order Digital Filters», Martin Vicanek, 2016) y Butterworth en cascada para los pasos altos y bajos.
+- **Conversión de frecuencia de muestreo**: sinc con ventana de Kaiser (James F. Kaiser).
 - **Reducción de ruido**: filtrado de Wiener con perfil de ruido.
 - **Tonalidades para DJ**: notación de la rueda Camelot, popularizada por Mark Davis y Mixed In Key.
 - **Controladores MIDI**: el importador lee el formato de mapeo de [Mixxx](https://mixxx.org) (los mapeos son de sus autores y de la comunidad de Mixxx).

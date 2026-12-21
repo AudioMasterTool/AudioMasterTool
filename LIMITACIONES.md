@@ -5,17 +5,19 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 21-12-2026 (v0.26.1).
+Última revisión: 21-12-2026 (v0.27.0).
 
 ## Sin probar en un equipo real
 
-El programa se desarrolla y se prueba de forma automática en Linux (más de 170 pruebas) y se compila en Windows con
+El programa se desarrolla y se prueba de forma automática en Linux (más de 190 pruebas) y se compila en Windows con
 GitHub Actions, pero estas partes **no se han probado todavía con el hardware o el contenido de verdad**:
 
 - Interfaces de audio ASIO reales y la mesa de DJ con auriculares por las salidas 3-4.
 - Controladores MIDI físicos (DJ y teclados), incluidos los mapeos importados de Mixxx.
 - Plugins VST3 de terceros (instrumentos y efectos).
-- El separador de pistas con el modelo real y la aceleración por tarjeta gráfica (DirectML).
+- El separador de pistas con los modelos reales (los tres que se pueden elegir) y la aceleración por tarjeta gráfica
+  (DirectML). El modelo afinado abre cuatro modelos a la vez y gasta más memoria; no se ha medido cuánta.
+- La medida automática de la latencia del estudio con interfaces reales (se ha probado con señales simuladas).
 - La actualización automática completa con una versión publicada.
 
 ## Reconocimiento automático
@@ -47,6 +49,15 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - **Tempo.** Las notas siguen los pulsos reales solo si usas el tempo detectado (o su doble o mitad). Con otro tempo
   escrito a mano se usa un tempo constante.
 - **Voz.** La melodía se deja como una sola línea; los glissandos y adornos rápidos se cuantizan y pueden perderse.
+- **Limpieza de notas.** Quita las notas débiles una octava (o una octava y quinta) por encima de otra y une la misma
+  nota partida. Si de verdad se tocan esas octavas muy suaves, o la misma nota repetida muy deprisa y sin acento,
+  desactívala en el panel de transcripción.
+
+## Separar pistas
+
+- El modelo de **6 pistas** separa guitarra y piano, pero sus autores avisan de que el piano todavía no funciona bien
+  (se cuela mucho de los demás instrumentos). La pista «otros» de ese modelo es lo que no es guitarra ni piano.
+- El modelo **afinado** tarda unas cuatro veces más que el normal.
 
 ## Afinación de la voz
 
@@ -66,6 +77,9 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - Un solo tempo y un solo compás por proyecto (sin cambios a mitad de canción).
 - El **metrónomo** sale por las mismas salidas que la mezcla; no hay salida de clic aparte para directos.
 - Deshacer cubre las tomas y pistas, no los mandos ni los pedales.
+- Los fundidos automáticos (10 ms al grabar encima, 5 ms al arrancar, parar o saltar) tienen una duración fija.
+- La medida automática de latencia necesita una entrada que reciba la señal (cable o micrófono) y ajusta las pistas de
+  micrófono y guitarra, no las del instrumento virtual.
 - Dos notas iguales que se solapan en el piano roll suenan como una: la segunda se corta cuando termina la primera.
 
 ## Mesa de DJ
