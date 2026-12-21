@@ -399,14 +399,20 @@ with glowing nixie-style digits and coloured pilot lights.
 
 ## Stem separator
 
-- Open a song or a video (or drag it) and press **Separate**. It comes out in four stems: drums, bass, others
-  (guitars, keyboards...) and vocals, which are saved automatically as WAV in `Documents\AudioMasterTool\Separaciones\<song>`.
+- Open a song or a video (or drag it) and press **Separate**. It comes out in four stems (drums, bass, others
+  and vocals) or six with the 6-stem model (also guitar and piano), which are saved automatically as WAV in `Documents\AudioMasterTool\Separaciones\<song>`.
 - Check the stems you want to hear (or choose *No vocals (karaoke)*, *Vocals only*, *No drums*...) and take them to
   **Practice** (tempo, pitch and loop), to the **studio** (one track for each), to a WAV with the mix or to a score
   (**Checked ones to score**, see [Scores](#transcribing-the-separated-stems-and-the-drums)).
-- Model: Meta's **HT-Demucs** in ONNX format (`StemSplitio/htdemucs-onnx` repository on Hugging Face, MIT license).
-  It does not come with the program: it is downloaded once with the *Download model* button, pinned to a specific version of the
-  repository and checking its SHA-256 fingerprint. It is saved in `%APPDATA%\AudioMasterTool\Modelos`.
+- Models: Meta's **HT-Demucs** in ONNX format, exported by StemSplitio on Hugging Face (MIT license). Chosen in the
+  *Model* list:
+  - *HT-Demucs (4 stems)* (`StemSplitio/htdemucs-onnx`): the fastest.
+  - *Fine-tuned HT-Demucs* (`StemSplitio/htdemucs-ft-onnx`): one specialist per stem; according to the Demucs authors it
+    takes about four times longer and may separate a bit better.
+  - *6-stem HT-Demucs* (`StemSplitio/htdemucs-6s-onnx`): adds guitar and piano; the authors warn that guitar comes out
+    acceptable but piano does not work well yet.
+  They do not come with the program: each one is downloaded once with the *Download model* button, pinned to a specific
+  version of the repository and checking the SHA-256 fingerprint of each file. They are saved in `%APPDATA%\AudioMasterTool\Modelos`.
 - It runs with **ONNX Runtime 1.22** (MIT), which comes next to the executable. With *Use the graphics card*
   **DirectML** is used (AMD, Intel or NVIDIA cards with DirectX 12); if it is not available or fails, the processor is used, which
   is quite a lot slower (several minutes per song), also if the card fails halfway: it continues from that section.

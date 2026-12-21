@@ -397,13 +397,19 @@ con cifras luminosas tipo nixie y pilotos de colores.
 
 ## Separar pistas
 
-- Abre una canción o un vídeo (o arrástralo) y pulsa **Separar**. Sale en cuatro pistas: batería, bajo, otros
-  (guitarras, teclados...) y voz, que se guardan solas en WAV en `Documentos\AudioMasterTool\Separaciones\<canción>`.
+- Abre una canción o un vídeo (o arrástralo) y pulsa **Separar**. Sale en cuatro pistas (batería, bajo, otros
+  y voz) o en seis con el modelo de 6 pistas (además guitarra y piano), que se guardan solas en WAV en `Documentos\AudioMasterTool\Separaciones\<canción>`.
 - Marca las pistas que quieras oír (o elige *Sin voz (karaoke)*, *Solo la voz*, *Sin batería*...) y llévalas a
   **Práctica** (tempo, tono y bucle), al **estudio** (una pista por cada una) o a un WAV con la mezcla.
-- Modelo: **HT-Demucs** de Meta en formato ONNX (repositorio `StemSplitio/htdemucs-onnx` de Hugging Face, licencia MIT).
-  No viene con el programa: se descarga una vez con el botón *Descargar modelo*, fijado a una versión concreta del
-  repositorio y comprobando su huella SHA-256. Se guarda en `%APPDATA%\AudioMasterTool\Modelos`.
+- Modelos: **HT-Demucs** de Meta en formato ONNX, exportados por StemSplitio en Hugging Face (licencia MIT). Se elige
+  en la lista *Modelo*:
+  - *HT-Demucs (4 pistas)* (`StemSplitio/htdemucs-onnx`): el más rápido.
+  - *HT-Demucs afinado* (`StemSplitio/htdemucs-ft-onnx`): un especialista por pista; según los autores de Demucs tarda
+    unas cuatro veces más y puede que separe algo mejor.
+  - *HT-Demucs de 6 pistas* (`StemSplitio/htdemucs-6s-onnx`): añade guitarra y piano; los autores avisan de que la
+    guitarra sale aceptable pero el piano aún no funciona bien.
+  No vienen con el programa: cada uno se descarga una vez con el botón *Descargar modelo*, fijado a una versión concreta
+  del repositorio y comprobando la huella SHA-256 de cada archivo. Se guardan en `%APPDATA%\AudioMasterTool\Modelos`.
 - Se ejecuta con **ONNX Runtime 1.22** (MIT), que va junto al ejecutable. Con *Usar la tarjeta gráfica* se usa
   **DirectML** (tarjetas AMD, Intel o NVIDIA con DirectX 12); si no está disponible o falla, se usa el procesador, que
   es bastante más lento (varios minutos por canción), también si la tarjeta falla a mitad: se sigue desde ese trozo.

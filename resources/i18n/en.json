@@ -3428,5 +3428,15 @@
 "− Compás": "− Bar",
 "■ PARAR": "■ STOP",
 "● GRABAR": "● RECORD",
-"● Grabando: ": "● Recording: "
+"● Grabando: ": "● Recording: ",
+"HT-Demucs (4 pistas)": "HT-Demucs (4 stems)",
+"Batería, bajo, voz y otros. El más rápido y el que había hasta ahora.": "Drums, bass, vocals and others. The fastest one, and the one used until now.",
+"HT-Demucs afinado (4 pistas, mejor calidad)": "Fine-tuned HT-Demucs (4 stems, better quality)",
+"Cuatro especialistas, uno por pista. Según sus autores, tarda unas cuatro veces más y puede que separe algo mejor. Ocupa cuatro veces más.": "Four specialists, one per stem. According to its authors it takes about four times longer and may separate a bit better. It uses four times the disk space.",
+"HT-Demucs de 6 pistas (con guitarra y piano)": "6-stem HT-Demucs (with guitar and piano)",
+"Además de batería, bajo, voz y otros, separa la guitarra y el piano. Sus autores avisan de que la guitarra sale aceptable, pero el piano todavía no funciona bien (se cuela mucho de lo demás).": "Besides drums, bass, vocals and others, it separates guitar and piano. Its authors warn that guitar comes out acceptable, but piano does not work well yet (a lot of bleeding from the rest).",
+"Sin guitarra": "No guitar",
+"Sin piano": "No piano",
+"  ·  descargado": "  ·  downloaded",
+"Modelo con el que separar. Cada uno se descarga una vez; se pueden tener varios.": "Model to separate with. Each one is downloaded once; you can keep several."
 }

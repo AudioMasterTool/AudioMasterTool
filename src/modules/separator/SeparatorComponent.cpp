@@ -14,6 +14,7 @@ namespace amt::modules
     {
         juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
         constexpr const char* gpuKey = "separator.gpu";
+        constexpr const char* modelKey = "separator.model";
 
         juce::File separationsFolder()
         {
@@ -25,11 +26,12 @@ namespace amt::modules
     class SeparatorComponent::SeparateJob final : public juce::ThreadWithProgressWindow
     {
     public:
-        SeparateJob (juce::File f, juce::File ffmpeg, std::shared_ptr<separation::StemSeparator> s, bool reload, bool gpu,
+        SeparateJob (juce::File f, juce::File ffmpeg, std::shared_ptr<separation::StemSeparator> s,
+                     std::vector<juce::File> models, int modelStems, bool reload, bool gpu,
                      int passesToUse, std::function<void (std::unique_ptr<Result>, juce::String)> d)
             : juce::ThreadWithProgressWindow (juce::String::fromUTF8 (amt::i18n::tr ("Separando pistas...")), true, true),
-              file (std::move (f)), ffmpegFolder (std::move (ffmpeg)), separator (std::move (s)), reloadModel (reload),
-              useGpu (gpu), passes (passesToUse), done (std::move (d)) {}
+              file (std::move (f)), ffmpegFolder (std::move (ffmpeg)), separator (std::move (s)), modelFiles (std::move (models)),
+              stems (modelStems), reloadModel (reload), useGpu (gpu), passes (passesToUse), done (std::move (d)) {}
 
         void run() override
         {
@@ -48,7 +50,7 @@ namespace amt::modules
                 setStatusMessage (juce::String::fromUTF8 (amt::i18n::tr ("Cargando el modelo de IA...")));
                 separation::Options options;
                 options.useGpu = useGpu;
-                error = separator->load (separation::installedModel(), options);
+                error = separator->load (modelFiles, stems, options);
                 if (error.isNotEmpty())
                     return;
             }
@@ -79,13 +81,18 @@ namespace amt::modules
                 error = juce::String::fromUTF8 (amt::i18n::tr ("No se puede crear ")) + r->folder.getFullPathName();
                 return;
             }
-            for (int s = 0; s < separation::numStems; ++s)
+            // Una carpeta por separación: las pistas que no da este modelo (guitarra y piano) no se dejan de otra vez
+            for (int s = 0; s < separation::maxStems; ++s)
+                if (s >= static_cast<int> (r->stems.size()))
+                    r->folder.getChildFile (juce::String (separation::stemFileName (s)) + ".wav").deleteFile();
+            const auto count = static_cast<int> (r->stems.size());
+            for (int s = 0; s < count; ++s)
             {
                 error = studio::writeWav (r->folder.getChildFile (juce::String (separation::stemFileName (s)) + ".wav"),
                                           r->stems[static_cast<size_t> (s)], separation::modelSampleRate);
                 if (error.isNotEmpty())
                     return;
-                setProgress (0.95 + 0.05 * (s + 1) / separation::numStems);
+                setProgress (0.95 + 0.05 * (s + 1) / count);
             }
             r->gpu = separator->isUsingGpu();
             r->fellBack = useGpu && separator->fellBackToCpu() && ! fellBackBefore;
@@ -105,6 +112,8 @@ namespace amt::modules
     private:
         juce::File file, ffmpegFolder;
         std::shared_ptr<separation::StemSeparator> separator;
+        std::vector<juce::File> modelFiles;
+        int stems = separation::numStems;
         bool reloadModel, useGpu;
         int passes = 1;
         std::function<void (std::unique_ptr<Result>, juce::String)> done;
@@ -115,13 +124,13 @@ namespace amt::modules
     class SeparatorComponent::DownloadJob final : public juce::ThreadWithProgressWindow
     {
     public:
-        explicit DownloadJob (std::function<void (juce::String)> d)
+        DownloadJob (const separation::ModelInfo& m, std::function<void (juce::String)> d)
             : juce::ThreadWithProgressWindow (juce::String::fromUTF8 (amt::i18n::tr ("Descargando el modelo de separación...")), true, true),
-              done (std::move (d)) {}
+              model (m), done (std::move (d)) {}
 
         void run() override
         {
-            error = separation::downloadModel ({}, [this] (double p, const juce::String& text)
+            error = separation::downloadModel (model, [this] (double p, const juce::String& text)
             {
                 setProgress (p);
                 setStatusMessage (text);
@@ -139,6 +148,7 @@ namespace amt::modules
         }
 
     private:
+        const separation::ModelInfo& model;
         std::function<void (juce::String)> done;
         juce::String error;
     };
@@ -161,6 +171,9 @@ namespace amt::modules
                               "Las pistas se guardan en Documentos\\AudioMasterTool\\Separaciones. "
                               "Respeta los derechos de autor de lo que separes."), juce::dontSendNotification);
         noteLabel.setJustificationType (juce::Justification::topLeft);
+        modelLabel.setFont (ui::makeFont (13.0f));
+        modelLabel.setJustificationType (juce::Justification::topLeft);
+        modelLabel.setMinimumHorizontalScale (1.0f);
         ui::styleSectionHeader (modelCaption, u ("MODELO DE IA"));
         ui::styleSectionHeader (resultCaption, u ("PISTAS SEPARADAS"));
         for (auto* c : std::initializer_list<juce::Component*> { &titleLabel, &sourceLabel, &modelLabel, &engineLabel, &resultLabel,
@@ -180,9 +193,20 @@ namespace amt::modules
         {
             separator = std::make_shared<separation::StemSeparator>();
             loadedModelPath.clear();
-            separation::removeModel();
+            separation::removeModel (currentModel());
+            fillModelBox();
             refresh();
         };
+        fillModelBox();
+        modelBox.onChange = [this]
+        {
+            if (const auto index = modelBox.getSelectedId() - 1; juce::isPositiveAndBelow (index, static_cast<int> (separation::modelCatalog().size())))
+                settings.setValue (modelKey, separation::modelCatalog()[static_cast<size_t> (index)].id);
+            refresh();
+            resized();
+        };
+        modelBox.setTooltip (u ("Modelo con el que separar. Cada uno se descarga una vez; se pueden tener varios."));
+        addAndMakeVisible (modelBox);
         gpuToggle.setButtonText (u ("Usar la tarjeta gráfica"));
         gpuToggle.setToggleState (settings.getBoolValue (gpuKey, true), juce::dontSendNotification);
         gpuToggle.setTooltip (u ("DirectML (tarjetas AMD, Intel o NVIDIA). Si no funciona, se usa el procesador"));
@@ -196,7 +220,7 @@ namespace amt::modules
         for (auto* b : std::initializer_list<juce::Button*> { &separateButton, &downloadButton, &removeModelButton, &gpuToggle })
             addAndMakeVisible (*b);
 
-        for (int i = 0; i < separation::numStems; ++i)
+        for (int i = 0; i < separation::maxStems; ++i)
         {
             auto& t = stemToggles[static_cast<size_t> (i)];
             t.setButtonText (u (separation::stemName (i)));
@@ -257,6 +281,8 @@ namespace amt::modules
         presetBox.addItem (u ("Sin batería (para tocarla tú)"), 4);
         presetBox.addItem (u ("Sin bajo"), 5);
         presetBox.addItem (u ("Sin guitarras ni teclados"), 6);
+        presetBox.addItem (u ("Sin guitarra"), 7);
+        presetBox.addItem (u ("Sin piano"), 8);
         presetBox.setTextWhenNothingSelected (u ("Mezcla personalizada"));
         presetBox.onChange = [this] { applyPreset (presetBox.getSelectedId()); };
         presetBox.setSelectedId (1, juce::dontSendNotification);
@@ -273,7 +299,7 @@ namespace amt::modules
         scoreButton.onClick = [this]
         {
             juce::Array<int> stems;
-            for (int i = 0; i < separation::numStems; ++i)
+            for (int i = 0; i < visibleStems(); ++i)
                 if (stemToggles[static_cast<size_t> (i)].getToggleState())
                     stems.add (i);
             if (stems.isEmpty())
@@ -336,12 +362,13 @@ namespace amt::modules
         busy = true;
         refresh();
         std::weak_ptr<bool> weak = alive;
-        auto* job = new DownloadJob ([this, weak] (juce::String error)
+        auto* job = new DownloadJob (currentModel(), [this, weak] (juce::String error)
         {
             if (weak.lock() == nullptr)
                 return;
             busy = false;
             loadedModelPath.clear();
+            fillModelBox();
             refresh();
             if (error.isNotEmpty())
                 showMessage (u ("Modelo"), error, true);
@@ -353,28 +380,33 @@ namespace amt::modules
     {
         if (busy || ! source.existsAsFile())
             return;
-        const auto model = separation::installedModel();
-        if (model == juce::File())
+        const auto& info = currentModel();
+        const auto files = separation::installedModelFiles (info);
+        if (files.empty())
         {
             showMessage (u ("Separar"), u ("Primero descarga el modelo de IA (botón «Descargar modelo»)."));
             return;
         }
+        juce::StringArray paths;
+        for (const auto& f : files)
+            paths.add (f.getFullPathName());
+        const auto modelKeyText = paths.joinIntoString ("|");
         const bool gpu = gpuToggle.getToggleState();
-        const bool reload = loadedModelPath != model.getFullPathName() || loadedWithGpu != gpu;
+        const bool reload = loadedModelPath != modelKeyText || loadedWithGpu != gpu;
         busy = true;
         refresh();
         std::weak_ptr<bool> weak = alive;
         const auto ffmpeg = fileFromPath (settings.getValue ("converter.ffmpegFolder"));
-        auto* job = new SeparateJob (source, ffmpeg, separator, reload, gpu,
+        auto* job = new SeparateJob (source, ffmpeg, separator, files, info.stems, reload, gpu,
             qualityBox.getSelectedId() == 2 ? separation::StemSeparator::highQualityPasses : 1,
-            [this, weak, model, gpu] (std::unique_ptr<Result> r, juce::String error)
+            [this, weak, modelKeyText, gpu] (std::unique_ptr<Result> r, juce::String error)
             {
                 if (weak.lock() == nullptr)
                     return;
                 busy = false;
                 if (separator->isLoaded())
                 {
-                    loadedModelPath = model.getFullPathName();
+                    loadedModelPath = modelKeyText;
                     loadedWithGpu = gpu;
                 }
                 const bool fellBack = r != nullptr && r->fellBack;
@@ -394,14 +426,49 @@ namespace amt::modules
     // =====================================================================================
     void SeparatorComponent::applyPreset (int preset)
     {
-        // Orden: batería, bajo, otros, voz
-        const std::array<std::array<bool, 4>, 7> presets { {
-            { true, true, true, true }, { true, true, true, true }, { true, true, true, false }, { false, false, false, true },
-            { false, true, true, true }, { true, false, true, true }, { true, true, false, true } } };
-        if (preset < 1 || preset > 6)
+        if (preset < 1 || preset > 8)
             return;
-        for (int i = 0; i < separation::numStems; ++i)
-            stemToggles[static_cast<size_t> (i)].setToggleState (presets[static_cast<size_t> (preset)][static_cast<size_t> (i)], juce::dontSendNotification);
+        for (int i = 0; i < separation::maxStems; ++i)
+        {
+            const bool keyboardsOrGuitars = i == separation::other || i == separation::guitar || i == separation::piano;
+            bool on = true;
+            switch (preset)
+            {
+                case 2: on = i != separation::vocals; break;          // karaoke
+                case 3: on = i == separation::vocals; break;          // solo la voz
+                case 4: on = i != separation::drums; break;
+                case 5: on = i != separation::bass; break;
+                case 6: on = ! keyboardsOrGuitars; break;
+                case 7: on = i != separation::guitar; break;
+                case 8: on = i != separation::piano; break;
+                default: break;
+            }
+            stemToggles[static_cast<size_t> (i)].setToggleState (on, juce::dontSendNotification);
+        }
+    }
+
+    const separation::ModelInfo& SeparatorComponent::currentModel() const
+    {
+        if (const auto* m = separation::findModel (settings.getValue (modelKey, separation::defaultModel().id)))
+            return *m;
+        return separation::defaultModel();
+    }
+
+    void SeparatorComponent::fillModelBox()
+    {
+        modelBox.clear (juce::dontSendNotification);
+        const auto& catalog = separation::modelCatalog();
+        for (size_t i = 0; i < catalog.size(); ++i)
+            modelBox.addItem (u (catalog[i].name) + (separation::isInstalled (catalog[i]) ? u ("  ·  descargado") : juce::String()),
+                              static_cast<int> (i) + 1);
+        for (size_t i = 0; i < catalog.size(); ++i)
+            if (&catalog[i] == &currentModel())
+                modelBox.setSelectedId (static_cast<int> (i) + 1, juce::dontSendNotification);
+    }
+
+    int SeparatorComponent::visibleStems() const
+    {
+        return result != nullptr ? static_cast<int> (result->stems.size()) : currentModel().stems;
     }
 
     juce::AudioBuffer<float> SeparatorComponent::mixChecked() const
@@ -411,7 +478,7 @@ namespace amt::modules
             return mix;
         mix.setSize (2, result->stems[0].getNumSamples());
         mix.clear();
-        for (int i = 0; i < separation::numStems; ++i)
+        for (int i = 0; i < static_cast<int> (result->stems.size()); ++i)
             if (stemToggles[static_cast<size_t> (i)].getToggleState())
                 for (int c = 0; c < 2; ++c)
                     mix.addFrom (c, 0, result->stems[static_cast<size_t> (i)], c, 0, mix.getNumSamples());
@@ -426,10 +493,11 @@ namespace amt::modules
         track->audio = mixChecked();
         track->sampleRate = separation::modelSampleRate;
         juce::StringArray parts;
-        for (int i = 0; i < separation::numStems; ++i)
+        const auto count = static_cast<int> (result->stems.size());
+        for (int i = 0; i < count; ++i)
             if (stemToggles[static_cast<size_t> (i)].getToggleState())
                 parts.add (separation::stemFileName (i));
-        track->name = result->name + " (" + (parts.size() == separation::numStems ? u ("todas") : parts.joinIntoString (" + ")) + ")";
+        track->name = result->name + " (" + (parts.size() == count ? u ("todas") : parts.joinIntoString (" + ")) + ")";
         track->file = result->folder.getChildFile ("mezcla.wav");
         track->computePeaks();
         onPractice (std::move (track));
@@ -451,19 +519,20 @@ namespace amt::modules
             return;
         }
         juce::StringArray added;
-        for (int i = 0; i < separation::numStems; ++i)
+        const auto count = static_cast<int> (result->stems.size());
+        for (int i = 0; i < count; ++i)
         {
             if (! stemToggles[static_cast<size_t> (i)].getToggleState())
                 continue;
             const auto audio = separation::resample (result->stems[static_cast<size_t> (i)], separation::modelSampleRate, studio.getSampleRate());
-            const auto name = result->name + " - " + u (separation::stemName (i));
+            const auto name = result->name + " - " + u (separation::stemName (i, count));
             const auto error = studio.addRenderedClip (name, audio, 0);
             if (error.isNotEmpty())
             {
                 showMessage (u ("Al estudio"), error, true);
                 return;
             }
-            added.add (u (separation::stemName (i)));
+            added.add (u (separation::stemName (i, count)));
         }
         studio.saveProject();
         showMessage (u ("Al estudio"), added.isEmpty() ? u ("No hay pistas marcadas.")
@@ -485,7 +554,7 @@ namespace amt::modules
             }
             files.add (file);
         }
-        onTranscribeStems (result->name, files, stems);
+        onTranscribeStems (result->name, files, stems, static_cast<int> (result->stems.size()));
     }
 
     void SeparatorComponent::saveMix()
@@ -512,11 +581,13 @@ namespace amt::modules
     {
         sourceLabel.setText (source.existsAsFile() ? source.getFileName() : u ("Elige una canción o un vídeo, o arrástralo aquí."),
                              juce::dontSendNotification);
-        const auto model = separation::installedModel();
-        const bool hasModel = model != juce::File();
-        modelLabel.setText (hasModel ? separation::installedModelDescription()
-                                     : u ("No descargado. Se baja una sola vez de Hugging Face, comprobando su huella SHA-256."),
+        const auto& info = currentModel();
+        const bool hasModel = separation::isInstalled (info);
+        modelLabel.setText (u (info.description) + "\n"
+                                + (hasModel ? separation::installedModelDescription (info)
+                                            : u ("No descargado. Se baja una sola vez de Hugging Face, comprobando su huella SHA-256.")),
                             juce::dontSendNotification);
+        modelBox.setEnabled (! busy);
         bool available = false;
         engineLabel.setText (separation::runtimeStatus (available), juce::dontSendNotification);
         engineLabel.setColour (juce::Label::textColourId, available ? ui::Colours::textDim : ui::Colours::warning);
@@ -529,10 +600,21 @@ namespace amt::modules
         openButton.setEnabled (! busy);
 
         const bool has = result != nullptr;
-        for (auto& t : stemToggles) t.setEnabled (has);
-        for (auto& b : stemSaveButtons) b.setEnabled (has);
-        for (int i = 0; i < separation::numStems; ++i)
+        const int shown = visibleStems();
+        for (int i = 0; i < separation::maxStems; ++i)
+        {
+            const bool visible = i < shown;
+            auto& toggle = stemToggles[static_cast<size_t> (i)];
+            toggle.setButtonText (u (separation::stemName (i, shown)));
+            toggle.setVisible (visible);
+            toggle.setEnabled (has);
+            stemSaveButtons[static_cast<size_t> (i)].setVisible (visible);
+            stemSaveButtons[static_cast<size_t> (i)].setEnabled (has);
+            stemScoreButtons[static_cast<size_t> (i)].setVisible (visible);
             stemScoreButtons[static_cast<size_t> (i)].setEnabled (has && (i == separation::drums ? onTranscribeStems != nullptr : onTranscribe != nullptr));
+        }
+        presetBox.setItemEnabled (7, shown > separation::numStems);
+        presetBox.setItemEnabled (8, shown > separation::numStems);
         scoreButton.setEnabled (has && onTranscribeStems != nullptr);
         for (auto* b : std::initializer_list<juce::Component*> { &presetBox, &practiceButton, &studioButton, &mixButton, &folderButton })
             b->setEnabled (has);
@@ -581,7 +663,9 @@ namespace amt::modules
             removeModelButton.setBounds (m.removeFromRight (130));
             m.removeFromRight (6);
         }
-        modelLabel.setBounds (m);
+        modelBox.setBounds (m.removeFromLeft (std::min (440, m.getWidth())));
+        area.removeFromTop (2);
+        modelLabel.setBounds (area.removeFromTop (48));   // descripción del modelo y estado: hasta tres líneas
         auto e = area.removeFromTop (30);
         gpuToggle.setBounds (e.removeFromRight (220));
         e.removeFromRight (8);
@@ -594,9 +678,12 @@ namespace amt::modules
         area.removeFromTop (4);
         resultLabel.setBounds (area.removeFromTop (24));
         area.removeFromTop (6);
-        for (int i = 0; i < separation::numStems; ++i)
+        // Con 6 pistas en una ventana baja, las filas se aprietan antes que esconder los botones de abajo
+        const int stemRows = std::max (1, visibleStems());
+        const int rowHeight = juce::jlimit (24, 32, (area.getHeight() - 10 - 34 - 12 - 24) / stemRows);
+        for (int i = 0; i < visibleStems(); ++i)
         {
-            auto r = area.removeFromTop (32);
+            auto r = area.removeFromTop (rowHeight);
             stemSaveButtons[static_cast<size_t> (i)].setBounds (r.removeFromRight (110).reduced (0, 2));
             r.removeFromRight (6);
             stemScoreButtons[static_cast<size_t> (i)].setBounds (r.removeFromRight (130).reduced (0, 2));
