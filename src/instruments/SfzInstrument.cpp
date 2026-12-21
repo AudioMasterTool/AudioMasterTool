@@ -69,7 +69,12 @@ namespace amt::instruments
                 synth.renderBlock (channels, static_cast<size_t> (numSamples), 1);
             }
 
-            void allSoundOff() noexcept override { synth.allSoundOff(); }
+            void allSoundOff() noexcept override
+            {
+                // Primero el pedal: si se quedó pisado, las notas siguientes no se soltarían nunca.
+                synth.cc (0, 64, 0);
+                synth.allSoundOff();
+            }
 
         private:
             juce::File file;

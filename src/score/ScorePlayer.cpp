@@ -355,9 +355,12 @@ namespace amt::score
             {
                 const auto pv = previews[static_cast<size_t> (r)];
                 const int channel = snap->percussion[static_cast<size_t> (pv.part)] ? 10 : 1;
-                midi[static_cast<size_t> (pv.part)].addEvent (juce::MidiMessage::noteOn (channel, pv.midi, static_cast<juce::uint8> (pv.velocity)), 0);
+                // Solo suena si hay sitio para apagarla después (si no, se quedaría colgada)
                 if (numPendingOffs < static_cast<int> (pendingOffs.size()))
+                {
+                    midi[static_cast<size_t> (pv.part)].addEvent (juce::MidiMessage::noteOn (channel, pv.midi, static_cast<juce::uint8> (pv.velocity)), 0);
                     pendingOffs[static_cast<size_t> (numPendingOffs++)] = { pv.part, pv.midi, static_cast<int> (sr * 0.4) };
+                }
                 r = (r + 1) % static_cast<int> (previews.size());
             }
             previewRead.store (r, std::memory_order_release);
