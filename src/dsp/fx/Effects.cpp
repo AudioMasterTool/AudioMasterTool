@@ -1,5 +1,6 @@
 #include "dsp/fx/Effect.h"
 #include "dsp/fx/Filters.h"
+#include "dsp/fx/ParametricEq.h"
 #include "dsp/PitchCorrector.h"
 
 #include <algorithm>
@@ -85,6 +86,26 @@ namespace amt::dsp::fx
                     { "mid",     "Medios", -15.0f, 15.0f, 0.0f, "dB" },
                     { "high",    "Agudos", -15.0f, 15.0f, 0.0f, "dB" },
                     { "output",  "Salida", -18.0f, 18.0f, 0.0f, "dB" } } },
+
+                { EffectType::parametricEq, "peq", "EQ paramétrico", "Filtro", 0xff3d5a66,
+                  { { "hpSlope",  "Paso altos", 0.0f, 3.0f, 0.0f, "", false, { "Apagado", "12 dB/oct", "24 dB/oct", "48 dB/oct" } },
+                    { "hpFreq",   "Frec. P. altos", 20.0f, 1000.0f, 80.0f, "Hz" },
+                    { "lowFreq",  "Frec. graves", 20.0f, 1000.0f, 100.0f, "Hz" },
+                    { "lowGain",  "Graves", -18.0f, 18.0f, 0.0f, "dB" },
+                    { "b1Freq",   "Frec. 1", 20.0f, 20000.0f, 250.0f, "Hz" },
+                    { "b1Gain",   "Banda 1", -18.0f, 18.0f, 0.0f, "dB" },
+                    { "b1Q",      "Q 1", 0.1f, 10.0f, 1.0f, "" },
+                    { "b2Freq",   "Frec. 2", 20.0f, 20000.0f, 1000.0f, "Hz" },
+                    { "b2Gain",   "Banda 2", -18.0f, 18.0f, 0.0f, "dB" },
+                    { "b2Q",      "Q 2", 0.1f, 10.0f, 1.0f, "" },
+                    { "b3Freq",   "Frec. 3", 20.0f, 20000.0f, 4000.0f, "Hz" },
+                    { "b3Gain",   "Banda 3", -18.0f, 18.0f, 0.0f, "dB" },
+                    { "b3Q",      "Q 3", 0.1f, 10.0f, 1.0f, "" },
+                    { "highFreq", "Frec. agudos", 1000.0f, 20000.0f, 10000.0f, "Hz" },
+                    { "highGain", "Agudos", -18.0f, 18.0f, 0.0f, "dB" },
+                    { "lpSlope",  "Paso bajos", 0.0f, 3.0f, 0.0f, "", false, { "Apagado", "12 dB/oct", "24 dB/oct", "48 dB/oct" } },
+                    { "lpFreq",   "Frec. P. bajos", 1000.0f, 20000.0f, 18000.0f, "Hz" },
+                    { "output",   "Salida", -18.0f, 18.0f, 0.0f, "dB" } } },
 
                 { EffectType::wah, "wah", "Wah", "Filtro", 0xff8a6a1d,
                   { { "mode",        "Auto", 0.0f, 1.0f, 1.0f, "", true },
@@ -465,34 +486,72 @@ namespace amt::dsp::fx
         public:
             Equalizer() : Effect (descriptorFor (EffectType::eq)) {}
 
-            void prepare (double sr, int) override { sampleRate = sr; last.fill (-1000.0f); reset(); }
+            void prepare (double sr, int) override
+            {
+                sampleRate = sr;
+                smoothing = static_cast<float> (1.0 - std::exp (-static_cast<double> (chunk) / (0.020 * sr)));
+                first = true;
+                reset();
+            }
             void reset() noexcept override { for (int c = 0; c < 2; ++c) { low[c].reset(); mid[c].reset(); high[c].reset(); } }
 
             void process (float* l, float* r, int n) noexcept override
             {
-                const std::array<float, 4> now { param (0), param (1), param (2), param (3) };
-                if (now != last)
-                {
-                    last = now;
-                    for (int c = 0; c < 2; ++c)
-                    {
-                        low[c].set (Biquad::Kind::lowShelf, sampleRate, 110.0, 0.7, now[0]);
-                        mid[c].set (Biquad::Kind::peak, sampleRate, now[1], 0.9, now[2]);
-                        high[c].set (Biquad::Kind::highShelf, sampleRate, 7000.0, 0.7, now[3]);
-                    }
-                }
-                const float out = dbToGain (param (4));
                 const int channels = r == l ? 1 : 2;
                 float* data[2] = { l, r };
-                for (int c = 0; c < channels; ++c)
-                    for (int i = 0; i < n; ++i)
-                        data[c][i] = high[c].process (mid[c].process (low[c].process (data[c][i]))) * out;
+                for (int offset = 0; offset < n; offset += chunk)
+                {
+                    const int count = std::min (chunk, n - offset);
+                    const float previousOut = out;
+                    update();
+                    for (int c = 0; c < channels; ++c)
+                        for (int i = 0; i < count; ++i)
+                        {
+                            const float g = previousOut + (out - previousOut) * static_cast<float> (i + 1) / static_cast<float> (count);
+                            auto& x = data[c][offset + i];
+                            x = high[c].process (mid[c].process (low[c].process (x))) * g;
+                        }
+                }
             }
 
         private:
+            static constexpr int chunk = 32;
+
+            /** Mandos suavizados (unos 20 ms): moverlos sonando no hace ruido de «cremallera». */
+            void update() noexcept
+            {
+                bool changed = first;
+                for (int p = 0; p < 5; ++p)
+                {
+                    const float target = param (p);
+                    auto& v = now[static_cast<size_t> (p)];
+                    if (first)
+                        v = target;
+                    else if (v != target)
+                    {
+                        v += (target - v) * smoothing;
+                        if (std::abs (v - target) < 1.0e-3f)
+                            v = target;
+                        changed = true;
+                    }
+                }
+                first = false;
+                if (! changed)
+                    return;
+                for (int c = 0; c < 2; ++c)
+                {
+                    low[c].set (Biquad::Kind::lowShelf, sampleRate, 110.0, 0.7, now[0]);
+                    mid[c].set (Biquad::Kind::peak, sampleRate, now[1], 0.9, now[2]);
+                    high[c].set (Biquad::Kind::highShelf, sampleRate, 7000.0, 0.7, now[3]);
+                }
+                out = dbToGain (now[4]);
+            }
+
             double sampleRate = 44100.0;
             Biquad low[2], mid[2], high[2];
-            std::array<float, 4> last {};
+            std::array<float, 5> now {};
+            float out = 1.0f, smoothing = 0.1f;
+            bool first = true;
         };
 
         // =====================================================================
@@ -1429,6 +1488,7 @@ namespace amt::dsp::fx
             case EffectType::ringmod:    return std::make_unique<RingModulator>();
             case EffectType::lofi:       return std::make_unique<LoFi>();
             case EffectType::limiter:    return std::make_unique<Limiter>();
+            case EffectType::parametricEq: return std::make_unique<ParametricEq>();
         }
         return nullptr;
     }

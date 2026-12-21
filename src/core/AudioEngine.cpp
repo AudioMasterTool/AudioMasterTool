@@ -88,6 +88,7 @@ namespace amt
 
     void AudioEngine::audioDeviceStopped()
     {
+        latencyProbe.cancel();
         inputTap.setSampleRate (0.0);
         activeInputs.store (0);
         studio.deviceStopped();
@@ -232,6 +233,9 @@ namespace amt
         }
 
         metronome.process (outputs, numOutputs, numSamples);
+
+        // Medida de latencia: señal de prueba por las salidas y lo que vuelve por las entradas (sin tocar)
+        latencyProbe.process (inputs, numInputs, outputs, numOutputs, numSamples);
 
         // Protección de altavoces y oídos: un NaN o un infinito (un plugin roto, por ejemplo)
         // sale como silencio, y nada pasa de 0 dBFS (los conversores recortarían igual, pero

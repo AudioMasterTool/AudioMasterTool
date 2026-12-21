@@ -206,6 +206,9 @@ namespace amt::studio
         double getTempo() const noexcept { return tempo.load(); }
         void   setBeatsPerBar (int beats);
         int    getBeatsPerBar() const noexcept { return beatsPerBar.load(); }
+        /** Tomas en WAV de 32 bits en coma flotante en vez de 24 bits. */
+        void   setRecordFloat (bool f) noexcept { recordFloat.store (f); }
+        bool   isRecordFloat() const noexcept   { return recordFloat.load(); }
         void   setClickEnabled (bool e) noexcept { clickEnabled.store (e); }
         bool   isClickEnabled() const noexcept   { return clickEnabled.load(); }
         void   setClickVolume (float v) noexcept { clickVolume.store (juce::jlimit (0.0f, 1.0f, v)); }
@@ -552,6 +555,7 @@ namespace amt::studio
         std::atomic<double> tempo { 100.0 };
         std::atomic<int> beatsPerBar { 4 };
         std::atomic<bool> clickEnabled { true };
+        std::atomic<bool> recordFloat { false };
         std::atomic<float> clickVolume { 0.7f };
         std::atomic<int> countInBars { 1 };
         std::atomic<float> masterVolume { 1.0f };

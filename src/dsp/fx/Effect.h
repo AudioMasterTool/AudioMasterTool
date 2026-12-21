@@ -43,7 +43,8 @@ namespace amt::dsp::fx
         doubler,
         ringmod,
         lofi,
-        limiter
+        limiter,
+        parametricEq
     };
 
     struct EffectDescriptor

@@ -8,6 +8,7 @@
 #include "practice/PracticePlayer.h"
 #include "practice/ABPlayer.h"
 #include "dsp/MetronomeEngine.h"
+#include "dsp/LatencyProbe.h"
 #include "fx/EffectChain.h"
 #include "instruments/InstrumentHost.h"
 #include "midi/MidiEventQueue.h"
@@ -43,6 +44,8 @@ namespace amt
 
         juce::AudioDeviceManager&    getDeviceManager() noexcept { return deviceManager; }
         dsp::MetronomeEngine&        getMetronome() noexcept     { return metronome; }
+        /** Medida de la latencia de ida y vuelta (señal de prueba por las salidas, grabada por las entradas). */
+        dsp::LatencyProbe&           getLatencyProbe() noexcept  { return latencyProbe; }
         InputTap&                    getInputTap() noexcept      { return inputTap; }
         instruments::InstrumentHost& getInstruments() noexcept   { return instrumentHost; }
         studio::StudioEngine&        getStudio() noexcept        { return studio; }
@@ -133,6 +136,7 @@ namespace amt
 
         juce::AudioDeviceManager deviceManager;
         dsp::MetronomeEngine     metronome;
+        dsp::LatencyProbe        latencyProbe;
         InputTap                 inputTap;
 
         instruments::InstrumentHost instrumentHost;

@@ -93,7 +93,8 @@ namespace amt::studio
         return clip;
     }
 
-    std::unique_ptr<juce::AudioFormatWriter> createWavWriter (const juce::File& file, double sampleRate, int channels)
+    std::unique_ptr<juce::AudioFormatWriter> createWavWriter (const juce::File& file, double sampleRate, int channels,
+                                                              bool floatingPoint)
     {
         file.getParentDirectory().createDirectory();
         std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (file);
@@ -103,15 +104,17 @@ namespace amt::studio
         static_cast<juce::FileOutputStream*> (stream.get())->truncate();
 
         juce::WavAudioFormat wav;
-        const auto options = juce::AudioFormatWriterOptions{}.withSampleRate (sampleRate)
-                                                            .withNumChannels (channels)
-                                                            .withBitsPerSample (24);
+        auto options = juce::AudioFormatWriterOptions{}.withSampleRate (sampleRate)
+                                                      .withNumChannels (channels)
+                                                      .withBitsPerSample (floatingPoint ? 32 : 24);
+        if (floatingPoint)
+            options = options.withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint);
         return wav.createWriterFor (stream, options);
     }
 
-    juce::String writeWav (const juce::File& file, const juce::AudioBuffer<float>& audio, double sampleRate)
+    juce::String writeWav (const juce::File& file, const juce::AudioBuffer<float>& audio, double sampleRate, bool floatingPoint)
     {
-        auto writer = createWavWriter (file, sampleRate, audio.getNumChannels());
+        auto writer = createWavWriter (file, sampleRate, audio.getNumChannels(), floatingPoint);
         if (writer == nullptr)
             return juce::String::fromUTF8 (amt::i18n::tr ("No se puede crear el archivo: ")) + file.getFullPathName();
         if (! writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples()))

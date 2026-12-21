@@ -68,6 +68,14 @@ namespace amt::modules
         void addTrack();
         void showTrackMenu (int trackIndex);
         void showLatencyMenu();
+        void measureLatency();
+        struct PollTimer final : juce::Timer
+        {
+            std::function<void()> tick;
+            void timerCallback() override { if (tick) tick(); }
+        };
+        std::unique_ptr<PollTimer> latencyPoll;
+        int latencyPollTicks = 0;
         void togglePlay();
         void toggleLoop();
         void repaintOverlay();

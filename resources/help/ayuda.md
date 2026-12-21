@@ -104,6 +104,8 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 - Si el disco no da abasto, el trozo perdido queda en silencio pero la toma no se descuadra.
 ## Latencia
 - El retraso de la tarjeta se compensa solo. Si una toma queda adelantada o retrasada respecto a lo demás, ajústala en **Latencia**.
+- **Latencia → Medir la latencia automáticamente** lo calcula por ti: conecta con un cable una salida a una entrada (o pon el micrófono delante del altavoz) y suenan tres ráfagas cortas; el estudio mide cuánto tardan en volver y te propone el ajuste.
+- En el mismo menú eliges el formato de las tomas nuevas: **WAV 24 bits** o **WAV 32 bits coma flotante**, que nunca recorta en el archivo (ocupa un tercio más).
 - Algunos efectos necesitan un poco de tiempo para trabajar (el afinador automático, el armonizador y algunos plugins). Al reproducir lo grabado, el estudio lo compensa solo y todo suena en su sitio. Al escuchar en directo mientras grabas se nota ese pequeño retraso (unos 30-40 ms con el afinador); si molesta, quita el pedal mientras grabas y ponlo después.
 ## Tomas
 - Arrástralas para moverlas (se ajustan al tiempo; con **Mayús** se mueven libres). **Supr** borra la seleccionada.
@@ -178,6 +180,7 @@ Cada pista del estudio tiene su pedalera: una fila de pedales por los que pasa e
 - **Overdrive, Distorsión y Fuzz**: saturación de menos a más. Drive o ganancia, tono y nivel.
 - **Amplificador**: simula un amplificador de guitarra con su pantalla (graves, medios, agudos y master).
 - **Ecualizador**: graves, medios (con su frecuencia), agudos y salida.
+- **EQ paramétrico**: el ecualizador de estudio. Paso altos y paso bajos (12, 24 o 48 dB/oct), estantes de graves y agudos y tres campanas con frecuencia, ganancia y Q. Su respuesta es la de un ecualizador analógico también en los agudos. **Curva** abre una ventana con la curva sobre el espectro de lo que suena: arrastra los puntos, la rueda cambia la Q y el doble clic deja la banda a cero.
 - **Wah**: automático (sigue la fuerza con que tocas) o manual (posición del pedal).
 - **Chorus, Flanger y Phaser**: efectos de modulación que dan amplitud y movimiento.
 - **Trémolo**: sube y baja el volumen rítmicamente.

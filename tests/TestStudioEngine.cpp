@@ -168,3 +168,38 @@ TEST_CASE ("Estudio: puentear un pedal con retardo sonando no salta ni chasquea"
         CHECK (rig.maxStep (4000) < naturalStep (std::max (loud, 0.2f)) * 1.6f);
     }
 }
+
+TEST_CASE ("Estudio: grabar en 32 bits coma flotante no recorta lo que pasa de 0 dBFS")
+{
+    for (const bool floating : { false, true })
+    {
+        Rig rig (0.5f);
+        REQUIRE (rig.ok);
+        rig.studio.setRecordFloat (floating);
+        const int t = rig.studio.addTrack ("entrada", studio::TrackSource::input, 0, false);
+        REQUIRE (t >= 0);
+        rig.studio.getControls (t).armed.store (true);
+        REQUIRE (rig.studio.record().isEmpty());
+
+        // Entrada a 1,5 (por encima de 0 dBFS: un plugin de entrada o una suma pueden dar esto)
+        std::vector<float> in (block, 1.5f), l (block), r (block);
+        const float* inputs[1] = { in.data() };
+        float* outputs[2] = { l.data(), r.data() };
+        for (int b = 0; b < 200; ++b)
+        {
+            rig.studio.beginBlock();
+            const studio::StudioEngine::LiveSources live {};
+            rig.studio.process (inputs, 1, live, outputs, 2, block);
+        }
+        rig.studio.stop();
+        const auto& clips = rig.studio.getTrack (t).clips;
+        REQUIRE (! clips.empty());
+        const auto data = rig.studio.getClip (clips.back().clipId);
+        REQUIRE (data != nullptr);
+        const float peak = data->audio.getMagnitude (0, 0, data->audio.getNumSamples());
+        if (floating)
+            CHECK (std::abs (peak - 1.5f) < 1.0e-3f);
+        else
+            CHECK (peak <= 1.0f);
+    }
+}

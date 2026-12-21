@@ -62,7 +62,7 @@ TEST_CASE ("Efectos: catalogo completo y parametros validos")
         CHECK (fx != nullptr);
         CHECK (&fx->descriptor() == &d);
     }
-    CHECK (effectCatalog().size() == 21);
+    CHECK (effectCatalog().size() == 22);
     CHECK (createEffect ("noexiste") == nullptr);
 
     auto fx = createEffect (EffectType::delay);
@@ -94,14 +94,21 @@ TEST_CASE ("Efectos: todos estables con ruido, silencio y mono")
         for (auto& x : l) x = dist (rng);
         for (auto& x : r) x = dist (rng);
         run (*fx, l, r, 333);
-        CHECK (allFinite (l));
-        CHECK (allFinite (r));
+        // Todas las bandas y la salida del EQ paramétrico a +18 dB suman casi +80 dB en los agudos:
+        // ahí la señal es enorme a propósito, pero tiene que seguir siendo estable (finita y acotada).
+        const float limit = d.type == EffectType::parametricEq ? 1.0e5f : 200.0f;
+        const auto bounded = [limit] (const std::vector<float>& v)
+        {
+            return std::all_of (v.begin(), v.end(), [limit] (float x) { return std::isfinite (x) && std::abs (x) < limit; });
+        };
+        CHECK (bounded (l));
+        CHECK (bounded (r));
 
         // Mono (mismo búfer para los dos canales)
         std::vector<float> m (4800);
         for (auto& x : m) x = dist (rng) * 0.5f;
         fx->process (m.data(), m.data(), static_cast<int> (m.size()));
-        CHECK (allFinite (m));
+        CHECK (bounded (m));
 
         // Tras reset y silencio prolongado, la salida decae
         fx->reset();

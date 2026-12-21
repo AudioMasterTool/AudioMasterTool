@@ -44,6 +44,8 @@ add_library(amt_dsp STATIC
     src/dsp/TunerPresets.cpp
     src/dsp/TestSynth.cpp
     src/dsp/fx/Effects.cpp
+    src/dsp/fx/MatchedFilters.cpp
+    src/dsp/fx/ParametricEq.cpp
     src/dsp/fx/Presets.cpp
     src/dsp/DrumSynth.cpp
     src/dsp/DrumSampler.cpp
@@ -60,6 +62,7 @@ add_library(amt_dsp STATIC
     src/dsp/AudioEdit.cpp
     src/dsp/DjEq.cpp
     src/dsp/Resampler.cpp
+    src/dsp/LatencyProbe.cpp
     src/drums/DrumPattern.cpp
 )
 target_include_directories(amt_dsp PUBLIC src)
@@ -146,6 +149,8 @@ if (AMT_BUILD_TESTS)
         tests/TestReport.cpp
         tests/TestDrumTranscription.cpp
         tests/TestResampler.cpp
+        tests/TestParametricEq.cpp
+        tests/TestLatencyProbe.cpp
     )
     target_compile_definitions(amt_tests PRIVATE AMT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(amt_tests PRIVATE amt_dsp amt_convert amt_core_logic)
@@ -372,6 +377,7 @@ if (AMT_BUILD_APP)
         src/ui/Widgets.cpp
         src/ui/Help.cpp
         src/ui/EffectHelp.cpp
+        src/ui/EqCurveView.cpp
         src/modules/help/HelpComponent.cpp
         src/modules/learn/LearnComponent.cpp
         src/ui/Translations.cpp

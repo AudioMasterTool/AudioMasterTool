@@ -150,7 +150,7 @@ namespace amt::modules
         effectsButton.setButtonText (u ("Pedalera de efectos..."));
         effectsButton.setWantsKeyboardFocus (false);
         effectsButton.onClick = [this] { showEffectsWindow(); };
-        ui::setHelp (effectsButton, u ("Pedalera de efectos\nAbre una ventana con los mismos 21 pedales y presets que el estudio "
+        ui::setHelp (effectsButton, u ("Pedalera de efectos\nAbre una ventana con los mismos 22 pedales y presets que el estudio "
                                        "(reverb, eco, compresor, ecualizador, afinación de voz...) y los plugins VST3 de efecto. "
                                        "Se oyen al reproducir y se escriben con «Aplicar»."));
         addAndMakeVisible (effectsButton);
