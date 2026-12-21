@@ -5,7 +5,7 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 20-12-2026 (después de la v0.25.0).
+Última revisión: 21-12-2026 (v0.26.1).
 
 ## Sin probar en un equipo real
 
@@ -66,6 +66,7 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - Un solo tempo y un solo compás por proyecto (sin cambios a mitad de canción).
 - El **metrónomo** sale por las mismas salidas que la mezcla; no hay salida de clic aparte para directos.
 - Deshacer cubre las tomas y pistas, no los mandos ni los pedales.
+- Dos notas iguales que se solapan en el piano roll suenan como una: la segunda se corta cuando termina la primera.
 
 ## Mesa de DJ
 

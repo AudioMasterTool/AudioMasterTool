@@ -5,7 +5,7 @@
 What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
 release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
 
-Last reviewed: 20 Dec 2026 (after v0.25.0).
+Last reviewed: 21 Dec 2026 (v0.26.1).
 
 ## Not yet tested on real hardware
 
@@ -66,6 +66,7 @@ set of annotated real recordings. With real music the figures will be lower.
 - One tempo and one time signature per project (no changes mid-song).
 - The **metronome** comes out of the same outputs as the mix; there is no separate click output for live shows.
 - Undo covers takes and tracks, not knobs or pedals.
+- Two notes of the same pitch that overlap in the piano roll sound as one: the second one stops when the first one ends.
 
 ## DJ decks
 

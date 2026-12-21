@@ -56,6 +56,7 @@ The virtual instrument that sounds when you play a MIDI keyboard, the on-screen 
 - If a plugin crashes while being scanned, it is skipped next time; you can try it again from *Folders…*.
 - **Programs**: SoundFonts and some plugins come with several sounds; choose the one you want.
 - **Plugin window**: opens the VST3 plugin's own interface to adjust it.
+- **Mute**: stops every note and releases the sustain pedal, VST3 plugins included. Use it if a note keeps sounding.
 - CLAP plugins cannot be loaded yet.
 
 # Downloadable library
@@ -96,7 +97,7 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - Volume and pan with their knobs.
 ## Recording
 - Arm the tracks you want to record and press the round button (or the **R** key). It records over what is already there: the new take covers the previous one only where you recorded.
-- **Count-in**: 1 or 2 bars of metronome before it starts.
+- **Count-in**: when recording, 1 or 2 bars of metronome before it starts (even if the metronome is off). There is no count-in when playing.
 - The **metronome** is heard when playing and recording, but it never goes into the takes or the export. Use headphones so it does not leak into the microphone.
 - **It always records dry** (without effects): you can change the effects afterwards as many times as you like.
 ## Latency

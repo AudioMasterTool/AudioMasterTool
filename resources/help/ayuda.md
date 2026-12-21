@@ -56,6 +56,7 @@ El instrumento virtual que suena al tocar un teclado MIDI, el teclado de la pant
 - Si un plugin se cuelga al escanearse, la próxima vez se salta; se puede volver a probar desde *Carpetas…*.
 - **Programas**: los SoundFont y algunos plugins traen varios sonidos; elige el que quieras.
 - **Ventana del plugin**: abre la interfaz propia del plugin VST3 para ajustarlo.
+- **Silenciar**: corta todas las notas y suelta el pedal de sostenido, también con plugins VST3. Úsalo si alguna nota se queda sonando.
 - Los plugins CLAP todavía no se pueden cargar.
 
 # Biblioteca descargable
@@ -96,7 +97,7 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 - Volumen y panorama con sus mandos.
 ## Grabar
 - Arma las pistas que quieras grabar y pulsa el botón redondo (o la tecla **R**). Graba encima de lo que ya hay: la toma nueva tapa a la anterior solo en el tramo grabado.
-- **Cuenta previa**: suenan 1 o 2 compases de metrónomo antes de empezar.
+- **Cuenta previa**: al grabar, suenan 1 o 2 compases de metrónomo antes de empezar (aunque el metrónomo esté apagado). Al reproducir no hay cuenta previa.
 - El **metrónomo** se oye al reproducir y al grabar, pero nunca entra en las tomas ni en la exportación. Usa auriculares para que no se cuele en el micrófono.
 - **Siempre se graba en seco** (sin efectos): los efectos se pueden cambiar después todas las veces que quieras.
 ## Latencia
