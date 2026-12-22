@@ -23,6 +23,14 @@ namespace amt::fx
         return xml;
     }
 
+    std::vector<ChainSlot::AutomatableParam> BuiltinSlot::getAutomatableParams() const
+    {
+        std::vector<AutomatableParam> list;
+        for (const auto& p : effect->descriptor().params)
+            list.push_back ({ p.id, juce::String::fromUTF8 (p.name), p.min, p.max, p.toggle || ! p.choices.empty() });
+        return list;
+    }
+
     std::unique_ptr<BuiltinSlot> createBuiltinSlot (const juce::String& effectId)
     {
         auto effect = dsp::fx::createEffect (effectId.toStdString());
@@ -79,6 +87,47 @@ namespace amt::fx
         const int channels = std::max ({ 2, plugin->getTotalNumInputChannels(), plugin->getTotalNumOutputChannels() });
         buffer.setSize (channels, maxBlock, false, true, false);
         midi.ensureSize (256);
+    }
+
+    namespace
+    {
+        std::string pluginParamId (const juce::AudioProcessorParameter& p)
+        {
+            if (const auto* hosted = dynamic_cast<const juce::HostedAudioProcessorParameter*> (&p))
+                return hosted->getParameterID().toStdString();
+            return std::to_string (p.getParameterIndex());
+        }
+    }
+
+    std::vector<ChainSlot::AutomatableParam> PluginSlot::getAutomatableParams() const
+    {
+        std::vector<AutomatableParam> list;
+        for (const auto* p : plugin->getParameters())
+            if (p->isAutomatable())
+                list.push_back ({ pluginParamId (*p), p->getName (40), 0.0f, 1.0f, p->isBoolean() || p->isDiscrete() });
+        return list;
+    }
+
+    int PluginSlot::automatableIndex (const std::string& id) const
+    {
+        const auto& params = plugin->getParameters();
+        for (int i = 0; i < params.size(); ++i)
+            if (pluginParamId (*params[i]) == id)
+                return i;
+        return -1;
+    }
+
+    void PluginSlot::setAutomatable (int index, float value) noexcept
+    {
+        const auto& params = plugin->getParameters();
+        if (juce::isPositiveAndBelow (index, params.size()) && std::abs (params.getUnchecked (index)->getValue() - value) > 0.0f)
+            params.getUnchecked (index)->setValue (value);
+    }
+
+    float PluginSlot::getAutomatable (int index) const noexcept
+    {
+        const auto& params = plugin->getParameters();
+        return juce::isPositiveAndBelow (index, params.size()) ? params.getUnchecked (index)->getValue() : 0.0f;
     }
 
     void PluginSlot::reset() noexcept
@@ -344,7 +393,15 @@ namespace amt::fx
         return juce::isPositiveAndBelow (index, size()) ? slots[static_cast<size_t> (index)].get() : nullptr;
     }
 
-    void EffectChain::insert (int index, std::unique_ptr<ChainSlot> slot)
+    ChainSlot* EffectChain::findSlot (int uid) const noexcept
+    {
+        for (const auto& s : slots)
+            if (s->uid == uid && uid > 0)
+                return s.get();
+        return nullptr;
+    }
+
+    void EffectChain::insert (int index, std::shared_ptr<ChainSlot> slot)
     {
         if (slot == nullptr)
             return;
@@ -356,12 +413,15 @@ namespace amt::fx
             slot->prepareBypass (sampleRate, blockSize);
             slot->reset();
         }
+        if (slot->uid <= 0 || findSlot (slot->uid) != nullptr)
+            slot->uid = lastUid + 1;
+        lastUid = std::max (lastUid, slot->uid);
         index = juce::jlimit (0, size(), index);
         slots.insert (slots.begin() + index, std::move (slot));
         publishSnapshot();
     }
 
-    std::unique_ptr<ChainSlot> EffectChain::remove (int index)
+    std::shared_ptr<ChainSlot> EffectChain::remove (int index)
     {
         if (! juce::isPositiveAndBelow (index, size()))
             return nullptr;
@@ -393,7 +453,49 @@ namespace amt::fx
         const juce::ScopedLock sl (prepareLock);
         published.publish (nullptr);
         slots.clear();
-        retired.clear();
+    }
+
+    EffectChain::State EffectChain::captureState() const
+    {
+        State state;
+        for (const auto& s : slots)
+        {
+            State::Item item { s, s->isBypassed(), s->getKeyTrack(), {} };
+            if (const auto* builtin = dynamic_cast<const BuiltinSlot*> (s.get()))
+                for (int i = 0; i < static_cast<int> (builtin->getAutomatableParams().size()); ++i)
+                    item.values.push_back (s->getAutomatable (i));
+            state.items.push_back (std::move (item));
+        }
+        return state;
+    }
+
+    void EffectChain::applyState (const State& state)
+    {
+        const juce::ScopedLock sl (prepareLock);
+        std::vector<std::shared_ptr<ChainSlot>> next;
+        for (const auto& item : state.items)
+        {
+            auto slot = item.slot;
+            if (const auto* missing = dynamic_cast<const MissingPluginSlot*> (slot.get()); missing != nullptr && missing->replacement != nullptr)
+                slot = missing->replacement;        // el plugin terminó de cargar después de esa foto
+            // Los que vuelven se preparan antes de que el audio los use
+            if (std::find (slots.begin(), slots.end(), slot) == slots.end() && sampleRate > 0.0)
+            {
+                slot->prepare (sampleRate, blockSize);
+                slot->prepareBypass (sampleRate, blockSize);
+                slot->reset();
+            }
+            slot->setBypassed (item.bypassed);
+            slot->setKeyTrack (item.keyTrack);
+            for (size_t i = 0; i < item.values.size(); ++i)
+                slot->setAutomatable (static_cast<int> (i), item.values[i]);
+            next.push_back (std::move (slot));
+        }
+        if (next != slots)
+        {
+            std::swap (next, slots);
+            publishSnapshot();          // después de esto el audio ya no usa los que se van
+        }
     }
 
     void EffectChain::publishSnapshot()
@@ -408,7 +510,11 @@ namespace amt::fx
     {
         auto xml = std::make_unique<juce::XmlElement> ("CHAIN");
         for (auto& s : slots)
-            xml->addChildElement (s->saveState().release());
+        {
+            auto pedal = s->saveState();
+            pedal->setAttribute ("uid", s->uid);
+            xml->addChildElement (pedal.release());
+        }
         return xml;
     }
 
@@ -418,6 +524,8 @@ namespace amt::fx
         for (auto* pedal : xml->getChildWithTagNameIterator ("PEDAL"))
             if (pedal->getIntAttribute ("keyTrack") > 0)
                 pedal->removeAttribute ("keyTrack");
+        for (auto* pedal : xml->getChildIterator())
+            pedal->removeAttribute ("uid");
         return xml;
     }
 
@@ -444,12 +552,16 @@ namespace amt::fx
         {
             if (child->hasTagName ("PEDAL"))
             {
-                if (auto slot = createBuiltinSlot (*child))
+                if (std::shared_ptr<ChainSlot> slot = createBuiltinSlot (*child))
+                {
+                    slot->uid = child->getIntAttribute ("uid", 0);
                     insert (size(), std::move (slot));
+                }
             }
             else if (child->hasTagName ("PLUGIN"))
             {
-                auto slot = std::make_unique<MissingPluginSlot> (*child);
+                auto slot = std::make_shared<MissingPluginSlot> (*child);
+                slot->uid = child->getIntAttribute ("uid", 0);
                 const int token = slot->getToken();
                 insert (size(), std::move (slot));
                 pending.push_back ({ token, child->getStringAttribute ("id"),
@@ -474,9 +586,14 @@ namespace amt::fx
         const int index = indexOfMissing (token);
         if (index < 0 || plugin == nullptr)
             return false;                       // se quitó o se cambió de preset mientras cargaba
-        plugin->restoreState (*slots[static_cast<size_t> (index)]->saveState());
-        insert (index, std::move (plugin));
-        retired.push_back (remove (index + 1));
+        std::shared_ptr<ChainSlot> loaded = std::move (plugin);
+        auto hole = std::static_pointer_cast<MissingPluginSlot> (slots[static_cast<size_t> (index)]);
+        static_cast<PluginSlot&> (*loaded).restoreState (*hole->saveState());
+        const juce::ScopedLock sl (prepareLock);
+        remove (index);
+        loaded->uid = hole->uid;                // la automatización de sus mandos sigue siendo suya
+        insert (index, loaded);
+        hole->replacement = std::move (loaded);
         return true;
     }
 

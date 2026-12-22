@@ -236,21 +236,41 @@ namespace amt::studio
     // =====================================================================================
     std::vector<std::uint8_t> writeSequenceMidi (const MidiSequence& seq, double bpm, int beatsPerBar, int channel)
     {
+        return writeSequenceMidi (seq, TempoMap (bpm, beatsPerBar), 0.0, channel);
+    }
+
+    std::vector<std::uint8_t> writeSequenceMidi (const MidiSequence& seq, const TempoMap& tempoMap, double originSeconds, int channel)
+    {
         constexpr int ppq = 960;
-        bpm = std::clamp (std::isfinite (bpm) ? bpm : 120.0, 20.0, 400.0);
-        const double ticksPerSecond = ppq * bpm / 60.0;
+        const double originBeat = tempoMap.beatAtSeconds (originSeconds);
+        auto tickAt = [&] (double seconds)
+        {
+            return static_cast<std::int64_t> (std::llround ((tempoMap.beatAtSeconds (originSeconds + seconds) - originBeat) * ppq));
+        };
         const auto ch = static_cast<std::uint8_t> (std::clamp (channel, 0, 15));
 
-        struct Ev { std::int64_t tick; int order; std::uint8_t a, b, c; };
+        struct Ev { std::int64_t tick; int order; std::vector<std::uint8_t> bytes; };
         std::vector<Ev> events;
-        events.reserve (seq.notes.size() * 2);
+        events.reserve (seq.notes.size() * 2 + 2);
+        auto addTempo = [&events] (std::int64_t tick, double bpm, int beatsPerBar)
+        {
+            const auto us = static_cast<std::uint32_t> (std::llround (60000000.0 / bpm));
+            events.push_back ({ tick, -1, { 0xff, 0x51, 0x03, static_cast<std::uint8_t> ((us >> 16) & 0xff),
+                                            static_cast<std::uint8_t> ((us >> 8) & 0xff), static_cast<std::uint8_t> (us & 0xff) } });
+            events.push_back ({ tick, -1, { 0xff, 0x58, 0x04, static_cast<std::uint8_t> (beatsPerBar), 2, 24, 8 } });
+        };
+        addTempo (0, tempoMap.bpmAtSeconds (originSeconds), tempoMap.beatsPerBarAtSeconds (originSeconds));
+        for (const auto& c : tempoMap.getChanges())
+            if (const double at = tempoMap.secondsOfBar (c.bar) - originSeconds; at > 1.0e-6 && at < seq.length)
+                addTempo (tickAt (at), c.bpm, c.beatsPerBar);
+
         for (const auto& n : seq.notes)
         {
-            const auto on = static_cast<std::int64_t> (std::llround (n.start * ticksPerSecond));
-            const auto off = std::max (on + 1, static_cast<std::int64_t> (std::llround ((n.start + n.length) * ticksPerSecond)));
-            events.push_back ({ on, 1, static_cast<std::uint8_t> (0x90 | ch), static_cast<std::uint8_t> (std::clamp (n.pitch, 0, 127)),
-                                static_cast<std::uint8_t> (std::clamp (n.velocity, 1, 127)) });
-            events.push_back ({ off, 0, static_cast<std::uint8_t> (0x80 | ch), static_cast<std::uint8_t> (std::clamp (n.pitch, 0, 127)), 0 });
+            const auto on = tickAt (n.start);
+            const auto off = std::max (on + 1, tickAt (n.start + n.length));
+            const auto pitch = static_cast<std::uint8_t> (std::clamp (n.pitch, 0, 127));
+            events.push_back ({ on, 1, { static_cast<std::uint8_t> (0x90 | ch), pitch, static_cast<std::uint8_t> (std::clamp (n.velocity, 1, 127)) } });
+            events.push_back ({ off, 0, { static_cast<std::uint8_t> (0x80 | ch), pitch, 0 } });
         }
         std::stable_sort (events.begin(), events.end(), [] (const Ev& a, const Ev& b)
         {
@@ -258,22 +278,15 @@ namespace amt::studio
         });
 
         std::vector<std::uint8_t> track;
-        // Tempo y compás
-        const auto us = static_cast<std::uint32_t> (std::llround (60000000.0 / bpm));
-        putVlq (track, 0);
-        track.insert (track.end(), { 0xff, 0x51, 0x03, static_cast<std::uint8_t> ((us >> 16) & 0xff),
-                                     static_cast<std::uint8_t> ((us >> 8) & 0xff), static_cast<std::uint8_t> (us & 0xff) });
-        putVlq (track, 0);
-        track.insert (track.end(), { 0xff, 0x58, 0x04, static_cast<std::uint8_t> (std::clamp (beatsPerBar, 1, 32)), 2, 24, 8 });
         std::int64_t last = 0;
         for (const auto& e : events)
         {
             putVlq (track, static_cast<std::uint32_t> (std::clamp<std::int64_t> (e.tick - last, 0, 0x0fffffff)));
-            track.insert (track.end(), { e.a, e.b, e.c });
+            track.insert (track.end(), e.bytes.begin(), e.bytes.end());
             last = std::max (last, e.tick);
         }
         // Fin de pista en el final de la toma (que el largo se conserve al leerla)
-        const auto endTick = std::max (last, static_cast<std::int64_t> (std::llround (seq.length * ticksPerSecond)));
+        const auto endTick = std::max (last, tickAt (seq.length));
         putVlq (track, static_cast<std::uint32_t> (std::clamp<std::int64_t> (endTick - last, 0, 0x0fffffff)));
         track.insert (track.end(), { 0xff, 0x2f, 0x00 });
 

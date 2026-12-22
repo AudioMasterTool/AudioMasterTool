@@ -1,5 +1,7 @@
 #pragma once
 
+#include "studio/TempoMap.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -87,6 +89,8 @@ namespace amt::studio
     // --- Archivos ---------------------------------------------------------------------------------
     /** SMF tipo 0, 960 PPQ, con el tempo y el compás del proyecto (para que cuadre en otros programas). */
     std::vector<std::uint8_t> writeSequenceMidi (const MidiSequence& seq, double bpm, int beatsPerBar, int channel);
+    /** Lo mismo con todos los tempos y compases de la canción a partir de 'originSeconds' (donde empieza la toma). */
+    std::vector<std::uint8_t> writeSequenceMidi (const MidiSequence& seq, const TempoMap& tempoMap, double originSeconds, int channel);
     /**
         Lee un archivo MIDI (tipo 0 o 1, todas las pistas y canales juntos) con su mapa de tempos.
         Si 'channel10' no es nulo, dice si la mayoría de las notas van por el canal 10 (batería).

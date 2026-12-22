@@ -124,6 +124,8 @@ add_library(amt_core_logic STATIC
     src/library/LibraryIndex.cpp
     src/library/ContentCatalog.cpp
     src/studio/Timeline.cpp
+    src/studio/TempoMap.cpp
+    src/studio/Automation.cpp
     src/studio/MidiSequence.cpp
     src/theory/MusicTheory.cpp
     src/compose/Composer.cpp
@@ -167,6 +169,7 @@ if (AMT_BUILD_TESTS)
         tests/TestTestSynth.cpp
         tests/TestEffects.cpp
         tests/TestStudio.cpp
+        tests/TestTempoAndAutomation.cpp
         tests/TestDrums.cpp
         tests/TestUpdate.cpp
         tests/TestScore.cpp
@@ -412,6 +415,7 @@ if (AMT_BUILD_APP)
         src/fx/EffectChain.cpp
         src/studio/AudioClip.cpp
         src/studio/StudioEngine.cpp
+        src/studio/StudioMixer.cpp
         src/drums/DrumEngine.cpp
         src/ui/AmtLookAndFeel.cpp
         src/ui/Drawing.cpp
@@ -670,6 +674,7 @@ if (AMT_BUILD_APP)
         src/instruments/SfzInstrument.cpp
         src/studio/AudioClip.cpp
         src/studio/StudioEngine.cpp
+        src/studio/StudioMixer.cpp
         src/ui/EffectHelp.cpp
         src/core/ErrorText.cpp
         src/media/AudioFileWriter.cpp
@@ -744,10 +749,12 @@ if (AMT_BUILD_APP)
         target_sources(amt_studio_tests PRIVATE
             tests/TestMain.cpp
             tests/TestStudioEngine.cpp
+            tests/TestStudioMixer.cpp
             tests/TestInstrumentHost.cpp
             tests/TestModelStore.cpp
             src/separation/ModelStore.cpp
             src/studio/StudioEngine.cpp
+            src/studio/StudioMixer.cpp
             src/studio/AudioClip.cpp
             src/fx/EffectChain.cpp
             src/instruments/InstrumentHost.cpp

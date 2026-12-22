@@ -31,55 +31,12 @@ TEST_CASE ("Estudio: tomas solapadas, la mas reciente tapa a la anterior")
     CHECK (resolveOverlaps ({ { 1, 0, 0 } }).empty());
 }
 
-TEST_CASE ("Estudio: compases, tiempos y formato")
+TEST_CASE ("Estudio: formato del tiempo")
 {
-    const double sr = 48000.0;   // 120 bpm -> 24000 muestras por tiempo
-    CHECK_NEAR (samplesPerBeat (sr, 120.0), 24000.0, 1e-9);
-
-    auto bb = positionToBarBeat (0, sr, 120.0, 4);
-    CHECK (bb.bar == 1 && bb.beat == 1);
-    bb = positionToBarBeat (24000 * 5, sr, 120.0, 4);
-    CHECK (bb.bar == 2 && bb.beat == 2);
-    bb = positionToBarBeat (-1, sr, 120.0, 4);     // cuenta previa
-    CHECK (bb.bar == 0 && bb.beat == 4);
-    bb = positionToBarBeat (-24000 * 4, sr, 120.0, 4);
-    CHECK (bb.bar == 0 && bb.beat == 1);
-
-    CHECK (barStart (24000 * 6 + 10, sr, 120.0, 4) == 24000 * 4);
+    const double sr = 48000.0;
     CHECK (formatTime (0, sr) == "0:00.0");
     CHECK (formatTime (static_cast<std::int64_t> (sr * 75.25), sr) == "1:15.2");
     CHECK (formatTime (-static_cast<std::int64_t> (sr * 2), sr) == "-0:02.0");
-}
-
-TEST_CASE ("Estudio: tiempos del metronomo dentro de cada bloque")
-{
-    const double sr = 48000.0;
-    // Bloques de 512 desde la cuenta previa (-2 compases de 3/4 a 100 bpm) hasta 3 s
-    const double spb = samplesPerBeat (sr, 100.0);
-    std::int64_t pos = -static_cast<std::int64_t> (spb * 6.0);
-    std::vector<std::int64_t> absolute;
-    std::vector<bool> accents;
-    while (pos < static_cast<std::int64_t> (sr * 3))
-    {
-        forEachBeat (pos, 512, sr, 100.0, 3, [&] (int offset, bool bar)
-        {
-            if (pos + offset < static_cast<std::int64_t> (sr * 3))
-            {
-                absolute.push_back (pos + offset);
-                accents.push_back (bar);
-            }
-        });
-        pos += 512;
-    }
-
-    // Tiempos esperados: de -6 a 4 (3 s = 5 tiempos a 100 bpm, el 5 cae en 3,0 s justos -> fuera)
-    CHECK (absolute.size() == 11);
-    for (size_t i = 0; i < absolute.size(); ++i)
-    {
-        const auto beat = static_cast<std::int64_t> (i) - 6;
-        CHECK (absolute[i] == static_cast<std::int64_t> (std::floor (static_cast<double> (beat) * spb + 0.5)));
-        CHECK (accents[i] == (((beat % 3) + 3) % 3 == 0));
-    }
 }
 
 TEST_CASE ("Estudio: compensacion de latencia")

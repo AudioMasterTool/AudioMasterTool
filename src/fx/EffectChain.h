@@ -9,6 +9,7 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace amt::fx
@@ -58,6 +59,25 @@ namespace amt::fx
         void setKeyTrack (int trackId) noexcept { keyTrack.store (acceptsKey() ? std::max (trackId, ownKeyTrack) : noKeyTrack); }
         int  getKeyTrack() const noexcept       { return keyTrack.load(); }
 
+        // --- Automatización --------------------------------------------------------------------
+        /** Identificador estable del pedal dentro de su cadena (se guarda en el proyecto). 0 = sin asignar. */
+        int  getUid() const noexcept   { return uid; }
+
+        /** Mando que se puede automatizar. */
+        struct AutomatableParam
+        {
+            std::string id;
+            juce::String name;
+            float min = 0.0f, max = 1.0f;
+            bool stepped = false;      // interruptor o lista de opciones
+        };
+        virtual std::vector<AutomatableParam> getAutomatableParams() const { return {}; }
+        /** Posición del mando con ese identificador para get/setAutomatable, o -1. Hilo de interfaz. */
+        virtual int automatableIndex (const std::string& /*id*/) const { return -1; }
+        /** Cualquier hilo. */
+        virtual void setAutomatable (int /*index*/, float /*value*/) noexcept {}
+        virtual float getAutomatable (int /*index*/) const noexcept { return 0.0f; }
+
         void setBypassed (bool b) noexcept { bypassed.store (b); }
         bool isBypassed() const noexcept   { return bypassed.load(); }
 
@@ -78,8 +98,10 @@ namespace amt::fx
         static constexpr double bypassFadeSeconds = 0.010;
 
     private:
+        friend class EffectChain;
         void runChunk (float* left, float* right, int n, bool mono) noexcept;
 
+        int uid = 0;
         std::atomic<bool> bypassed { false };
         std::atomic<int> keyTrack { noKeyTrack };
 
@@ -110,6 +132,10 @@ namespace amt::fx
         int latencySamples() const noexcept override { return effect->latencySamples(); }
         bool acceptsKey() const noexcept override { return effect->hasKeyInput(); }
         void setKeyInput (const float* l, const float* r) noexcept override { effect->setKeyInput (l, r); }
+        std::vector<AutomatableParam> getAutomatableParams() const override;
+        int automatableIndex (const std::string& id) const override { return effect->paramIndex (id); }
+        void setAutomatable (int index, float value) noexcept override { effect->setParam (index, value); }
+        float getAutomatable (int index) const noexcept override { return effect->getParam (index); }
 
     private:
         std::unique_ptr<dsp::fx::Effect> effect;
@@ -132,6 +158,11 @@ namespace amt::fx
         void process (float* l, float* r, int n) noexcept override;
         std::unique_ptr<juce::XmlElement> saveState() const override;
         int latencySamples() const noexcept override { return std::max (0, plugin->getLatencySamples()); }
+
+        std::vector<AutomatableParam> getAutomatableParams() const override;
+        int automatableIndex (const std::string& id) const override;
+        void setAutomatable (int index, float value) noexcept override;
+        float getAutomatable (int index) const noexcept override;
 
         /** Restaura el estado guardado por saveState() (hilo de interfaz). */
         void restoreState (const juce::XmlElement& xml);
@@ -167,6 +198,8 @@ namespace amt::fx
         int getToken() const noexcept                 { return token; }
 
     private:
+        friend class EffectChain;
+        std::shared_ptr<ChainSlot> replacement;       // el plugin que ocupó este sitio (para deshacer)
         juce::XmlElement state;
         juce::String error;
         int token;
@@ -193,10 +226,32 @@ namespace amt::fx
         // --- Hilo de interfaz ------------------------------------------------------------
         int size() const noexcept { return static_cast<int> (slots.size()); }
         ChainSlot* getSlot (int index) const noexcept;
-        void insert (int index, std::unique_ptr<ChainSlot> slot);
-        std::unique_ptr<ChainSlot> remove (int index);
+        /** El pedal, compartido: quien lo dibuja lo mantiene vivo aunque salga de la cadena. */
+        std::shared_ptr<ChainSlot> getSharedSlot (int index) const { return getSlot (index) != nullptr ? slots[static_cast<size_t> (index)] : nullptr; }
+        /** El pedal con ese identificador, o nullptr. */
+        ChainSlot* findSlot (int uid) const noexcept;
+        void insert (int index, std::shared_ptr<ChainSlot> slot);
+        std::shared_ptr<ChainSlot> remove (int index);
         void move (int from, int to);
         void clear();
+
+        /**
+            Foto de la cadena para deshacer: los pedales (compartidos), su orden, sus mandos, si están
+            puenteados y a quién siguen. De un plugin no se guardan los mandos, que se tocan en su ventana.
+        */
+        struct State
+        {
+            struct Item
+            {
+                std::shared_ptr<ChainSlot> slot;
+                bool bypassed = false;
+                int keyTrack = 0;
+                std::vector<float> values;
+            };
+            std::vector<Item> items;
+        };
+        State captureState() const;
+        void applyState (const State& state);
 
         std::unique_ptr<juce::XmlElement> saveState() const;
         /** Lo mismo sin las pistas de sidechain, que solo valen en su proyecto (para guardar presets). */
@@ -239,6 +294,26 @@ namespace amt::fx
                         visit (id);
         }
 
+        /**
+            Hilo lector: llama a fn (pedal, retardo) por cada pedal; el retardo es el que hay desde su
+            entrada hasta el final de la cadena (lo que se oirá de lo que entra ahora en él).
+        */
+        template <typename Fn>
+        void forEachSlot (Fn&& fn) noexcept
+        {
+            const typename RtPublisher<Snapshot>::Reader reader (published);
+            if (! reader)
+                return;
+            int remaining = 0;
+            for (const auto* slot : reader->slots)
+                remaining += slot->latencySamples();
+            for (auto* slot : reader->slots)
+            {
+                fn (*slot, remaining);
+                remaining -= slot->latencySamples();
+            }
+        }
+
         void reset() noexcept;
         /**
             Retardo total de los pedales (muestras), también de los puenteados, que lo mantienen
@@ -256,9 +331,8 @@ namespace amt::fx
 
         struct Snapshot { std::vector<ChainSlot*> slots; };
 
-        std::vector<std::unique_ptr<ChainSlot>> slots;     // propiedad (hilo de interfaz)
-        // Huecos ya ocupados por su plugin: la interfaz puede seguir dibujándolos hasta que se entere del cambio
-        std::vector<std::unique_ptr<ChainSlot>> retired;
+        std::vector<std::shared_ptr<ChainSlot>> slots;     // hilo de interfaz (compartidos con las fotos de deshacer)
+        int lastUid = 0;                                   // no se repiten aunque el pedal se quite
         RtPublisher<Snapshot> published;
         juce::CriticalSection prepareLock;
         double sampleRate = 0.0;

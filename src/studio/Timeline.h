@@ -126,14 +126,6 @@ namespace amt::studio
         int beat = 1;           // 1..beatsPerBar
     };
 
-    double samplesPerBeat (double sampleRate, double bpm) noexcept;
-
-    /** Compás y tiempo de una posición (negativa durante la cuenta previa). */
-    BarBeat positionToBarBeat (std::int64_t samples, double sampleRate, double bpm, int beatsPerBar) noexcept;
-
-    /** Primera muestra del compás que contiene 'samples'. */
-    std::int64_t barStart (std::int64_t samples, double sampleRate, double bpm, int beatsPerBar) noexcept;
-
     /** "m:ss.d" (con signo si es negativa). */
     std::string formatTime (std::int64_t samples, double sampleRate);
 
@@ -149,33 +141,6 @@ namespace amt::studio
     };
 
     CompensatedTake compensateLatency (std::int64_t recordStart, std::int64_t latencySamples) noexcept;
-
-    /**
-        Tiempos de metrónomo dentro de [from, from + count): llama a fn (offset, isBarStart)
-        por cada tiempo que cae en el intervalo. Sirve también para posiciones negativas.
-    */
-    template <typename Fn>
-    void forEachBeat (std::int64_t from, int count, double sampleRate, double bpm, int beatsPerBar, Fn&& fn)
-    {
-        const double spb = samplesPerBeat (sampleRate, bpm);
-        if (spb <= 0.0 || count <= 0)
-            return;
-
-        // Primer tiempo cuyo inicio (redondeado) cae en el intervalo
-        auto beatIndex = static_cast<std::int64_t> (std::floor (static_cast<double> (from) / spb)) - 1;
-
-        for (;; ++beatIndex)
-        {
-            const auto beatSample = static_cast<std::int64_t> (std::floor (static_cast<double> (beatIndex) * spb + 0.5));
-            if (beatSample >= from + count)
-                break;
-            if (beatSample < from)
-                continue;
-
-            const auto inBar = ((beatIndex % beatsPerBar) + beatsPerBar) % beatsPerBar;
-            fn (static_cast<int> (beatSample - from), inBar == 0);
-        }
-    }
 
     // ---------------------------------------------------------------------------------------
     // Edición por tramos de tiempo: copiar, cortar, pegar, borrar y quitar o insertar tiempo

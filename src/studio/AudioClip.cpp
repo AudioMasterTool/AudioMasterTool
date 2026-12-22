@@ -180,9 +180,9 @@ namespace amt::studio
         return clip;
     }
 
-    juce::String writeMidiClip (const juce::File& file, const MidiSequence& sequence, double bpm, int beatsPerBar, int channel)
+    juce::String writeMidiClip (const juce::File& file, const MidiSequence& sequence, const TempoMap& tempoMap, double originSeconds, int channel)
     {
-        const auto bytes = writeSequenceMidi (sequence, bpm, beatsPerBar, channel);
+        const auto bytes = writeSequenceMidi (sequence, tempoMap, originSeconds, channel);
         juce::TemporaryFile temp (file);
         if (! temp.getFile().replaceWithData (bytes.data(), bytes.size()) || ! temp.overwriteTargetFileWithTemporary())
             return juce::String::fromUTF8 (amt::i18n::tr ("No se puede escribir ")) + file.getFullPathName();
