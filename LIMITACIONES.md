@@ -5,7 +5,7 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 22-12-2026 (v0.32.0).
+Última revisión: 22-12-2026 (v0.33.0).
 
 ## Sin probar en un equipo real
 
@@ -68,12 +68,13 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 
 ## Estudio
 
-- La **automatización** va por rectas entre puntos (en octavas para frecuencias y tiempos), sin curvas de otras formas. Los mandos se
+- En la **automatización**, cada tramo es una recta, una curva de una sola panza o un escalón (sin tiradores Bézier). Los mandos se
   actualizan cada 256 muestras (unos 5 ms). Mientras se graban tomas no se escribe automatización.
 - Al **congelar** una pista, sus tomas y su instrumento siguen en memoria: ahorra procesador, no RAM. Los buses no se congelan.
 - Con los pedales del máster, la suma de las **pistas por separado** no es exactamente la mezcla: un limitador o un compresor reaccionan
   distinto a cada parte. Sin el máster, sí lo es.
-- Un proyecto con buses, automatización, pistas congeladas o cambios de tempo no se abre en versiones anteriores a la 0.30.0.
+- Un proyecto con buses, automatización, pistas congeladas o cambios de tempo no se abre en versiones anteriores a la 0.30.0. Las
+  versiones 0.30 a 0.32 abren los tramos curvos y en escalón como rectas, y no conocen los pedales Saturación y Recortador.
 - Todo el audio de un proyecto está en memoria (cada minuto estéreo ocupa unos 23 MB): proyectos con muchas pistas largas necesitan mucha RAM.
 - **Grabar por tomas** usa las tomas incluidas del comping: no hay carpetas de tomas ni varias pistas de alternativas. En una pista MIDI, una nota que cruza la
   vuelta del bucle se corta ahí.
@@ -106,7 +107,12 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - Las herramientas no generan **voces cantadas**: la melodía queda como guía y la letra en `cancion.json`; la voz la
   grabas tú.
 - Solo instrumentos incluidos y los SoundFont/SFZ de la Biblioteca; los VST3 solo desde el programa.
-- Un tempo por canción; la cola de reverb de la exportación puede dejar hasta 20 s casi en silencio al final.
+- La cola de reverb de la exportación puede dejar hasta 20 s casi en silencio al final.
+
+- Las **exportaciones en segundo plano** se hacen de una en una y se olvidan al cerrar el servidor MCP; la que esté a medias se cancela.
+  Mientras dura una, sus instrumentos están cargados dos veces en memoria. Los plugins VST3 no suenan.
+- **Humanizar** no saca ninguna nota de su compás: lo que se adelantaría a la barra se queda en ella. La primera nota de un compás, por tanto,
+  no puede ir adelantada.
 
 ## Idiomas
 
@@ -119,6 +125,9 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 
 - **Varios instrumentos a la vez**: al grabarlos en una pista de audio del estudio se graba la mezcla de todos. Una pista MIDI sigue teniendo un solo instrumento propio. El pedal y la rueda de tono actúan sobre todos, y no se reparten por canal MIDI.
 - **Teclas de un SFZ**: solo se cambian las de los SFZ, no las de SoundFont ni VST3. Las teclas que cambian de articulación (*key switches*) no se mueven, y los sonidos de una pista ya abierta en el estudio no cambian hasta volver a cargar su instrumento. Si actualizas la biblioteca y una muestra cambia de sitio en el archivo, ese cambio se ignora.
+- **SFZ**: el motor (sfizz 1.2.3) es la última versión publicada y su repositorio está archivado, así que las correcciones van en este
+  proyecto (`cmake/CorregirSfizz.cmake`): controladores por nota en envolventes flexibles, `varNN`, cc136 y muestras de soltar. Puede haber
+  otros opcodes sin implementar.
 - Un SFZ que depende de controladores MIDI (CC) para sonar puede cargar y quedarse mudo: el programa todavía no tiene mandos para ellos en pantalla.
 - **Actualizaciones**: el programa las busca en este repositorio de GitHub. Si el repositorio no es público, dirá que no
   hay versiones nuevas.

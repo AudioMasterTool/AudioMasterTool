@@ -25,7 +25,7 @@ namespace amt::ai
 
         Las herramientas se ejecutan de una en una en un hilo propio, así que se pueden cancelar
         (notifications/cancelled) y mandar el progreso (notifications/progress) mientras tanto.
-        No guarda nada entre llamadas.
+        Entre llamadas solo quedan el proyecto abierto y las exportaciones en segundo plano (ToolContext).
     */
     class McpServer
     {

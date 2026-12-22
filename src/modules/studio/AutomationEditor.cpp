@@ -92,9 +92,6 @@ namespace amt::modules
         const bool on = lane == nullptr || lane->enabled;
         const float width = static_cast<float> (getWidth()), height = static_cast<float> (getHeight());
 
-        // Lo que hay debajo se ve, pero apagado: aquí se trabaja con la curva
-        g.fillAll (ui::Colours::recess.withAlpha (0.55f));
-
         const auto colour = on ? ui::Colours::amber : ui::Colours::textDim;
         if (points.empty())
         {
@@ -112,8 +109,23 @@ namespace amt::modules
             for (size_t i = 0; i < points.size(); ++i)
             {
                 const float x = xOf (points[i].position), y = yOf (*info, points[i].value);
-                if (info->shape == studio::AutomationShape::stepped && i > 0)
-                    curve.lineTo (x, yOf (*info, points[i - 1].value));
+                if (i > 0)
+                {
+                    const auto& from = points[i - 1];
+                    if (info->shape == studio::AutomationShape::stepped || from.segment == studio::AutomationSegment::step)
+                        curve.lineTo (x, yOf (*info, from.value));
+                    else if (from.segment == studio::AutomationSegment::curve)
+                    {
+                        // Solo el trozo que se ve: con mucho zoom el tramo puede medir miles de píxeles
+                        const float x0 = xOf (from.position);
+                        const double samplesPerPixel = static_cast<double> (points[i].position - from.position) / std::max (1.0f, x - x0);
+                        for (float px = std::max (x0, -4.0f) + 3.0f; px < std::min (x, width + 4.0f); px += 3.0f)
+                        {
+                            const auto at = from.position + static_cast<std::int64_t> (static_cast<double> (px - x0) * samplesPerPixel);
+                            curve.lineTo (px, yOf (*info, studio::automationValueAt (points, info->shape, at)));
+                        }
+                    }
+                }
                 curve.lineTo (x, y);
             }
             const float lastY = yOf (*info, points.back().value);
@@ -142,16 +154,12 @@ namespace amt::modules
             }
         }
 
-        // Qué mando es (y si está apagada)
         g.setFont (ui::makeFont (12.0f, true));
-        auto title = info->name + (on ? juce::String() : u ("  (apagada)"));
         if (points.empty())
-            title << u ("  ·  haz clic para poner un punto");
-        const auto tag = juce::Rectangle<float> (6.0f, 3.0f, juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), title) + 14.0f, 17.0f);
-        g.setColour (ui::Colours::panel.withAlpha (0.92f));
-        g.fillRoundedRectangle (tag, 4.0f);
-        g.setColour (colour);
-        g.drawText (title, tag, juce::Justification::centred, false);
+        {
+            g.setColour (ui::Colours::textDim);
+            g.drawText (u ("Haz clic para poner un punto"), getLocalBounds().reduced (10, 3), juce::Justification::topLeft, false);
+        }
 
         // Valor del punto que se toca
         const int active = dragged >= 0 ? dragged : hovered;
@@ -196,10 +204,21 @@ namespace amt::modules
         const int point = pointAt (e.position);
         if (e.mods.isPopupMenu())
         {
-            showMenu (point);
+            showMenu (point, segmentAt (e.position.x));
             return;
         }
         editing = shownPoints();
+        bending = -1;
+        if (point < 0 && e.mods.isAltDown() && canShape (*info))
+            if (const int segment = segmentAt (e.position.x); segment >= 0)
+            {
+                bending = segment;
+                bendStart = editing[static_cast<size_t> (segment)].segment == studio::AutomationSegment::curve ? editing[static_cast<size_t> (segment)].bend : 0.0f;
+                dragged = segment;
+                added = moved = false;
+                repaint();
+                return;
+            }
         added = point < 0;
         moved = false;
         dragged = point >= 0 ? point : studio::setAutomationPoint (editing, positionAt (e.position.x, e.mods.isShiftDown()), valueAt (*info, e.position.y));
@@ -212,6 +231,18 @@ namespace amt::modules
         if (dragged < 0 || ! info || (! moved && e.getDistanceFromDragStart() < 3))
             return;
         moved = true;
+        if (bending >= 0)
+        {
+            // Alt y arrastrar: el tramo se dobla hacia donde va el ratón
+            auto& from = editing[static_cast<size_t> (bending)];
+            const float rises = editing[static_cast<size_t> (bending) + 1].value >= from.value ? 1.0f : -1.0f;
+            from.bend = juce::jlimit (-1.0f, 1.0f, bendStart + rises * static_cast<float> (e.getDistanceFromDragStartY()) / static_cast<float> (std::max (30, getHeight())));
+            from.segment = std::abs (from.bend) < 0.03f ? studio::AutomationSegment::line : studio::AutomationSegment::curve;
+            if (from.segment == studio::AutomationSegment::line)
+                from.bend = 0.0f;
+            repaint();
+            return;
+        }
         studio::moveAutomationPoint (editing, dragged, positionAt (e.position.x, e.mods.isShiftDown()), valueAt (*info, e.position.y));
         repaint();
     }
@@ -221,8 +252,9 @@ namespace amt::modules
         if (dragged < 0)
             return;
         dragged = -1;
+        const bool bent = std::exchange (bending, -1) >= 0;
         if (added || moved)
-            commit (std::move (editing), added ? u ("Poner un punto de automatización") : u ("Mover un punto de automatización"));
+            commit (std::move (editing), bent ? u ("Doblar un tramo de automatización") : added ? u ("Poner un punto de automatización") : u ("Mover un punto de automatización"));
         editing.clear();
         repaint();
     }
@@ -285,7 +317,21 @@ namespace amt::modules
         }
     }
 
-    void AutomationEditor::showMenu (int point)
+    bool AutomationEditor::canShape (const studio::StudioEngine::AutomationInfo& info) noexcept
+    {
+        return info.shape != studio::AutomationShape::stepped;      // interruptores y listas: siempre a saltos
+    }
+
+    int AutomationEditor::segmentAt (float x) const
+    {
+        const auto points = shownPoints();
+        for (size_t i = 0; i + 1 < points.size(); ++i)
+            if (x >= xOf (points[i].position) && x < xOf (points[i + 1].position))
+                return static_cast<int> (i);
+        return -1;
+    }
+
+    void AutomationEditor::showMenu (int point, int segment)
     {
         const auto* lane = studio.findAutomation (track, id);
         const auto info = studio.describeAutomation (track, id);
@@ -300,15 +346,29 @@ namespace amt::modules
             m.addItem (2, u ("Quitar el punto (doble clic)"));
             m.addSeparator();
         }
+        if (point >= 0 && point + 1 < static_cast<int> (shownPoints().size()))
+            segment = point;                                        // el tramo que sale de ese punto
+        if (segment >= 0 && canShape (*info))
+        {
+            const auto from = shownPoints()[static_cast<size_t> (segment)];
+            const bool curved = from.segment == studio::AutomationSegment::curve;
+            m.addSectionHeader (u ("Hasta el punto siguiente"));
+            m.addItem (10, u ("Recta"), true, from.segment == studio::AutomationSegment::line);
+            m.addItem (11, u ("Curva: sale despacio"), true, curved && from.bend > 0.0f);
+            m.addItem (12, u ("Curva: sale deprisa"), true, curved && from.bend < 0.0f);
+            m.addItem (13, u ("Escalón: se mantiene y salta"), true, from.segment == studio::AutomationSegment::step);
+            m.addSeparator();
+        }
         const auto sel = std::pair (studio.getLoopStart(), studio.getLoopEnd());
         m.addItem (3, u ("Quitar los puntos del tramo del bucle"), lane != nullptr && sel.second > sel.first);
         m.addItem (4, lane != nullptr && ! lane->enabled ? u ("Encender la curva") : u ("Apagar la curva (el mando vuelve a ser manual)"), lane != nullptr);
         m.addItem (5, u ("Borrar la curva entera"), lane != nullptr);
         m.addSeparator();
-        m.addItem (6, u ("Volver a ver las tomas"));
+        m.addItem (6, u ("Ocultar el carril"));
         juce::Component::SafePointer<AutomationEditor> safe (this);
         const auto position = point >= 0 ? shownPoints()[static_cast<size_t> (point)].position : std::int64_t { -1 };
-        m.showMenuAsync (juce::PopupMenu::Options(), [safe, position, sel] (int r)
+        const auto segmentStart = segment >= 0 ? shownPoints()[static_cast<size_t> (segment)].position : std::int64_t { -1 };
+        m.showMenuAsync (juce::PopupMenu::Options(), [safe, position, segmentStart, sel] (int r)
         {
             if (safe == nullptr || r == 0)
                 return;
@@ -327,6 +387,16 @@ namespace amt::modules
                     points.erase (it);
                     e.commit (std::move (points), u ("Quitar un punto de automatización"));
                 }
+            }
+            else if (r >= 10 && r <= 13)
+            {
+                for (auto& p : points)
+                    if (p.position == segmentStart)
+                    {
+                        p.segment = r == 10 ? studio::AutomationSegment::line : r == 13 ? studio::AutomationSegment::step : studio::AutomationSegment::curve;
+                        p.bend = r == 11 ? 0.4f : r == 12 ? -0.4f : 0.0f;
+                    }
+                e.commit (std::move (points), u ("Cambiar un tramo de automatización"));
             }
             else if (r == 3)
             {

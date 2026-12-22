@@ -46,6 +46,12 @@ namespace amt::instruments
         /** Corta todo el sonido de inmediato (hilo de audio). */
         virtual void allSoundOff() noexcept {}
 
+        /**
+            Se va a calcular sin tiempo real (exportar): puede esperar a leer del disco lo que le falte, pero
+            tiene que sonar igual que en directo. Con el audio parado.
+        */
+        virtual void setOffline (bool) {}
+
         // --- Programas (presets de SoundFont, programas de plugins) ----------
         virtual juce::StringArray programNames() const { return {}; }
         virtual int  currentProgram() const { return 0; }

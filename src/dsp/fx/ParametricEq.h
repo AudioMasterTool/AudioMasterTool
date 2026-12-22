@@ -11,7 +11,7 @@ namespace amt::dsp::fx
 {
     /**
         Ecualizador paramétrico de estudio: paso altos y paso bajos (12, 24 o 48 dB/octava,
-        Butterworth), estantes de graves y agudos y tres campanas con frecuencia, ganancia y Q.
+        Butterworth), estantes de graves y agudos y cuatro campanas con frecuencia, ganancia y Q.
 
         - Respuesta como la analógica hasta arriba (filtros ajustados de Vicanek).
         - Los mandos se suavizan (unos 20 ms): moverlos sonando no hace ruido de «cremallera».
@@ -28,12 +28,14 @@ namespace amt::dsp::fx
             b1Freq, b1Gain, b1Q,
             b2Freq, b2Gain, b2Q,
             b3Freq, b3Gain, b3Q,
+            b4Freq, b4Gain, b4Q,
             highFreq, highGain,
             lpSlope, lpFreq,
             output,
             numParameters
         };
 
+        static constexpr int numBands = 8;         // paso altos, graves, 4 campanas, agudos, paso bajos
         static constexpr int maxSections = 4;      // 48 dB/octava = 4 biquads
 
         ParametricEq();
@@ -80,7 +82,7 @@ namespace amt::dsp::fx
         std::array<float, numParameters> designed {};
         bool first = true;
         float smoothing = 0.1f;
-        std::array<Band, 7> bands {};            // paso altos, graves, 3 campanas, agudos, paso bajos
+        std::array<Band, numBands> bands {};
         std::array<SlopeFade, 2> slopeFades {}; // paso altos y paso bajos
         int fadeLength = 480;
         float outputGain = 1.0f;

@@ -21,6 +21,7 @@ namespace amt::ui
             { Eq::b1Freq,   Eq::b1Gain,   Eq::b1Q, "Banda 1",     juce::Colour (0xffffb54a) },
             { Eq::b2Freq,   Eq::b2Gain,   Eq::b2Q, "Banda 2",     juce::Colour (0xff62c98e) },
             { Eq::b3Freq,   Eq::b3Gain,   Eq::b3Q, "Banda 3",     juce::Colour (0xff4fb3a2) },
+            { Eq::b4Freq,   Eq::b4Gain,   Eq::b4Q, "Banda 4",     juce::Colour (0xff6fa8dc) },
             { Eq::highFreq, Eq::highGain, -1,      "Agudos",      juce::Colour (0xffb98ee0) },
             { Eq::lpFreq,   -1,           -1,      "Paso bajos",  juce::Colour (0xff9e917c) },
         };

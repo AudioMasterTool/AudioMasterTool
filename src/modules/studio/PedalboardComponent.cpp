@@ -3,8 +3,10 @@
 
 #include "modules/studio/VoiceAssistant.h"
 
+#include "dsp/fx/Clipper.h"
 #include "dsp/fx/Presets.h"
 #include "dsp/fx/Sidechain.h"
+#include "dsp/fx/Utility.h"
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Drawing.h"
 #include "ui/EffectHelp.h"
@@ -186,11 +188,12 @@ namespace amt::modules
     };
 
     // =====================================================================================
-    /** Medidor de lo que baja el sidechain: se llena de derecha a izquierda, hasta 24 dB. */
+    /** Medidor de dB que se quitan (sidechain, recortador): se llena de derecha a izquierda. */
     class ReductionMeter final : public juce::Component, private juce::Timer
     {
     public:
-        explicit ReductionMeter (const dsp::fx::SidechainCompressor& s, const fx::ChainSlot& c) : effect (s), slot (c) { startTimerHz (25); }
+        ReductionMeter (std::function<float()> readDb, float fullScaleDb, const fx::ChainSlot& c)
+            : read (std::move (readDb)), fullScale (fullScaleDb), slot (c) { startTimerHz (25); }
 
         void paint (juce::Graphics& g) override
         {
@@ -198,7 +201,7 @@ namespace amt::modules
             const auto bar = area.removeFromTop (area.getHeight() * 0.42f);
             g.setColour (juce::Colours::black.withAlpha (0.55f));
             g.fillRoundedRectangle (bar, 3.0f);
-            const float proportion = juce::jlimit (0.0f, 1.0f, shown / 24.0f);
+            const float proportion = juce::jlimit (0.0f, 1.0f, shown / fullScale);
             if (proportion > 0.0f)
             {
                 g.setColour (ui::Colours::amber);
@@ -213,7 +216,8 @@ namespace amt::modules
         void timerCallback() override
         {
             // Sube al momento y baja con un poco de inercia, para que se pueda leer
-            const float now = slot.isBypassed() ? 0.0f : effect.currentReductionDb();
+            const float measured = read();
+            const float now = slot.isBypassed() ? 0.0f : measured;
             float next = now > shown ? now : now + 0.6f * (shown - now);
             if (next < 0.05f)
                 next = 0.0f;
@@ -223,9 +227,52 @@ namespace amt::modules
                 repaint();
         }
 
-        const dsp::fx::SidechainCompressor& effect;
+        std::function<float()> read;
+        const float fullScale;
         const fx::ChainSlot& slot;
         float shown = 0.0f;
+    };
+
+    /** Medidor de correlación entre los dos lados: de -1 (se cancela en mono) a +1 (mono). */
+    class CorrelationMeter final : public juce::Component, private juce::Timer
+    {
+    public:
+        CorrelationMeter (const dsp::fx::Utility& u, const fx::ChainSlot& c) : effect (u), slot (c) { startTimerHz (20); }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto area = getLocalBounds().toFloat().reduced (1.0f);
+            const auto bar = area.removeFromTop (area.getHeight() * 0.42f);
+            g.setColour (juce::Colours::black.withAlpha (0.55f));
+            g.fillRoundedRectangle (bar, 3.0f);
+            const bool heard = shown <= 1.0f;
+            if (heard)
+            {
+                const float x = juce::jmap (shown, -1.0f, 1.0f, bar.getX() + 2.0f, bar.getRight() - 2.0f);
+                g.setColour (shown < 0.0f ? ui::Colours::bad : ui::Colours::amber);
+                g.fillRect (juce::Rectangle<float> (std::min (x, bar.getCentreX()), bar.getY() + 1.0f, std::abs (x - bar.getCentreX()), bar.getHeight() - 2.0f));
+            }
+            g.setColour (ui::Colours::textDim);
+            g.fillRect (juce::Rectangle<float> (1.0f, bar.getHeight()).withCentre (bar.getCentre()));
+            g.setColour (ui::Colours::text);
+            g.setFont (ui::makeFont (11.5f));
+            g.drawText (heard ? (shown > 0.0f ? "+" : "") + juce::String (shown, 2) : juce::String ("-"), area, juce::Justification::centred);
+        }
+
+    private:
+        void timerCallback() override
+        {
+            const float now = slot.isBypassed() ? dsp::fx::Utility::silentCorrelation : effect.currentCorrelation();
+            if (std::abs (now - shown) > 0.004f)
+            {
+                shown = now;
+                repaint();
+            }
+        }
+
+        const dsp::fx::Utility& effect;
+        const fx::ChainSlot& slot;
+        float shown = dsp::fx::Utility::silentCorrelation;
     };
 
     // =====================================================================================
@@ -317,6 +364,13 @@ namespace amt::modules
                     control->param = p;
                     controls.push_back (std::move (control));
                 }
+
+                if (auto* clipper = dynamic_cast<dsp::fx::Clipper*> (&effect))
+                    addMeter (u ("Recorte"), u ("Recorte (Recortador)\nCuántos dB está quitando a los picos en este momento. Hasta 2 o 3 dB no se suele notar."),
+                              std::make_unique<ReductionMeter> ([clipper] { return clipper->consumeReductionDb(); }, 12.0f, slot));
+                if (auto* utility = dynamic_cast<dsp::fx::Utility*> (&effect))
+                    addMeter (u ("Correlación"), u ("Correlación (Utilidad de canal)\nCuánto se parecen los dos lados: +1 es mono, cerca de 0 muy abierto y, por debajo de 0 (en rojo), parte del sonido se pierde al escucharlo en mono."),
+                              std::make_unique<CorrelationMeter> (*utility, slot));
 
                 // EQ paramétrico: ventana con la curva y el espectro
                 if (auto* peq = dynamic_cast<dsp::fx::ParametricEq*> (&effect))
@@ -571,20 +625,31 @@ namespace amt::modules
             bool automated = false;
         };
 
+        void addLabel (Control& control, const juce::String& text, const juce::String& help)
+        {
+            control.label.setText (text, juce::dontSendNotification);
+            control.label.setFont (ui::makeFont (11.5f));
+            control.label.setJustificationType (juce::Justification::centred);
+            control.label.setColour (juce::Label::textColourId, ui::Colours::text);
+            control.label.setMinimumHorizontalScale (0.6f);
+            ui::setHelp (control.label, help);
+            addAndMakeVisible (control.label);
+        }
+
+        /** Un hueco más de la carcasa con un medidor (no es un mando). */
+        void addMeter (const juce::String& text, const juce::String& help, std::unique_ptr<juce::Component> meter)
+        {
+            auto control = std::make_unique<Control>();
+            addLabel (*control, text, help);
+            control->meter = std::move (meter);
+            ui::setHelp (*control->meter, help);
+            addAndMakeVisible (*control->meter);
+            controls.push_back (std::move (control));
+        }
+
         /** Los dos primeros huecos del sidechain: qué pista manda y cuánto está bajando. */
         void addKeyControls (dsp::fx::SidechainCompressor& effect)
         {
-            auto addLabel = [this] (Control& control, const juce::String& text, const juce::String& help)
-            {
-                control.label.setText (text, juce::dontSendNotification);
-                control.label.setFont (ui::makeFont (11.5f));
-                control.label.setJustificationType (juce::Justification::centred);
-                control.label.setColour (juce::Label::textColourId, ui::Colours::text);
-                control.label.setMinimumHorizontalScale (0.6f);
-                ui::setHelp (control.label, help);
-                addAndMakeVisible (control.label);
-            };
-
             firstColumnExtra = 84;
             auto source = std::make_unique<Control>();
             const auto sourceHelp = u ("Pista que manda (Sidechain)\nLa pista a la que sigue el pedal: cuando ella suena, esta baja. Normalmente el bombo, la batería o la voz. "
@@ -605,13 +670,8 @@ namespace amt::modules
             addAndMakeVisible (*keyBox);
             controls.push_back (std::move (source));
 
-            auto meter = std::make_unique<Control>();
-            const auto meterHelp = u ("Reducción (Sidechain)\nCuántos dB está bajando la pista en este momento. Si no se mueve: elige la pista que manda o baja el umbral.");
-            addLabel (*meter, u ("Reducción"), meterHelp);
-            meter->meter = std::make_unique<ReductionMeter> (effect, slot);
-            ui::setHelp (*meter->meter, meterHelp);
-            addAndMakeVisible (*meter->meter);
-            controls.push_back (std::move (meter));
+            addMeter (u ("Reducción"), u ("Reducción (Sidechain)\nCuántos dB está bajando la pista en este momento. Si no se mueve: elige la pista que manda o baja el umbral."),
+                      std::make_unique<ReductionMeter> ([&effect] { return effect.currentReductionDb(); }, 24.0f, slot));
 
             refreshKeySources();
         }

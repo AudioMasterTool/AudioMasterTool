@@ -742,3 +742,202 @@ TEST_CASE ("Automatización: el teclado en directo conserva su sitio dentro del 
     REQUIRE (d.st.setAutomationPoints (m, volumeId, { { 0, 0.8f } }, "prueba"));
     CHECK (plain >= 400 && firstSound (400) == plain);
 }
+
+TEST_CASE ("Automatización: una bajada de 0 a -20 dB en 4 compases mide lo mismo en el estudio y al exportar")
+{
+    Desk d;
+    d.st.setTempo (120.0);                              // 4 compases de 4/4 = 8 s
+    const int a = d.addConstant ("a", 0.5f, 10.0);
+    const auto bend = static_cast<float> (std::log (0.1) / studio::automationMaxBend);
+    REQUIRE (d.st.setAutomationPoints (a, volumeId, { { 0, 1.0f, studio::AutomationSegment::curve, bend }, { 384000, 0.1f } }, "bajada"));
+    const auto file = d.mixdown();
+    const auto live = d.playFromStart (900);
+    REQUIRE (live.size() > 440000 && file.size() > 440000);
+    for (const size_t at : { 48000u, 96000u, 192000u, 288000u, 383000u, 430000u })
+    {
+        const double expected = -20.0 * std::min (1.0, static_cast<double> (at) / 384000.0);
+        CHECK (std::abs (20.0 * std::log10 (live[at] / 0.5) - expected) < 0.05);
+        CHECK (std::abs (20.0 * std::log10 (file[at] / 0.5) - expected) < 0.05);
+        CHECK (std::abs (live[at] - file[at]) < 2.0e-4f);
+    }
+
+    // Los tramos se guardan con el proyecto
+    REQUIRE (d.st.setAutomationPoints (master, volumeId, { { 0, 1.0f, studio::AutomationSegment::step, 0.0f }, { 48000, 0.8f } }, "salto"));
+    CHECK (d.st.saveProject().isEmpty());
+    studio::StudioEngine other;
+    other.prepare (rate, block, 0, 0);
+    other.openProject (d.folder);
+    REQUIRE (other.getNumTracks() == 1 && other.findAutomation (0, volumeId) != nullptr && other.findAutomation (master, volumeId) != nullptr);
+    const auto& points = other.findAutomation (0, volumeId)->points;
+    REQUIRE (points.size() == 2);
+    CHECK (points[0].segment == studio::AutomationSegment::curve && std::abs (points[0].bend - bend) < 1.0e-4f);
+    CHECK (other.findAutomation (master, volumeId)->points[0].segment == studio::AutomationSegment::step);
+}
+
+TEST_CASE ("Automatización: barrer un paso bajos no hace clics")
+{
+    Desk d;
+    const auto tone = [] (int i) { return 0.4f * static_cast<float> (std::sin (2.0 * 3.14159265358979 * 110.0 * i / rate)); };
+    const int a = d.add ("a", 192000, tone);
+    auto* eq = d.pedal (d.st.getChain (a), "peq");
+    auto& effect = dynamic_cast<fx::BuiltinSlot*> (eq)->getEffect();
+    effect.setParam (effect.paramIndex ("lpSlope"), 2.0f);
+    d.st.chainStructureChanged (a);
+    const AutomationId cutoff { AutomationTarget::pedal, eq->getUid(), "lpFreq" };
+    REQUIRE (d.st.setAutomationPoints (a, cutoff, { { 24000, 20000.0f }, { 72000, 1000.0f }, { 120000, 20000.0f } }, "barrido"));
+    for (const auto& out : { d.mixdown(), d.playFromStart (370) })
+    {
+        // Un seno de 110 Hz no tiene nada por encima: un clic se vería en la segunda diferencia
+        float worst = 0.0f;
+        for (size_t i = 3000; i < 180000; ++i)
+            worst = std::max (worst, std::abs (out[i] - 2.0f * out[i - 1] + out[i - 2]));
+        CHECK (worst < 1.5e-4f);                    // el seno, por sí solo, da 0,83e-4
+    }
+}
+
+TEST_CASE ("Automatización: al cambiar los pedales, las curvas siguen a su pedal y se avisa de las que se pierden")
+{
+    Desk d;
+    const int a = d.addConstant ("a", 0.2f);
+    auto& chain = d.st.getChain (a);
+    auto* first = d.pedal (chain, "utility");
+    auto* second = d.pedal (chain, "utility");
+    auto* echo = d.pedal (chain, "delay");
+    d.st.chainStructureChanged (a);
+    const auto id = [] (const fx::ChainSlot* slot, const char* param) { return AutomationId { AutomationTarget::pedal, slot->getUid(), param }; };
+    REQUIRE (d.st.setAutomationPoints (a, id (first, "gain"), { { 0, -1.0f } }, "1"));
+    REQUIRE (d.st.setAutomationPoints (a, id (second, "gain"), { { 0, -2.0f } }, "2"));
+    REQUIRE (d.st.setAutomationPoints (a, id (echo, "mix"), { { 0, 0.5f } }, "3"));
+    REQUIRE (d.st.setAutomationPoints (a, volumeId, { { 0, 0.7f } }, "4"));
+
+    const auto xml = juce::parseXML ("<CHAIN><PEDAL type=\"chorus\"/><PEDAL type=\"utility\"/><PEDAL type=\"utility\"/></CHAIN>");
+    const auto lost = d.st.loadChainPreset (a, *xml);
+    CHECK (lost.size() == 1 && lost[0].contains (d.st.describeAutomation (a, volumeId)->name) == false);
+    CHECK (d.st.getAutomation (a).size() == 3);
+    const auto* one = d.st.findAutomation (a, id (chain.getSlot (1), "gain"));
+    const auto* two = d.st.findAutomation (a, id (chain.getSlot (2), "gain"));
+    REQUIRE (one != nullptr && two != nullptr);
+    CHECK (close (one->points[0].value, -1.0f) && close (two->points[0].value, -2.0f));
+    CHECK (d.st.undo());
+    CHECK (d.st.getAutomation (a).size() == 4);
+}
+
+namespace
+{
+    std::vector<float> readFile (const juce::File& file, int channel = 0)
+    {
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+        const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+        if (reader == nullptr)
+            return {};
+        juce::AudioBuffer<float> b (static_cast<int> (reader->numChannels), static_cast<int> (reader->lengthInSamples));
+        reader->read (&b, 0, b.getNumSamples(), 0, true, true);
+        return { b.getReadPointer (channel), b.getReadPointer (channel) + b.getNumSamples() };
+    }
+
+    /** Mesa con de todo: pistas MIDI y de audio, pedales con retardo, bus, envío, sidechain y automatización. */
+    struct FullDesk : Desk
+    {
+        int synth, drums, tone, bass, group, room;
+        FullDesk()
+        {
+            studio::MidiSequence notes;
+            for (int i = 0; i < 16; ++i)
+                notes.notes.push_back ({ i * 0.25, 0.2, 48 + (i * 5) % 24, 60 + i * 4 });
+            notes.length = 4.0;
+            CHECK (st.addMidiSequence ("sinte", notes, 0).isEmpty());
+            CHECK (st.addMidiSequence ("otro", notes, 4800).isEmpty());
+            synth = 0;
+            drums = 1;
+            const auto sine = [] (double hz, float level) { return [=] (int i) { return level * static_cast<float> (std::sin (6.283185307 * hz * i / rate)); }; };
+            tone = add ("tono", 180000, sine (330.0, 0.3f));
+            bass = add ("bajo", 180000, sine (55.0, 0.4f));
+            group = st.addBus ("grupo");
+            room = st.addBus ("sala");
+            pedal (st.getChain (synth), "saturation");
+            pedal (st.getChain (drums), "reverb");
+            pedal (st.getChain (room), "reverb");
+            pedal (st.getChain (group), "utility");
+            auto* side = pedal (st.getChain (bass), "sidechain");
+            side->setKeyTrack (id (drums));
+            for (int t = 0; t < 6; ++t)
+                st.chainStructureChanged (t);
+            CHECK (st.setTrackOutput (synth, id (group)));
+            CHECK (st.setTrackOutput (drums, id (group)));
+            CHECK (st.addSend (tone, id (room)) >= 0);
+            CHECK (st.setAutomationPoints (tone, volumeId, { { 0, 0.2f }, { 100000, 1.0f } }, "a"));
+        }
+    };
+}
+
+TEST_CASE ("Exportar: calcular varias pistas a la vez da exactamente las mismas muestras")
+{
+    FullDesk d;
+    d.st.setRenderThreads (1);
+    const auto one = d.mixdown (0);
+    d.st.setRenderThreads (4);
+    for (int i = 0; i < 3; ++i)
+        CHECK (d.mixdown (0) == one);
+    CHECK (one.size() > 180000);
+}
+
+TEST_CASE ("Exportar por separado: todo desde el 0, con la misma duración, y la suma es la mezcla")
+{
+    FullDesk d;
+    d.st.getControls (d.tone).solo.store (true);            // los solos no cuentan
+    const auto folder = d.folder.getChildFile ("Pistas");
+    juce::Array<juce::File> files;
+    REQUIRE (d.st.exportStems (folder, {}, false, &files).isEmpty());
+    REQUIRE (files.size() == 4);                            // tono, bajo y los dos buses
+    d.st.getControls (d.tone).solo.store (false);
+    const auto mix = d.mixdown (0);
+    std::vector<float> sum;
+    size_t length = 0;
+    for (const auto& f : files)
+    {
+        const auto part = readFile (f);
+        CHECK (length == 0 || part.size() == length);
+        length = part.size();
+        sum.resize (length);
+        for (size_t i = 0; i < length; ++i)
+            sum[i] += part[i];
+    }
+    float worst = 0.0f;
+    for (size_t i = 0; i < std::min (sum.size(), mix.size()); ++i)
+        worst = std::max (worst, std::abs (sum[i] - mix[i] / d.st.getMasterVolume()));
+    CHECK (worst < 2.0e-4f);
+}
+
+TEST_CASE ("Exportar por grupos: suena lo mismo que dejando esas pistas en solo")
+{
+    FullDesk d;
+    d.st.setMasterVolume (1.0f);
+    const auto folder = d.folder.getChildFile ("Grupos");
+    juce::Array<juce::File> files;
+    const std::vector<studio::StudioEngine::StemGroup> groups { { "Uno del bus", { d.synth } }, { "Tono y bajo", { d.tone, d.bass } }, { "El bus", { d.group } } };
+    REQUIRE (d.st.exportStems (folder, {}, false, &files, groups).isEmpty());
+    REQUIRE (files.size() == 3);
+    CHECK (files[0].getFileName() == "01 - Uno del bus.wav");
+    size_t length = readFile (files[0]).size();
+    for (size_t g = 0; g < groups.size(); ++g)
+    {
+        for (const int t : groups[g].tracks)
+            d.st.getControls (t).solo.store (true);
+        const auto solo = d.mixdown (0);
+        for (const int t : groups[g].tracks)
+            d.st.getControls (t).solo.store (false);
+        const auto part = readFile (files[static_cast<int> (g)]);
+        CHECK (part.size() == length);
+        float worst = 0.0f, peak = 0.0f;
+        for (size_t i = 0; i < std::min (part.size(), solo.size()); ++i)
+        {
+            worst = std::max (worst, std::abs (part[i] - solo[i]));
+            peak = std::max (peak, std::abs (part[i]));
+        }
+        CHECK (worst < 2.0e-4f);
+        CHECK (peak > 0.02f);
+    }
+    d.st.getControls (d.synth).mute.store (true);
+    CHECK (d.st.exportStems (folder, {}, false, nullptr, { { "Nada", { d.synth } } }).isNotEmpty());
+}

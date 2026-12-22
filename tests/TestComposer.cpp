@@ -381,3 +381,98 @@ TEST_CASE ("Composición: humanizar y ordenar")
     CHECK (messy[1].velocity == 90);             // de dos iguales se queda la más fuerte
     CHECK (endOfNotes (messy) == 1.5);
 }
+
+namespace
+{
+    const BarGrid fourFour = [] (double beat) { const double bar = std::floor (beat / 4.0 + 1.0e-9) * 4.0; return std::pair (bar, bar + 4.0); };
+    double at120 (double) { return 0.002; }        // 120 BPM: 1 ms = 0,002 pulsos
+
+    std::vector<Note> sixteenths (int bars)
+    {
+        std::vector<Note> notes;
+        for (int i = 0; i < bars * 16; ++i)
+        {
+            notes.push_back ({ i * 0.25, 0.2, 42, 80 });
+            if (i % 4 == 0)
+                notes.push_back ({ i * 0.25, 0.2, 36, 110 });
+        }
+        return notes;
+    }
+
+    int notesInBar (const std::vector<Note>& notes, int bar)
+    {
+        return static_cast<int> (std::count_if (notes.begin(), notes.end(), [bar] (const Note& n) { return n.start >= bar * 4.0 && n.start < (bar + 1) * 4.0; }));
+    }
+}
+
+TEST_CASE ("Humanizar: tiempo en ms, fuerza y casillas, repetible y sin sacar ninguna nota de su compas")
+{
+    FeelOptions o;
+    o.timingMs = 15.0;
+    o.velocity = 12;
+    o.slotOffsetsMs = { { 6, -12.0 }, { 10, -12.0 }, { 14, -12.0 }, { 1, -20.0 } };
+    for (const std::uint32_t seed : { 1u, 2u, 77u })
+    {
+        o.seed = seed;
+        auto a = sixteenths (8), b = a;
+        const auto original = a;
+        applyFeel (a, o, fourFour, at120);
+        applyFeel (b, o, fourFour, at120);
+        CHECK (a == b);
+        CHECK (a.size() == original.size());
+        for (int bar = 0; bar < 8; ++bar)
+            CHECK (notesInBar (a, bar) == 20);
+    }
+    // Solo las casillas: lo demás no se mueve
+    o.timingMs = 0.0;
+    o.velocity = 0;
+    o.slotOffsetsMs = { { 6, -12.0 } };
+    auto fixed = sixteenths (1);
+    applyFeel (fixed, o, fourFour, at120);
+    for (const auto& n : fixed)
+        CHECK_NEAR (std::remainder (n.start, 0.25), std::abs (n.start - 1.25) < 0.1 ? -0.024 : 0.0, 1.0e-9);
+}
+
+TEST_CASE ("Humanizar: excluir un instrumento no lo toca ni cambia a los demas, y las notas adelantadas vuelven a su compas")
+{
+    FeelOptions o;
+    o.timingMs = 10.0;
+    o.velocity = 10;
+    auto all = sixteenths (4), some = all;
+    applyFeel (all, o, fourFour, at120);
+    applyFeel (some, o, fourFour, at120, [] (const Note& n) { return n.pitch != 36; });
+    const auto only = [] (const std::vector<Note>& notes, int pitch)
+    {
+        std::vector<Note> out;
+        std::copy_if (notes.begin(), notes.end(), std::back_inserter (out), [pitch] (const Note& n) { return n.pitch == pitch; });
+        return out;
+    };
+    CHECK (only (some, 42) == only (all, 42));
+    CHECK (only (some, 36) == only (sixteenths (4), 36));
+
+    FeelOptions rescue;
+    rescue.earlyMs = 25.0;
+    std::vector<Note> early { { 3.99, 1.0, 36, 100 }, { 3.5, 0.25, 42, 80 } };
+    CHECK (applyFeel (early, rescue, fourFour, at120) == 1);
+    CHECK_NEAR (early[0].start, 3.5, 1.0e-9);
+    CHECK_NEAR (early[1].start, 4.0, 1.0e-9);
+    CHECK_NEAR (early[1].length, 0.99, 1.0e-9);
+}
+
+TEST_CASE ("Humanizar como siempre: igual que antes, salvo la nota que se salia de su compas")
+{
+    const auto original = sixteenths (8);
+    for (const std::uint32_t seed : { 1u, 5u, 9u })
+    {
+        auto before = original, now = original;
+        humanize (before, 1.0, seed, true);
+        humanize (now, 1.0, seed, true, fourFour);
+        CHECK (now.size() == original.size());
+        for (int bar = 0; bar < 8; ++bar)
+            CHECK (notesInBar (now, bar) == 20);
+        size_t same = 0;
+        for (const auto& n : now)
+            same += static_cast<size_t> (std::count (before.begin(), before.end(), n) > 0);
+        CHECK (same >= now.size() - 16);            // como mucho, las dos de cada barra
+    }
+}

@@ -36,10 +36,20 @@ namespace amt::studio
         bool operator== (const AutomationId&) const = default;
     };
 
+    /** Cómo se va de un punto al siguiente (en las listas e interruptores siempre es un salto). */
+    enum class AutomationSegment
+    {
+        line,       // recta (en octavas, si el mando es una frecuencia o un tiempo)
+        curve,      // se dobla según 'bend'
+        step        // se queda en su valor y salta al llegar al siguiente
+    };
+
     struct AutomationPoint
     {
         std::int64_t position = 0;    // muestras del proyecto
         float value = 0.0f;
+        AutomationSegment segment = AutomationSegment::line;     // el tramo que empieza en este punto
+        float bend = 0.0f;            // -1..1, solo en 'curve': > 0 sale despacio y acaba deprisa; < 0, al revés
         bool operator== (const AutomationPoint&) const = default;
     };
 
@@ -71,7 +81,34 @@ namespace amt::studio
     /** Valor de la curva en una posición (no reserva memoria). 'points' no puede estar vacío. */
     float automationValueAt (const std::vector<AutomationPoint>& points, AutomationShape shape, std::int64_t position) noexcept;
 
-    /** Pone un punto (si ya había uno ahí, lo cambia). Devuelve su índice. */
+    /** Lo doblada que está la curva más pronunciada (exponente). */
+    constexpr double automationMaxBend = 8.0;
+
+    /** Nombre del tramo ("line", "curve", "step") y al revés. */
+    const char* automationSegmentKey (AutomationSegment segment) noexcept;
+    bool automationSegmentFromKey (std::string_view key, AutomationSegment& segment) noexcept;
+
+    /**
+        Pone un punto en 'position' sin cambiar la curva (un tramo doblado se parte en dos que juntos
+        dan lo mismo). Si ya había uno, no hace nada. Devuelve su índice.
+    */
+    int splitAutomation (std::vector<AutomationPoint>& points, AutomationShape shape, std::int64_t position);
+
+    /** La curva en [from, to): puntos desde 0, con uno al principio y otro en la última muestra. Vacío si no hay curva. */
+    std::vector<AutomationPoint> copyAutomationRange (const std::vector<AutomationPoint>& points, AutomationShape shape,
+                                                      std::int64_t from, std::int64_t to);
+
+    /** Pone 'part' (posiciones desde 0) en [at, at + length). Fuera de ahí la curva no cambia. */
+    void pasteAutomationRange (std::vector<AutomationPoint>& points, AutomationShape shape, std::int64_t at, std::int64_t length,
+                               const std::vector<AutomationPoint>& part);
+
+    /**
+        Quita los puntos de [from, to). Fuera la curva no cambia; dentro queda recta entre los dos
+        extremos. Si todos los puntos estaban ahí, no queda ninguno (el mando vuelve a ser fijo).
+    */
+    void eraseAutomationRange (std::vector<AutomationPoint>& points, AutomationShape shape, std::int64_t from, std::int64_t to);
+
+    /** Pone un punto (si ya había uno ahí, lo cambia; el tramo en el que cae se conserva). Devuelve su índice. */
     int setAutomationPoint (std::vector<AutomationPoint>& points, std::int64_t position, float value);
 
     /** Mueve un punto sin pasar de sus vecinos. */

@@ -324,6 +324,22 @@ namespace amt::dsp::fx
                 { "eq", { { "low", -6.0f }, { "high", -3.0f }, { "output", 3.0f } } } },
               "Especiales", "Afinada al instante y con sonido de videojuego antiguo." },
 
+            // --- Mezcla (pistas y buses) ---------------------------------------------------------
+            { "Batería con pegada", "Mezcla", {
+                { "peq", { { "hpSlope", 2.0f }, { "hpFreq", 30.0f }, { "b1Freq", 350.0f }, { "b1Gain", -2.5f }, { "b1Q", 1.0f } } },
+                { "saturation", { { "amount", 0.3f }, { "character", 0.0f }, { "keepBelow", 90.0f } } },
+                { "clipper", { { "input", 3.0f }, { "ceiling", -3.0f }, { "hardness", 0.7f } } } },
+              "", "Limpia el subgrave, da cuerpo con cinta y recorta las puntas. Para la batería entera o su bus." },
+
+            { "Bajo con cuerpo", "Mezcla", {
+                { "saturation", { { "amount", 0.4f }, { "character", 1.0f }, { "keepBelow", 110.0f } } },
+                { "utility", { { "monoBelow", 150.0f } } } },
+              "", "Armónicos de válvula para que el bajo se oiga en altavoces pequeños, con el grave intacto y en el centro." },
+
+            { "Estéreo recogido", "Mezcla", {
+                { "utility", { { "width", 0.6f }, { "monoBelow", 120.0f } } } },
+              "", "Cierra una muestra demasiado abierta y le devuelve el centro. Los graves quedan en mono." },
+
             // --- Máster (toda la mezcla; terminan siempre en el limitador) ----------------------
             { "Solo limitador", "Máster", {
                 { "limiter", { { "gain", 0.0f }, { "ceiling", -1.0f }, { "release", 120.0f } } } },

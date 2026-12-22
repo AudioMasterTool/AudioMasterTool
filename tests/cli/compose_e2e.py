@@ -6,7 +6,7 @@ Compone una canción corta (acordes, bajo, batería y melodía), monta la estruc
 y comprueba con analyze_audio que el tempo y la tonalidad son los escritos. Crea una carpeta temporal
 y la borra al acabar. Sale con 1 si algo falla.
 """
-import json, os, queue, re, shutil, subprocess, sys, tempfile, threading
+import array, collections, json, math, os, queue, re, shutil, struct, subprocess, sys, tempfile, threading, time
 
 if len(sys.argv) not in (2, 3):
     sys.exit(__doc__)
@@ -52,12 +52,24 @@ def call(name, arguments, timeout=300):
             res = r["result"]
             return res["isError"], res.get("structuredContent", {}), res["content"][0]["text"]
 
+def render(tool, arguments):
+    """Exporta en segundo plano y espera el resultado, como haría una IA."""
+    err, sc, txt = call(tool, arguments)
+    if err:
+        return err, sc, txt
+    job = sc["job"]
+    while sc["state"] in ("queued", "running"):
+        err, sc, txt = call("render_status", {"job": job, "wait_s": 5})
+        if err:
+            return err, sc, txt
+    return sc["state"] != "done", sc.get("result", {}), sc.get("error", txt)
+
 send({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}})
 r = recv(); check("create_project" in r["result"]["instructions"], "las instrucciones explican cómo componer")
 send({"jsonrpc": "2.0", "method": "notifications/initialized"})
 send({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
 r = recv(); names = [t["name"] for t in r["result"]["tools"]]
-check(len(names) == 27 and "write_chords" in names and "render_mix" in names, "tools/list: %d herramientas" % len(names))
+check(len(names) == 34 and "write_chords" in names and "render_mix" in names, "tools/list: %d herramientas" % len(names))
 for t in r["result"]["tools"]:
     s = t["inputSchema"]
     assert s["type"] == "object" and s["additionalProperties"] is False, t["name"]
@@ -174,14 +186,14 @@ check(sc["song"]["lyrics"].startswith("Primera"), "la letra queda guardada")
 
 # --- Exportar y comprobar
 MIX = os.path.join(allowed, "mezcla.wav")
-err, sc, txt = call("render_mix", {"project": PROJECT, "output": MIX, "normalize_lufs": -14})
+err, sc, txt = render("render_mix", {"project": PROJECT, "output": MIX, "normalize_lufs": -14})
 seconds = 16 * 4 * 60 / 100
 check(not err and os.path.isfile(MIX) and seconds <= sc["duration_s"] <= seconds + 21, "render_mix: " + txt)
 check(not err and -15.5 <= sc["integrated_lufs"] <= -13.9 and sc["true_peak_dbtp"] <= -0.95,
       "sonoridad cerca de -14 LUFS (%.1f) y picos bajo -1 dBTP (%.1f)" % (sc.get("integrated_lufs", 0), sc.get("true_peak_dbtp", 0)))
-err, sc2, txt = call("render_mix", {"project": PROJECT, "output": MIX})
+err, sc2, txt = render("render_mix", {"project": PROJECT, "output": MIX})
 check(not err and sc2["output"] != MIX, "no sobrescribe la mezcla anterior")
-err, sc, txt = call("render_mix", {"project": PROJECT, "output": os.path.join(outside, "m.wav")})
+err, sc, txt = render("render_mix", {"project": PROJECT, "output": os.path.join(outside, "m.wav")})
 check(err, "no exporta fuera de las carpetas permitidas")
 err, sc, txt = call("analyze_audio", {"path": MIX})
 bpm = sc.get("tempo", {}).get("bpm", 0)
@@ -213,7 +225,7 @@ first = [n for n in sc.get("notes", []) if n["bar"] == 27 and abs(n["beat"] - 1.
 check(not err and {36, 49} <= {n["pitch"] for n in first}, "copy_bars conserva el primer golpe del compás copiado")
 # Mezcla ya limitada en el máster: normalize_lufs tiene que llegar a la sonoridad pedida
 err, sc, txt = call("set_master", {"project": P174, "preset": "Máster con pegada" if "Máster con pegada" in master_presets else master_presets[0]})
-err, sc, txt = call("render_mix", {"project": P174, "output": os.path.join(allowed, "174.wav"), "normalize_lufs": -10})
+err, sc, txt = render("render_mix", {"project": P174, "output": os.path.join(allowed, "174.wav"), "normalize_lufs": -10})
 check(not err and abs(sc["integrated_lufs"] - (-10)) <= 0.6 and sc["true_peak_dbtp"] <= -0.95 and "limiter_max_reduction_db" in sc,
       "normalize_lufs llega a -10 LUFS con la mezcla limitada (%.1f LUFS, %.1f dBTP)" % (sc.get("integrated_lufs", 0), sc.get("true_peak_dbtp", 0)))
 
@@ -283,12 +295,218 @@ err, sc, txt = call("set_project", {"project": PM, "tempo_changes": []})
 err2, sc2, txt2 = call("get_project", {"project": PM})
 check(not err and "tempo_changes" not in sc2, "quitar los cambios de tempo")
 out = os.path.join(allowed, "mesa.wav")
-err, sc, txt = call("render_mix", {"project": PM, "output": out})
+err, sc, txt = render("render_mix", {"project": PM, "output": out})
 check(not err and sc["duration_s"] > 5, "mezcla con buses y automatización: " + txt)
+
+
+def wav(path):
+    """Un canal por lista (WAV de 24 bits o de 32 en coma flotante)."""
+    data = open(path, "rb").read()
+    at, fmt, body = 12, None, None
+    while at + 8 <= len(data):
+        name, size = data[at:at + 4], struct.unpack("<I", data[at + 4:at + 8])[0]
+        if name == b"fmt ":
+            fmt = struct.unpack("<HHIIHH", data[at + 8:at + 24])
+        if name == b"data":
+            body = data[at + 8:at + 8 + size]
+        at += 8 + size + (size & 1)
+    channels, rate, bits = fmt[1], fmt[2], fmt[5]
+    if bits == 32:
+        samples = array.array("f"); samples.frombytes(body[:len(body) // 4 * 4])
+    else:
+        padded = bytearray(len(body) // 3 * 4)
+        for k in range(3):
+            padded[k + 1::4] = body[k:len(body) // 3 * 3:3]
+        whole = array.array("i"); whole.frombytes(bytes(padded))
+        samples = [x / 2147483648.0 for x in whole]
+    return [samples[c::channels] for c in range(channels)], rate
+
+def level(channel, rate, second, window=0.1):
+    part = channel[int((second - window / 2) * rate):int((second + window / 2) * rate)]
+    return 10 * math.log10(max(1e-20, sum(x * x for x in part) / max(1, len(part))))
+
+# --- Automatización por compases
+PA = os.path.join(allowed, "curvas")
+call("create_project", {"project": PA, "tempo": 120})
+call("add_track", {"project": PA, "name": "Tono"})
+call("add_track", {"project": PA, "name": "Batería", "type": "drums"})
+call("write_notes", {"project": PA, "track": "Tono", "notes": [{"pitch": "A4", "start": k / 2, "length": 0.45} for k in range(64)]})
+call("set_track", {"project": PA, "track": "Tono", "volume_db": 0})
+call("write_drums", {"project": PA, "track": "Batería", "pattern": {"kick": "x...x...x...x...", "hihat": "x.x.x.x.x.x.x.x."}, "bars": 8})
+err, sc, txt = render("render_stems", {"project": PA, "folder": os.path.join(allowed, "plano"), "tracks": ["Tono"]})
+check(not err and len(sc["files"]) == 1, "tono sin automatizar: " + txt)
+flat, rate = wav(sc["files"][0])
+err, sc, txt = call("write_automation", {"project": PA, "track": "Tono", "parameter": "volume", "bar": 2,
+                                         "points": [{"start": 0, "value": 0, "shape": "curve"}, {"start": 16, "value": -20}]})
+check(not err and sc["points_written"] == 2 and [(q["bar"], q["beat"], q["value"]) for q in sc["points"]] == [(2, 1, 0), (6, 1, -20)], "write_automation de 0 a -20 dB en 4 compases: " + txt)
+err, sc, txt = render("render_stems", {"project": PA, "folder": os.path.join(allowed, "rampa"), "tracks": ["Tono"]})
+ramp, rate = wav(sc["files"][0])
+got = [level(ramp[0], rate, 2 + 2 * k) - level(flat[0], rate, 2 + 2 * k) for k in (0.1, 1, 2, 3, 3.9, 5)]
+want = [-0.5, -5, -10, -15, -19.5, -20]
+check(all(abs(a - b) < 0.1 for a, b in zip(got, want)), "la rampa se oye recta en dB: %s" % [round(x, 2) for x in got])
+err, sc, txt = call("set_project", {"project": PA, "tempo": 90})
+err, sc, txt = call("read_automation", {"project": PA, "track": "Tono", "parameter": "volume"})
+check(not err and [(q["bar"], q["beat"], q["value"]) for q in sc["curves"][0]["points"]] == [(2, 1, 0), (6, 1, -20)] and sc["curves"][0]["points"][0]["shape"] == "curve",
+      "al cambiar el tempo los puntos siguen en su compás")
+call("set_track", {"project": PA, "track": "Tono", "effects": [{"id": "peq", "params": {"lpSlope": 2}}, {"id": "reverb"}, {"id": "utility"}, {"id": "utility"}]})
+err, sc, txt = call("write_automation", {"project": PA, "track": 1, "parameter": "peq.lpFreq", "bar": 1, "points": [{"start": 0, "value": 1000}, {"start": 16, "value": 12000}]})
+check(not err and sc["parameter"] == "peq.lpFreq", "barrido del paso-bajo: " + txt)
+err, sc, txt = call("write_automation", {"project": PA, "track": 1, "parameter": "utility.width", "points": [{"start": 0, "value": 0}]})
+check(err and "2." in txt, "con dos pedales iguales pide la posición: " + txt)
+err, sc, txt = call("write_automation", {"project": PA, "track": 1, "parameter": "4.width", "points": [{"bar": 3, "value": 0, "shape": "step"}, {"bar": 5, "value": 1}]})
+check(not err and sc["parameter"] == "4.width" and sc["points"][0]["shape"] == "step", "pedal por su posición, en escalón: " + txt)
+for bad, why in (({"parameter": "volume", "points": [{"start": 0, "value": 40}]}, "valor fuera de rango"), ({"parameter": "volume", "points": [{"value": 0}]}, "punto sin posición"),
+                 ({"parameter": "volume", "points": [{"start": 0, "value": 0}, {"start": 0, "value": -3}]}, "dos puntos a la vez"), ({"parameter": "volume", "points": []}, "sin puntos"),
+                 ({"parameter": "delay.time", "points": [{"start": 0, "value": 0}]}, "pedal que no está"), ({"parameter": "volumen", "points": [{"start": 0, "value": 0}]}, "mando que no existe"),
+                 ({"parameter": "volume", "points": [{"start": 0, "value": 0, "shape": "line", "bend": 0.5}]}, "bend sin curva")):
+    err, sc, txt = call("write_automation", dict(bad, project=PA, track=1))
+    check(err, why + ": " + txt[:100])
+err, sc, txt = call("write_automation", {"project": PA, "track": "master", "parameter": "volume", "bar": 7, "points": [{"start": 0, "value": 0}, {"start": 8, "value": -60}]})
+check(not err and sc["track"] == "master", "fundido del volumen general: " + txt)
+# Escribir en medio no toca lo de fuera
+err, sc, txt = call("write_automation", {"project": PA, "track": 1, "parameter": "volume", "bar": 3, "points": [{"start": 0, "value": -3}, {"start": 4, "value": -3}]})
+err, sc, txt = call("read_automation", {"project": PA, "track": 1, "parameter": "volume"})
+check([(q["bar"], q["value"]) for q in sc["curves"][0]["points"]] == [(2, 0), (3, -3), (4, -3), (6, -20)], "escribir un tramo conserva los demás puntos")
+# copy_bars y clear_bars: por defecto no tocan las curvas y lo dicen
+before = json.dumps(call("read_automation", {"project": PA})[1], sort_keys=True)
+err, sc, txt = call("copy_bars", {"project": PA, "from_bar": 1, "bars": 4, "to_bar": 9})
+check(not err and "curves_copied" not in sc and any("automatización" in w for w in sc["warnings"]), "copy_bars sin automation avisa")
+err, sc, txt = call("clear_bars", {"project": PA, "from_bar": 9, "bars": 4})
+check(not err and any("automatización" in w for w in sc.get("warnings", [])), "clear_bars sin automation avisa")
+check(json.dumps(call("read_automation", {"project": PA})[1], sort_keys=True) == before, "y ninguna de las dos cambia las curvas")
+call("set_project", {"project": PA, "tempo_changes": [{"bar": 9, "tempo": 60}]})
+err, sc, txt = call("copy_bars", {"project": PA, "from_bar": 1, "bars": 4, "to_bar": 9, "automation": True})
+check(not err and sc["curves_copied"] == 3, "copy_bars con automation (a otro tempo): %s %s" % (txt, sc.get("curves_copied")))
+err, sc, txt = call("read_automation", {"project": PA, "track": 1, "parameter": "volume", "from_bar": 9, "bars": 4})
+pts = [(q["bar"], q["beat"], q["value"]) for q in sc["curves"][0]["points"]]
+check((10, 1, 0) in pts and (11, 1, -3) in pts and (12, 1, -3) in pts, "los puntos copiados caen en su compás: %s" % pts)
+err, sc, txt = call("clear_bars", {"project": PA, "from_bar": 9, "bars": 4, "automation": True})
+err2, sc2, txt2 = call("read_automation", {"project": PA, "track": 1, "parameter": "volume", "from_bar": 10, "bars": 2})
+check(not err and sc["curves_cleared"] >= 1 and sc2["curves"][0]["points"] == [], "clear_bars con automation quita los puntos de dentro")
+# Cambiar la cadena: la curva del pedal que sigue se conserva; la del que se va se quita y se avisa
+err, sc, txt = call("set_track", {"project": PA, "track": 1, "effects": [{"id": "compressor"}, {"id": "peq", "params": {"lpSlope": 2}}, {"id": "utility"}]})
+left = sorted(a["parameter"] for a in sc["automation"])
+check(not err and left == ["peq.lpFreq", "volume"] and len(sc["removed_automation"]) == 1 and any("se han quitado" in w for w in sc["warnings"]),
+      "effects conserva las curvas de los pedales que siguen y avisa de las demás: %s %s" % (left, sc.get("removed_automation")))
+err, sc, txt = call("clear_automation", {"project": PA, "track": 1, "parameter": "peq.lpFreq"})
+check(not err and sc["curves_changed"] == 1 and sc["curves_left"] == 1, "clear_automation de un mando: " + txt)
+err, sc, txt = call("clear_automation", {"project": PA, "track": "master"})
+check(not err and sc["curves_left"] == 0, "clear_automation del máster: " + txt)
+
+# --- Humanizar
+PH = os.path.join(allowed, "humano")
+call("create_project", {"project": PH, "tempo": 174})
+for n in ("A", "B", "C"):
+    call("add_track", {"project": PH, "name": n, "type": "drums"})
+kit = {"kick": "x...x...x...x...", "snare": "....x.......x...", "hihat": "xxxxxxxxxxxxxxxx"}
+def notes_of(track, **kw):
+    return call("read_notes", dict(kw, project=PH, track=track))[1]["notes"]
+def per_bar(notes):
+    return [collections.Counter(n["bar"] for n in notes)[b] for b in range(1, 9)]
+feel = {"timing_ms": 12, "velocity_variation": 10, "step_offsets_ms": {"6": -12, "10": -12, "14": -12}, "seed": 7}
+err, sc, txt = call("write_drums", dict(feel, project=PH, track="A", pattern=kit, bars=8))
+check(not err and sc["notes_written"] == 22 * 8, "write_drums humanizado: " + txt)
+call("write_drums", dict(feel, project=PH, track="B", pattern=kit, bars=8))
+a, b = notes_of("A"), notes_of("B")
+check(a == b and per_bar(a) == [22] * 8, "misma semilla, mismo resultado, y cada nota en su compás: %s" % per_bar(a))
+call("write_drums", dict(feel, project=PH, track="B", pattern=kit, bars=8, seed=8))
+check(notes_of("B") != a, "otra semilla, otro resultado")
+err, sc, txt = call("write_drums", {"project": PH, "track": "C", "pattern": kit, "bars": 8, "step_offsets_ms": {"6": -12}})
+at = [n["beat"] for n in notes_of("C", bars=1) if n["pitch"] == 42]
+check(abs((at[5] - 2.25) * 60000 / 174 + 12) < 0.4 and all(abs(x - (1 + k / 4)) < 0.002 for k, x in enumerate(at) if k != 5), "la casilla 6 se adelanta 12 ms y las demás no: %.4f" % at[5])
+err, sc, txt = call("write_drums", {"project": PH, "track": "C", "pattern": kit, "bars": 8})
+straight = notes_of("C")
+err, sc, txt = call("humanize_notes", {"project": PH, "tracks": ["C"], "from_bar": 2, "bars": 6, "timing_ms": 15, "velocity_variation": 12, "exclude": ["kick"], "seed": 3})
+human = notes_of("C")
+kicks = lambda notes: [(n["bar"], n["beat"], n["velocity"]) for n in notes if n["pitch"] == 36]
+check(not err and sc["notes_changed"] == 18 * 6 and per_bar(human) == [22] * 8, "humanize_notes: %s %s" % (txt, per_bar(human)))
+check(kicks(human) == kicks(straight), "el bombo excluido no se mueve")
+check([n for n in human if n["bar"] in (1, 8)] == [n for n in straight if n["bar"] in (1, 8)], "los compases de fuera no cambian")
+for frm in (1, 2, 5):
+    err, sc, txt = call("copy_bars", {"project": PH, "from_bar": frm, "bars": 4 if frm > 1 else 8, "to_bar": 20, "tracks": ["A", "B", "C"]})
+    n = [len(notes_of(t, from_bar=20, bars=4 if frm > 1 else 8)) for t in ("A", "B", "C")]
+    check(n == [22 * (4 if frm > 1 else 8)] * 3 and "warnings" not in sc, "copiar desde el compás %d conserva todas las notas: %s" % (frm, n))
+# Una nota larga que cruza la barra no se corta
+call("add_track", {"project": PH, "name": "Colchón"})
+call("write_notes", {"project": PH, "track": "Colchón", "notes": [{"pitch": "C4", "start": 0, "length": 10}, {"pitch": "E4", "start": 4, "length": 1}, {"pitch": "G4", "start": 11, "length": 6}]})
+err, sc, txt = call("humanize_notes", {"project": PH, "tracks": ["Colchón"], "from_bar": 2, "bars": 1, "timing_ms": 10})
+pad = notes_of("Colchón")
+check(not err and [round(n["length"], 2) for n in pad] == [10, 1, 6] and sc["notes_changed"] == 1, "humanizar no corta las notas que cruzan la barra: %s" % [n["length"] for n in pad])
+# Proyecto antiguo: una nota adelantada al compás anterior
+call("write_notes", {"project": PH, "track": "Colchón", "bar": 40, "notes": [{"pitch": "C4", "start": 3.98, "length": 1}, {"pitch": "E4", "start": 5, "length": 1}]})
+err, sc, txt = call("copy_bars", {"project": PH, "from_bar": 41, "bars": 1, "to_bar": 50, "tracks": ["Colchón"]})
+check(not err and any("snap_early_ms" in w for w in sc.get("warnings", [])), "copy_bars avisa de la nota que se quedaría fuera")
+err, sc, txt = call("humanize_notes", {"project": PH, "tracks": ["Colchón"], "from_bar": 40, "bars": 3, "snap_early_ms": 30})
+check(not err and sc.get("notes_snapped") == 1 and [(n["bar"], n["beat"]) for n in notes_of("Colchón", from_bar=40, bars=2)] == [(41, 1), (41, 2)], "snap_early_ms la devuelve a su compás: " + txt)
+for bad in ({}, {"timing_ms": 500}, {"step_offsets_ms": {"0": 5}}, {"step_offsets_ms": {"x": 5}}, {"timing_ms": 5, "exclude": ["bombazo"]}):
+    err, sc, txt = call("humanize_notes", dict(bad, project=PH))
+    check(err, "humanize_notes rechaza %s: %s" % (bad, txt[:80]))
+err, sc, txt = call("write_notes", {"project": PH, "track": "Colchón", "bar": 60, "length_beats": 16, "humanize": 1, "seed": 5,
+                                    "notes": [{"pitch": "C4", "start": k * 0.5, "length": 0.4} for k in range(32)]})
+check([len(notes_of("Colchón", from_bar=60 + k, bars=1)) for k in range(4)] == [8] * 4, "humanize de siempre tampoco saca notas de su compás")
+
+# --- Exportar en segundo plano, por pistas y cancelar
+PS = os.path.join(allowed, "larga")
+call("create_project", {"project": PS, "tempo": 60})
+for k in range(6):
+    call("add_track", {"project": PS, "name": "T%d" % (k + 1)})
+    call("write_notes", {"project": PS, "track": k + 1, "bar": 1 + k, "notes": [{"pitch": 48 + 5 * k, "start": 0, "length": 60}]})
+    call("set_track", {"project": PS, "track": k + 1, "effects": [{"id": "reverb"}, {"id": "saturation"}, {"id": "clipper"}], "volume_db": -12})
+call("copy_bars", {"project": PS, "from_bar": 1, "bars": 24, "to_bar": 25, "times": 40})
+t0 = time.time()
+err, sc, txt = call("render_mix", {"project": PS, "output": os.path.join(allowed, "larga.wav")})
+answered = time.time() - t0
+check(not err and answered < 5 and sc["state"] in ("queued", "running") and sc["job"], "render_mix responde al momento (%.2f s): %s" % (answered, sc.get("job")))
+long_job, long_out = sc["job"], sc["output"]
+err, sc, txt = call("render_mix", {"project": PS, "output": os.path.join(allowed, "larga.wav")})
+check(not err and sc["output"] != long_out and sc["state"] == "queued", "otra al mismo archivo va a la cola y a otro nombre: " + os.path.basename(sc["output"]))
+second = sc["job"]
+err, sc, txt = call("write_notes", {"project": PS, "track": 1, "bar": 1, "notes": [{"pitch": 60, "start": 0, "length": 1}]})
+check(not err, "se puede seguir componiendo mientras tanto")
+err, sc, txt = call("render_status", {"job": long_job, "wait_s": 2})
+check(not err and sc["state"] == "running" and 0 <= sc["progress"] < 1, "render_status: %s %s" % (sc.get("stage"), sc.get("progress")))
+err, sc, txt = call("render_cancel", {"job": second})
+check(not err and sc["state"] == "cancelled", "se quita de la cola")
+err, sc, txt = call("render_cancel", {"job": long_job})
+check(not err and sc["state"] == "cancelled" and not os.path.exists(long_out), "cancelar para la exportación y borra lo escrito")
+err, sc, txt = call("render_cancel", {"job": long_job})
+check(err, "no se cancela dos veces")
+err, sc, txt = call("render_status", {"job": "render-99-0000"})
+check(err, "un identificador que no existe se dice")
+err, sc, txt = call("render_status", {})
+check(not err and len(sc["jobs"]) >= 5, "render_status sin job las lista todas (%d)" % len(sc["jobs"]))
+
+call("clear_automation", {"project": PA, "track": 1})
+call("set_track", {"project": PA, "track": 1, "effects": []})
+call("add_track", {"project": PA, "name": "Sala", "type": "bus"})
+call("set_track", {"project": PA, "track": "Sala", "effects": [{"id": "reverb"}]})
+call("set_track", {"project": PA, "track": "Batería", "sends": [{"bus": "Sala", "level_db": -6}]})
+mix_err, mix, txt = render("render_mix", {"project": PA, "output": os.path.join(allowed, "suma.wav")})
+err, sc, txt = render("render_stems", {"project": PA, "folder": os.path.join(allowed, "salidas")})
+check(not err and [os.path.basename(f) for f in sc["files"]] == ["01 - Tono.wav", "02 - Batería.wav", "03 - Sala.wav"], "render_stems: %s" % [os.path.basename(f) for f in sc.get("files", [])])
+stems = [wav(f)[0] for f in sc["files"]]
+full, rate = wav(mix["output"])
+check(len({len(s[0]) for s in stems}) == 1, "todos duran lo mismo")
+length = min(len(full[0]), len(stems[0][0]))
+worst = max(abs(full[0][i] - sum(s[0][i] for s in stems)) for i in range(0, length, 7))
+check(worst < 1e-5, "alineadas desde el segundo 0, suman la mezcla (diferencia máxima %.1e)" % worst)
+err, sc, txt = render("render_stems", {"project": PA, "folder": os.path.join(allowed, "grupos"), "groups": [{"name": "Ritmo", "tracks": ["Batería"]}, {"name": "Resto", "tracks": [1]}]})
+check(not err and [os.path.basename(f) for f in sc["files"]] == ["01 - Ritmo.wav", "02 - Resto.wav"], "render_stems por grupos: " + txt)
+err, sc, txt = call("render_stems", {"project": PA, "folder": os.path.join(outside, "x")})
+check(err, "render_stems no sale de las carpetas permitidas")
+err, sc, txt = call("render_stems", {"project": PA, "folder": os.path.join(allowed, "vacio"), "groups": [{"name": "X", "tracks": ["No existe"]}]})
+check(err and not os.path.exists(os.path.join(allowed, "vacio")), "grupo con una pista que no existe: " + txt[:80])
+err, sc, txt = call("render_mix", {"project": PA, "output": os.path.join(allowed, "espera.wav"), "wait": True})
+check(not err and os.path.isfile(sc["output"]) and sc["duration_s"] > 5, "con wait responde al terminar")
+# Se cierra con una exportación a medias: sale enseguida y no deja restos
+err, sc, txt = call("render_mix", {"project": PS, "output": os.path.join(allowed, "restos.wav")})
+call("render_status", {"job": sc["job"], "wait_s": 1})
+unfinished = sc["output"]
 
 p.stdin.close()
 p.wait(timeout=60)
 check(p.returncode == 0, "sale al cerrar stdin")
+check(not os.path.exists(unfinished), "la exportación a medias no deja restos")
 if os.environ.get("AMT_KEEP"):
     print("Carpeta conservada:", root)
 else:

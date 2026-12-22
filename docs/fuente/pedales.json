@@ -1,5 +1,5 @@
 {
-  "version": "0.30.0",
+  "version": "0.33.0",
   "pedals": [
     {
       "id": "gate",
@@ -139,6 +139,48 @@
       ]
     },
     {
+      "id": "clipper",
+      "name": "Recortador",
+      "category": "Dinámica",
+      "colour": "ff8a4a2a",
+      "help": "Recortador: corta la punta de los golpes que pasan del techo, sin bajar el volumen de lo que viene detrás (eso es lo que hace un limitador). En batería y en el máster gana volumen sin bombeo. Pasa de 3 dB recortados con cuidado: ya se oye.",
+      "params": [
+        {
+          "id": "input",
+          "name": "Entrada",
+          "min": -24.0,
+          "max": 24.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Entrada: sube la señal contra el techo. Más entrada = más recorte y más volumen."
+        },
+        {
+          "id": "ceiling",
+          "name": "Techo",
+          "min": -24.0,
+          "max": 0.0,
+          "default": -1.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Techo: ninguna muestra sale por encima de este nivel."
+        },
+        {
+          "id": "hardness",
+          "name": "Dureza",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.699999988079071,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Dureza: a 0 % la onda se dobla poco a poco desde muy abajo (más cálido); a 100 % se corta en seco al llegar al techo (más limpio hasta ahí, más áspero al cortar)."
+        }
+      ]
+    },
+    {
       "id": "sidechain",
       "name": "Sidechain",
       "category": "Dinámica",
@@ -262,7 +304,7 @@
       "name": "Utilidad de canal",
       "category": "Mezcla",
       "colour": "ff6a6458",
-      "help": "Utilidad de canal: lo que tiene la cabecera de cualquier mesa. Ganancia antes de los pedales, inversión de fase para micrófonos que se cancelan, retardo fino para alinearlos, anchura estéreo y graves en mono.",
+      "help": "Utilidad de canal: lo que tiene la cabecera de cualquier mesa. Ganancia antes de los pedales, inversión de fase para micrófonos que se cancelan, retardo fino para alinearlos, anchura estéreo y graves en mono, con un medidor de correlación entre los dos lados.",
       "params": [
         {
           "id": "gain",
@@ -340,6 +382,85 @@
           "toggle": true,
           "choices": [],
           "help": "Cambiar lados: lo de la izquierda suena a la derecha y al revés."
+        }
+      ]
+    },
+    {
+      "id": "saturation",
+      "name": "Saturación",
+      "category": "Saturación",
+      "colour": "ff9a5a2a",
+      "help": "Saturación: añade armónicos (calor, cuerpo, presencia) sin quitar graves ni agudos. Es la que sirve para batería, bajo, voces o la mezcla entera; Overdrive, Distorsión y Fuzz son pedales de guitarra y recortan los graves a propósito.",
+      "params": [
+        {
+          "id": "amount",
+          "name": "Cantidad",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.300000011920929,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Cantidad: cuánto satura. A 0 % no cambia nada; 20-40 % da cuerpo sin que se note como efecto; más, ya suena distorsionado."
+        },
+        {
+          "id": "character",
+          "name": "Carácter",
+          "min": 0.0,
+          "max": 2.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Cinta",
+            "Válvula",
+            "Transistor"
+          ],
+          "help": "Carácter: Cinta, redonda y suave; Válvula, más cálida y llena (armónicos pares); Transistor, limpia hasta que rompe de golpe."
+        },
+        {
+          "id": "keepBelow",
+          "name": "Respetar hasta",
+          "min": 20.0,
+          "max": 500.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Respetar hasta: por debajo de esta frecuencia no satura. 100-150 Hz conserva firme el grave del bajo o del bombo mientras el resto se ensucia. A 20 Hz satura todo."
+        },
+        {
+          "id": "mix",
+          "name": "Mezcla",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mezcla: proporción entre el sonido limpio y el saturado."
+        },
+        {
+          "id": "output",
+          "name": "Salida",
+          "min": -24.0,
+          "max": 12.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Salida: volumen después de saturar."
+        },
+        {
+          "id": "autoGain",
+          "name": "Igualar volumen",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Igualar volumen: mantiene el mismo volumen medio al subir la cantidad, para comparar sin que engañe el volumen. Apágalo si lo que quieres es que suba."
         }
       ]
     },
@@ -613,7 +734,7 @@
       "name": "EQ paramétrico",
       "category": "Filtro",
       "colour": "ff3d5a66",
-      "help": "EQ paramétrico: el ecualizador de estudio. Corta graves y agudos que sobran, ajusta estantes y tres campanas con su frecuencia, ganancia y anchura (Q). Pulsa «Curva» para verlo y moverlo sobre el espectro de lo que suena.",
+      "help": "EQ paramétrico: el ecualizador de estudio. Corta graves y agudos que sobran, ajusta estantes y cuatro campanas con su frecuencia, ganancia y anchura (Q). Pulsa «Curva» para verlo y moverlo sobre el espectro de lo que suena.",
       "params": [
         {
           "id": "hpSlope",
@@ -762,6 +883,39 @@
           "toggle": false,
           "choices": [],
           "help": "Q 3: anchura de la tercera campana."
+        },
+        {
+          "id": "b4Freq",
+          "name": "Frec. 4",
+          "min": 20.0,
+          "max": 20000.0,
+          "default": 8000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Frec. 4: centro de la cuarta campana."
+        },
+        {
+          "id": "b4Gain",
+          "name": "Banda 4",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Banda 4: cuánto sube o baja la cuarta campana."
+        },
+        {
+          "id": "b4Q",
+          "name": "Q 4",
+          "min": 0.100000001490116,
+          "max": 10.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [],
+          "help": "Q 4: anchura de la cuarta campana."
         },
         {
           "id": "highFreq",
@@ -2239,6 +2393,36 @@
         "Afinador automático",
         "Lo-fi",
         "Ecualizador"
+      ]
+    },
+    {
+      "name": "Batería con pegada",
+      "category": "Mezcla",
+      "group": "",
+      "description": "Limpia el subgrave, da cuerpo con cinta y recorta las puntas. Para la batería entera o su bus.",
+      "pedals": [
+        "EQ paramétrico",
+        "Saturación",
+        "Recortador"
+      ]
+    },
+    {
+      "name": "Bajo con cuerpo",
+      "category": "Mezcla",
+      "group": "",
+      "description": "Armónicos de válvula para que el bajo se oiga en altavoces pequeños, con el grave intacto y en el centro.",
+      "pedals": [
+        "Saturación",
+        "Utilidad de canal"
+      ]
+    },
+    {
+      "name": "Estéreo recogido",
+      "category": "Mezcla",
+      "group": "",
+      "description": "Cierra una muestra demasiado abierta y le devuelve el centro. Los graves quedan en mono.",
+      "pedals": [
+        "Utilidad de canal"
       ]
     },
     {

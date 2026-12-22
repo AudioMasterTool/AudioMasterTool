@@ -7,6 +7,9 @@ namespace amt::dsp::fx
 {
     namespace
     {
+        // Posición de cada filtro en la cadena (las campanas van de 2 a 5)
+        constexpr int highPassBand = 0, lowShelfBand = 1, firstBell = 2, highShelfBand = 6, lowPassBand = 7;
+
         constexpr int updateInterval = 32;           // muestras entre recálculos de los filtros
 
         /** Q de cada biquad de un Butterworth de orden 2·secciones. */
@@ -27,8 +30,8 @@ namespace amt::dsp::fx
         bool isFrequency (int p) noexcept
         {
             using P = ParametricEq;
-            return p == P::hpFreq || p == P::lowFreq || p == P::b1Freq || p == P::b2Freq || p == P::b3Freq
-                || p == P::highFreq || p == P::lpFreq || p == P::b1Q || p == P::b2Q || p == P::b3Q;
+            return p == P::hpFreq || p == P::lowFreq || p == P::b1Freq || p == P::b2Freq || p == P::b3Freq || p == P::b4Freq
+                || p == P::highFreq || p == P::lpFreq || p == P::b1Q || p == P::b2Q || p == P::b3Q || p == P::b4Q;
         }
     }
 
@@ -69,10 +72,10 @@ namespace amt::dsp::fx
         band.sections = 1;
         switch (index)
         {
-            case 0:     // paso altos
-            case 6:     // paso bajos
+            case highPassBand:
+            case lowPassBand:
             {
-                const bool high = index == 0;
+                const bool high = index == highPassBand;
                 band.sections = sectionsForSlope (v[high ? hpSlope : lpSlope]);
                 band.shape = high ? EqShape::highPass : EqShape::lowPass;
                 if (band.sections == 0)
@@ -86,10 +89,10 @@ namespace amt::dsp::fx
                 band.active = true;
                 return;
             }
-            case 1:
-            case 5:
+            case lowShelfBand:
+            case highShelfBand:
             {
-                const bool low = index == 1;
+                const bool low = index == lowShelfBand;
                 const double gain = at (low ? lowGain : highGain);
                 band.shape = low ? EqShape::lowShelf : EqShape::highShelf;
                 if (std::abs (gain) < 0.01)
@@ -100,7 +103,7 @@ namespace amt::dsp::fx
             }
             default:
             {
-                const int f = index == 2 ? b1Freq : index == 3 ? b2Freq : b3Freq;
+                const int f = b1Freq + 3 * (index - firstBell);
                 const double gain = at (f + 1);
                 band.shape = EqShape::bell;
                 if (std::abs (gain) < 0.01)
@@ -115,7 +118,7 @@ namespace amt::dsp::fx
     double ParametricEq::responseDb (const std::array<float, numParameters>& values, double sr, double hz) noexcept
     {
         double total = static_cast<double> (values[output]);
-        for (int b = 0; b < 7; ++b)
+        for (int b = 0; b < numBands; ++b)
         {
             Band band;
             designBand (band, values, b, sr);
@@ -130,8 +133,8 @@ namespace amt::dsp::fx
     void ParametricEq::responseDb (const std::array<float, numParameters>& values, double sr,
                                    const double* hz, double* resultDb, int count) noexcept
     {
-        std::array<Band, 7> designedBands {};
-        for (int b = 0; b < 7; ++b)
+        std::array<Band, numBands> designedBands {};
+        for (int b = 0; b < numBands; ++b)
             designBand (designedBands[static_cast<size_t> (b)], values, b, sr);
         for (int i = 0; i < count; ++i)
         {
@@ -183,7 +186,7 @@ namespace amt::dsp::fx
             const auto p = static_cast<size_t> (high ? hpSlope : lpSlope);
             if (wasFirst || smoothed[p] == designed[p])
                 continue;
-            auto& band = bands[high ? 0 : 6];
+            auto& band = bands[high ? highPassBand : lowPassBand];
             auto& fade = slopeFades[high ? 0 : 1];
             fade.old = band;
             fade.left = fadeLength;
@@ -191,7 +194,7 @@ namespace amt::dsp::fx
                 for (auto& s : ch)
                     s.reset();
         }
-        for (int b = 0; b < 7; ++b)
+        for (int b = 0; b < numBands; ++b)
         {
             auto& band = bands[static_cast<size_t> (b)];
             const bool wasActive = band.active;
@@ -235,7 +238,7 @@ namespace amt::dsp::fx
                 };
                 for (size_t b = 0; b < bands.size(); ++b)
                 {
-                    auto* fade = b == 0 ? &slopeFades[0] : b == 6 ? &slopeFades[1] : nullptr;
+                    auto* fade = b == highPassBand ? &slopeFades[0] : b == lowPassBand ? &slopeFades[1] : nullptr;
                     if (fade == nullptr || fade->left == 0)
                     {
                         run (bands[b], x);

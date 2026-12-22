@@ -3,6 +3,7 @@
 #include "i18n/LanguageSetup.h"
 #include "ai/AudioTools.h"
 #include "i18n/I18n.h"
+#include "ai/BackgroundJobs.h"
 #include "ai/ComposeTools.h"
 #include "ai/McpServer.h"
 #include "core/Paths.h"
@@ -337,6 +338,7 @@ int main (int argc, char* argv[])
             writeError (u ("--mcp no admite más órdenes."));
             return 2;
         }
+        ctx.jobs = std::make_shared<ai::BackgroundJobs>();
         return runMcp (ctx);
     }
     if (listTools)

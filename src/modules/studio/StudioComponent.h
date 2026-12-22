@@ -10,6 +10,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace amt::modules
@@ -41,7 +42,7 @@ namespace amt::modules
         class Ruler;
         class Playhead;
         class TrackList;
-        class MasterRow;
+        class CurveRow;
 
         // Vista de tiempo compartida
         double pxPerSecond = 40.0;
@@ -90,13 +91,13 @@ namespace amt::modules
         void paintGrid (juce::Graphics& g, int width, int height) const;
 
         // --- Automatización, buses, congelar y tempo ---------------------------------------------
-        /** Curva que se ve en cada pista, por Track::id (0 = máster). */
-        std::map<int, studio::AutomationId> shownCurves;
+        /** Curvas que se ven debajo de cada pista, por Track::id (0 = máster), en el orden en que se abrieron. */
+        std::map<int, std::vector<studio::AutomationId>> shownCurves;
         juce::File curvesProject;
         AutomationEditor::View automationView();
-        void syncMasterRow();
+        void syncCurveRows();
         void showCurve (int trackIndex, const studio::AutomationId& id);
-        void hideCurve (int trackIndex);
+        void hideCurve (int trackIndex, const std::optional<studio::AutomationId>& id);     // sin id, todas las de la pista
         void showCurveMenu (int trackIndex, juce::Component* target);
         void showKnobMenu (int trackIndex, const studio::AutomationId& id);
         void showRoutePanel (int trackIndex, juce::Component& target);
@@ -213,6 +214,7 @@ namespace amt::modules
 
         static constexpr int headerWidth = 290;
         static constexpr int rowHeight = 92;
+        static constexpr int curveHeight = 72;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioComponent)
     };

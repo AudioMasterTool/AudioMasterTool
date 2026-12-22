@@ -5,7 +5,7 @@
 What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
 release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
 
-Last reviewed: 22 Dec 2026 (v0.32.0).
+Last reviewed: 22 Dec 2026 (v0.33.0).
 
 ## Not yet tested on real hardware
 
@@ -68,12 +68,13 @@ set of annotated real recordings. With real music the figures will be lower.
 
 ## Studio
 
-- **Automation** uses straight lines between points (in octaves for frequencies and times), with no other curve shapes. The controls
+- In **automation**, each segment is a straight line, a single-bend curve or a step (no Bézier handles). The controls
   update every 256 samples (about 5 ms). No automation is written while takes are being recorded.
 - When you **freeze** a track, its takes and its instrument stay in memory: it saves processor time, not RAM. Buses cannot be frozen.
 - With the master pedals, the **separate tracks** do not add up exactly to the mix: a limiter or a compressor reacts differently to each
   part. Without the master, they do.
-- A project with buses, automation, frozen tracks or tempo changes does not open in versions earlier than 0.30.0.
+- A project with buses, automation, frozen tracks or tempo changes does not open in versions earlier than 0.30.0. Versions 0.30 to
+  0.32 open curved and stepped segments as straight lines, and do not know the Saturation and Clipper pedals.
 - All of a project's audio is held in memory (each stereo minute takes about 23 MB): projects with many long tracks need a lot of RAM.
 - **Loop takes** stack in the same track for comping: there are no take folders or playlists. On a MIDI track, a note held across the
   loop point is cut there.
@@ -107,7 +108,12 @@ set of annotated real recordings. With real music the figures will be lower.
 - The tools do not generate **sung vocals**: the melody is left as a guide and the lyrics in `cancion.json`; you record
   the vocal yourself.
 - Only built-in instruments and the Library's SoundFonts/SFZ; VST3 plugins only from within the program.
-- One tempo per song; the export's reverb tail can leave up to 20 s of near silence at the end.
+- The export's reverb tail can leave up to 20 s of near silence at the end.
+
+- **Background exports** run one at a time and are forgotten when the MCP server closes; the one under way is cancelled. While one runs, its
+  instruments are loaded twice in memory. VST3 plugins do not play.
+- **Humanizing** never takes a note out of its bar: whatever would come before the bar line stays on it. So the first note of a bar cannot be
+  early.
 
 ## Languages
 
@@ -120,6 +126,9 @@ set of annotated real recordings. With real music the figures will be lower.
 
 - **Several instruments at once**: recording them to an audio track in the studio records the mix of all of them. A MIDI track still has a single instrument of its own. The pedal and the pitch wheel act on all of them, and they are not split by MIDI channel.
 - **Keys of an SFZ**: only SFZ files can be changed, not SoundFont or VST3. The keys that switch articulations (key switches) do not move, and the sounds of a track already open in the studio do not change until its instrument is loaded again. If you update the library and a sample moves within the file, that change is ignored.
+- **SFZ**: the engine (sfizz 1.2.3) is the last published version and its repository is archived, so the fixes live in this project
+  (`cmake/CorregirSfizz.cmake`): per-note controllers in flexible envelopes, `varNN`, cc136 and release samples. Other opcodes may still
+  be missing.
 - An SFZ that depends on MIDI controllers (CC) to sound may load and stay silent: the program does not have on-screen controls for them yet.
 - **Updates**: the program looks for them in this GitHub repository. If the repository is not public, it will say there
   are no new versions.

@@ -94,6 +94,20 @@ namespace amt::instruments
                 synth.allSoundOff();
             }
 
+            void setOffline (bool offline) override
+            {
+                if (! offline)
+                {
+                    synth.disableFreeWheeling();
+                    return;
+                }
+                // sfizz espera a que lleguen las muestras del disco (en directo, si no llegan a tiempo, la nota se
+                // corta). Por defecto cambiaría además a otro interpolador: se le deja el mismo, para que suene igual
+                synth.setSampleQuality (::sfz::Sfizz::ProcessFreewheeling, synth.getSampleQuality (::sfz::Sfizz::ProcessLive));
+                synth.setOscillatorQuality (::sfz::Sfizz::ProcessFreewheeling, synth.getOscillatorQuality (::sfz::Sfizz::ProcessLive));
+                synth.enableFreeWheeling();
+            }
+
         private:
             /** Por qué un SFZ no suena, dicho para quien lo quiere tocar. */
             static juce::String explain (const sfzfile::Document& document)

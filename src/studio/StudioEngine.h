@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/RtPublisher.h"
+#include "core/WorkerPool.h"
 #include "dsp/DelayLine.h"
 #include "dsp/Loudness.h"
 #include "fx/EffectChain.h"
@@ -447,8 +448,12 @@ namespace amt::studio
         /** Por qué no se pueden cambiar las tomas de esa pista (es un bus, está congelada), o vacío. */
         juce::String clipsLocked (int trackIndex) const;
 
-        /** Sustituye la cadena de efectos de una pista por la de un preset (los plugins se cargan aparte). */
-        void loadChainPreset (int trackIndex, const juce::XmlElement& chainXml);
+        /**
+            Sustituye la cadena de efectos de una pista por la de un preset (los plugins se cargan aparte).
+            Las curvas de los pedales que siguen en la cadena nueva (el mismo pedal; si hay varios iguales,
+            por su orden) se conservan; las de los que ya no están se borran y se devuelven sus nombres.
+        */
+        juce::StringArray loadChainPreset (int trackIndex, const juce::XmlElement& chainXml);
 
         // --- Sidechain ------------------------------------------------------------------------
         // Un pedal con sidechain sigue a otra pista por su Track::id (ChainSlot::setKeyTrack). La señal
@@ -617,7 +622,7 @@ namespace amt::studio
         // --- Máster ---------------------------------------------------------------------------
         /** Pedalera de la mezcla (después de todas las pistas y antes del volumen general). */
         fx::EffectChain& getMasterChain() const noexcept { return *masterChain; }
-        void loadMasterPreset (const juce::XmlElement& chainXml);
+        juce::StringArray loadMasterPreset (const juce::XmlElement& chainXml);
 
         /** Medidas de sonoridad de la salida del estudio (se reinician al empezar a reproducir). */
         struct LoudnessReading
@@ -663,6 +668,13 @@ namespace amt::studio
             return exportMix (wavFile, keepGoing, ExportOptions(), nullptr);
         }
 
+        /** Pistas que van juntas en un archivo (posiciones, desde 0). */
+        struct StemGroup
+        {
+            juce::String name;
+            std::vector<int> tracks;
+        };
+
         /**
             Exporta cada pista que suena (no silenciada y con tomas) a su propio WAV de 32 bits en coma
             flotante dentro de 'folder': «01 - Nombre.wav»... Todas empiezan en el 0 del proyecto y
@@ -670,9 +682,22 @@ namespace amt::studio
             pedales, volumen y panorama; con 'throughMaster' también pasa por la cadena del máster y el
             volumen general (si no, quedan para mezclarlas o masterizarlas fuera). Los solos se ignoran.
             Bloquea (hilo de trabajo). 'files' recibe los archivos escritos.
+
+            Lo que va por un bus sale en el archivo del bus. Con 'groups', en cambio, hay un archivo por grupo
+            con lo que se oiría dejando esas pistas en solo: pasan por sus buses y sus envíos.
         */
         juce::String exportStems (const juce::File& folder, const std::function<bool (double progress)>& keepGoing,
-                                  bool throughMaster, juce::Array<juce::File>* files = nullptr);
+                                  bool throughMaster, juce::Array<juce::File>* files = nullptr,
+                                  const std::vector<StemGroup>& groups = {});
+
+        /** Hilos para calcular pistas a la vez al exportar (0: los que tenga el equipo; 1: de una en una). */
+        void setRenderThreads (int n) noexcept { renderThreads = std::max (0, n); }
+
+        /**
+            Abre un proyecto a partir del texto de su project.xml, para calcularlo aparte mientras el original
+            se sigue editando. No escribe nada en su carpeta mientras no se llame a saveProject().
+        */
+        juce::String openSnapshot (const juce::File& folder, const juce::String& projectXml);
 
         juce::AudioFormatManager& getFormatManager() noexcept { return formats; }
 
@@ -811,10 +836,32 @@ namespace amt::studio
         static PathDelays pathDelays (const Arrangement& arrangement) noexcept;
         /** Lo más que lee adelantada una pista (muestras). */
         static std::int64_t longestTrackLatency (const Arrangement* arrangement) noexcept;
-        static ProcessOrder processOrder (const Arrangement& arrangement, int onlyTrack) noexcept;
+        static ProcessOrder processOrder (const Arrangement& arrangement, int onlyTrack, std::uint32_t onlyMask = 0) noexcept;
         /** Con alguna pista en solo: qué pistas llevan algo en solo desde arriba y cuáles van a un bus en solo. */
         struct SoloFlow { std::uint32_t fromAbove = 0, below = 0; };
-        static SoloFlow soloFlow (const Arrangement& arrangement) noexcept;
+        /** 'soloMask': qué pistas están en solo (por posición). */
+        static SoloFlow soloFlow (const Arrangement& arrangement, std::uint32_t soloMask) noexcept;
+
+        /** Lo particular de una exportación por separado. */
+        struct OfflineScope
+        {
+            bool ignoreSolo = false;
+            std::uint32_t soloMask = 0;                     // en vez de los solos de las pistas
+            std::uint32_t wanted = 0;                       // pistas que hacen falta (0: todas)
+            std::uint32_t keyBuses = 0;                     // buses que solo hacen falta para un sidechain
+            juce::AudioBuffer<float>* split = nullptr;      // lo que cada pista o bus manda al máster, aparte
+        };
+        OfflineScope scopeFor (const Arrangement& arrangement, std::uint32_t soloMask) const noexcept;
+
+        // Calcular pistas a la vez (solo al exportar): su instrumento, sus tomas y sus pedales
+        void renderTrackSource (const RtTrack& track, const fx::KeySource& keys, float* left, float* right, int n,
+                                std::int64_t pos, int ahead) noexcept;
+        std::uint32_t renderAhead (const Arrangement& arrangement, const ProcessOrder& order, const PathDelays& ahead,
+                                   const fx::KeySource& keys, int n, std::int64_t pos) noexcept;
+        int renderThreads = 0;
+        std::unique_ptr<WorkerPool> renderPool;
+        std::uint32_t independentTracks = 0;                // las que no dependen de otra ni llevan plugins
+        juce::AudioBuffer<float> aheadBuffer;
         void applyAutomation (const RtTrack& track, std::int64_t pos, int numSamples) noexcept;
         /** Pedales y volumen general, con su automatización. */
         void processMaster (const Arrangement* arrangement, float* left, float* right, int n, std::int64_t pos, bool isPlaying) noexcept;
@@ -824,12 +871,14 @@ namespace amt::studio
         void resumeAfterRender();
 
         void rebuildArrangement();
+        juce::StringArray replaceChain (int trackIndex, const juce::XmlElement& chainXml);
         void pushUndo (const juce::String& description);
         Track* trackForEdit (int trackIndex, int clipIndex);
         void processChunk (const Arrangement* arrangement, RecordSession* session,
                            const float* const* inputs, int numInputs, int inputOffset, const LiveSources& live,
                            float* left, float* right, int n, std::int64_t pos, bool isPlaying,
-                           bool forExport, int& used, int onlyTrack = -1, bool beforeFader = false) noexcept;
+                           bool forExport, int& used, int onlyTrack = -1, bool beforeFader = false,
+                           const OfflineScope* scope = nullptr) noexcept;
         void readSegments (const RtTrack& t, float* left, float* right, int destOffset, std::int64_t readPos, int n) noexcept;
         /** Lee las tomas de una pista con fundidos donde la lectura arranca, se para o salta. */
         void readTrackDeclicked (const RtTrack& t, float* left, float* right, int n, std::int64_t pos, int ahead, bool reading) noexcept;

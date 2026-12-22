@@ -1,6 +1,8 @@
+#include "dsp/fx/Clipper.h"
 #include "dsp/fx/Effect.h"
 #include "dsp/fx/Filters.h"
 #include "dsp/fx/ParametricEq.h"
+#include "dsp/fx/Saturation.h"
 #include "dsp/fx/Sidechain.h"
 #include "dsp/fx/TrebleFilter.h"
 #include "dsp/fx/Utility.h"
@@ -60,6 +62,11 @@ namespace amt::dsp::fx
                     { "ceiling",   "Techo", -12.0f, 0.0f, -1.0f, "dB" },
                     { "release",   "Suelta", 10.0f, 1000.0f, 120.0f, "ms" } } },
 
+                { EffectType::clipper, "clipper", "Recortador", "Dinámica", 0xff8a4a2a,
+                  { { "input",     "Entrada", -24.0f, 24.0f, 0.0f, "dB" },
+                    { "ceiling",   "Techo", -24.0f, 0.0f, -1.0f, "dB" },
+                    { "hardness",  "Dureza", 0.0f, 1.0f, 0.7f, "%" } } },
+
                 { EffectType::sidechain, "sidechain", "Sidechain", "Dinámica", 0xff2f6a5a,
                   { { "threshold",  "Umbral", -60.0f, 0.0f, -30.0f, "dB" },
                     { "ratio",      "Ratio", 1.0f, 20.0f, 6.0f, ":1" },
@@ -80,6 +87,14 @@ namespace amt::dsp::fx
                     { "invertLeft",  "Invertir izq.", 0.0f, 1.0f, 0.0f, "", true },
                     { "invertRight", "Invertir der.", 0.0f, 1.0f, 0.0f, "", true },
                     { "swapSides",   "Cambiar lados", 0.0f, 1.0f, 0.0f, "", true } } },
+
+                { EffectType::saturation, "saturation", "Saturación", "Saturación", 0xff9a5a2a,
+                  { { "amount",    "Cantidad", 0.0f, 1.0f, 0.3f, "%" },
+                    { "character", "Carácter", 0.0f, 2.0f, 0.0f, "", false, { "Cinta", "Válvula", "Transistor" } },
+                    { "keepBelow", "Respetar hasta", 20.0f, 500.0f, 20.0f, "Hz" },
+                    { "mix",       "Mezcla", 0.0f, 1.0f, 1.0f, "%" },
+                    { "output",    "Salida", -24.0f, 12.0f, 0.0f, "dB" },
+                    { "autoGain",  "Igualar volumen", 0.0f, 1.0f, 1.0f, "", true } } },
 
                 { EffectType::overdrive, "overdrive", "Overdrive", "Saturación", 0xff3f7a3a,
                   { { "drive", "Drive", 0.0f, 40.0f, 18.0f, "dB" },
@@ -125,6 +140,9 @@ namespace amt::dsp::fx
                     { "b3Freq",   "Frec. 3", 20.0f, 20000.0f, 4000.0f, "Hz" },
                     { "b3Gain",   "Banda 3", -18.0f, 18.0f, 0.0f, "dB" },
                     { "b3Q",      "Q 3", 0.1f, 10.0f, 1.0f, "" },
+                    { "b4Freq",   "Frec. 4", 20.0f, 20000.0f, 8000.0f, "Hz" },
+                    { "b4Gain",   "Banda 4", -18.0f, 18.0f, 0.0f, "dB" },
+                    { "b4Q",      "Q 4", 0.1f, 10.0f, 1.0f, "" },
                     { "highFreq", "Frec. agudos", 1000.0f, 20000.0f, 10000.0f, "Hz" },
                     { "highGain", "Agudos", -18.0f, 18.0f, 0.0f, "dB" },
                     { "lpSlope",  "Paso bajos", 0.0f, 3.0f, 0.0f, "", false, { "Apagado", "12 dB/oct", "24 dB/oct", "48 dB/oct" } },
@@ -1525,6 +1543,8 @@ namespace amt::dsp::fx
             case EffectType::sidechain:  return std::make_unique<SidechainCompressor>();
             case EffectType::treble:     return std::make_unique<TrebleFilter>();
             case EffectType::utility:    return std::make_unique<Utility>();
+            case EffectType::saturation: return std::make_unique<Saturation>();
+            case EffectType::clipper:    return std::make_unique<Clipper>();
         }
         return nullptr;
     }
