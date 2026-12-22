@@ -2,7 +2,9 @@
 #include "i18n/I18n.h"
 
 #include "core/Paths.h"
+#include "sfz/SfzFile.h"
 
+#include <algorithm>
 #include <cstring>
 #include <set>
 
@@ -11,6 +13,9 @@ namespace amt::library
     namespace
     {
         constexpr int maxSampleFiles = 50000;
+
+        // 2: las piezas internas de los SFZ no se listan.
+        constexpr int currentCatalogVersion = 2;
 
         juce::String kindKey (EntryKind kind)
         {
@@ -75,6 +80,8 @@ namespace amt::library
 
         if (auto xml = juce::XmlDocument::parse (libraryFile); xml != nullptr && xml->hasTagName ("AMTLIBRARY"))
         {
+            catalogVersion = xml->getIntAttribute ("version", 1);
+
             if (auto* f = xml->getChildByName ("FOLDERS"))
                 for (auto* e : f->getChildWithTagNameIterator ("FOLDER"))
                     if (const auto folder = fileFromPath (e->getStringAttribute ("path")); folder != juce::File())
@@ -102,7 +109,7 @@ namespace amt::library
     void LibraryManager::save() const
     {
         juce::XmlElement root ("AMTLIBRARY");
-        root.setAttribute ("version", 1);
+        root.setAttribute ("version", catalogVersion);
 
         auto* f = root.createNewChildElement ("FOLDERS");
         for (const auto& folder : folders)
@@ -217,6 +224,18 @@ namespace amt::library
         sendChangeMessage();
     }
 
+    bool LibraryManager::needsRescan() const
+    {
+        if (catalogVersion >= currentCatalogVersion || catalog.count (EntryKind::sfz) == 0)
+            return false;
+
+        // Con un disco externo sin conectar, volver a buscar vaciaría parte de la lista.
+        for (const auto& folder : folders)
+            if (! folder.isDirectory())
+                return false;
+        return true;
+    }
+
     void LibraryManager::cancelScan()
     {
         signalThreadShouldExit();
@@ -275,6 +294,47 @@ namespace amt::library
         return found;
     }
 
+    void LibraryManager::removeInnerParts (std::vector<LibraryEntry>& found)
+    {
+        innerParts.store (0);
+
+        // Muchos SFZ son trozos que otro carga con #include: por sí solos no encuentran sus muestras.
+        // Los que sí suenan solos se quedan aunque otro los incluya.
+        std::set<std::string> included, silent;
+        sfzfile::FileCache cache;
+        sfzfile::Document document;
+
+        for (const auto& e : found)
+        {
+            if (threadShouldExit())
+                return;
+            if (e.kind != EntryKind::sfz)
+                continue;
+
+            {
+                const juce::ScopedLock sl (statusLock);
+                status.currentItem = fromStd (e.name);
+            }
+
+            if (! sfzfile::read (e.location, document, cache))
+                continue;
+
+            for (const auto& path : document.includes)
+                included.insert (sfzfile::comparablePath (path));
+            if (document.availableZones() == 0)
+                silent.insert (e.location);
+        }
+
+        const auto before = found.size();
+        found.erase (std::remove_if (found.begin(), found.end(), [&] (const LibraryEntry& e)
+                     {
+                         return e.kind == EntryKind::sfz && silent.count (e.location) > 0
+                             && included.count (sfzfile::comparablePath (e.location)) > 0;
+                     }),
+                     found.end());
+        innerParts.store (static_cast<int> (before - found.size()));
+    }
+
     void LibraryManager::scanPluginFolders()
     {
         auto searchPath = defaultPluginFolders();
@@ -313,6 +373,7 @@ namespace amt::library
     void LibraryManager::run()
     {
         auto samples = scanSampleFolders();
+        removeInnerParts (samples);
         const bool plugins = scanPluginsRequested.load() && ! threadShouldExit();
 
         if (plugins)
@@ -342,6 +403,9 @@ namespace amt::library
                     (desc.isInstrument ? instruments : effects)++;
                 summary << ", " << instruments << juce::String::fromUTF8 (amt::i18n::tr (" instrumentos VST3 y ")) << effects << juce::String::fromUTF8 (amt::i18n::tr (" efectos VST3"));
             }
+            if (const int parts = innerParts.load(); parts > 0)
+                summary << juce::String::fromUTF8 (amt::i18n::tr (" (%1 piezas internas de otros SFZ, sin listar)"))
+                               .replace ("%1", juce::String (parts));
         }
 
         std::weak_ptr<bool> weak = alive;
@@ -371,6 +435,7 @@ namespace amt::library
         if (includedPlugins)
             catalog.replaceKinds ({ EntryKind::pluginInstrument, EntryKind::pluginEffect }, pluginEntries());
 
+        catalogVersion = currentCatalogVersion;
         save();
 
         {

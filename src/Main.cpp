@@ -168,7 +168,7 @@ namespace amt
             askingToQuit = true;
             juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon)
                                                                    .withTitle (juce::String::fromUTF8 (amt::i18n::tr ("Cambios sin guardar")))
-                                                                   .withMessage (juce::String::fromUTF8 (amt::i18n::tr ("Hay cambios sin guardar (en el editor de audio o en las etiquetas). ¿Salir sin guardarlos?")))
+                                                                   .withMessage (juce::String::fromUTF8 (amt::i18n::tr ("Hay cambios sin guardar (en el editor de audio, en las etiquetas o en las teclas de un instrumento). ¿Salir sin guardarlos?")))
                                                                    .withButton (juce::String::fromUTF8 (amt::i18n::tr ("Salir sin guardar")))
                                                                    .withButton (juce::String::fromUTF8 (amt::i18n::tr ("Cancelar")))
                                                                    .withAssociatedComponent (main),

@@ -49,6 +49,11 @@ namespace amt::library
         /** Escanea muestras y, si scanPlugins es true, también plugins VST3. */
         void startScan (bool scanPlugins);
         void cancelScan();
+        /**
+            true si el catálogo guardado es de una versión que listaba como instrumentos las piezas internas
+            de otros SFZ, y todas las carpetas están accesibles para volver a buscar sin perder nada.
+        */
+        bool needsRescan() const;
         ScanStatus getScanStatus() const;
 
         /** Plugins que fallaron al escanear (no se vuelven a probar hasta que se borre la lista). */
@@ -82,6 +87,8 @@ namespace amt::library
     private:
         void run() override;
         std::vector<LibraryEntry> scanSampleFolders();
+        /** Quita de la lista los SFZ que solo son piezas de otros (nunca se borran del disco). */
+        void removeInnerParts (std::vector<LibraryEntry>& found);
         void scanPluginFolders();
         std::vector<LibraryEntry> pluginEntries() const;
         void finishScan (std::vector<LibraryEntry> samples, bool includedPlugins, const juce::String& summary);
@@ -96,6 +103,9 @@ namespace amt::library
 
         juce::AudioPluginFormatManager formatManager;
         juce::KnownPluginList knownPlugins;
+
+        int catalogVersion = 0;             // versión con la que se hizo el último escaneo guardado
+        std::atomic<int> innerParts { 0 };  // piezas que no se listan, según el último escaneo
 
         std::atomic<bool> scanPluginsRequested { false };
         mutable juce::CriticalSection statusLock;

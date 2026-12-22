@@ -1,4 +1,5 @@
 #include "modules/instruments/InstrumentsComponent.h"
+#include "modules/instruments/KeyMapEditor.h"
 #include "i18n/I18n.h"
 
 #include "library/DownloadManager.h"
@@ -219,6 +220,35 @@ namespace amt::modules
     };
 
     // =========================================================================
+    class InstrumentsComponent::KeyMapWindow final : public juce::DocumentWindow
+    {
+    public:
+        KeyMapWindow (std::unique_ptr<KeyMapEditor> newEditor, std::function<void()> onCloseRequest)
+            : juce::DocumentWindow (ui::utf8 ("Teclas de «") + newEditor->getFile().getFileNameWithoutExtension() + ui::utf8 ("»"),
+                                    ui::Colours::background, juce::DocumentWindow::closeButton),
+              editor (*newEditor), onClose (std::move (onCloseRequest))
+        {
+            setUsingNativeTitleBar (true);
+            setContentOwned (newEditor.release(), true);
+            setResizable (true, true);
+            setResizeLimits (760, 520, 1800, 1200);
+            centreWithSize (getWidth(), getHeight());
+            setVisible (true);
+        }
+
+        void closeButtonPressed() override
+        {
+            if (onClose)
+                onClose();
+        }
+
+        KeyMapEditor& editor;
+
+    private:
+        std::function<void()> onClose;
+    };
+
+    // =========================================================================
     InstrumentsComponent::Keyboard::Keyboard (juce::MidiKeyboardState& keyboardState)
         : juce::MidiKeyboardComponent (keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard)
     {
@@ -348,6 +378,11 @@ namespace amt::modules
         editorButton.setTooltip (ui::utf8 ("Abre la ventana propia del plugin"));
         editorButton.onClick = [this] { openEditor(); };
 
+        keysButton.setButtonText (juce::String::fromUTF8 (amt::i18n::tr ("Teclas")));
+        keysButton.setIcon (ui::Icon::sliders);
+        keysButton.setTooltip (ui::utf8 ("Cambia en qué teclas suena cada sonido (solo bibliotecas SFZ)"));
+        keysButton.onClick = [this] { openKeyMap(); };
+
         panicButton.setButtonText (juce::String::fromUTF8 (amt::i18n::tr ("Silenciar")));
         panicButton.setIcon (ui::Icon::speaker);
         panicButton.setTooltip (ui::utf8 ("Corta todas las notas que se hayan quedado sonando"));
@@ -362,7 +397,7 @@ namespace amt::modules
         builtinButton.setTooltip (ui::utf8 ("Carga el piano eléctrico incluido (no necesita ninguna biblioteca)"));
         builtinButton.onClick = [this] { loadBuiltin(); };
 
-        for (auto* b : { &editorButton, &panicButton, &builtinButton })
+        for (auto* b : { &editorButton, &keysButton, &panicButton, &builtinButton })
         {
             b->setWantsKeyboardFocus (false);
             addAndMakeVisible (b);
@@ -398,11 +433,15 @@ namespace amt::modules
         refreshList();
         refreshScanStatus();
         restoreLastInstrument();
+
+        if (libraryManager.needsRescan())
+            libraryManager.startScan (false);
     }
 
     InstrumentsComponent::~InstrumentsComponent()
     {
         stopTimer();
+        keyMapWindow = nullptr;
         libraryManager.removeChangeListener (this);
         keyboardState.removeListener (this);
 
@@ -754,6 +793,7 @@ namespace amt::modules
         programBox.setTextWhenNoChoicesAvailable (ui::utf8 ("Sin programas"));
 
         editorButton.setEnabled (inst != nullptr && inst->hasEditor());
+        keysButton.setEnabled (inst != nullptr && inst->kind() == instruments::Instrument::Kind::sfz);
         repaint (displayBounds);
     }
 
@@ -786,12 +826,110 @@ namespace amt::modules
     }
 
     // -------------------------------------------------------------------------
+    // Teclas de un SFZ
+    // -------------------------------------------------------------------------
+    void InstrumentsComponent::openKeyMap()
+    {
+        auto* inst = engine.getInstruments().getInstrument();
+        if (inst == nullptr || inst->kind() != instruments::Instrument::Kind::sfz)
+            return;
+
+        const juce::File file (inst->source());
+        if (keyMapWindow != nullptr)
+        {
+            keyMapWindow->toFront (true);
+            if (keyMapWindow->editor.getFile() != file)
+                requestCloseKeyMap();       // al cerrarla se puede abrir la del instrumento nuevo
+            return;
+        }
+
+        auto editor = std::make_unique<KeyMapEditor> (file);
+        if (! editor->isValid())
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, juce::String::fromUTF8 (amt::i18n::tr ("Instrumentos")),
+                                                    ui::utf8 ("No se pudieron leer los sonidos de este instrumento."));
+            return;
+        }
+
+        const auto safe = juce::Component::SafePointer<InstrumentsComponent> (this);
+        editor->onPreview = [safe] (int note, bool on)
+        {
+            if (safe != nullptr)
+                safe->sendNote (note, on);
+        };
+        editor->onSaved = [safe, file]
+        {
+            if (safe == nullptr)
+                return;
+
+            // Se vuelve a cargar solo si sigue siendo el instrumento activo.
+            auto* active = safe->engine.getInstruments().getInstrument();
+            const auto location = file.getFullPathName().toStdString();
+            if (active != nullptr && active->source() == file.getFullPathName())
+                if (const auto* entry = safe->libraryManager.find (library::EntryKind::sfz, location))
+                    safe->loadEntry (library::LibraryEntry (*entry));
+        };
+
+        keyMapWindow = std::make_unique<KeyMapWindow> (std::move (editor), [safe] { if (safe != nullptr) safe->requestCloseKeyMap(); });
+    }
+
+    bool InstrumentsComponent::hasUnsavedKeys() const
+    {
+        return keyMapWindow != nullptr && keyMapWindow->editor.hasUnsavedChanges();
+    }
+
+    void InstrumentsComponent::requestCloseKeyMap()
+    {
+        // La ventana no se puede borrar dentro de su propio aviso.
+        const auto closeLater = [safe = juce::Component::SafePointer<InstrumentsComponent> (this)]
+        {
+            juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->keyMapWindow = nullptr; });
+        };
+
+        if (keyMapWindow == nullptr)
+            return;
+        if (! keyMapWindow->editor.hasUnsavedChanges())
+        {
+            closeLater();
+            return;
+        }
+
+        juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon)
+                                                               .withTitle (ui::utf8 ("Cambios sin guardar"))
+                                                               .withMessage (ui::utf8 ("Has cambiado las teclas de este instrumento. ¿Guardar los cambios?"))
+                                                               .withButton (ui::utf8 ("Guardar"))
+                                                               .withButton (ui::utf8 ("Descartar"))
+                                                               .withButton (ui::utf8 ("Cancelar"))
+                                                               .withAssociatedComponent (keyMapWindow.get()),
+                                      [safe = juce::Component::SafePointer<InstrumentsComponent> (this), closeLater] (int result)
+                                      {
+                                          if (safe == nullptr || safe->keyMapWindow == nullptr)
+                                              return;
+                                          if (result == 2 || (result == 1 && safe->keyMapWindow->editor.save()))
+                                              closeLater();
+                                      });
+    }
+
+    void InstrumentsComponent::sendNote (int note, bool on, float velocity)
+    {
+        midi::MidiEvent e;
+        e.size = 3;
+        e.data[0] = static_cast<std::uint8_t> (on ? 0x90 : 0x80);
+        e.data[1] = static_cast<std::uint8_t> (note & 0x7f);
+        e.data[2] = static_cast<std::uint8_t> (on ? juce::jlimit (1, 127, juce::roundToInt (velocity * 127.0f)) : 0);
+        engine.getMidiQueue().push (e);
+    }
+
+    // -------------------------------------------------------------------------
     // Teclado
     // -------------------------------------------------------------------------
     void InstrumentsComponent::handleNoteOn (juce::MidiKeyboardState*, int midiChannel, int midiNoteNumber, float velocity)
     {
         if (echoingExternal)
             return;
+
+        if (keyMapWindow != nullptr)
+            keyMapWindow->editor.notePlayed (midiNoteNumber);
 
         midi::MidiEvent e;
         e.size = 3;
@@ -874,7 +1012,11 @@ namespace amt::modules
             const juce::ScopedValueSetter<bool> echo (echoingExternal, true);
 
             if (status == 0x90 && e.data[2] > 0)
+            {
                 keyboardState.noteOn (channel, e.data[1], static_cast<float> (e.data[2]) / 127.0f);
+                if (keyMapWindow != nullptr)
+                    keyMapWindow->editor.notePlayed (e.data[1]);
+            }
             else if (status == 0x80 || status == 0x90)
                 keyboardState.noteOff (channel, e.data[1], 0.0f);
             else if (status == 0xb0 && (e.data[1] == 120 || e.data[1] == 123))
@@ -1025,7 +1167,10 @@ namespace amt::modules
 
             programCaption.setBounds (inner.removeFromTop (20));
             inner.removeFromTop (4);
-            programBox.setBounds (inner.removeFromTop (32));
+            auto programRow = inner.removeFromTop (32);
+            keysButton.setBounds (programRow.removeFromRight (120));
+            programRow.removeFromRight (8);
+            programBox.setBounds (programRow);
             inner.removeFromTop (10);
 
             auto volumeRow = inner.removeFromTop (32);

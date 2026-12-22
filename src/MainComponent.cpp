@@ -385,7 +385,11 @@ namespace amt
                 helpPage = content.get();
             }
             else if (id == "content")   content = std::make_unique<modules::ContentComponent> (*downloadManager);
-            else if (id == "instruments") content = std::make_unique<modules::InstrumentsComponent> (engine, devices, libraryManager, settings);
+            else if (id == "instruments")
+            {
+                content = std::make_unique<modules::InstrumentsComponent> (engine, devices, libraryManager, settings);
+                instrumentsPage = content.get();
+            }
             else if (id == "devices")   content = std::make_unique<modules::DevicesComponent> (engine, devices,
                                                                                                [this] { showModule (indexOf ("audio")); });
             else if (id == "metronome") content = std::make_unique<modules::MetronomeComponent> (engine, settings);
@@ -600,6 +604,8 @@ namespace amt
         if (auto* editor = dynamic_cast<modules::EditorComponent*> (editorPage); editor != nullptr && editor->hasUnsavedChanges())
             return true;
         if (auto* tagsEditor = dynamic_cast<modules::TagsComponent*> (tagsPage); tagsEditor != nullptr && tagsEditor->hasUnsavedChanges())
+            return true;
+        if (auto* instruments = dynamic_cast<modules::InstrumentsComponent*> (instrumentsPage); instruments != nullptr && instruments->hasUnsavedKeys())
             return true;
         return false;
     }

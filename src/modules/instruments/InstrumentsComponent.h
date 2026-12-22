@@ -33,6 +33,9 @@ namespace amt::modules
         void visibilityChanged() override;
         bool keyPressed (const juce::KeyPress&) override;
 
+        /** Hay teclas de un SFZ cambiadas en su ventana y sin guardar. */
+        bool hasUnsavedKeys() const;
+
     private:
         /** Teclado con los nombres Do, Re, Mi... y colores del tema. */
         class Keyboard final : public juce::MidiKeyboardComponent
@@ -51,6 +54,8 @@ namespace amt::modules
 
         /** Ventana con la interfaz propia de un plugin. */
         class PluginWindow;
+        /** Ventana para cambiar las teclas de un SFZ. */
+        class KeyMapWindow;
 
         // ListBoxModel
         int  getNumRows() override;
@@ -79,6 +84,10 @@ namespace amt::modules
         void saveCurrentPluginState();
         void openEditor();
         void closeEditor();
+        void openKeyMap();
+        /** Cierra la ventana de teclas (preguntando antes si hay cambios sin guardar). */
+        void requestCloseKeyMap();
+        void sendNote (int note, bool on, float velocity = 0.8f);
         void showScanMenu();
         void showFoldersDialog();
         void shiftOctave (int delta);
@@ -102,7 +111,7 @@ namespace amt::modules
         juce::Label playerHeader, programCaption, volumeCaption, midiCaption;
         juce::ComboBox programBox;
         juce::Slider volumeSlider;
-        ui::IconTextButton editorButton, panicButton, builtinButton;
+        ui::IconTextButton editorButton, keysButton, panicButton, builtinButton;
         juce::String instrumentName, instrumentKind, statusText, midiText;
         bool loading = false;
         float outputLevel = 0.0f, midiFlash = 0.0f;
@@ -116,6 +125,7 @@ namespace amt::modules
         int baseOctave = 4;
         bool echoingExternal = false;
 
+        std::unique_ptr<KeyMapWindow> keyMapWindow;
         std::unique_ptr<PluginWindow> pluginWindow;
         std::unique_ptr<juce::FileChooser> chooser;
 
