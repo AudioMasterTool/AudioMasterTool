@@ -4,6 +4,7 @@
 #include "modules/studio/VoiceAssistant.h"
 
 #include "dsp/fx/Presets.h"
+#include "dsp/fx/Sidechain.h"
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Drawing.h"
 #include "ui/EffectHelp.h"
@@ -12,6 +13,8 @@
 
 #include <algorithm>
 #include <map>
+
+#include <optional>
 
 namespace amt::modules
 {
@@ -36,8 +39,72 @@ namespace amt::modules
                 return juce::String (v / 1000.0, 2) + " kHz";
             if (unit == "ms" && v >= 1000.0)
                 return juce::String (v / 1000.0, 2) + " s";
+            if (unit == "ms")
+                return juce::String (v, v < 10.0 ? 2 : v < 100.0 ? 1 : 0) + " ms";
             const int decimals = (p.max - p.min) <= 2.0f ? 2 : ((p.max - p.min) <= 30.0f ? 1 : 0);
             return juce::String (v, decimals) + (unit.isNotEmpty() ? " " + unit : juce::String());
+        }
+
+        /** Valor escrito a mano: «-3,5», «2.5k», «120 Hz», «50 %». */
+        std::optional<double> parseValue (const dsp::fx::ParamInfo& p, const juce::String& typed)
+        {
+            const auto text = typed.trim().toLowerCase().replaceCharacter (',', '.');
+            const auto number = text.initialSectionContainingOnly ("+-.0123456789");
+            if (! number.containsAnyOf ("0123456789"))
+                return {};
+            const auto suffix = text.substring (number.length()).trim();
+            double v = number.getDoubleValue();
+            const juce::String unit = u (p.unit);
+            if (unit == "%")
+                v /= 100.0;
+            else if ((unit == "Hz" && suffix.startsWithChar ('k')) || (unit == "ms" && suffix == "s"))
+                v *= 1000.0;
+            return juce::jlimit (static_cast<double> (p.min), static_cast<double> (p.max), v);
+        }
+
+        /** Mando giratorio en el que el botón derecho permite escribir el valor exacto. */
+        class Knob final : public juce::Slider
+        {
+        public:
+            Knob() : juce::Slider (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox) {}
+            std::function<void()> onType;
+
+            void mouseDown (const juce::MouseEvent& e) override
+            {
+                typing = e.mods.isPopupMenu() && onType != nullptr;
+                if (typing)
+                    onType();
+                else
+                    juce::Slider::mouseDown (e);
+            }
+            void mouseDrag (const juce::MouseEvent& e) override { if (! typing) juce::Slider::mouseDrag (e); }
+            void mouseUp (const juce::MouseEvent& e) override   { if (! typing) juce::Slider::mouseUp (e); }
+
+        private:
+            bool typing = false;
+        };
+
+        /** Pide un valor escrito para un mando y se lo pone. */
+        void askForValue (juce::Slider& slider, const dsp::fx::ParamInfo& info, const juce::String& title)
+        {
+            auto* window = new juce::AlertWindow (title, u ("Mínimo ") + formatValue (info, info.min) + u (", máximo ") + formatValue (info, info.max),
+                                                  juce::MessageBoxIconType::NoIcon, &slider);
+            window->addTextEditor ("value", formatValue (info, slider.getValue()));
+            window->addButton (u ("Aceptar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+            window->addButton (u ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            juce::Component::SafePointer<juce::Slider> safe (&slider);
+            window->enterModalState (true, juce::ModalCallbackFunction::create ([window, safe, info] (int ok)
+            {
+                if (ok == 0 || safe == nullptr)
+                    return;
+                if (const auto v = parseValue (info, window->getTextEditorContents ("value")))
+                    safe->setValue (*v, juce::sendNotificationSync);
+            }), true);
+            if (auto* editor = window->getTextEditor ("value"))
+            {
+                editor->selectAll();
+                editor->grabKeyboardFocus();
+            }
         }
 
         std::unique_ptr<juce::XmlElement> presetToXml (const dsp::fx::Preset& preset)
@@ -115,6 +182,49 @@ namespace amt::modules
     };
 
     // =====================================================================================
+    /** Medidor de lo que baja el sidechain: se llena de derecha a izquierda, hasta 24 dB. */
+    class ReductionMeter final : public juce::Component, private juce::Timer
+    {
+    public:
+        explicit ReductionMeter (const dsp::fx::SidechainCompressor& s, const fx::ChainSlot& c) : effect (s), slot (c) { startTimerHz (25); }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto area = getLocalBounds().toFloat().reduced (1.0f);
+            const auto bar = area.removeFromTop (area.getHeight() * 0.42f);
+            g.setColour (juce::Colours::black.withAlpha (0.55f));
+            g.fillRoundedRectangle (bar, 3.0f);
+            const float proportion = juce::jlimit (0.0f, 1.0f, shown / 24.0f);
+            if (proportion > 0.0f)
+            {
+                g.setColour (ui::Colours::amber);
+                g.fillRoundedRectangle (bar.withLeft (bar.getRight() - bar.getWidth() * proportion), 3.0f);
+            }
+            g.setColour (ui::Colours::text);
+            g.setFont (ui::makeFont (11.5f));
+            g.drawText ((shown >= 0.05f ? "-" : "") + juce::String (shown, 1) + " dB", area, juce::Justification::centred);
+        }
+
+    private:
+        void timerCallback() override
+        {
+            // Sube al momento y baja con un poco de inercia, para que se pueda leer
+            const float now = slot.isBypassed() ? 0.0f : effect.currentReductionDb();
+            float next = now > shown ? now : now + 0.6f * (shown - now);
+            if (next < 0.05f)
+                next = 0.0f;
+            const bool visible = std::abs (next - shown) > 0.02f;
+            shown = next;
+            if (visible)
+                repaint();
+        }
+
+        const dsp::fx::SidechainCompressor& effect;
+        const fx::ChainSlot& slot;
+        float shown = 0.0f;
+    };
+
+    // =====================================================================================
     /** Un pedal: carcasa, mandos, conmutador de pie con piloto y botones de orden. */
     class PedalboardComponent::Pedal final : public juce::Component
     {
@@ -127,6 +237,8 @@ namespace amt::modules
                 const auto& d = effect.descriptor();
                 colour = juce::Colour (d.colour);
                 ui::setHelp (*this, u (d.name) + "\n" + ui::effectHelp (d.id));
+                if (auto* sidechain = dynamic_cast<dsp::fx::SidechainCompressor*> (&effect))
+                    addKeyControls (*sidechain);
 
                 for (int p = 0; p < effect.numParams(); ++p)
                 {
@@ -173,7 +285,9 @@ namespace amt::modules
                     }
                     else
                     {
-                        control->knob = std::make_unique<juce::Slider> (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox);
+                        auto knob = std::make_unique<Knob>();
+                        knob->onType = [info, kp = knob.get(), name = fxText (info.name)] { askForValue (*kp, info, name); };
+                        control->knob = std::move (knob);
                         auto& k = *control->knob;
                         k.setRotaryParameters (juce::degreesToRadians (225.0f), juce::degreesToRadians (495.0f), true);
                         k.setRange (info.min, info.max, 0.0);
@@ -188,8 +302,8 @@ namespace amt::modules
                         k.setDoubleClickReturnValue (true, info.defaultValue);
                         k.textFromValueFunction = [info] (double v) { return formatValue (info, v); };
                         k.setPopupDisplayEnabled (true, true, this);
-                        k.setTooltip (fxText (info.name) + u (" (doble clic: valor inicial)"));
-                        ui::setHelp (k, controlHelp + u ("\nArrastra arriba o abajo para girarlo; doble clic lo devuelve a su valor inicial."));
+                        k.setTooltip (fxText (info.name) + u (" (doble clic: valor inicial; botón derecho: escribirlo)"));
+                        ui::setHelp (k, controlHelp + u ("\nArrastra arriba o abajo para girarlo (con Ctrl, muy despacio); doble clic lo devuelve a su valor inicial; botón derecho, para escribir el valor exacto."));
                         k.onValueChange = [this, &effect, p, &k]
                         {
                             effect.setParam (p, static_cast<float> (k.getValue()));
@@ -210,6 +324,20 @@ namespace amt::modules
                     curveButton.setWantsKeyboardFocus (false);
                     addAndMakeVisible (curveButton);
                 }
+            }
+            else if (const auto* missing = dynamic_cast<const fx::MissingPluginSlot*> (&slot))
+            {
+                colour = juce::Colour (0xff5a3a34);
+                const bool loading = missing->getError().isEmpty();
+                ui::setHelp (*this, slot.getName() + u ("\nPlugin que no está disponible en este equipo. El sonido pasa sin cambios y sus ajustes se conservan "
+                                                         "en el proyecto: instálalo, búscalo en Instrumentos y vuelve a abrir el proyecto. X: quitarlo del todo.")
+                                         + (loading ? juce::String() : "\n" + missing->getError()));
+                missingLabel.setText (loading ? u ("Cargando...") : u ("No disponible\n(se conserva)"), juce::dontSendNotification);
+                missingLabel.setFont (ui::makeFont (12.5f));
+                missingLabel.setJustificationType (juce::Justification::centred);
+                missingLabel.setColour (juce::Label::textColourId, ui::Colours::text);
+                missingLabel.setInterceptsMouseClicks (false, false);
+                addAndMakeVisible (missingLabel);
             }
             else
             {
@@ -244,7 +372,7 @@ namespace amt::modules
             if (controls.empty())
                 return 150;
             const int columns = (static_cast<int> (controls.size()) + 1) / 2;
-            return std::max (150, columns * column + 24);
+            return std::max (150, columns * column + firstColumnExtra + 24);
         }
 
         void paint (juce::Graphics& g) override
@@ -299,19 +427,21 @@ namespace amt::modules
             if (controls.empty())
             {
                 editorButton.setBounds (area.withSizeKeepingCentre (std::min (area.getWidth(), 120), 30));
+                missingLabel.setBounds (area.withSizeKeepingCentre (area.getWidth(), std::min (area.getHeight(), 44)));
                 return;
             }
 
             const int columns = (static_cast<int> (controls.size()) + 1) / 2;
             const int rowHeight = area.getHeight() / 2;
             const int knob = juce::jlimit (26, knobSize, rowHeight - 14);
-            const int startX = area.getX() + (area.getWidth() - columns * column) / 2;
+            const int startX = area.getX() + (area.getWidth() - columns * column - firstColumnExtra) / 2;
 
             for (size_t c = 0; c < controls.size(); ++c)
             {
                 const int col = static_cast<int> (c) / 2;
                 const int row = static_cast<int> (c) % 2;
-                juce::Rectangle<int> cell (startX + col * column, area.getY() + row * rowHeight, column, rowHeight);
+                juce::Rectangle<int> cell (startX + col * column + (col > 0 ? firstColumnExtra : 0), area.getY() + row * rowHeight,
+                                           column + (col == 0 ? firstColumnExtra : 0), rowHeight);
                 auto& control = *controls[c];
                 control.label.setBounds (cell.removeFromBottom (14));
                 if (control.choice != nullptr)
@@ -320,6 +450,8 @@ namespace amt::modules
                     control.knob->setBounds (cell.withSizeKeepingCentre (knob, knob));
                 else if (control.toggle != nullptr)
                     control.toggle->setBounds (cell.withSizeKeepingCentre (30, 24));
+                else if (control.meter != nullptr)
+                    control.meter->setBounds (cell.withSizeKeepingCentre (cell.getWidth() - 10, 30));
             }
         }
 
@@ -340,18 +472,98 @@ namespace amt::modules
             rightButton.setEnabled (i < count - 1);
         }
 
+        /** Pone al día la lista de pistas del sidechain (se añadió, quitó o renombró alguna). */
+        void refreshKeySources()
+        {
+            if (keyBox == nullptr)
+                return;
+            auto& box = *keyBox;
+            box.clear (juce::dontSendNotification);
+            if (owner.isExternal() || owner.isShowingMaster())
+            {
+                box.addItem (u ("Su propia señal"), ownKeyItem);
+                box.setSelectedId (ownKeyItem, juce::dontSendNotification);
+                box.setEnabled (false);
+                return;
+            }
+            const auto& studio = owner.studio;
+            box.addItem (u ("Elige la pista..."), noKeyItem);
+            for (int i = 0; i < studio.getNumTracks(); ++i)
+            {
+                if (i == owner.trackIndex)
+                    continue;
+                const auto& t = studio.getTrack (i);
+                box.addItem (juce::String (i + 1) + ". " + t.name, firstTrackItem + t.id);
+                // Una pista que ya sigue a esta no puede mandar en ella
+                box.setItemEnabled (firstTrackItem + t.id, ! studio.sidechainWouldLoop (owner.trackIndex, t.id));
+            }
+            box.addSeparator();
+            box.addItem (u ("Esta misma pista"), ownKeyItem);
+
+            const int key = slot.getKeyTrack();
+            box.setSelectedId (key == fx::ChainSlot::ownKeyTrack ? ownKeyItem
+                               : key > 0 && studio.trackIndexForId (key) >= 0 ? firstTrackItem + key : noKeyItem,
+                               juce::dontSendNotification);
+        }
+
         void closeEditor() { window.reset(); curveWindow.reset(); }
 
     private:
         int column = knobColumn;
+        int firstColumnExtra = 0;       // la primera columna es más ancha si lleva nombres de pistas
 
         struct Control
         {
             std::unique_ptr<juce::ComboBox> choice;
             std::unique_ptr<juce::Slider> knob;
             std::unique_ptr<juce::ToggleButton> toggle;
+            std::unique_ptr<juce::Component> meter;
             juce::Label label;
         };
+
+        /** Los dos primeros huecos del sidechain: qué pista manda y cuánto está bajando. */
+        void addKeyControls (dsp::fx::SidechainCompressor& effect)
+        {
+            auto addLabel = [this] (Control& control, const juce::String& text, const juce::String& help)
+            {
+                control.label.setText (text, juce::dontSendNotification);
+                control.label.setFont (ui::makeFont (11.5f));
+                control.label.setJustificationType (juce::Justification::centred);
+                control.label.setColour (juce::Label::textColourId, ui::Colours::text);
+                control.label.setMinimumHorizontalScale (0.6f);
+                ui::setHelp (control.label, help);
+                addAndMakeVisible (control.label);
+            };
+
+            firstColumnExtra = 84;
+            auto source = std::make_unique<Control>();
+            const auto sourceHelp = u ("Pista que manda (Sidechain)\nLa pista a la que sigue el pedal: cuando ella suena, esta baja. Normalmente el bombo, la batería o la voz. "
+                                       "Se escucha después de sus pedales y antes de su volumen: aunque esté en silencio, sigue mandando.");
+            addLabel (*source, u ("Pista que manda"), sourceHelp);
+            source->choice = std::make_unique<juce::ComboBox>();
+            keyBox = source->choice.get();
+            ui::setHelp (*keyBox, sourceHelp);
+            keyBox->onChange = [this]
+            {
+                const int id = keyBox->getSelectedId();
+                if (id == 0)
+                    return;
+                slot.setKeyTrack (id == noKeyItem ? fx::ChainSlot::noKeyTrack : id == ownKeyItem ? fx::ChainSlot::ownKeyTrack : id - firstTrackItem);
+                owner.chainChanged();
+            };
+            addAndMakeVisible (*keyBox);
+            controls.push_back (std::move (source));
+
+            auto meter = std::make_unique<Control>();
+            const auto meterHelp = u ("Reducción (Sidechain)\nCuántos dB está bajando la pista en este momento. Si no se mueve: elige la pista que manda o baja el umbral.");
+            addLabel (*meter, u ("Reducción"), meterHelp);
+            meter->meter = std::make_unique<ReductionMeter> (effect, slot);
+            ui::setHelp (*meter->meter, meterHelp);
+            addAndMakeVisible (*meter->meter);
+            controls.push_back (std::move (meter));
+
+            refreshKeySources();
+        }
 
         juce::Rectangle<float> switchArea() const
         {
@@ -430,6 +642,9 @@ namespace amt::modules
         int index;
         juce::Colour colour;
         std::vector<std::unique_ptr<Control>> controls;
+        juce::ComboBox* keyBox = nullptr;            // el del sidechain (dentro de controls)
+        static constexpr int noKeyItem = 1, ownKeyItem = 2, firstTrackItem = 10;
+        juce::Label missingLabel;                    // plugin que no está
         ui::IconTextButton editorButton { "Interfaz", ui::Icon::window };
         ui::IconTextButton leftButton { {}, ui::Icon::chevronLeft };
         ui::IconTextButton rightButton { {}, ui::Icon::chevronRight };
@@ -608,7 +823,11 @@ namespace amt::modules
         if (! displayedMatchesChain())
             rebuild();
         else if (chain != nullptr)
+        {
             hint.setText (targetName(), juce::dontSendNotification);
+            for (auto& p : pedals)
+                p->refreshKeySources();
+        }
     }
 
     void PedalboardComponent::rebuild()
@@ -993,7 +1212,7 @@ namespace amt::modules
             const auto folder = userPresetFolder();
             folder.createDirectory();
             const auto file = folder.getChildFile (name + ".xml");
-            if (! chain->saveState()->writeTo (file))
+            if (! chain->savePreset()->writeTo (file))
                 juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, u ("Preset"),
                                                         u ("No se pudo guardar en ") + file.getFullPathName());
         }), true);

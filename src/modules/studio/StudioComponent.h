@@ -82,6 +82,7 @@ namespace amt::modules
         int latencyPollTicks = 0;
         void togglePlay();
         void toggleLoop();
+        void renameMarker (int index);
         void repaintOverlay();
         void splitAtPlayhead();
 
@@ -150,7 +151,8 @@ namespace amt::modules
         ui::IconTextButton loopButton { "Bucle", ui::Icon::loop };
         ui::IconTextButton masterButton { "Master", ui::Icon::master };
         juce::TextButton cutButton, copyButton, pasteButton, duplicateButton, deleteButton, editMenuButton;
-        juce::ComboBox gridBox;
+        juce::ComboBox gridBox, recordModeBox;
+        juce::TextButton monoButton, dimButton;
         juce::Label editCaption, gridCaption;
         Selection selection;
 

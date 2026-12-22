@@ -5,7 +5,7 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 21-12-2026 (v0.28.0).
+Última revisión: 21-12-2026 (v0.29.0).
 
 ## Sin probar en un equipo real
 
@@ -74,8 +74,12 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
   cada pista o exportando grupos (lección 6.10).
 - La exportación de **pistas por separado (stems)** saca una pista por archivo: no agrupa varias pistas en un mismo stem.
 - Todo el audio de un proyecto está en memoria (cada minuto estéreo ocupa unos 23 MB): proyectos con muchas pistas largas necesitan mucha RAM.
+- **Grabar por tomas** usa las tomas incluidas del comping: no hay carpetas de tomas ni varias pistas de alternativas. En una pista MIDI, una nota que cruza la
+  vuelta del bucle se corta ahí.
 - Una toma de una grabación cortada se recupera con lo grabado hasta un segundo antes del cierre.
 - Un solo tempo y un solo compás por proyecto (sin cambios a mitad de canción).
+- El **sidechain** es solo para los pedales incluidos: los VST3 no reciben la señal de otra pista. Si después de él hay
+  pedales que retrasan el sonido (el afinador automático, unos 38 ms), actúa tarde esa misma cantidad: ponlo al final.
 - Deshacer cubre las tomas y pistas, no los mandos ni los pedales.
 - Los fundidos automáticos (10 ms al grabar encima, 5 ms al arrancar, parar o saltar) tienen una duración fija.
 - La medida automática de latencia necesita una entrada que reciba la señal (cable o micrófono) y ajusta las pistas de

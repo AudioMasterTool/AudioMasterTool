@@ -39,6 +39,7 @@ namespace amt::dsp::fx
         sampleRate = sr > 0.0 ? sr : 48000.0;
         // Suavizado de los mandos: constante de unos 20 ms, aplicada cada 'updateInterval' muestras
         smoothing = static_cast<float> (1.0 - std::exp (-updateInterval / (0.020 * sampleRate)));
+        fadeLength = std::max (1, static_cast<int> (std::lround (0.010 * sampleRate)));
         first = true;
         reset();
     }
@@ -49,6 +50,8 @@ namespace amt::dsp::fx
             for (auto& ch : b.state)
                 for (auto& s : ch)
                     s.reset();
+        for (auto& fade : slopeFades)
+            fade.left = 0;
     }
 
     std::array<float, ParametricEq::numParameters> ParametricEq::currentValues() const noexcept
@@ -148,9 +151,14 @@ namespace amt::dsp::fx
         {
             const float target = getParam (p);
             auto& v = smoothed[static_cast<size_t> (p)];
-            if (first || p == hpSlope || p == lpSlope)
+            if (first)
             {
                 v = target;
+            }
+            else if (p == hpSlope || p == lpSlope)
+            {
+                if (slopeFades[p == hpSlope ? 0 : 1].left == 0)     // un cambio cada vez: el siguiente espera al fundido
+                    v = target;
             }
             else if (v != target)
             {
@@ -165,12 +173,24 @@ namespace amt::dsp::fx
             if (v != designed[static_cast<size_t> (p)])
                 changed = true;
         }
-        // Cambiar la pendiente vacía los filtros (otro número de etapas): se empiezan limpios
-        const bool slopesChanged = ! first && (smoothed[hpSlope] != designed[hpSlope] || smoothed[lpSlope] != designed[lpSlope]);
         const bool wasFirst = first;
         first = false;
         if (! changed)
             return;
+        // Otra pendiente es otro filtro (otro número de etapas): el nuevo empieza limpio y entra con un fundido
+        for (const bool high : { true, false })
+        {
+            const auto p = static_cast<size_t> (high ? hpSlope : lpSlope);
+            if (wasFirst || smoothed[p] == designed[p])
+                continue;
+            auto& band = bands[high ? 0 : 6];
+            auto& fade = slopeFades[high ? 0 : 1];
+            fade.old = band;
+            fade.left = fadeLength;
+            for (auto& ch : band.state)
+                for (auto& s : ch)
+                    s.reset();
+        }
         for (int b = 0; b < 7; ++b)
         {
             auto& band = bands[static_cast<size_t> (b)];
@@ -181,11 +201,6 @@ namespace amt::dsp::fx
                 for (auto& ch : band.state)
                     for (auto& s : ch)
                         s.reset();
-        }
-        if (slopesChanged)
-        {
-            for (auto& s : bands[0].state) for (auto& x : s) x.reset();
-            for (auto& s : bands[6].state) for (auto& x : s) x.reset();
         }
         designed = smoothed;
         outputGain = std::pow (10.0f, smoothed[output] / 20.0f);
@@ -206,22 +221,43 @@ namespace amt::dsp::fx
             for (int c = 0; c < (mono ? 1 : 2); ++c)
             {
                 float* x = channels[c] + offset;
-                for (auto& band : bands)
+                const auto run = [c, n] (Band& band, float* d)
                 {
                     if (! band.active)
-                        continue;
+                        return;
                     for (int s = 0; s < band.sections; ++s)
                     {
                         auto& st = band.state[static_cast<size_t> (c)][static_cast<size_t> (s)];
                         const auto& co = band.coeffs[static_cast<size_t> (s)];
                         for (int i = 0; i < n; ++i)
-                            x[i] = st.process (co, x[i]);
+                            d[i] = st.process (co, d[i]);
+                    }
+                };
+                for (size_t b = 0; b < bands.size(); ++b)
+                {
+                    auto* fade = b == 0 ? &slopeFades[0] : b == 6 ? &slopeFades[1] : nullptr;
+                    if (fade == nullptr || fade->left == 0)
+                    {
+                        run (bands[b], x);
+                        continue;
+                    }
+                    std::array<float, updateInterval> before {};
+                    std::copy (x, x + n, before.begin());
+                    run (fade->old, before.data());
+                    run (bands[b], x);
+                    for (int i = 0; i < n; ++i)
+                    {
+                        const float g = static_cast<float> (std::max (0, fade->left - i)) / static_cast<float> (fadeLength);
+                        x[i] += (before[static_cast<size_t> (i)] - x[i]) * g;
                     }
                 }
                 // Ganancia de salida con rampa dentro del trozo
                 for (int i = 0; i < n; ++i)
                     x[i] *= previousGain + (outputGain - previousGain) * static_cast<float> (i + 1) / static_cast<float> (n);
             }
+
+            for (auto& fade : slopeFades)
+                fade.left = std::max (0, fade.left - n);
 
             for (int i = 0; i < n; ++i)
             {

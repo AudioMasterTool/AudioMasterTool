@@ -1,5 +1,5 @@
 {
-  "version": "0.27.0",
+  "version": "0.29.0",
   "pedals": [
     {
       "id": "gate",
@@ -135,6 +135,211 @@
           "toggle": false,
           "choices": [],
           "help": "Release: how long it takes to return to normal after a peak. Short = more volume but it may pump."
+        }
+      ]
+    },
+    {
+      "id": "sidechain",
+      "name": "Sidechain",
+      "category": "Dynamics",
+      "colour": "ff2f6a5a",
+      "help": "Sidechain: turns this track down every time another one plays. Use it so the bass makes room for the kick, for the pumping of electronic music or so the music steps back when someone speaks. Choose who it follows in “Trigger track”. Put it at the end of the chain.",
+      "params": [
+        {
+          "id": "threshold",
+          "name": "Threshold",
+          "min": -60.0,
+          "max": 0.0,
+          "default": -30.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Threshold: the level of the trigger track from which this one starts going down. Lower it until the meter moves with every hit."
+        },
+        {
+          "id": "ratio",
+          "name": "Ratio",
+          "min": 1.0,
+          "max": 20.0,
+          "default": 6.0,
+          "unit": ":1",
+          "toggle": false,
+          "choices": [],
+          "help": "Ratio: how much it goes down. 2-4:1 makes room without being noticed; 10:1 or more, clear pumping."
+        },
+        {
+          "id": "attack",
+          "name": "Attack",
+          "min": 0.100000001490116,
+          "max": 100.0,
+          "default": 3.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Attack: how long it takes to go down. 1-5 ms for a kick; 20 ms for vocals. On low sounds, a very short attack can click."
+        },
+        {
+          "id": "hold",
+          "name": "Hold",
+          "min": 0.0,
+          "max": 500.0,
+          "default": 20.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Hold: how long it stays down before starting to come back. Stops it going up and down between syllables."
+        },
+        {
+          "id": "release",
+          "name": "Release",
+          "min": 10.0,
+          "max": 1000.0,
+          "default": 180.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Release: how long it takes to come back. Set it so it is back up just before the next kick."
+        },
+        {
+          "id": "range",
+          "name": "Max. reduction",
+          "min": 0.0,
+          "max": 48.0,
+          "default": 24.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Max. reduction: the most the track can go down, however loud the other one plays."
+        },
+        {
+          "id": "keyLowCut",
+          "name": "Key: from",
+          "min": 20.0,
+          "max": 2000.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Key: from. Removes the lows from what the pedal listens to (not from what you hear). At 20 Hz it removes nothing."
+        },
+        {
+          "id": "keyHighCut",
+          "name": "Key: up to",
+          "min": 60.0,
+          "max": 20000.0,
+          "default": 20000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Key: up to. Removes the highs from what the pedal listens to. At 150 Hz it follows only the kick even if the track is the whole drum kit. At 20 kHz it removes nothing."
+        },
+        {
+          "id": "mix",
+          "name": "Mix",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mix: 100 % = the full effect; less adds some of the sound without turning it down."
+        },
+        {
+          "id": "listen",
+          "name": "Hear key",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Hear key: plays what the pedal listens to (the other track, already filtered) so you can set “from” and “up to”. Turn it off when you finish."
+        }
+      ]
+    },
+    {
+      "id": "utility",
+      "name": "Channel utility",
+      "category": "Mix",
+      "colour": "ff6a6458",
+      "help": "Channel utility: what you find at the top of any console channel. Gain before the pedals, phase inversion for microphones that cancel each other, fine delay to align them, stereo width and mono lows.",
+      "params": [
+        {
+          "id": "gain",
+          "name": "Gain",
+          "min": -36.0,
+          "max": 24.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Gain: raises or lowers the signal at this point of the chain. Put it first to feed the next pedals at a good level."
+        },
+        {
+          "id": "delay",
+          "name": "Delay",
+          "min": 0.0,
+          "max": 100.0,
+          "default": 0.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Delay: delays the track on purpose. Use it to align two microphones on the same instrument: 1 ms is about 34 cm of distance."
+        },
+        {
+          "id": "width",
+          "name": "Width",
+          "min": 0.0,
+          "max": 2.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Width: 100 % changes nothing; 0 % makes it mono; 200 % doubles the width. Check it with the MONO button in the studio."
+        },
+        {
+          "id": "monoBelow",
+          "name": "Mono below",
+          "min": 20.0,
+          "max": 500.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Mono below: below this frequency, the lows go to the centre. 100-150 Hz gives a solid bass. At 20 Hz it does nothing."
+        },
+        {
+          "id": "invertLeft",
+          "name": "Invert left",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Invert left: flips the phase of the left side. On a mono track, turn on both."
+        },
+        {
+          "id": "invertRight",
+          "name": "Invert right",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Invert right: flips the phase of the right side. If the sound loses body when two microphones are summed, invert both sides on one of the tracks."
+        },
+        {
+          "id": "swapSides",
+          "name": "Swap sides",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Swap sides: what is on the left plays on the right and vice versa."
         }
       ]
     },
@@ -484,7 +689,7 @@
         {
           "id": "b1Q",
           "name": "Q 1",
-          "min": 0.1,
+          "min": 0.100000001490116,
           "max": 10.0,
           "default": 1.0,
           "unit": "",
@@ -517,7 +722,7 @@
         {
           "id": "b2Q",
           "name": "Q 2",
-          "min": 0.1,
+          "min": 0.100000001490116,
           "max": 10.0,
           "default": 1.0,
           "unit": "",
@@ -550,7 +755,7 @@
         {
           "id": "b3Q",
           "name": "Q 3",
-          "min": 0.1,
+          "min": 0.100000001490116,
           "max": 10.0,
           "default": 1.0,
           "unit": "",
@@ -617,6 +822,89 @@
           "toggle": false,
           "choices": [],
           "help": "Output: volume after equalizing."
+        }
+      ]
+    },
+    {
+      "id": "treble",
+      "name": "Treble filter",
+      "category": "Filter",
+      "colour": "ff5a6a8a",
+      "help": "Treble filter: fine control of the top end. Cuts hiss or harshness with the slope you choose and adjusts brightness in tenths of a dB. To move a knob very slowly, drag while holding Ctrl.",
+      "params": [
+        {
+          "id": "cutSlope",
+          "name": "Cut",
+          "min": 0.0,
+          "max": 6.0,
+          "default": 2.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Off",
+            "6 dB/oct",
+            "12 dB/oct",
+            "18 dB/oct",
+            "24 dB/oct",
+            "36 dB/oct",
+            "48 dB/oct"
+          ],
+          "help": "Cut: how steeply everything above the frequency drops. 6 dB/oct is barely noticeable; 48 dB/oct cuts sharply."
+        },
+        {
+          "id": "cutFreq",
+          "name": "Cut freq.",
+          "min": 1000.0,
+          "max": 20000.0,
+          "default": 16000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Cut freq.: where it starts cutting. 16-18 kHz cleans up without being noticed; 8-10 kHz darkens."
+        },
+        {
+          "id": "cutPeak",
+          "name": "Peak",
+          "min": 0.0,
+          "max": 12.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Peak: a small boost just before the cut, to keep presence or for filter sweeps. Has no effect at 6 dB/oct."
+        },
+        {
+          "id": "shelfFreq",
+          "name": "Shelf freq.",
+          "min": 1500.0,
+          "max": 16000.0,
+          "default": 8000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Shelf freq.: midpoint of the area that the Brightness knob raises or lowers."
+        },
+        {
+          "id": "shelfGain",
+          "name": "Brightness",
+          "min": -12.0,
+          "max": 12.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Brightness: raises (air) or lowers (softens) the highs above its frequency."
+        },
+        {
+          "id": "listen",
+          "name": "Hear removed",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Hear removed: plays only the difference between input and output. If you hear music rather than hiss, you are removing too much. Turn it off when you finish."
         }
       ]
     },
@@ -1994,6 +2282,33 @@
         "De-esser",
         "Compressor",
         "Limiter"
+      ]
+    },
+    {
+      "name": "Kick pumping",
+      "category": "Sidechain",
+      "group": "",
+      "description": "The volume sinks with every kick and comes back slowly: the house pumping sound. For pads and synths. Choose the kick track in the pedal.",
+      "pedals": [
+        "Sidechain"
+      ]
+    },
+    {
+      "name": "Room for the kick",
+      "category": "Sidechain",
+      "group": "",
+      "description": "The bass steps aside for a moment with every kick, almost unnoticed. Choose the kick track in the pedal.",
+      "pedals": [
+        "Sidechain"
+      ]
+    },
+    {
+      "name": "Music under the voice",
+      "category": "Sidechain",
+      "group": "",
+      "description": "The music goes down when someone speaks or sings and comes back when they stop. Choose the vocal track in the pedal.",
+      "pedals": [
+        "Sidechain"
       ]
     },
     {

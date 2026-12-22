@@ -44,7 +44,10 @@ namespace amt::dsp::fx
         ringmod,
         lofi,
         limiter,
-        parametricEq
+        parametricEq,
+        sidechain,
+        treble,
+        utility
     };
 
     struct EffectDescriptor
@@ -87,6 +90,14 @@ namespace amt::dsp::fx
 
         /** Retardo que añade (muestras). El estudio lo compensa al reproducir lo grabado. */
         virtual int latencySamples() const noexcept { return 0; }
+
+        /** El efecto puede escuchar otra señal (la «clave» del sidechain). */
+        virtual bool hasKeyInput() const noexcept { return false; }
+        /**
+            Clave para el siguiente process(), con al menos sus mismas muestras (hilo de process()).
+            Si no se llama, o con nullptr, el efecto escucha su propia entrada.
+        */
+        virtual void setKeyInput (const float* /*left*/, const float* /*right*/) noexcept {}
 
     protected:
         float param (int index) const noexcept { return values[static_cast<std::size_t> (index)].load (std::memory_order_relaxed); }

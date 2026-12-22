@@ -792,7 +792,8 @@ namespace amt::ai
         }
 
         // --- Efectos ------------------------------------------------------------------------------------
-        juce::var chainVar (fx::EffectChain& chain)
+        /** 'engine': para decir qué pista manda en los sidechain (nullptr en el máster). */
+        juce::var chainVar (fx::EffectChain& chain, const studio::StudioEngine* engine)
         {
             juce::Array<juce::var> list;
             for (int k = 0; k < chain.size(); ++k)
@@ -809,10 +810,19 @@ namespace amt::ai
                         for (int i = 0; i < effect.numParams(); ++i)
                             params->setProperty (juce::String (d.params[static_cast<size_t> (i)].id), num (effect.getParam (i), 3));
                         o->setProperty ("params", juce::var (params.get()));
+                        if (engine != nullptr && slot->acceptsKey())
+                        {
+                            const int key = slot->getKeyTrack();
+                            const int source = key > 0 ? engine->trackIndexForId (key) : -1;
+                            o->setProperty ("sidechain_track", source >= 0 ? juce::var (source + 1)
+                                                               : key == fx::ChainSlot::ownKeyTrack ? juce::var ("self") : juce::var());
+                        }
                     }
                     else
                     {
                         o->setProperty ("plugin", true);
+                        if (dynamic_cast<fx::MissingPluginSlot*> (slot) != nullptr)
+                            o->setProperty ("loaded", false);       // no suena desde aquí, pero se conserva en el proyecto
                     }
                     o->setProperty ("bypassed", slot->isBypassed());
                     list.add (juce::var (o.get()));
@@ -820,9 +830,12 @@ namespace amt::ai
             return list;
         }
 
-        /** Cadena de pedales a partir de un preset de fábrica o de una lista [{id, params}]. */
-        std::unique_ptr<juce::XmlElement> chainXml (const juce::var& args, const char* presetKey, const char* effectsKey, juce::String& error,
-                                                    juce::String& description)
+        /**
+            Cadena de pedales a partir de un preset de fábrica o de una lista [{id, params}].
+            'targetTrack' es la pista a la que va (-1: el máster, que no admite sidechain_track).
+        */
+        std::unique_ptr<juce::XmlElement> chainXml (const studio::StudioEngine& engine, int targetTrack, const juce::var& args,
+                                                    const char* presetKey, const char* effectsKey, juce::String& error, juce::String& description)
         {
             const auto presetName = text (args, presetKey, error, false);
             const auto effects = args.getProperty (effectsKey, juce::var());
@@ -877,7 +890,7 @@ namespace amt::ai
                     error = u ("Cada pedal es un objeto con «id» y, si quieres, «params» y «bypassed».");
                     return nullptr;
                 }
-                if (error = unknownArguments (item, { "id", "params", "bypassed" }); error.isNotEmpty())
+                if (error = unknownArguments (item, { "id", "params", "bypassed", "sidechain_track" }); error.isNotEmpty())
                     return nullptr;
                 const auto id = item.getProperty ("id", {}).toString();
                 const auto* d = dsp::fx::findEffect (id.toStdString());
@@ -889,6 +902,31 @@ namespace amt::ai
                 auto* px = xml->createNewChildElement ("PEDAL");
                 px->setAttribute ("type", id);
                 px->setAttribute ("bypass", static_cast<bool> (item.getProperty ("bypassed", false)));
+                if (const auto source = item.getProperty ("sidechain_track", juce::var()); ! (source.isVoid() || source.isUndefined()))
+                {
+                    const auto effect = dsp::fx::createEffect (id.toStdString());
+                    if (targetTrack < 0 || effect == nullptr || ! effect->hasKeyInput())
+                    {
+                        error = u ("«sidechain_track» solo vale para el pedal «sidechain» de una pista.");
+                        return nullptr;
+                    }
+                    int key = fx::ChainSlot::ownKeyTrack;
+                    if (! (source.isString() && source.toString().equalsIgnoreCase ("self")))
+                    {
+                        const int index = trackIndex (engine, item, "sidechain_track", error);
+                        if (index < 0)
+                            return nullptr;
+                        key = engine.getTrack (index).id;
+                        if (index == targetTrack)
+                            key = fx::ChainSlot::ownKeyTrack;
+                        else if (engine.sidechainWouldLoop (targetTrack, key))
+                        {
+                            error = u ("Esa pista ya sigue a esta con otro sidechain: no pueden mandar la una en la otra.");
+                            return nullptr;
+                        }
+                    }
+                    px->setAttribute ("keyTrack", key);
+                }
                 const auto params = item.getProperty ("params", juce::var());
                 if (! (params.isVoid() || params.isUndefined()))
                 {
@@ -958,7 +996,7 @@ namespace amt::ai
             o->setProperty ("pan", num (t.controls->pan.load(), 2));
             o->setProperty ("mute", t.controls->mute.load());
             o->setProperty ("solo", t.controls->solo.load());
-            o->setProperty ("effects", chainVar (*t.chain));
+            o->setProperty ("effects", chainVar (*t.chain, &p.engine));
 
             juce::Array<juce::var> clips;
             int notes = 0;
@@ -1015,7 +1053,7 @@ namespace amt::ai
             o->setProperty ("length_bars", num (p.toBeats (length) / p.beatsPerBar(), 3));
             o->setProperty ("length_seconds", num (static_cast<double> (length) / engineRate, 2));
             o->setProperty ("master_volume_db", num (toDb (p.engine.getMasterVolume()), 1));
-            o->setProperty ("master_effects", chainVar (p.engine.getMasterChain()));
+            o->setProperty ("master_effects", chainVar (p.engine.getMasterChain(), nullptr));
             o->setProperty ("song", songInfoVar (readSongInfo (p.folder)));
             juce::Array<juce::var> tracks;
             for (int i = 0; i < p.engine.getNumTracks(); ++i)
@@ -1470,7 +1508,7 @@ namespace amt::ai
             if (index < 0)
                 return fail (error);
             juce::String effectsDescription;
-            auto chain = chainXml (args, "effects_preset", "effects", error, effectsDescription);
+            auto chain = chainXml (p->engine, index, args, "effects_preset", "effects", error, effectsDescription);
             if (error.isNotEmpty())
                 return fail (error);
 
@@ -1983,7 +2021,7 @@ namespace amt::ai
             if (! p)
                 return fail (error);
             juce::String description;
-            auto chain = chainXml (args, "preset", "effects", error, description);
+            auto chain = chainXml (p->engine, -1, args, "preset", "effects", error, description);
             if (error.isNotEmpty())
                 return fail (error);
             juce::StringArray changed;
@@ -2002,7 +2040,7 @@ namespace amt::ai
             p->engine.markDirty();
             auto o = obj();
             o->setProperty ("master_volume_db", num (toDb (p->engine.getMasterVolume()), 1));
-            o->setProperty ("master_effects", chainVar (p->engine.getMasterChain()));
+            o->setProperty ("master_effects", chainVar (p->engine.getMasterChain(), nullptr));
             return finish (*p, o, u ("Máster: ") + changed.joinIntoString (", "));
         }
 
@@ -2173,7 +2211,7 @@ namespace amt::ai
                                                    "(gm_program 0..127, o gm_name \"Electric Bass (finger)\", o preset con su número o nombre). Mira list_instruments."));
             const auto volume = prop ("number", u ("Volumen en dB (-60 = silencio, 0 = tal cual, máx. +3,5). Por defecto unos -2 dB."));
             const auto pan = prop ("number", u ("Panorama de -1 (izquierda) a 1 (derecha). 0 = centro."));
-            const auto effects = arrayOf (objectProp (u ("{\"id\": id del pedal, \"params\": {mando: valor}, \"bypassed\": false}")),
+            const auto effects = arrayOf (objectProp (u ("{\"id\": id del pedal, \"params\": {mando: valor}, \"bypassed\": false, \"sidechain_track\": número o nombre de la pista que manda (solo pedal sidechain)}")),
                                           u ("Cadena de pedales que sustituye a la actual (en orden). [] la deja vacía. Mira list_effects."));
             const auto tracks = arrayOf (multiType ({ "integer", "string" }, u ("Número o nombre de pista")), u ("Pistas a las que afecta. Por defecto todas."));
 
@@ -2183,7 +2221,7 @@ namespace amt::ai
                             schema ({ { "presets_of", prop ("string", u ("Nombre o ubicación de un instrumento de la biblioteca para ver sus presets.")) } }, {}),
                             true, false));
             list.add (tool ("list_effects", u ("Pedales y presets"),
-                            u ("Los pedales de efecto del programa (id, mandos con su rango) y los presets de fábrica por categoría (voz, guitarra, bajo, teclados, máster). "
+                            u ("Los pedales de efecto del programa (id, mandos con su rango) y los presets de fábrica por categoría (voz, guitarra, bajo, teclados, sidechain, máster). "
                                "Se usan en set_track y set_master."),
                             schema ({}, {}), true, false));
             list.add (tool ("list_styles", u ("Estilos de acompañamiento"),

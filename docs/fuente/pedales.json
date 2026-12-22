@@ -1,5 +1,5 @@
 {
-  "version": "0.27.0",
+  "version": "0.29.0",
   "pedals": [
     {
       "id": "gate",
@@ -135,6 +135,211 @@
           "toggle": false,
           "choices": [],
           "help": "Suelta: lo que tarda en volver a la normalidad tras un pico. Corta = más volumen pero puede bombear."
+        }
+      ]
+    },
+    {
+      "id": "sidechain",
+      "name": "Sidechain",
+      "category": "Dinámica",
+      "colour": "ff2f6a5a",
+      "help": "Sidechain: baja esta pista cada vez que suena otra. Sirve para que el bajo deje sitio al bombo, para el bombeo de la música electrónica o para que la música se aparte cuando alguien habla. Elige en «Pista que manda» a quién sigue. Ponlo al final de la cadena.",
+      "params": [
+        {
+          "id": "threshold",
+          "name": "Umbral",
+          "min": -60.0,
+          "max": 0.0,
+          "default": -30.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Umbral: a partir de qué nivel de la pista que manda empieza a bajar esta. Bájalo hasta que el medidor se mueva con cada golpe."
+        },
+        {
+          "id": "ratio",
+          "name": "Ratio",
+          "min": 1.0,
+          "max": 20.0,
+          "default": 6.0,
+          "unit": ":1",
+          "toggle": false,
+          "choices": [],
+          "help": "Ratio: cuánto baja. 2-4:1 deja sitio sin que se note; 10:1 o más, bombeo claro."
+        },
+        {
+          "id": "attack",
+          "name": "Ataque",
+          "min": 0.100000001490116,
+          "max": 100.0,
+          "default": 3.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Ataque: lo que tarda en bajar. 1-5 ms para un bombo; 20 ms para una voz. Con graves, un ataque muy corto puede hacer un chasquido."
+        },
+        {
+          "id": "hold",
+          "name": "Retención",
+          "min": 0.0,
+          "max": 500.0,
+          "default": 20.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Retención: cuánto se queda abajo antes de empezar a volver. Evita que suba y baje entre sílabas."
+        },
+        {
+          "id": "release",
+          "name": "Suelta",
+          "min": 10.0,
+          "max": 1000.0,
+          "default": 180.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Suelta: lo que tarda en volver. Ajústala para que llegue arriba justo antes del siguiente bombo."
+        },
+        {
+          "id": "range",
+          "name": "Máx. reducción",
+          "min": 0.0,
+          "max": 48.0,
+          "default": 24.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Máx. reducción: lo más que puede bajar la pista, por fuerte que suene la otra."
+        },
+        {
+          "id": "keyLowCut",
+          "name": "Clave: desde",
+          "min": 20.0,
+          "max": 2000.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Clave: desde. Quita los graves de lo que escucha el pedal (no de lo que suena). A 20 Hz no quita nada."
+        },
+        {
+          "id": "keyHighCut",
+          "name": "Clave: hasta",
+          "min": 60.0,
+          "max": 20000.0,
+          "default": 20000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Clave: hasta. Quita los agudos de lo que escucha el pedal. A 150 Hz sigue solo al bombo aunque la pista sea la batería entera. A 20 kHz no quita nada."
+        },
+        {
+          "id": "mix",
+          "name": "Mezcla",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mezcla: 100 % = todo el efecto; menos, se suma parte del sonido sin bajar."
+        },
+        {
+          "id": "listen",
+          "name": "Oír clave",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Oír clave: suena lo que escucha el pedal (la otra pista ya filtrada) para ajustar «desde» y «hasta». Apágalo al terminar."
+        }
+      ]
+    },
+    {
+      "id": "utility",
+      "name": "Utilidad de canal",
+      "category": "Mezcla",
+      "colour": "ff6a6458",
+      "help": "Utilidad de canal: lo que tiene la cabecera de cualquier mesa. Ganancia antes de los pedales, inversión de fase para micrófonos que se cancelan, retardo fino para alinearlos, anchura estéreo y graves en mono.",
+      "params": [
+        {
+          "id": "gain",
+          "name": "Ganancia",
+          "min": -36.0,
+          "max": 24.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Ganancia: sube o baja la señal en este punto de la cadena. Ponla la primera para entrar con buen nivel en los pedales siguientes."
+        },
+        {
+          "id": "delay",
+          "name": "Retardo",
+          "min": 0.0,
+          "max": 100.0,
+          "default": 0.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Retardo: retrasa la pista a propósito. Sirve para alinear dos micrófonos del mismo instrumento: 1 ms son unos 34 cm de distancia."
+        },
+        {
+          "id": "width",
+          "name": "Anchura",
+          "min": 0.0,
+          "max": 2.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Anchura: 100 % no cambia nada; 0 % la deja en mono; 200 % la abre el doble. Compruébala con el botón MONO del estudio."
+        },
+        {
+          "id": "monoBelow",
+          "name": "Mono hasta",
+          "min": 20.0,
+          "max": 500.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Mono hasta: por debajo de esta frecuencia, los graves van al centro. 100-150 Hz da un bajo firme. A 20 Hz no actúa."
+        },
+        {
+          "id": "invertLeft",
+          "name": "Invertir izq.",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Invertir izq.: da la vuelta a la fase del lado izquierdo. En una pista mono, activa los dos."
+        },
+        {
+          "id": "invertRight",
+          "name": "Invertir der.",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Invertir der.: da la vuelta a la fase del lado derecho. Si al sumar dos micrófonos el sonido se queda sin cuerpo, invierte los dos lados en una de las pistas."
+        },
+        {
+          "id": "swapSides",
+          "name": "Cambiar lados",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Cambiar lados: lo de la izquierda suena a la derecha y al revés."
         }
       ]
     },
@@ -484,7 +689,7 @@
         {
           "id": "b1Q",
           "name": "Q 1",
-          "min": 0.1,
+          "min": 0.100000001490116,
           "max": 10.0,
           "default": 1.0,
           "unit": "",
@@ -517,7 +722,7 @@
         {
           "id": "b2Q",
           "name": "Q 2",
-          "min": 0.1,
+          "min": 0.100000001490116,
           "max": 10.0,
           "default": 1.0,
           "unit": "",
@@ -550,7 +755,7 @@
         {
           "id": "b3Q",
           "name": "Q 3",
-          "min": 0.1,
+          "min": 0.100000001490116,
           "max": 10.0,
           "default": 1.0,
           "unit": "",
@@ -617,6 +822,89 @@
           "toggle": false,
           "choices": [],
           "help": "Salida: volumen después de ecualizar."
+        }
+      ]
+    },
+    {
+      "id": "treble",
+      "name": "Filtro de agudos",
+      "category": "Filtro",
+      "colour": "ff5a6a8a",
+      "help": "Filtro de agudos: control fino de la parte alta. Corta el siseo o la aspereza con la pendiente que elijas y ajusta el brillo en décimas de dB. Para mover un mando muy despacio, arrastra con Ctrl pulsado.",
+      "params": [
+        {
+          "id": "cutSlope",
+          "name": "Corte",
+          "min": 0.0,
+          "max": 6.0,
+          "default": 2.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Apagado",
+            "6 dB/oct",
+            "12 dB/oct",
+            "18 dB/oct",
+            "24 dB/oct",
+            "36 dB/oct",
+            "48 dB/oct"
+          ],
+          "help": "Corte: cuánto baja lo que está por encima de la frecuencia. 6 dB/oct apenas se nota; 48 dB/oct corta en seco."
+        },
+        {
+          "id": "cutFreq",
+          "name": "Frec. corte",
+          "min": 1000.0,
+          "max": 20000.0,
+          "default": 16000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Frec. corte: desde dónde corta. 16-18 kHz limpia sin que se note; 8-10 kHz oscurece."
+        },
+        {
+          "id": "cutPeak",
+          "name": "Realce",
+          "min": 0.0,
+          "max": 12.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Realce: sube un poco justo antes del corte, para no perder presencia o para barridos de filtro. No actúa con 6 dB/oct."
+        },
+        {
+          "id": "shelfFreq",
+          "name": "Frec. brillo",
+          "min": 1500.0,
+          "max": 16000.0,
+          "default": 8000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Frec. brillo: centro de la zona que sube o baja el mando Brillo."
+        },
+        {
+          "id": "shelfGain",
+          "name": "Brillo",
+          "min": -12.0,
+          "max": 12.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Brillo: sube (aire) o baja (suaviza) los agudos por encima de su frecuencia."
+        },
+        {
+          "id": "listen",
+          "name": "Oír lo quitado",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Oír lo quitado: suena solo la diferencia entre la entrada y la salida. Si oyes música y no siseo, estás quitando de más. Apágalo al terminar."
         }
       ]
     },
@@ -1994,6 +2282,33 @@
         "De-esser",
         "Compresor",
         "Limitador"
+      ]
+    },
+    {
+      "name": "Bombeo con el bombo",
+      "category": "Sidechain",
+      "group": "",
+      "description": "El volumen se hunde con cada bombo y vuelve despacio: el bombeo del house. Para colchones y sintes. Elige en el pedal la pista del bombo.",
+      "pedals": [
+        "Sidechain"
+      ]
+    },
+    {
+      "name": "Hueco para el bombo",
+      "category": "Sidechain",
+      "group": "",
+      "description": "El bajo se aparta un momento con cada bombo, casi sin notarse. Elige en el pedal la pista del bombo.",
+      "pedals": [
+        "Sidechain"
+      ]
+    },
+    {
+      "name": "Música bajo la voz",
+      "category": "Sidechain",
+      "group": "",
+      "description": "La música baja cuando alguien habla o canta y vuelve al callar. Elige en el pedal la pista de la voz.",
+      "pedals": [
+        "Sidechain"
       ]
     },
     {

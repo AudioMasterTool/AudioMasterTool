@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <limits>
 #include <thread>
 #include <cmath>
 #include <numbers>
@@ -65,10 +66,7 @@ namespace
             const int t = studio.addTrack ("seno", studio::TrackSource::none, 0, false);
             if (t < 0 || studio.importAudio (t, file, 0).isNotEmpty())
                 return -1;
-            for (int i = 0; i < studio.getNumTracks(); ++i)
-                if (! studio.getTrack (i).clips.empty())
-                    return i;
-            return -1;
+            return studio.getTrack (t).clips.empty() ? -1 : t;
         }
 
         void run (int blocks)
@@ -616,4 +614,575 @@ TEST_CASE ("Estudio: el metrónomo puede ir solo por las salidas 3-4")
             peak = std::max (peak, std::abs (v));
     }
     CHECK (peak > 0.05f);
+}
+
+// =====================================================================================
+// Sidechain: una pista baja con la señal de otra
+// =====================================================================================
+namespace
+{
+    fx::ChainSlot* addSidechain (studio::StudioEngine& studio, int track, int sourceId)
+    {
+        auto slot = fx::createBuiltinSlot (juce::String ("sidechain"));
+        if (slot == nullptr)
+            return nullptr;
+        auto& effect = slot->getEffect();
+        effect.setParam (effect.paramIndex ("threshold"), -40.0f);
+        effect.setParam (effect.paramIndex ("ratio"), 20.0f);
+        effect.setParam (effect.paramIndex ("range"), 20.0f);
+        slot->setKeyTrack (sourceId);
+        auto* raw = slot.get();
+        auto& chain = studio.getChain (track);
+        chain.insert (chain.size(), std::move (slot));
+        return raw;
+    }
+}
+
+TEST_CASE ("Sidechain: sigue a otra pista aunque esté después y en silencio")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok && rig.track >= 0);
+    const int key = rig.addSine (60.0, 4.0, 0.5f);      // después de la que baja: hay que procesarla antes
+    REQUIRE (key > rig.track);
+    rig.studio.getControls (key).mute.store (true);
+    auto* slot = addSidechain (rig.studio, rig.track, fx::ChainSlot::noKeyTrack);
+    REQUIRE (slot != nullptr);
+
+    rig.studio.play();
+    rig.run (100);
+    CHECK (std::abs (rig.peak (50 * block) - 0.5f) < 0.01f);          // sin elegir pista no actúa
+
+    slot->setKeyTrack (rig.studio.getTrack (key).id);
+    rig.run (200);
+    CHECK (std::abs (rig.peak (250 * block) - 0.05f) < 0.005f);       // -20 dB (el tope)
+
+    rig.studio.removeTrack (key);                                      // sin la que manda, vuelve
+    rig.run (300);
+    CHECK (std::abs (rig.peak (550 * block) - 0.5f) < 0.02f);
+}
+
+TEST_CASE ("Sidechain: detecta los círculos y, si llegan en un proyecto, no se cuelga")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok && rig.track >= 0);
+    const int b = rig.addSine (60.0, 4.0, 0.5f);
+    const int c = rig.addSine (80.0, 4.0, 0.5f);
+    REQUIRE (b > 0 && c > b);
+    auto& s = rig.studio;
+    const auto id = [&s] (int t) { return s.getTrack (t).id; };
+    addSidechain (s, b, id (rig.track));
+    addSidechain (s, c, id (b));
+    CHECK (s.sidechainWouldLoop (rig.track, id (b)));
+    CHECK (s.sidechainWouldLoop (rig.track, id (c)));
+    CHECK (s.sidechainWouldLoop (b, id (b)));
+    CHECK (! s.sidechainWouldLoop (c, id (rig.track)));
+    addSidechain (s, rig.track, id (c));                               // forzado
+    s.play();
+    rig.run (100);
+    CHECK (std::isfinite (rig.peak (0)));
+    CHECK (rig.peak (50 * block) > 0.0f);
+}
+
+TEST_CASE ("Sidechain: se guarda, se reabre con la misma pista y un preset no la lleva")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok && rig.track >= 0);
+    const int key = rig.addSine (60.0, 4.0, 0.5f);
+    REQUIRE (key > rig.track);
+    rig.studio.setTrackName (key, "Bombo");
+    addSidechain (rig.studio, rig.track, rig.studio.getTrack (key).id);
+    const auto preset = rig.studio.getChain (rig.track).savePreset();
+    REQUIRE (preset->getChildByName ("PEDAL") != nullptr);
+    CHECK (! preset->getChildByName ("PEDAL")->hasAttribute ("keyTrack"));
+
+    rig.studio.moveTrack (key, 0);
+    const int count = rig.studio.getNumTracks(), follower = rig.track + 1;     // la que manda pasa delante
+    CHECK (rig.studio.saveProject().isEmpty());
+    const auto error = rig.studio.openProject (rig.folder);
+    CHECK (error.isEmpty());
+    REQUIRE (rig.studio.getNumTracks() == count);
+    CHECK (rig.studio.getTrack (0).name == "Bombo");
+    auto* slot = rig.studio.getChain (follower).getSlot (0);
+    REQUIRE (slot != nullptr);
+    CHECK (slot->getKeyTrack() == rig.studio.getTrack (0).id);
+}
+
+TEST_CASE ("Sidechain: la mezcla y las pistas por separado exportan lo mismo que suena")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok && rig.track >= 0);
+    const int key = rig.addSine (60.0, 4.0, 0.5f);
+    REQUIRE (key > rig.track);
+    rig.studio.getControls (key).mute.store (true);                     // solo manda: no se oye ni se exporta
+    addSidechain (rig.studio, rig.track, rig.studio.getTrack (key).id);
+
+    const auto levelOf = [&rig] (const juce::File& file)
+    {
+        std::unique_ptr<juce::AudioFormatReader> reader (rig.studio.getFormatManager().createReaderFor (file));
+        if (reader == nullptr)
+            return -1.0f;
+        juce::AudioBuffer<float> b (2, static_cast<int> (rate));
+        reader->read (&b, 0, b.getNumSamples(), static_cast<juce::int64> (rate * 2.0), true, true);
+        return b.getMagnitude (0, b.getNumSamples());
+    };
+
+    const auto mix = rig.folder.getChildFile ("mezcla.wav");
+    CHECK (rig.studio.exportMix (mix, {}).isEmpty());
+    CHECK (std::abs (levelOf (mix) - 0.05f) < 0.005f);
+
+    juce::Array<juce::File> stems;
+    CHECK (rig.studio.exportStems (rig.folder.getChildFile ("Pistas"), {}, false, &stems).isEmpty());
+    REQUIRE (stems.size() == 1);
+    CHECK (std::abs (levelOf (stems[0]) - 0.05f) < 0.005f);
+}
+
+// =====================================================================================
+// Nada se pierde ni se desplaza: retardos al exportar, plugins y archivos que faltan
+// =====================================================================================
+namespace
+{
+    /** WAV mono de un segundo con un impulso en la muestra 0 y otro en 'second'. */
+    juce::File writeImpulses (const juce::File& file, int second, float amplitude)
+    {
+        juce::AudioBuffer<float> b (1, static_cast<int> (rate));
+        b.clear();
+        b.setSample (0, 0, amplitude);
+        b.setSample (0, second, amplitude);
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (file);
+        auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate)
+                                                        .withNumChannels (1).withBitsPerSample (24));
+        if (writer != nullptr)
+            writer->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+        return file;
+    }
+
+    juce::AudioBuffer<float> readAll (studio::StudioEngine& studio, const juce::File& file)
+    {
+        juce::AudioBuffer<float> b;
+        std::unique_ptr<juce::AudioFormatReader> reader (studio.getFormatManager().createReaderFor (file));
+        if (reader != nullptr)
+        {
+            b.setSize (2, static_cast<int> (reader->lengthInSamples));
+            reader->read (&b, 0, b.getNumSamples(), 0, true, true);
+        }
+        return b;
+    }
+
+    /** Plugin que no existe, tal como queda guardado en un proyecto. */
+    std::unique_ptr<juce::XmlElement> chainWithPlugin()
+    {
+        return juce::parseXML ("<CHAIN><PEDAL type=\"eq\"/><PLUGIN id=\"VST3-fantasma\" name=\"Fantasma\" bypass=\"1\" state=\"3.abc\"/><PEDAL type=\"reverb\"/></CHAIN>");
+    }
+}
+
+TEST_CASE ("Exportar: los pedales con retardo no mueven la mezcla ni se comen el principio")
+{
+    Rig rig (0.0f);
+    REQUIRE (rig.ok);
+    const auto file = writeImpulses (rig.folder.getChildFile ("golpes.wav"), 24000, 0.5f);
+    const int t = rig.studio.addTrack ("golpes", studio::TrackSource::none, 0, false);
+    REQUIRE (rig.studio.importAudio (t, file, 0).isEmpty());
+    rig.studio.setPanLaw (studio::PanLaw::balance);
+    rig.studio.getControls (t).volume.store (1.0f);
+    rig.studio.getChain (t).insert (0, fx::createBuiltinSlot (juce::String ("limiter")));       // retardo en la pista
+    rig.studio.getMasterChain().insert (0, fx::createBuiltinSlot (juce::String ("limiter")));   // y en el máster
+    REQUIRE (rig.studio.getChain (t).latencySamples() > 0);
+
+    const auto mix = rig.folder.getChildFile ("mezcla.wav");
+    CHECK (rig.studio.exportMix (mix, {}).isEmpty());
+    const auto m = readAll (rig.studio, mix);
+    REQUIRE (m.getNumSamples() > 24010);
+    CHECK (std::abs (m.getSample (0, 0)) > 0.4f);             // el golpe del principio está
+    CHECK (std::abs (m.getSample (0, 24000)) > 0.4f);         // y el segundo, en su muestra
+
+    for (const bool throughMaster : { false, true })
+    {
+        juce::Array<juce::File> stems;
+        CHECK (rig.studio.exportStems (rig.folder.getChildFile (throughMaster ? "pistas con master" : "pistas sin master"), {}, throughMaster, &stems).isEmpty());
+        REQUIRE (! stems.isEmpty());
+        const auto s = readAll (rig.studio, stems.getLast());
+        REQUIRE (s.getNumSamples() > 24010);
+        CHECK (std::abs (s.getSample (0, 0)) > 0.4f);
+        CHECK (std::abs (s.getSample (0, 24000)) > 0.4f);
+    }
+}
+
+TEST_CASE ("Proyecto: un plugin que no carga (o aún no ha cargado) no se pierde al guardar")
+{
+    for (const bool answers : { true, false })     // el cargador dice que no, o todavía no ha contestado
+    {
+        Rig rig (0.5f);
+        REQUIRE (rig.ok && rig.track >= 0);
+        rig.studio.setPluginLoader ([answers] (const juce::String&, double, int, auto callback)
+        {
+            if (answers)
+                callback (nullptr, "no instalado");
+        });
+        rig.studio.loadChainPreset (rig.track, *chainWithPlugin());
+        rig.studio.loadMasterPreset (*chainWithPlugin());
+        CHECK (rig.studio.saveProject().isEmpty());
+        const auto saved = juce::parseXML (rig.folder.getChildFile ("project.xml"));
+        REQUIRE (saved != nullptr);
+        const auto* track = saved->getChildByAttribute ("name", "seno");
+        REQUIRE (track != nullptr);
+        for (const auto* parent : { track, static_cast<const juce::XmlElement*> (saved->getChildByName ("MASTER")) })
+        {
+            const auto* chain = parent->getChildByName ("CHAIN");
+            REQUIRE (chain != nullptr && chain->getNumChildElements() == 3);
+            const auto* plugin = chain->getChildElement (1);            // en su sitio, entre los otros dos
+            CHECK (plugin->hasTagName ("PLUGIN"));
+            CHECK (plugin->getStringAttribute ("state") == "3.abc");
+            CHECK (plugin->getBoolAttribute ("bypass"));
+        }
+    }
+}
+
+TEST_CASE ("Proyecto: una toma cuyo archivo falta no se borra del proyecto al guardar")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok && rig.track >= 0);
+    CHECK (rig.studio.saveProject().isEmpty());
+    const auto audio = rig.studio.getClip (rig.studio.getTrack (rig.track).clips[0].clipId)->file;
+    const auto away = rig.folder.getChildFile ("fuera.wav");
+    REQUIRE (audio.moveFileTo (away));
+    CHECK (rig.studio.openProject (rig.folder).isNotEmpty());          // avisa
+    CHECK (rig.studio.getTrack (rig.track).clips.empty());
+    rig.studio.setTrackName (rig.track, "otro nombre");
+    CHECK (rig.studio.saveProject().isEmpty());
+    REQUIRE (away.moveFileTo (audio));
+    CHECK (rig.studio.openProject (rig.folder).isEmpty());
+    CHECK (rig.studio.getTrack (rig.track).clips.size() == 1);
+}
+
+TEST_CASE ("Proyecto: las pistas conservan su identificador al reabrir (las tomas recuperadas van a la suya)")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok && rig.track >= 1);
+    rig.studio.removeTrack (0);
+    const int id = rig.studio.getTrack (0).id;
+    CHECK (rig.studio.saveProject().isEmpty());
+    CHECK (rig.studio.openProject (rig.folder).isEmpty());
+    CHECK (rig.studio.getTrack (0).id == id);
+    const int added = rig.studio.addTrack ("nueva", studio::TrackSource::none, 0, false);
+    for (int i = 0; i < added; ++i)
+        CHECK (rig.studio.getTrack (i).id != rig.studio.getTrack (added).id);
+}
+
+TEST_CASE ("Grabar: mover el cursor mientras se graba no descoloca la toma")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok);
+    const int t = rig.studio.addTrack ("entrada", studio::TrackSource::input, 0, false);
+    rig.studio.getControls (t).armed.store (true);
+    REQUIRE (rig.studio.record().isEmpty());
+    rig.run (20);
+    const auto before = rig.studio.getPosition();
+    rig.studio.locate (0);
+    rig.run (1);
+    CHECK (rig.studio.getPosition() == before + block);
+    rig.studio.stop();
+    rig.studio.completeRecording (true);
+}
+
+// =====================================================================================
+// Grabar un tramo o por tomas
+// =====================================================================================
+namespace
+{
+    /** Graba 'blocks' bloques con una entrada que lleva la cuenta de las muestras (valor = muestra / 2^20). */
+    void recordCounting (Rig& rig, int blocks)
+    {
+        std::vector<float> in (block), l (block), r (block);
+        const float* inputs[1] = { in.data() };
+        float* outputs[2] = { l.data(), r.data() };
+        std::int64_t t = 0;
+        for (int b = 0; b < blocks; ++b)
+        {
+            for (auto& v : in)
+                v = static_cast<float> (t++) / 1048576.0f;
+            std::fill (l.begin(), l.end(), 0.0f);
+            std::fill (r.begin(), r.end(), 0.0f);
+            rig.studio.beginBlock();
+            const studio::StudioEngine::LiveSources live {};
+            rig.studio.process (inputs, 1, live, outputs, 2, block);
+            rig.out.insert (rig.out.end(), l.begin(), l.end());
+        }
+        rig.studio.stop();
+        rig.studio.completeRecording (true);
+    }
+
+    /** Muestra de la cuenta que suena en la posición 'at' del proyecto, según una toma. */
+    std::int64_t countAt (const studio::StudioEngine& studio, const studio::TrackClip& c, std::int64_t at)
+    {
+        const auto clip = studio.getClip (c.clipId);
+        return std::llround (static_cast<double> (clip->audio.getSample (0, static_cast<int> (c.offset + at - c.start))) * 1048576.0);
+    }
+
+    constexpr std::int64_t latency = 500;      // entrada 300 + salida 200
+
+    int armedInput (Rig& rig)
+    {
+        rig.studio.prepare (rate, block, 300, 200);
+        const int t = rig.studio.addTrack ("entrada", studio::TrackSource::input, 0, false);
+        rig.studio.getControls (t).armed.store (true);
+        rig.studio.getControls (t).monitor.store (false);
+        return t;
+    }
+}
+
+TEST_CASE ("Grabar solo un tramo: queda justo el tramo, en su sitio, y lo de fuera sigue sonando")
+{
+    Rig rig (0.0f);
+    REQUIRE (rig.ok);
+    const int t = armedInput (rig);
+    // Lo que había en la pista: un tono de 1 s
+    const int sineTrack = rig.addSine (100.0, 1.0, 0.5f);
+    REQUIRE (rig.studio.moveClipToTrack (sineTrack, 0, t, 0));
+    rig.studio.getControls (t).volume.store (1.0f);
+
+    rig.studio.setRecordMode (studio::RecordMode::punch);
+    CHECK (rig.studio.record().isNotEmpty());                  // sin tramo marcado, avisa
+    constexpr std::int64_t from = 12000, to = 24000;
+    rig.studio.setLoopRange (from, to);
+    rig.studio.locate (0);
+    REQUIRE (rig.studio.record().isEmpty());
+    rig.out.clear();
+    recordCounting (rig, 160);
+
+    const auto& clips = rig.studio.getTrack (t).clips;
+    REQUIRE (clips.size() == 2);
+    const auto& take = clips.back();
+    CHECK (take.start == from);
+    CHECK (take.end() == to);
+    CHECK (countAt (rig.studio, take, from) == from + latency);
+    CHECK (countAt (rig.studio, take, to - 1) == to - 1 + latency);
+    CHECK (take.offset > 0);                                    // queda margen grabado por delante
+    // Mientras se grababa: antes y después del tramo se oye lo que había; dentro, no
+    const auto loudest = [&rig] (std::int64_t a, std::int64_t b)
+    {
+        float m = 0.0f;
+        for (auto i = a; i < b; ++i)
+            m = std::max (m, std::abs (rig.out[static_cast<size_t> (i)]));
+        return m;
+    };
+    CHECK (loudest (6000, 11000) > 0.4f);
+    CHECK (loudest (13000, 23000) < 0.001f);
+    CHECK (loudest (26000, 40000) > 0.4f);
+    CHECK (rig.studio.undo());
+    CHECK (rig.studio.getTrack (t).clips.size() == 1);
+}
+
+TEST_CASE ("Grabar por tomas: cada vuelta es una toma alineada y suena la última entera")
+{
+    Rig rig (0.0f);
+    REQUIRE (rig.ok);
+    const int t = armedInput (rig);
+    constexpr std::int64_t from = 10000, to = 20000, length = to - from;
+    rig.studio.setLoopRange (from, to);
+    rig.studio.setRecordMode (studio::RecordMode::loopTakes);
+    rig.studio.locate (0);                                      // fuera del tramo: empieza en él
+    REQUIRE (rig.studio.record().isEmpty());
+    recordCounting (rig, 137);                                  // 35072 muestras: 3 vueltas y media
+
+    const auto& clips = rig.studio.getTrack (t).clips;
+    REQUIRE (clips.size() == 4);
+    const auto& partial = clips[0];
+    CHECK (partial.start == from);
+    CHECK (partial.length == 137 * block - latency - 3 * length);
+    CHECK (countAt (rig.studio, partial, from) == 3 * length + latency);
+    for (int k = 0; k < 3; ++k)
+    {
+        const auto& c = clips[static_cast<size_t> (k + 1)];
+        CHECK (c.start == from);
+        CHECK (c.length == length);
+        CHECK (countAt (rig.studio, c, from) == k * length + latency);
+        CHECK (countAt (rig.studio, c, to - 1) == (k + 1) * length - 1 + latency);
+        CHECK (c.clipId == partial.clipId);                     // un solo archivo
+    }
+
+    // Se guarda y se reabre igual
+    CHECK (rig.studio.openProject (rig.folder).isEmpty());
+    CHECK (rig.studio.getRecordMode() == studio::RecordMode::loopTakes);
+    REQUIRE (rig.studio.getTrack (t).clips.size() == 4);
+    CHECK (rig.studio.getTrack (t).clips.back().offset == 2 * length + latency);
+}
+
+TEST_CASE ("Grabar por tomas en una pista MIDI: las notas de cada vuelta van a su toma")
+{
+    Rig rig (0.0f);
+    REQUIRE (rig.ok);
+    const int t = rig.studio.addTrack ("teclas", studio::TrackSource::midi, 0, false);
+    REQUIRE (t >= 0);
+    rig.studio.getControls (t).armed.store (true);
+    constexpr std::int64_t length = 40 * block;
+    rig.studio.setLoopRange (0, length);
+    rig.studio.setRecordMode (studio::RecordMode::loopTakes);
+    REQUIRE (rig.studio.record().isEmpty());
+    std::vector<float> l (block), r (block);
+    float* outputs[2] = { l.data(), r.data() };
+    for (int b = 0; b < 100; ++b)
+    {
+        juce::MidiBuffer midi;
+        const int inPass = b % 40, pass = b / 40;
+        if (inPass == 10)
+            midi.addEvent (juce::MidiMessage::noteOn (1, 60 + pass, 0.8f), 0);
+        if (inPass == 14)
+            midi.addEvent (juce::MidiMessage::noteOff (1, 60 + pass), 0);
+        rig.studio.beginBlock();
+        studio::StudioEngine::LiveSources live;
+        live.midi = &midi;
+        rig.studio.process (nullptr, 0, live, outputs, 2, block);
+    }
+    rig.studio.stop();
+    rig.studio.completeRecording (true);
+    const auto& clips = rig.studio.getTrack (t).clips;
+    REQUIRE (clips.size() == 3);
+    const int expected[] = { 62, 60, 61 };                      // la vuelta a medias, debajo
+    for (size_t k = 0; k < 3; ++k)
+    {
+        const auto clip = rig.studio.getClip (clips[k].clipId);
+        REQUIRE (clip->midi != nullptr && clip->midi->notes.size() == 1);
+        CHECK (clip->midi->notes[0].pitch == expected[k]);
+        CHECK (std::abs (clip->midi->notes[0].start - 10.0 * block / rate) < 1.0e-6);
+        CHECK (clips[k].start == 0);
+    }
+}
+
+TEST_CASE ("Marcadores: se ordenan, se deshacen, siguen al tiempo y se guardan")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok);
+    auto& s = rig.studio;
+    s.addMarker (96000, "Estribillo");
+    s.addMarker (0);
+    s.addMarker (48000, "Estrofa");
+    REQUIRE (s.getMarkers().size() == 3);
+    CHECK (s.getMarkers()[0].name == "1");
+    CHECK (s.getMarkers()[1].name == "Estrofa");
+    CHECK (s.markerAfter (0) == 48000);
+    CHECK (s.markerBefore (48000) == 0);
+    CHECK (s.markerAfter (96000) == -1);
+    s.addMarker (48100, "Verso");                   // casi en el mismo sitio: cambia el nombre
+    CHECK (s.getMarkers().size() == 3);
+    CHECK (s.getMarkers()[1].name == "Verso");
+    CHECK (s.undo());
+    CHECK (s.getMarkers()[1].name == "Estrofa");
+    CHECK (s.insertTime (24000, 1000));
+    CHECK (s.getMarkers()[1].position == 49000);
+    CHECK (s.removeTime (40000, 50000));
+    REQUIRE (s.getMarkers().size() == 2);
+    CHECK (s.getMarkers()[1].position == 87000);
+    CHECK (s.saveProject().isEmpty());
+    CHECK (s.openProject (rig.folder).isEmpty());
+    REQUIRE (s.getMarkers().size() == 2);
+    CHECK (s.getMarkers()[1].position == 87000);
+    CHECK (s.getMarkers()[1].name == "Estribillo");
+}
+
+TEST_CASE ("Escucha: mono, atenuación y correlación, sin tocar los medidores")
+{
+    Rig rig (0.5f);
+    REQUIRE (rig.ok && rig.track >= 0);
+    auto slot = fx::createBuiltinSlot (juce::String ("utility"));
+    REQUIRE (slot != nullptr);
+    auto& effect = slot->getEffect();
+    effect.setParam (effect.paramIndex ("invertRight"), 1.0f);       // lados en contrafase
+    rig.studio.getChain (rig.track).insert (0, std::move (slot));
+    rig.studio.play();
+    rig.run (200);
+    CHECK (rig.studio.getCorrelation() < -0.95f);
+    CHECK (rig.peak (150 * block) > 0.45f);
+    rig.studio.setMonitorMono (true);
+    rig.run (20);
+    CHECK (rig.peak (210 * block) < 0.001f);                          // se cancela al sumar
+    rig.studio.consumeMasterPeak (0);
+    rig.run (20);
+    CHECK (rig.studio.consumeMasterPeak (0) > 0.45f);
+    rig.studio.setMonitorMono (false);
+    rig.studio.setMonitorDim (true);
+    rig.run (40);
+    CHECK (std::abs (rig.peak (270 * block) - 0.05f) < 0.005f);
+    CHECK (rig.maxStep (10 * block) < naturalStep (0.5f) * 1.6f);
+}
+
+// =====================================================================================
+// Plugins
+// =====================================================================================
+namespace
+{
+    /** Plugin mínimo: multiplica por 'gain' (NaN incluido) y guarda ese número como estado. */
+    class FakePlugin final : public juce::AudioPluginInstance
+    {
+    public:
+        FakePlugin() : juce::AudioPluginInstance (BusesProperties().withInput ("In", juce::AudioChannelSet::stereo())
+                                                                   .withOutput ("Out", juce::AudioChannelSet::stereo())) {}
+        float gain = 1.0f;
+        void fillInPluginDescription (juce::PluginDescription& d) const override { d.name = "Falso"; }
+        const juce::String getName() const override { return "Falso"; }
+        void prepareToPlay (double, int) override {}
+        void releaseResources() override {}
+        using juce::AudioPluginInstance::processBlock;
+        void processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer&) override { b.applyGain (gain); }
+        double getTailLengthSeconds() const override { return 0.0; }
+        bool acceptsMidi() const override { return false; }
+        bool producesMidi() const override { return false; }
+        juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+        bool hasEditor() const override { return false; }
+        int getNumPrograms() override { return 1; }
+        int getCurrentProgram() override { return 0; }
+        void setCurrentProgram (int) override {}
+        const juce::String getProgramName (int) override { return {}; }
+        void changeProgramName (int, const juce::String&) override {}
+        void getStateInformation (juce::MemoryBlock& m) override { m.replaceAll (&gain, sizeof (gain)); }
+        void setStateInformation (const void* d, int size) override { if (size == static_cast<int> (sizeof (gain))) std::memcpy (&gain, d, sizeof (gain)); }
+    };
+}
+
+TEST_CASE ("Plugins: al cargar ocupan su sitio con su estado")
+{
+    FakePlugin original;
+    original.gain = 0.25f;
+    juce::MemoryBlock state;
+    original.getStateInformation (state);
+    juce::XmlElement chainXml ("CHAIN");
+    chainXml.createNewChildElement ("PEDAL")->setAttribute ("type", "eq");
+    auto* px = chainXml.createNewChildElement ("PLUGIN");
+    px->setAttribute ("id", "falso");
+    px->setAttribute ("name", "Falso");
+    px->setAttribute ("state", state.toBase64Encoding());
+    chainXml.createNewChildElement ("PEDAL")->setAttribute ("type", "reverb");
+
+    fx::EffectChain chain;
+    chain.prepare (rate, block);
+    const auto pending = chain.restoreBuiltins (chainXml);
+    REQUIRE (pending.size() == 1);
+    REQUIRE (chain.size() == 3);
+    CHECK (dynamic_cast<fx::MissingPluginSlot*> (chain.getSlot (1)) != nullptr);
+    CHECK (chain.resolvePlugin (pending[0].token, std::make_unique<fx::PluginSlot> (std::make_unique<FakePlugin>(), "falso")));
+    REQUIRE (chain.size() == 3);
+    auto* slot = dynamic_cast<fx::PluginSlot*> (chain.getSlot (1));
+    REQUIRE (slot != nullptr);
+    CHECK (std::abs (dynamic_cast<FakePlugin&> (slot->getPlugin()).gain - 0.25f) < 1.0e-6f);
+    CHECK (! chain.resolvePlugin (pending[0].token, std::make_unique<fx::PluginSlot> (std::make_unique<FakePlugin>(), "falso")));
+}
+
+TEST_CASE ("Plugins: uno que devuelve NaN no deja mudo lo que va detrás")
+{
+    fx::EffectChain chain;
+    chain.prepare (rate, block);
+    auto plugin = std::make_unique<FakePlugin>();
+    auto* fake = plugin.get();
+    chain.insert (0, std::make_unique<fx::PluginSlot> (std::move (plugin), "falso"));
+    chain.insert (1, fx::createBuiltinSlot (juce::String ("reverb")));
+    std::vector<float> l (block, 0.2f), r (block, 0.2f);
+    fake->gain = std::numeric_limits<float>::quiet_NaN();
+    chain.process (l.data(), r.data(), block);
+    for (const float v : l)
+        CHECK (std::isfinite (v));
+    fake->gain = 1.0f;
+    std::fill (l.begin(), l.end(), 0.2f);
+    std::fill (r.begin(), r.end(), 0.2f);
+    chain.process (l.data(), r.data(), block);
+    CHECK (std::isfinite (l.back()) && std::abs (l.back()) > 0.05f);
 }

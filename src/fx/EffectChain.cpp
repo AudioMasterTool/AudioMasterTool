@@ -1,6 +1,7 @@
 #include "fx/EffectChain.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace amt::fx
 {
@@ -11,6 +12,8 @@ namespace amt::fx
         const auto& d = effect->descriptor();
         xml->setAttribute ("type", juce::String (d.id));
         xml->setAttribute ("bypass", isBypassed());
+        if (getKeyTrack() != noKeyTrack)
+            xml->setAttribute ("keyTrack", getKeyTrack());
         for (int i = 0; i < effect->numParams(); ++i)
         {
             auto* p = xml->createNewChildElement ("PARAM");
@@ -42,6 +45,7 @@ namespace amt::fx
                 effect.setParam (index, static_cast<float> (p->getDoubleAttribute ("value")));
         }
         slot->setBypassed (xml.getBoolAttribute ("bypass", false));
+        slot->setKeyTrack (xml.getIntAttribute ("keyTrack", ChainSlot::noKeyTrack));
         return slot;
     }
 
@@ -115,6 +119,18 @@ namespace amt::fx
                     plugin->processBlock (view, midi);
             }
 
+            // Un plugin que devuelve valores no finitos (NaN, infinito) dejaría mudos o rotos los filtros y
+            // medidores de detrás hasta reiniciar: ese trozo se cambia por silencio.
+            for (int c = 0; c < std::min (outputs, buffer.getNumChannels()); ++c)
+            {
+                const float* d = buffer.getReadPointer (c);
+                float sum = 0.0f;
+                for (int i = 0; i < chunk; ++i)
+                    sum += d[i] * 0.0f;               // 0 salvo que haya algún NaN o infinito
+                if (! std::isfinite (sum))
+                    buffer.clear (c, 0, chunk);
+            }
+
             if (outputs <= 0)
                 continue;
 
@@ -133,6 +149,34 @@ namespace amt::fx
                 juce::FloatVectorOperations::copy (r + offset, buffer.getReadPointer (outputs > 1 ? 1 : 0), chunk);
             }
         }
+    }
+
+    // =====================================================================================
+    namespace
+    {
+        int nextMissingToken()
+        {
+            static int last = 0;        // solo hilo de interfaz
+            return ++last;
+        }
+    }
+
+    MissingPluginSlot::MissingPluginSlot (const juce::XmlElement& savedState)
+        : state (savedState), token (nextMissingToken())
+    {
+        setBypassed (savedState.getBoolAttribute ("bypass", false));
+    }
+
+    juce::String MissingPluginSlot::getName() const
+    {
+        return state.getStringAttribute ("name", state.getStringAttribute ("id"));
+    }
+
+    std::unique_ptr<juce::XmlElement> MissingPluginSlot::saveState() const
+    {
+        auto xml = std::make_unique<juce::XmlElement> (state);
+        xml->setAttribute ("bypass", isBypassed());
+        return xml;
     }
 
     std::unique_ptr<juce::XmlElement> PluginSlot::saveState() const
@@ -175,19 +219,23 @@ namespace amt::fx
         warmup = 0;
     }
 
-    void ChainSlot::run (float* left, float* right, int numSamples) noexcept
+    void ChainSlot::run (float* left, float* right, int numSamples, const float* keyLeft, const float* keyRight) noexcept
     {
         if (chunkCapacity <= 0)
         {
             // Sin preparar (no debería pasar): comportamiento simple
             if (! isBypassed())
+            {
+                setKeyInput (keyLeft, keyRight);
                 process (left, right, numSamples);
+            }
             return;
         }
         const bool mono = left == right;
         for (int offset = 0; offset < numSamples; offset += chunkCapacity)
         {
             const int n = std::min (chunkCapacity, numSamples - offset);
+            setKeyInput (keyLeft != nullptr ? keyLeft + offset : nullptr, keyRight != nullptr ? keyRight + offset : nullptr);
             runChunk (left + offset, mono ? left + offset : right + offset, n, mono);
         }
     }
@@ -345,6 +393,7 @@ namespace amt::fx
         const juce::ScopedLock sl (prepareLock);
         published.publish (nullptr);
         slots.clear();
+        retired.clear();
     }
 
     void EffectChain::publishSnapshot()
@@ -363,23 +412,47 @@ namespace amt::fx
         return xml;
     }
 
+    std::unique_ptr<juce::XmlElement> EffectChain::savePreset() const
+    {
+        auto xml = saveState();
+        for (auto* pedal : xml->getChildWithTagNameIterator ("PEDAL"))
+            if (pedal->getIntAttribute ("keyTrack") > 0)
+                pedal->removeAttribute ("keyTrack");
+        return xml;
+    }
+
+    void EffectChain::remapKeyTracks (const std::function<int (int)>& newIdFor)
+    {
+        for (auto& s : slots)
+            if (const int id = s->getKeyTrack(); id > 0)
+                s->setKeyTrack (newIdFor (id));
+    }
+
+    std::vector<int> EffectChain::getKeyTracks() const
+    {
+        std::vector<int> ids;
+        for (const auto& s : slots)
+            if (const int id = s->getKeyTrack(); id > 0)
+                ids.push_back (id);
+        return ids;
+    }
+
     std::vector<EffectChain::PendingPlugin> EffectChain::restoreBuiltins (const juce::XmlElement& xml)
     {
         std::vector<PendingPlugin> pending;
-        int position = 0;
         for (auto* child : xml.getChildIterator())
         {
             if (child->hasTagName ("PEDAL"))
             {
                 if (auto slot = createBuiltinSlot (*child))
-                {
                     insert (size(), std::move (slot));
-                    ++position;
-                }
             }
             else if (child->hasTagName ("PLUGIN"))
             {
-                pending.push_back ({ position, child->getStringAttribute ("id"),
+                auto slot = std::make_unique<MissingPluginSlot> (*child);
+                const int token = slot->getToken();
+                insert (size(), std::move (slot));
+                pending.push_back ({ token, child->getStringAttribute ("id"),
                                      std::make_unique<juce::XmlElement> (*child),
                                      child->getBoolAttribute ("bypass", false) });
             }
@@ -387,13 +460,46 @@ namespace amt::fx
         return pending;
     }
 
-    void EffectChain::process (float* left, float* right, int numSamples) noexcept
+    int EffectChain::indexOfMissing (int token) const noexcept
+    {
+        for (int i = 0; i < size(); ++i)
+            if (const auto* missing = dynamic_cast<const MissingPluginSlot*> (slots[static_cast<size_t> (i)].get()))
+                if (missing->getToken() == token)
+                    return i;
+        return -1;
+    }
+
+    bool EffectChain::resolvePlugin (int token, std::unique_ptr<PluginSlot> plugin)
+    {
+        const int index = indexOfMissing (token);
+        if (index < 0 || plugin == nullptr)
+            return false;                       // se quitó o se cambió de preset mientras cargaba
+        plugin->restoreState (*slots[static_cast<size_t> (index)]->saveState());
+        insert (index, std::move (plugin));
+        retired.push_back (remove (index + 1));
+        return true;
+    }
+
+    void EffectChain::failPlugin (int token, const juce::String& error)
+    {
+        if (const int index = indexOfMissing (token); index >= 0)
+            static_cast<MissingPluginSlot*> (slots[static_cast<size_t> (index)].get())->setError (error);
+    }
+
+    void EffectChain::process (float* left, float* right, int numSamples, const KeySource* keys) noexcept
     {
         const typename RtPublisher<Snapshot>::Reader reader (published);
         if (! reader)
             return;
         for (auto* slot : reader->slots)
-            slot->run (left, right, numSamples);
+        {
+            const float* keyLeft = nullptr;
+            const float* keyRight = nullptr;
+            if (keys != nullptr && slot->acceptsKey())
+                if (const int id = slot->getKeyTrack(); id != ChainSlot::ownKeyTrack)
+                    keys->getKey (id, numSamples, keyLeft, keyRight);
+            slot->run (left, right, numSamples, keyLeft, keyRight);
+        }
     }
 
     int EffectChain::latencySamples() const noexcept

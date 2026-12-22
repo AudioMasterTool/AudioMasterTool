@@ -91,6 +91,7 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 ## Projects
 - **New** creates a folder in *Documents\AudioMasterTool\Proyectos* with the name you give it. **Open** opens an existing one.
 - Takes are saved automatically when you finish recording. Other changes are saved with **Save** (and also when you change project or close the program).
+- If a **plugin** or an **audio file** is missing when you open a project, you are told but nothing is lost: the plugin stays in its place as “Not available” with its settings, and the take comes back when the file is in the *Audio* folder again.
 - **Autosave**: every 2 minutes, if there are unsaved changes, they are copied aside (without touching what is saved). If the program closes without saving, when you open the project it asks whether you want to recover them.
 - **Backups**: every time you save, the previous version stays in the project's *Copias de seguridad* folder (the last 10). If the project file gets damaged, the most recent backup opens by itself.
 ## Tracks
@@ -125,7 +126,18 @@ Record the same phrase several times on top: the last one is what you hear, but 
 - This way you can keep the beginning of one pass and the end of another. The cuts have a very short fade so they cannot be heard.
 ## Loop
 - Drag over the bar ruler (above the tracks) to mark the section that repeats. **L** or the **Loop** button turns it on and off; right-click the ruler to remove it or set the loop to the selected take.
-- The loop is used when playing; when recording it records straight through.
+- The same range is used to record only inside it or in loop takes (see *Recording a range or loop takes*). In the normal recording mode, recording runs straight through.
+## Recording a range or loop takes
+On the right of the editing bar you choose what the record button does. Both modes use the range marked on the ruler.
+- **Range only** (punch in/out): to fix a phrase. Mark the range, put the cursor a little before it and record: before and after it you hear what you already had, and only the range is replaced. If the cursor is past it, playback starts one bar before.
+- **Loop takes**: the range repeats and every pass is kept as a take. When you stop, the last complete pass plays; the others are underneath and you choose them as in *Choosing the best take*.
+- What is recorded beyond the edges is not lost: drag the edge of the take to bring it back.
+## Markers
+- **M** adds a marker at the cursor, also while playing or recording. Right-click the ruler to add one where you click and name it.
+- Clicking the flag moves the cursor exactly to it; double-click renames it. **Alt+←** and **Alt+→** jump from one to another. With the right button you can loop up to the next one.
+## Listening in mono, dimming and checking phase
+- **MONO** sums both sides on the speakers and **DIM** lowers them by 20 dB. They only change what you hear: not the mix, the meters or the export.
+- The dot on the transport display is the **correlation**: on the right, all is well; towards the centre, very wide; on the left (red), some parts cancel out when heard in mono. Try inverting or aligning the track with **Channel utility**.
 ## Copy, cut and paste
 - **Select a range**: drag over an empty area of a track (or with **Alt** over a take). Dragging up or down takes several tracks at once. **Ctrl+A** selects everything; **Ctrl+Shift+A**, the whole track; **Esc** clears the selection.
 - **Copy** (Ctrl+C), **Cut** (Ctrl+X), **Paste** (Ctrl+V), **Duplicate** (Ctrl+D) and **Delete** (Del) are in the **Edit** bar, on the right-click menu and on the keyboard. With no range selected, they act on the selected take.
@@ -169,7 +181,7 @@ Double-click a MIDI take (or right-click → *Edit notes*). On the left, the key
 - **Separate tracks (stems)**: every track that plays (not muted ones) to its own 32-bit WAV, in a new folder in *Exportaciones*. They all start at 0 and have the same length, so they line up in any other program. *Without the master* they keep their pedals, volume and pan; *with the master*, they also go through the master pedalboard and volume. Solos are ignored.
 - In the export menu, **File volume**: *As it is*, or adjusted to **-14 LUFS** (Spotify, YouTube), **-16 LUFS** (Apple Music, podcasts) or **-23 LUFS** (TV and radio). The program measures the mix, adjusts the volume and limits the peaks to -1 dB; when it finishes it tells you the loudness it reached.
 ## Keys
-- **Space**: play or stop. **R**: record or stop. **Home**: go to the start. **Del**: delete the selected take. **S**: split. **L**: loop. **Ctrl+Z / Ctrl+Y**: undo and redo.
+- **Space**: play or stop. **R**: record or stop. **Home**: go to the start. **Del**: delete the selected take. **S**: split. **L**: loop. **Ctrl+Z / Ctrl+Y**: undo and redo. **M**: marker at the cursor. **Alt+← / Alt+→**: previous and next marker.
 
 # Pedalboard and effects
 Each studio track has its pedalboard: a row of pedals the sound goes through, from left to right.
@@ -177,16 +189,19 @@ Each studio track has its pedalboard: a row of pedals the sound goes through, fr
 - **Pedal**: adds an effect at the end. **Presets**: loads a complete pedalboard (guitar, bass, vocals, keyboards) or saves yours in *My presets*. **Easy voice**: the vocal assistant (see the topic *Vocals: tuning and effects*).
 - The **footswitch** at the bottom of each pedal turns it on or off (the red light shows it is on). You can do it while the song plays: it switches with a short fade and, if the pedal delays the sound (limiter, auto-tune, some plugins), when off it keeps the same delay so nothing slips out of place.
 - The arrows move the pedal left or right; the X removes it.
-- **Double-click** a knob to return it to its initial value. Drop-down lists (key, scale…) are chosen from the list.
+- **Double-click** a knob to return it to its initial value. Drag while holding **Ctrl** to move it very slowly. Drop-down lists (key, scale…) are chosen from the list. **Right-click**: type the exact value (for example “-3.5” or “2.5k”).
 - You can also add VST3 effect plugins from the library; **Interface** opens their window.
 ## The built-in effects
 - **Noise gate**: silences what is below the threshold (background noise between phrases).
 - **Compressor**: evens out the volume by bringing down the peaks. Threshold (where it starts acting), ratio (how much it brings down), attack, release and make-up gain.
 - **Limiter**: lets nothing through above the ceiling (for example -1 dB). It goes at the end of the master.
+- **Sidechain**: turns this track down when another one plays (see below).
+- **Channel utility**: gain, phase inversion for each side, side swap, stereo width, mono lows and a delay of up to 100 ms to align microphones.
 - **Overdrive, Distortion and Fuzz**: saturation from less to more. Drive or gain, tone and level.
 - **Amplifier**: simulates a guitar amp with its cabinet (bass, mids, treble and master).
 - **Equalizer**: bass, mids (with their frequency), treble and output.
 - **Parametric EQ**: the studio equalizer. High-pass and low-pass (12, 24 or 48 dB/oct), low and high shelves and three bells with frequency, gain and Q. Its response is that of an analog equalizer in the highs too. **Curve** opens a window with the curve over the spectrum of what is playing: drag the points, the wheel changes the Q and double-click sets the band back to zero.
+- **Treble filter**: fine control of the top end. **Cut** from 6 to 48 dB/oct at the frequency you choose, with an optional **Peak** just before it, and **Brightness** from -12 to +12 dB in tenths. **Hear removed** plays only what the filter takes away: if you hear music instead of hiss, you are removing too much.
 - **Wah**: automatic (follows how hard you play) or manual (pedal position).
 - **Chorus, Flanger and Phaser**: modulation effects that add width and movement.
 - **Tremolo**: raises and lowers the volume rhythmically.
@@ -195,6 +210,13 @@ Each studio track has its pedalboard: a row of pedals the sound goes through, fr
 - **Auto-tune**, **Harmonizer**, **De-esser** and **Doubler**: for vocals, explained in the next topic.
 - **Ring modulator**: multiplies the sound by a tone; with low frequencies it gives the robot voice, and with high ones metallic or otherworldly sounds. **Movement** makes the frequency rise and fall slowly.
 - **Lo-fi**: lowers the quality on purpose (**Bits** and **Sample rate**): telephone, walkie-talkie or old video game.
+## Sidechain: making one track leave room for another
+1. On the track that has to go down (the bass, the pad, the music), add **Sidechain** at the end of its pedalboard, or load a *Sidechain* preset.
+2. In **Trigger track** choose who it follows: the kick, the drums or the vocals.
+3. Play and lower the **Threshold** until the **Reduction** meter moves with every hit. **Ratio** and **Max. reduction** decide how far it goes down; **Release**, how long it takes to come back.
+- If the kick is on the same track as the rest of the drums, set **Key: up to** to about 150 Hz: the pedal will only react to the kick. **Hear key** lets you listen to what it listens to.
+- The trigger track is taken after its pedals and before its volume: if you mute it, it still triggers. That way you can use a kick nobody hears just to drive the pumping.
+- Two tracks cannot trigger each other. On the master and in the audio editor the pedal follows its own signal.
 
 # Vocals: tuning and effects
 After recording the vocals you can tune them, give them a robotic effect, add backing vocals or get them ready for a podcast. Since recording is dry, everything can be changed afterwards without singing again.
@@ -577,7 +599,7 @@ Each tool's keys work when its page is open and you are not typing in a text box
 ## Throughout the program
 - **Alt** (hold) + mouse: help for what is underneath. **F1**: sticky help.
 ## Studio
-- **Space** play or stop · **R** record · **Home** to the start · **Del** delete the take · **S** split · **L** loop · **Ctrl+Z / Ctrl+Y** undo and redo.
+- **Space** play or stop · **R** record · **Home** to the start · **Del** delete the take · **S** split · **L** loop · **Ctrl+Z / Ctrl+Y** undo and redo · **M** marker · **Alt+← / Alt+→** previous and next marker.
 ## Metronome
 - **Space** start or stop · **↑↓** ±1 BPM · **Page Up / Page Down** ±5 BPM · **T** tap tempo.
 ## Practice

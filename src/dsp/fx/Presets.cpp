@@ -348,6 +348,22 @@ namespace amt::dsp::fx
                 { "limiter", { { "gain", 4.0f }, { "ceiling", -1.0f }, { "release", 120.0f } } } },
               "", "Voces igualadas y claras, con el volumen de un podcast." },
 
+            // --- Sidechain (la pista que manda se elige después en el propio pedal) -----------------
+            { "Bombeo con el bombo", "Sidechain", {
+                { "sidechain", { { "threshold", -36.0f }, { "ratio", 10.0f }, { "attack", 1.0f }, { "hold", 30.0f }, { "release", 240.0f },
+                                 { "range", 18.0f }, { "keyHighCut", 150.0f } } } },
+              "", "El volumen se hunde con cada bombo y vuelve despacio: el bombeo del house. Para colchones y sintes. Elige en el pedal la pista del bombo." },
+
+            { "Hueco para el bombo", "Sidechain", {
+                { "sidechain", { { "threshold", -30.0f }, { "ratio", 4.0f }, { "attack", 2.0f }, { "hold", 15.0f }, { "release", 90.0f },
+                                 { "range", 8.0f }, { "keyHighCut", 150.0f } } } },
+              "", "El bajo se aparta un momento con cada bombo, casi sin notarse. Elige en el pedal la pista del bombo." },
+
+            { "Música bajo la voz", "Sidechain", {
+                { "sidechain", { { "threshold", -36.0f }, { "ratio", 3.0f }, { "attack", 20.0f }, { "hold", 200.0f }, { "release", 600.0f },
+                                 { "range", 9.0f }, { "keyLowCut", 120.0f }, { "keyHighCut", 8000.0f } } } },
+              "", "La música baja cuando alguien habla o canta y vuelve al callar. Elige en el pedal la pista de la voz." },
+
             { "Teclado espacioso", "Teclados", {
                 { "chorus", { { "rate", 0.5f }, { "depth", 0.4f }, { "mix", 0.35f } } },
                 { "reverb", { { "size", 0.75f }, { "mix", 0.3f } } } } },
