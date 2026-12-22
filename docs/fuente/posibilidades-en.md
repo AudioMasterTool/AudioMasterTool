@@ -49,7 +49,7 @@ The tools are designed to work together: what comes out of one goes into another
 1. Connect **AudioMasterToolCLI** (the **MCP** server) to your AI assistant and download **GeneralUser GS** from the **Library** so it sounds like real instruments.
 2. Ask it for the song in detail: style, tempo, key, instruments and structure. The AI creates the project, writes chords, bass, drums and melody, builds the intro, verses and choruses and mixes it with the pedals.
 3. Open the project in the **Studio** and watch each part appear. When it finishes, the AI exports, checks the tempo and key with the analysis and masters it.
-4. Take over: change notes in the piano roll, try other instruments and record your voice over the guide melody.
+4. Take over: change notes in the piano roll, try other instruments and record your voice over the guide melody. If you would rather not sing, install the **CHiAKi** voice and ask the AI to sing the lyrics.
 
 ## Working with an AI
 - The command-line tool **AudioMasterToolCLI** and its **MCP** server let an AI assistant compose in the Studio and analyse, convert, normalize or master files, only inside the folders you allow and without ever overwriting anything.

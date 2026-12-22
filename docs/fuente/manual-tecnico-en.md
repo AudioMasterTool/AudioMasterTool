@@ -380,6 +380,8 @@ Milliseconds = 60,000 / BPM for the quarter note.
 !> Two delayed copies (the second, 1.37 times more than the first) spread to the sides. When summed to mono, the difference between the copies cancels: check with **MONO**.
 ### The "Easy voice" assistant
 @ayuda Vocals: tuning and effects > Easy mode: the "Easy voice" assistant
+### Singing with lyrics
+@ayuda Vocals: tuning and effects > Sing with lyrics: an AI voice
 ### Chain order and tips
 @ayuda Vocals: tuning and effects > Tips
 ## Special effects

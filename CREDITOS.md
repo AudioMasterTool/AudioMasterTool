@@ -36,6 +36,8 @@ AudioMasterTool existe gracias a mucha gente que ha publicado su trabajo para qu
 | [Demucs / HT-Demucs](https://github.com/facebookresearch/demucs) | Separar pistas | Simon Rouard, Francisco Massa y Alexandre Défossez (Meta AI Research) | MIT |
 | [htdemucs-onnx](https://huggingface.co/StemSplitio/htdemucs-onnx), [htdemucs-ft-onnx](https://huggingface.co/StemSplitio/htdemucs-ft-onnx) y [htdemucs-6s-onnx](https://huggingface.co/StemSplitio/htdemucs-6s-onnx) | Versiones ONNX de los modelos anterior, afinado y de 6 pistas (se bajan desde el programa) | StemSplitio (Hugging Face) | MIT |
 | [Basic Pitch](https://github.com/spotify/basic-pitch) | Transcribir audio a notas (va incluido) | Spotify AB (Rachel Bittner, Juan José Bosch, David Rubinstein, Gabriel Meseguer-Brocal y Sebastian Ewert) | Apache-2.0 |
+| [CHiAKi](https://chiaki.ch/en/character/chiaki) 1.8.2 | Voz que canta (se baja desde el programa) | Voz: Suzukaze Chiaki. Vocoder: Chiaki.C, entrenado con VocalSet (CC BY 4.0) y NIT SONG070 F001 (CC BY 3.0). Motor: Team OpenVPI | [Condiciones propias](https://chiaki.ch/en/character/chiaki#chiaki-terms); vocoder, Apache-2.0. Crédito al publicar: *Vocal: CHiAKi (DiffSinger)* |
+| [CMUdict](https://github.com/cmusphinx/cmudict) | Pronunciación inglesa de la voz cantada (va incluido) | Carnegie Mellon University | BSD de 2 cláusulas |
 
 ## Tipografías
 
@@ -106,6 +108,7 @@ El código de AudioMasterTool es propio, pero se apoya en trabajos publicados po
 - **Tempo y pulsos**: seguimiento de pulsos por programación dinámica de Daniel P. W. Ellis, tal como lo implementa librosa.
 - **Tonalidad**: perfiles de Carol L. Krumhansl y Edward J. Kessler.
 - **Transcripción**: decodificación de notas portada de la implementación de referencia de Basic Pitch (Spotify).
+- **Voz cantada**: la preparación de los datos para los modelos sigue el código de [OpenUtau](https://github.com/openutau/OpenUtau) y OpenUtau-Chiaki (MIT); los modelos son [DiffSinger](https://github.com/openvpi/DiffSinger), de Jinglin Liu y otros, en la versión de Team OpenVPI.
 - **Transcripción de batería**: factorización no negativa semiadaptativa (NMF) de Christian Dittmar y Daniel Gärtner (2014).
 - **Reverb**: estructura del Freeverb de Jezar at Dreampoint (dominio público).
 - **Filtros de cruce**: Linkwitz-Riley (Siegfried Linkwitz y Russ Riley).

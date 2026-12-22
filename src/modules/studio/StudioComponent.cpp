@@ -5,6 +5,7 @@
 #include "modules/converter/FfmpegTools.h"
 #include "modules/studio/PianoRoll.h"
 #include "modules/studio/PitchEditor.h"
+#include "modules/studio/SingPanel.h"
 #include "modules/studio/RoutePanel.h"
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Drawing.h"
@@ -896,6 +897,8 @@ namespace amt::modules
             m.addItem (44, u ("Normalizar (pico a -1 dB)"));
             m.addItem (45, u ("Dar la vuelta (al revés)"));
             m.addItem (4, u ("Afinar a mano..."));
+            if (const auto data = st.getClip (tc.clipId); data != nullptr && singing::vocalSidecar (data->file).existsAsFile())
+                m.addItem (46, u ("Cambiar la letra y volver a cantar..."));
 
             juce::PopupMenu gainMenu;
             const float gains[] { 6.0f, 3.0f, 0.0f, -3.0f, -6.0f, -12.0f };
@@ -956,6 +959,7 @@ namespace amt::modules
                 else if (r == 2)   s.splitClip (trackIndex, k, cursorPos);
                 else if (r == 3)   { s.deleteClip (trackIndex, k); safe->owner.selectClip (trackIndex, -1); }
                 else if (r == 4)   safe->owner.openPitchEditor (trackIndex, k);
+                else if (r == 46)  safe->owner.openSingPanel (trackIndex, k);
                 else if (r == 40)  safe->owner.copySelection();
                 else if (r == 41)  safe->owner.cutSelection();
                 else if (r == 42)  safe->owner.duplicateSelection();
@@ -1001,6 +1005,7 @@ namespace amt::modules
             const auto cursorPos = st.getPosition();
             juce::PopupMenu m;
             m.addItem (1, u ("Editar notas (piano roll)..."));
+            m.addItem (6, u ("Cantar con letra..."), ! st.isDrumTrack (index));
             m.addSeparator();
             m.addItem (2, u ("Dividir aquí"), clickPosition - tc.start >= studio::minClipLength && tc.end() - clickPosition >= studio::minClipLength);
             m.addItem (3, u ("Dividir en el cursor (S)"), cursorPos - tc.start >= studio::minClipLength && tc.end() - cursorPos >= studio::minClipLength);
@@ -1035,6 +1040,7 @@ namespace amt::modules
                 else if (r == 3)   s.splitClip (trackIndex, k, cursorPos);
                 else if (r == 4)   { s.deleteClip (trackIndex, k); safe->owner.selectClip (trackIndex, -1); }
                 else if (r == 5)   safe->owner.exportClipMidi (trackIndex, k);
+                else if (r == 6)   safe->owner.openSingPanel (trackIndex, k);
                 else if (r == 40)  safe->owner.copySelection();
                 else if (r == 41)  safe->owner.cutSelection();
                 else if (r == 42)  safe->owner.duplicateSelection();
@@ -2619,6 +2625,44 @@ namespace amt::modules
         if (auto* window = options.create())
         {
             window->setResizeLimits (720, 480, 2400, 1600);
+            window->setVisible (true);
+            window->enterModalState (false, nullptr, true);   // no modal: se puede escuchar en el estudio
+        }
+    }
+
+    void StudioComponent::openSingPanel (int trackIndex, int clipIndex)
+    {
+        if (singPanel != nullptr)
+            if (auto* dw = singPanel->findParentComponentOfClass<juce::DialogWindow>())
+                dw->exitModalState (0);   // uno a la vez
+
+        auto* panel = new SingPanel (studio, settings, trackIndex, clipIndex);
+        if (panel->getError().isNotEmpty())
+        {
+            showWarnings ({ panel->getError() });
+            delete panel;
+            return;
+        }
+        juce::Component::SafePointer<juce::Component> safePanel (panel);
+        panel->onClose = [safePanel]
+        {
+            if (safePanel != nullptr)
+                if (auto* dw = safePanel->findParentComponentOfClass<juce::DialogWindow>())
+                    dw->exitModalState (0);
+        };
+        singPanel = panel;
+
+        juce::DialogWindow::LaunchOptions options;
+        options.content.setOwned (panel);
+        options.dialogTitle = u ("Cantar con letra");
+        options.dialogBackgroundColour = ui::Colours::background;
+        options.escapeKeyTriggersCloseButton = false;     // no perder la ventana por un Esc al escribir
+        options.useNativeTitleBar = true;
+        options.resizable = true;
+        options.componentToCentreAround = getTopLevelComponent();
+        if (auto* window = options.create())
+        {
+            window->setResizeLimits (760, 620, 2400, 1600);
             window->setVisible (true);
             window->enterModalState (false, nullptr, true);   // no modal: se puede escuchar en el estudio
         }

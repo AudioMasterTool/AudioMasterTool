@@ -573,6 +573,13 @@ namespace amt::studio
             empezando en 'position'. Se guarda como WAV dentro del proyecto.
         */
         juce::String addRenderedClip (const juce::String& trackName, const juce::AudioBuffer<float>& audio, std::int64_t position);
+        /**
+            Lo mismo en una pista de audio que ya existe (o en una nueva con 'trackIndex' = -1, que vuelve con su
+            número). En el mismo paso de deshacer quita las tomas 'replacedClips' (la nueva hereda el volumen de la
+            primera). Queda por debajo de las que empiezan más tarde: así una frase no tapa el principio de la siguiente.
+        */
+        juce::String placeRenderedClip (int& trackIndex, const juce::String& name, const juce::AudioBuffer<float>& audio, std::int64_t position,
+                                        const std::vector<int>& replacedClips, juce::File* newFile = nullptr);
 
         /** Final de la última toma (muestras). */
         std::int64_t getProjectLength() const;

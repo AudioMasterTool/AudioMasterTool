@@ -282,6 +282,18 @@ Suaviza las «eses» y «ches» que suenan demasiado fuerte, sin tocar el resto 
 ## Doblador
 Simula que la misma frase se ha grabado dos veces, una a cada lado: voz más ancha y gruesa.
 - **Separación**: el pequeño retraso entre las copias. **Variación**: cuánto varían de tono y tiempo. **Mezcla** y **Anchura**.
+## Cantar con letra: una voz de IA
+Escribe una melodía en una pista MIDI, pon la letra y la voz **CHiAKi** la canta en tu equipo. Lo cantado queda como una toma de audio normal, lista para mezclar.
+- **La primera vez**: botón derecho sobre una toma MIDI → **Cantar con letra...** → **Descargar la voz**. Son unos 450 MB, se baja de su página oficial y antes te pide aceptar sus condiciones. Si ya tienes el archivo *Chiaki.zip* de la misma versión, usa **Instalar desde un zip...**.
+- **La letra**: cada sílaba va en una nota, en orden. Al escribir, a la derecha ves qué se canta en cada nota y, debajo, si sobra o falta letra.
+- **«_»** alarga la sílaba a la nota siguiente (*luna_*). **«~»** junta dos vocales en una nota (*te~amo*, dos notas en lugar de tres). **«-»** obliga a separar (*su-a-ve*, tres notas).
+- **Idioma**: español de España, español de América (con seseo) o inglés. Para corregir una pronunciación, escribe la palabra como suena o la sílaba con sus fonemas entre corchetes: *[es/l es/a]*.
+- **Altura**: sube o baja octavas enteras. Su tesitura cómoda va de Do3 a Sol5.
+- **Expresión** es el vibrato y los portamentos; **Aire** la hace más susurrada; **Fuerza**, más suave o con más empuje; **Carácter**, más aniñada o más grave. **Borrador** canta más deprisa y peor, para probar.
+- **Cambiarla**: botón derecho sobre la toma cantada → **Cambiar la letra y volver a cantar...**. Recupera la letra y los ajustes, y la toma nueva sustituye a la anterior (se puede deshacer).
+- Si la canción empieza cantando en el primer instante, las consonantes de antes de la primera nota no caben: deja un compás vacío delante.
+- Canta mejor en inglés que en español: su autora avisa de que en español puede haber alguna pronunciación inexacta.
+- **Al publicar** una canción suya, también si la vendes, pon el crédito: *Vocal: CHiAKi (DiffSinger)*. Sus condiciones completas están en el botón **Condiciones de uso**.
 ## Consejos
 - Orden recomendado: puerta → afinador → ecualizador → de-esser → compresor → doblador o armonizador → delay → reverb.
 - Si la voz suena metálica con el afinador, sube la velocidad (más natural), baja la intensidad o comprueba la tonalidad.
@@ -591,11 +603,12 @@ Conecta el servidor a tu asistente (abajo) y pídele lo que quieras, por ejemplo
 - **Exporta y lo comprueba**: escucha la mezcla con **Analizar** (tempo, tonalidad y acordes de lo que suena de verdad) y la masteriza.
 Si tienes el proyecto abierto en el **Estudio** mientras la IA trabaja, verás aparecer cada cambio: el Estudio lo vuelve a cargar solo. Si tú tienes cambios sin guardar, pregunta antes de cargar los suyos. Cuando acabe, el proyecto es tuyo: escúchalo, cambia notas en el piano roll, cambia instrumentos o graba tu voz encima.
 Para que suene a instrumentos de verdad, descarga **GeneralUser GS** en **Biblioteca** (piano, bajo, cuerdas, vientos, guitarras, batería...). Sin él, la IA solo tiene el sintetizador y la batería incluidos. Los plugins VST3 no los puede cargar la IA: cámbialos tú después en el Estudio.
-Las voces cantadas aún no se generan: la IA puede dejar la melodía de la voz como guía en una pista y la letra guardada con el proyecto (*cancion.json*), para que la grabes tú.
+También puede **cantar**: si has instalado la voz CHiAKi (tema *Voz: afinación y efectos*, apartado *Cantar con letra*), la IA escribe la melodía y la letra, y la voz queda en su propia pista. Instalarla te toca a ti, porque hay que aceptar sus condiciones. Sin ella, la IA deja la melodía como guía para que la grabes tú.
 ## Herramientas
 - **Audio**: **audio_info** · **analyze_audio** (tempo, compás, tonalidad, afinación, acordes y sonoridad) · **measure_loudness** (LUFS, LRA y pico real) · **list_mastering_presets** · **master_audio** · **convert_audio** (WAV, FLAC o MP3) · **read_tags** · **write_tags**.
-- **Componer**: **list_instruments** · **list_effects** · **list_styles** · **create_project** · **get_project** · **set_project** (tempo, compás, título, tonalidad, notas y letra) · **add_track** · **set_track** · **remove_track** · **write_chords** · **write_bass** · **write_drums** · **write_notes** · **read_notes** · **copy_bars** · **clear_bars** · **set_master** · **import_audio** · **write_automation** · **read_automation** · **clear_automation** · **humanize_notes** · **render_mix** · **render_stems** · **render_status** · **render_cancel**.
+- **Componer**: **list_instruments** · **list_effects** · **list_styles** · **create_project** · **get_project** · **set_project** (tempo, compás, título, tonalidad, notas y letra) · **add_track** · **set_track** · **remove_track** · **write_chords** · **write_bass** · **write_drums** · **write_notes** · **read_notes** · **copy_bars** · **clear_bars** · **set_master** · **import_audio** · **write_automation** · **read_automation** · **clear_automation** · **humanize_notes** · **list_voices** · **sing_lyrics** · **render_mix** · **render_stems** · **render_status** · **render_cancel**.
 - **render_mix** (la mezcla) y **render_stems** (pistas o grupos por separado, todos desde el segundo 0) trabajan en segundo plano: responden con un identificador, **render_status** dice cómo va y **render_cancel** lo para. Mientras, se puede seguir componiendo.
+- **sing_lyrics** también trabaja en segundo plano. Con *preview: true* no canta: enseña qué sílaba va en cada nota. Mientras una voz se está cantando, no se puede exportar ese proyecto.
 - **copy_bars** y **clear_bars** no tocan la automatización salvo que se les pida (*automation: true*).
 - Los nombres de las herramientas, sus argumentos y los nombres de instrumentos, estilos y presets son los mismos en los dos idiomas. Los mensajes siguen el idioma del programa (o **--lang**).
 ## Conectarlo a un asistente (MCP)

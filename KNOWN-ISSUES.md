@@ -5,7 +5,7 @@
 What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
 release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
 
-Last reviewed: 22 Dec 2026 (v0.33.0).
+Last reviewed: 22 Dec 2026 (v0.34.0).
 
 ## Not yet tested on real hardware
 
@@ -88,6 +88,18 @@ set of annotated real recordings. With real music the figures will be lower.
   and guitar tracks, not virtual-instrument tracks.
 - Two notes of the same pitch that overlap in the piano roll sound as one: the second one stops when the first one ends.
 
+## Singing AI voice
+
+- There is **only one voice** (CHiAKi 1.8.2) and it isn't bundled with the program: it is downloaded once (about 450 MB) after accepting its terms.
+- It sings in **Spanish and English**. Its author warns that it may mispronounce some Spanish. Syllable layout and tuning have been checked with
+  voice 1.8, the one before the version it installs (about 9 cents of average error); **nobody has listened yet** to full songs to judge the pronunciation.
+- It uses **the processor only**. On a two-core machine it takes somewhat longer than the length of the vocals, and between 0.8 and 1.4 GB of memory while singing (more the longer the phrases without a pause).
+- Every time it sings it comes out slightly different (the models start from noise), so an identical take can't be repeated.
+- Cancelling may take a few seconds. When the MCP server closes, whatever is being sung is lost.
+- English words that aren't in the dictionary have to be spelled differently or written as phonemes.
+- MIDI **note velocity** doesn't change the volume of the voice.
+- If two phrases sung separately touch, the second cuts the end of the first, like any take over another.
+
 ## DJ decks
 
 - Two decks, no sampler and no four channels.
@@ -105,8 +117,6 @@ set of annotated real recordings. With real music the figures will be lower.
 
 ## Writing songs with an AI
 
-- The tools do not generate **sung vocals**: the melody is left as a guide and the lyrics in `cancion.json`; you record
-  the vocal yourself.
 - Only built-in instruments and the Library's SoundFonts/SFZ; VST3 plugins only from within the program.
 - The export's reverb tail can leave up to 20 s of near silence at the end.
 

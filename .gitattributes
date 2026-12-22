@@ -11,3 +11,4 @@
 *.pdf binary
 *.ico binary
 *.bmp binary
+*.gz binary
