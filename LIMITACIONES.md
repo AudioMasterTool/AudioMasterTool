@@ -5,7 +5,7 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 22-12-2026 (v0.32.0).
+Última revisión: 22-12-2026 (v0.33.0).
 
 ## Sin probar en un equipo real
 
