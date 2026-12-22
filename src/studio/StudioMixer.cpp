@@ -238,10 +238,12 @@ namespace amt::studio
         }
         if (renderPool == nullptr || count < 2)
             return 0;
+        // Los punteros se piden aquí, una vez: pedirlos cambia un aviso interno del búfer y no se puede hacer desde varios hilos
+        float* const* channels = aheadBuffer.getArrayOfWritePointers();
         renderPool->run (count, [&] (int k)
         {
             const int i = list[static_cast<size_t> (k)];
-            renderTrackSource (arr.tracks[static_cast<size_t> (i)], keys, aheadBuffer.getWritePointer (2 * i), aheadBuffer.getWritePointer (2 * i + 1),
+            renderTrackSource (arr.tracks[static_cast<size_t> (i)], keys, channels[2 * i], channels[2 * i + 1],
                                n, pos, ahead[static_cast<size_t> (i)]);
         });
         return done;
