@@ -379,10 +379,15 @@ namespace amt::modules
             }
             // Al tempo y en el compás del proyecto, desde el compás donde está el cursor
             const double sr = st.getSampleRate() > 0.0 ? st.getSampleRate() : 48000.0;
-            const double bar = 60.0 / st.getTempo() * st.getBeatsPerBar();
-            const double cursorSeconds = static_cast<double> (st.getPosition()) / sr;
-            const double start = std::ceil (cursorSeconds / bar - 1.0e-6) * bar;
-            const auto seq = th::progressionSequence (progression, st.getTempo(), st.getBeatsPerBar(), pattern(), withBass.getToggleState());
+            const auto& map = st.getTempoMap();
+            const double cursorBeat = map.beatAt (st.getPosition(), sr);
+            double startBeat = map.floorBeat (cursorBeat, 0.0);
+            if (cursorBeat - startBeat > 0.01)
+                startBeat = map.beatOfBar (map.positionAtBeat (cursorBeat).bar + 1);
+            const double start = map.secondsAtBeat (startBeat);
+            const double bpm = map.bpmAtSeconds (start);
+            const auto seq = studio::atSongTempo (th::progressionSequence (progression, bpm, map.beatsPerBarAtSeconds (start), pattern(), withBass.getToggleState()),
+                                                  bpm, map, startBeat);
             const auto error = st.addMidiSequence (u ("Acordes ") + u (th::pitchName (key().tonic, owner.naming(), key().usesFlats())) + (key().minor ? "m" : ""),
                                                    seq, static_cast<std::int64_t> (std::llround (start * sr)));
             if (error.isNotEmpty())

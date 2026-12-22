@@ -173,6 +173,19 @@ namespace amt::studio
         return snapped >= end || end - beat < std::abs (snapped - beat) ? end : snapped;
     }
 
+    double TempoMap::floorBeat (double beat, double grid) const noexcept
+    {
+        const auto p = positionAtBeat (beat);
+        const double start = beatOfBar (p.bar);
+        return grid > 0.0 ? start + std::floor ((beat - start) / grid + epsilon) * grid : start;
+    }
+
+    double TempoMap::gridSecondsAt (double seconds, double grid) const noexcept
+    {
+        const auto& s = segmentAtSeconds (seconds);
+        return (grid > 0.0 ? grid : static_cast<double> (s.beatsPerBar)) * 60.0 / s.bpm;
+    }
+
     TempoMap::Span TempoMap::spanAt (std::int64_t sample, int count, double sampleRate) const noexcept
     {
         Span span;

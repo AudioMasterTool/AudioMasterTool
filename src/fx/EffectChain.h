@@ -1,5 +1,6 @@
 #pragma once
 
+#include "i18n/I18n.h"
 #include "core/RtPublisher.h"
 #include "dsp/fx/Effect.h"
 
@@ -70,6 +71,8 @@ namespace amt::fx
             juce::String name;
             float min = 0.0f, max = 1.0f;
             bool stepped = false;      // interruptor o lista de opciones
+            juce::String unit;
+            juce::StringArray choices;
         };
         virtual std::vector<AutomatableParam> getAutomatableParams() const { return {}; }
         /** Posición del mando con ese identificador para get/setAutomatable, o -1. Hilo de interfaz. */
@@ -123,7 +126,7 @@ namespace amt::fx
 
         dsp::fx::Effect& getEffect() noexcept { return *effect; }
 
-        juce::String getName() const override { return juce::String::fromUTF8 (effect->descriptor().name); }
+        juce::String getName() const override { return juce::String::fromUTF8 (amt::i18n::tr (effect->descriptor().name)); }
         bool isPlugin() const noexcept override { return false; }
         void prepare (double sr, int bs) override { effect->prepare (sr, bs); }
         void reset() noexcept override { effect->reset(); }

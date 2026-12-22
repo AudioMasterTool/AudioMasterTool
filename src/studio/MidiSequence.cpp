@@ -159,8 +159,29 @@ namespace amt::studio
     {
         if (! (grid > 1.0e-4) || ! std::isfinite (gridOrigin))
             return;
+        quantize (seq, indices, [=] (double t) { return gridOrigin + std::round ((t - gridOrigin) / grid) * grid; },
+                  [grid] (double) { return grid; }, strength, ends);
+    }
+
+    MidiSequence atSongTempo (const MidiSequence& seq, double bpm, const TempoMap& tempoMap, double startBeat)
+    {
+        const double origin = tempoMap.secondsAtBeat (startBeat);
+        auto moved = [&] (double seconds) { return tempoMap.secondsAtBeat (startBeat + seconds * bpm / 60.0) - origin; };
+        MidiSequence out;
+        out.length = moved (seq.length);
+        for (const auto& n : seq.notes)
+        {
+            const double start = moved (n.start);
+            out.notes.push_back ({ start, std::max (minNoteLength, moved (n.start + n.length) - start), n.pitch, n.velocity });
+        }
+        out.normalise();
+        return out;
+    }
+
+    void quantize (MidiSequence& seq, const std::vector<std::size_t>& indices, const std::function<double (double)>& snap,
+                   const std::function<double (double)>& cell, double strength, bool ends)
+    {
         strength = std::clamp (strength, 0.0, 1.0);
-        auto snap = [&] (double t) { return gridOrigin + std::round ((t - gridOrigin) / grid) * grid; };
         forSelected (seq, indices, [&] (MidiNote& n)
         {
             const double end = n.start + n.length;
@@ -168,7 +189,7 @@ namespace amt::studio
             n.start = std::max (0.0, n.start + (target - n.start) * strength);
             if (ends)
             {
-                const double endTarget = std::max (target + grid, snap (end));
+                const double endTarget = std::max (target + cell (target), snap (end));
                 const double newEnd = end + (endTarget - end) * strength;
                 n.length = std::max (minNoteLength, newEnd - n.start);
             }

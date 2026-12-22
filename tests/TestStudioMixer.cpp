@@ -16,6 +16,7 @@ namespace
 {
     constexpr double rate = 48000.0;
     constexpr int block = 512;
+    constexpr auto linear = studio::AutomationShape::linear;
     constexpr int master = studio::StudioEngine::masterIndex;
 
     const AutomationId volumeId { AutomationTarget::volume, 0, {} };
@@ -392,7 +393,7 @@ TEST_CASE ("Automatización: escribir moviendo el mando mientras suena, y parado
     const auto* lane = d.st.findAutomation (a, volumeId);
     REQUIRE (lane != nullptr);
     CHECK (lane->points.size() < 12);                 // una recta no necesita 40 puntos
-    const auto at = [&lane] (int sample) { return studio::automationValueAt (lane->points, false, sample); };
+    const auto at = [&lane] (int sample) { return studio::automationValueAt (lane->points, linear, sample); };
     CHECK (close (at (10240 + 20 * block), 0.6f, 0.03f));
     CHECK (close (at (10240 + 55 * block), 0.2f, 0.01f));
     const auto out = d.playFromStart (100);
@@ -413,6 +414,7 @@ TEST_CASE ("Automatización: escribir moviendo el mando mientras suena, y parado
     CHECK (d.st.findAutomation (a, volumeId)->points.size() == before);
     REQUIRE (d.st.undo());
     CHECK (d.st.findAutomation (a, volumeId) == nullptr);
+    CHECK (close (d.st.getControlValue (a, volumeId), 1.0f));      // y el mando, donde estaba
 }
 
 TEST_CASE ("Automatización: escribir con el bucle dando vueltas no estropea lo de fuera")
@@ -435,10 +437,24 @@ TEST_CASE ("Automatización: escribir con el bucle dando vueltas no estropea lo 
     d.st.endControlGesture (a, volumeId);
     d.st.stop();
     const auto& p = d.st.findAutomation (a, volumeId)->points;
-    const auto at = [&p] (int sample) { return studio::automationValueAt (p, false, sample); };
+    const auto at = [&p] (int sample) { return studio::automationValueAt (p, linear, sample); };
     CHECK (close (at (block * 10), 0.3f) && close (at (block * 30), 0.3f));
     CHECK (at (block * 37) > 0.75f && at (block * 23) > 0.75f);
     CHECK (std::is_sorted (p.begin(), p.end(), [] (const auto& x, const auto& y) { return x.position < y.position; }));
+}
+
+TEST_CASE ("Proyecto nuevo: no hereda el volumen general ni la mezcla del anterior")
+{
+    Desk d;
+    d.addConstant ("a", 0.1f);
+    d.st.moveControl (master, volumeId, 0.3f);
+    d.st.setTempoMap (studio::TempoMap (90.0, 3, { { 4, 120.0, 4 } }), "tempo");
+    const auto other = d.folder.getSiblingFile (d.folder.getFileName() + "-otro");
+    REQUIRE (d.st.newProject (other).isEmpty());
+    CHECK (close (d.st.getMasterVolume(), 1.0f) && d.st.getTempoMap().isConstant() && d.st.getAutomation (master).empty());
+    CHECK (! d.st.canUndo());
+    d.st.closeProject();
+    other.deleteRecursively();
 }
 
 TEST_CASE ("Deshacer: volúmenes, mandos y pedales, un paso por gesto")

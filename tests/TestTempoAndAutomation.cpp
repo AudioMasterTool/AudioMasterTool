@@ -9,6 +9,11 @@
 
 using namespace amt::studio;
 
+namespace
+{
+    constexpr auto linear = AutomationShape::linear, stepped = AutomationShape::stepped;
+}
+
 TEST_CASE ("Tempo: con un solo tempo, compases y tiempos como siempre")
 {
     const double sr = 48000.0;   // 120 bpm -> 24000 muestras por tiempo
@@ -143,12 +148,28 @@ TEST_CASE ("MIDI: exportar una toma lleva los cambios de tempo y al leerla suena
 TEST_CASE ("Automatizacion: valor de la curva, con rampa y a saltos")
 {
     const std::vector<AutomationPoint> p { { 100, 0.0f }, { 200, 1.0f }, { 400, 0.5f } };
-    CHECK_NEAR (automationValueAt (p, false, 0), 0.0, 1e-7);
-    CHECK_NEAR (automationValueAt (p, false, 150), 0.5, 1e-7);
-    CHECK_NEAR (automationValueAt (p, false, 300), 0.75, 1e-7);
-    CHECK_NEAR (automationValueAt (p, false, 9999), 0.5, 1e-7);
-    CHECK_NEAR (automationValueAt (p, true, 199), 0.0, 1e-7);
-    CHECK_NEAR (automationValueAt (p, true, 200), 1.0, 1e-7);
+    CHECK_NEAR (automationValueAt (p, linear, 0), 0.0, 1e-7);
+    CHECK_NEAR (automationValueAt (p, linear, 150), 0.5, 1e-7);
+    CHECK_NEAR (automationValueAt (p, linear, 300), 0.75, 1e-7);
+    CHECK_NEAR (automationValueAt (p, linear, 9999), 0.5, 1e-7);
+    CHECK_NEAR (automationValueAt (p, stepped, 199), 0.0, 1e-7);
+    CHECK_NEAR (automationValueAt (p, stepped, 200), 1.0, 1e-7);
+}
+
+TEST_CASE ("Automatizacion: las frecuencias van en octavas, y con la recta exacta sobran los puntos")
+{
+    constexpr auto logarithmic = AutomationShape::logarithmic;
+    std::vector<AutomationPoint> p { { 0, 100.0f }, { 1000, 6400.0f } };
+    CHECK_NEAR (automationValueAt (p, logarithmic, 500), 800.0, 0.01);
+    std::vector<AutomationPoint> dense;
+    for (int i = 0; i <= 50; ++i)
+        dense.push_back ({ i * 20, automationValueAt (p, logarithmic, i * 20) });
+    thinAutomation (dense, logarithmic, 0.001f);
+    CHECK (dense.size() == 2);
+    CHECK_NEAR (automationToUnit (logarithmic, 20.0f, 20000.0f, 632.4555f), 0.5, 1e-5);
+    CHECK_NEAR (automationFromUnit (logarithmic, 20.0f, 20000.0f, 0.5), 632.4555, 0.01);
+    CHECK_NEAR (automationFromUnit (stepped, 0.0f, 3.0f, 0.6), 2.0, 1e-6);
+    CHECK_NEAR (automationToUnit (linear, -1.0f, 1.0f, 0.5f), 0.75, 1e-6);
 }
 
 TEST_CASE ("Automatizacion: escribir encima solo cambia el tramo escrito")
@@ -157,31 +178,31 @@ TEST_CASE ("Automatizacion: escribir encima solo cambia el tramo escrito")
     std::vector<AutomationPoint> written;
     for (int i = 0; i <= 100; ++i)
         written.push_back ({ 400 + i, 0.9f });
-    writeAutomation (p, false, 400, 500, written, 0.001f);
-    CHECK_NEAR (automationValueAt (p, false, 200), 0.2, 1e-6);
-    CHECK_NEAR (automationValueAt (p, false, 399), 0.399, 1e-6);
-    CHECK_NEAR (automationValueAt (p, false, 400), 0.9, 1e-6);
-    CHECK_NEAR (automationValueAt (p, false, 500), 0.9, 1e-6);
-    CHECK_NEAR (automationValueAt (p, false, 1000), 1.0, 1e-6);
-    CHECK_NEAR (automationValueAt (p, false, 750), 0.75, 1e-6);      // al soltar, sigue la curva que había
+    writeAutomation (p, linear, 400, 500, written, 0.001f);
+    CHECK_NEAR (automationValueAt (p, linear, 200), 0.2, 1e-6);
+    CHECK_NEAR (automationValueAt (p, linear, 399), 0.399, 1e-6);
+    CHECK_NEAR (automationValueAt (p, linear, 400), 0.9, 1e-6);
+    CHECK_NEAR (automationValueAt (p, linear, 500), 0.9, 1e-6);
+    CHECK_NEAR (automationValueAt (p, linear, 1000), 1.0, 1e-6);
+    CHECK_NEAR (automationValueAt (p, linear, 750), 0.75, 1e-6);      // al soltar, sigue la curva que había
     CHECK (p.size() == 6);           // los cien puntos iguales sobran
 
     // Si después no había nada, el mando se queda donde se dejó
     std::vector<AutomationPoint> last { { 0, 0.2f } };
-    writeAutomation (last, false, 400, 500, { { 400, 0.8f }, { 500, 0.6f } }, 0.001f);
-    CHECK_NEAR (automationValueAt (last, false, 300), 0.2, 1e-6);
-    CHECK_NEAR (automationValueAt (last, false, 9000), 0.6, 1e-6);
+    writeAutomation (last, linear, 400, 500, { { 400, 0.8f }, { 500, 0.6f } }, 0.001f);
+    CHECK_NEAR (automationValueAt (last, linear, 300), 0.2, 1e-6);
+    CHECK_NEAR (automationValueAt (last, linear, 9000), 0.6, 1e-6);
 
     // En una curva a saltos, lo de antes también se conserva
     std::vector<AutomationPoint> mute { { 800, 1.0f } };
-    writeAutomation (mute, true, 100, 200, { { 100, 0.0f }, { 200, 0.0f } }, 0.0f);
-    CHECK_NEAR (automationValueAt (mute, true, 50), 1.0, 1e-7);
-    CHECK_NEAR (automationValueAt (mute, true, 150), 0.0, 1e-7);
-    CHECK_NEAR (automationValueAt (mute, true, 800), 1.0, 1e-7);
+    writeAutomation (mute, stepped, 100, 200, { { 100, 0.0f }, { 200, 0.0f } }, 0.0f);
+    CHECK_NEAR (automationValueAt (mute, stepped, 50), 1.0, 1e-7);
+    CHECK_NEAR (automationValueAt (mute, stepped, 150), 0.0, 1e-7);
+    CHECK_NEAR (automationValueAt (mute, stepped, 800), 1.0, 1e-7);
 
     // La primera vez no inventa nada antes
     std::vector<AutomationPoint> fresh;
-    writeAutomation (fresh, false, 300, 300, { { 300, 0.7f } }, 0.001f);
+    writeAutomation (fresh, linear, 300, 300, { { 300, 0.7f } }, 0.001f);
     CHECK (fresh.size() == 1 && fresh[0].position == 300);
 }
 
@@ -189,25 +210,25 @@ TEST_CASE ("Automatizacion: quitar e insertar tiempo la mueve con las tomas")
 {
     const std::vector<AutomationPoint> ramp { { 0, 0.0f }, { 1000, 1.0f } };
     auto cut = ramp;
-    removeAutomationTime (cut, false, 200, 600);
-    CHECK_NEAR (automationValueAt (cut, false, 100), 0.1, 1e-3);
-    CHECK_NEAR (automationValueAt (cut, false, 200), 0.6, 1e-6);
-    CHECK_NEAR (automationValueAt (cut, false, 400), 0.8, 1e-6);
+    removeAutomationTime (cut, linear, 200, 600);
+    CHECK_NEAR (automationValueAt (cut, linear, 100), 0.1, 1e-3);
+    CHECK_NEAR (automationValueAt (cut, linear, 200), 0.6, 1e-6);
+    CHECK_NEAR (automationValueAt (cut, linear, 400), 0.8, 1e-6);
     CHECK (cut.back().position == 600);
 
     auto wide = ramp;
-    insertAutomationTime (wide, false, 500, 300);
-    CHECK_NEAR (automationValueAt (wide, false, 250), 0.25, 1e-6);
-    CHECK_NEAR (automationValueAt (wide, false, 650), 0.5, 1e-6);
-    CHECK_NEAR (automationValueAt (wide, false, 1050), 0.75, 1e-6);
+    insertAutomationTime (wide, linear, 500, 300);
+    CHECK_NEAR (automationValueAt (wide, linear, 250), 0.25, 1e-6);
+    CHECK_NEAR (automationValueAt (wide, linear, 650), 0.5, 1e-6);
+    CHECK_NEAR (automationValueAt (wide, linear, 1050), 0.75, 1e-6);
 
     // Quitar hasta más allá del final deja el último valor
     auto all = ramp;
-    removeAutomationTime (all, false, 0, 5000);
+    removeAutomationTime (all, linear, 0, 5000);
     CHECK (all.size() == 1 && all[0].position == 0 && std::abs (all[0].value - 1.0f) < 1e-6f);
     // Quitar después de todos los puntos no cambia nada
     auto after = ramp;
-    removeAutomationTime (after, false, 2000, 3000);
+    removeAutomationTime (after, linear, 2000, 3000);
     CHECK (after == ramp);
 }
 

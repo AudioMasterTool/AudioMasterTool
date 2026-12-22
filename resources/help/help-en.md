@@ -96,7 +96,7 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - **Backups**: every time you save, the previous version stays in the project's *Copias de seguridad* folder (the last 10). If the project file gets damaged, the most recent backup opens by itself.
 ## Tracks
 - Each track records an **audio input** (microphone, guitar…; mono or a stereo pair), the **virtual instrument** (as audio), the **drum machine** or **MIDI** (notes you edit in the piano roll).
-- Buttons on each track: **red dot** = arm for recording; **headphones** = monitor what comes in (with the effects); **M** = mute; **S** = solo; **FX** = open its pedalboard.
+- Buttons on each track: **red dot** = arm for recording; **headphones** = monitor what comes in (with the effects); **M** = mute; **S** = solo; **FX** = open its pedalboard; **A** = show its automation; **BUS** = where it goes and what it sends to the buses.
 - Volume and pan with their knobs. The **pan law** is chosen in **Latency** (the project menu): *constant power with 0 dB at the centre* (used by new projects: a mono source sounds equally loud in any position), *constant power with -3 dB at the centre* or *balance* (used by projects from earlier versions, which keep sounding the same).
 ## Recording
 - Arm the tracks you want to record and press the round button (or the **R** key). It records over what is already there: the new take covers the previous one only where you recorded.
@@ -138,6 +138,28 @@ On the right of the editing bar you choose what the record button does. Both mod
 ## Listening in mono, dimming and checking phase
 - **MONO** sums both sides on the speakers and **DIM** lowers them by 20 dB. They only change what you hear: not the mix, the meters or the export.
 - The dot on the transport display is the **correlation**: on the right, all is well; towards the centre, very wide; on the left (red), some parts cancel out when heard in mono. Try inverting or aligning the track with **Channel utility**.
+## Buses and sends: groups and one reverb for all
+A **bus** is a track without takes: it sums what other tracks send to it and applies its pedalboard, volume and pan. **Track → Bus** creates one.
+- **A shared reverb**: create a bus, put a **Reverb** on it with *Mix* at 100 % and, on each track, press **BUS → Add send** and set how much it sends. They all sound in the same room and you use a single reverb.
+- **A group**: in **BUS → Goes to** choose the bus on the drum tracks (or the vocals). The bus volume moves them all at once, and a compressor on it glues them.
+- **PRE**: the send leaves before the track's volume. If you turn the track down, what it sends does not change.
+- **Solo** on a bus lets you hear what reaches it; on a track, the track with its share of the reverb. Muting a track also silences its sends.
+- A bus can go to another bus, but not in a circle. If a pedal delays the sound, the other paths wait the same amount and everything arrives together.
+## Automation: controls that move by themselves
+Use it to raise the vocal in the chorus, close a filter little by little or finish with a fade-out. You can automate volume, pan, mute, sends, pedal controls (also those of a VST3 plugin) and, on the master, the master volume and its pedals.
+- **Write it by moving the controls**: turn on **Write** (**W** key), play and move the control. Whatever you do is recorded. While stopped, each move places a point at the cursor. Turn **Write** off when you finish.
+- **Draw it**: the track's **A** button (or right-click the control) and choose the curve. Click: new point; drag: move it (with **Shift**, no grid); double-click: remove it; right-click: type its value, turn the curve off or delete it.
+- **Final fade-out**: **More... → Master automation**. Put a point where it starts to go down and another at the very bottom where it ends.
+- With a curve on and **Write** off, the control follows it and cannot be moved by hand. To move it, turn the curve off.
+- When you remove or insert time across the whole song, the curves move with it.
+## Freezing a track
+If the processor cannot keep up, track gear → **Freeze**: it renders how the track sounds with its instrument and pedals, and from then on plays that audio.
+- Volume, pan, mute, solo and sends keep working. Takes and pedals cannot be changed until you **Unfreeze**, which brings everything back as it was.
+- The frozen audio is saved in the project's *Audio* folder. If it is missing when you open the project, the track opens unfrozen.
+## Tempo and time signature changes
+- Right-click the ruler → **Change the tempo or time signature from bar N**. The change applies until the next one, and it is shown in amber on the ruler. The tempo at the top is the initial one.
+- The metronome, the grid, the piano roll and the drum machine follow the changes. There are no tempo ramps: it jumps at the start of the bar.
+- **MIDI notes follow the tempo** (ruler menu): when you change it, the notes, markers, loop and curves stay in their bar. It is on in new projects. **Audio is not stretched**: decide the tempo before recording.
 ## Copy, cut and paste
 - **Select a range**: drag over an empty area of a track (or with **Alt** over a take). Dragging up or down takes several tracks at once. **Ctrl+A** selects everything; **Ctrl+Shift+A**, the whole track; **Esc** clears the selection.
 - **Copy** (Ctrl+C), **Cut** (Ctrl+X), **Paste** (Ctrl+V), **Duplicate** (Ctrl+D) and **Delete** (Del) are in the **Edit** bar, on the right-click menu and on the keyboard. With no range selected, they act on the selected take.
@@ -170,7 +192,7 @@ Double-click a MIDI take (or right-click → *Edit notes*). On the left, the key
 
 ## Undo
 - **Ctrl+Z** undoes and **Ctrl+Y** (or Ctrl+Shift+Z) redoes, also with the arrow buttons. Hover over them to see what will be undone.
-- You can undo what changes tracks and takes: recording, importing, moving, deleting, splitting, trimming, fades, take volume, choosing a take, adding, removing or moving tracks. Knobs (volume, pan, pedals) cannot be undone.
+- You can undo what changes tracks and takes: recording, importing, moving, deleting, splitting, trimming, fades, take volume, choosing a take, adding, removing or moving tracks. Also the controls: volume, pan, mute, solo, sends, pedals (adding, removing, moving, switching and their settings), automation and tempo. What you touch in a VST3 plugin's own window is not undone.
 - Up to 100 steps; when you close or open another project the history starts again.
 ## Master and final volume
 - **Master** opens the pedalboard for the whole mix. Choose a *Master* preset (gentle, punchy, podcast or limiter only): they all end with a **limiter**, which raises the volume without going over -1 dB.
@@ -178,10 +200,10 @@ Double-click a MIDI take (or right-click → *Edit notes*). On the left, the key
 ## Export
 - Mixes everything down to 24-bit **WAV**, **FLAC** or 320 kbps **MP3** in *Documents\AudioMasterTool\Exportaciones*.
 - **Bit depth and sample rate**: the WAV can be **16-bit** (CD; with dither, so rounding does not dirty the sound), **24-bit** or **32-bit float** (to keep working in another program without losing anything). The **sample rate** can be the project's or 44.1, 48 or 96 kHz (converted with a studio-quality filter, without aliasing).
-- **Separate tracks (stems)**: every track that plays (not muted ones) to its own 32-bit WAV, in a new folder in *Exportaciones*. They all start at 0 and have the same length, so they line up in any other program. *Without the master* they keep their pedals, volume and pan; *with the master*, they also go through the master pedalboard and volume. Solos are ignored.
+- **Separate tracks (stems)**: every track that plays (not muted ones) to its own 32-bit WAV, in a new folder in *Exportaciones*. They all start at 0 and have the same length, so they line up in any other program. *Without the master* they keep their pedals, volume and pan; *with the master*, they also go through the master pedalboard and volume. Whatever goes out through a bus is in the bus file, together with the rest of the group: that way the files add up to the mix. Solos are ignored.
 - In the export menu, **File volume**: *As it is*, or adjusted to **-14 LUFS** (Spotify, YouTube), **-16 LUFS** (Apple Music, podcasts) or **-23 LUFS** (TV and radio). The program measures the mix, adjusts the volume and limits the peaks to -1 dB; when it finishes it tells you the loudness it reached.
 ## Keys
-- **Space**: play or stop. **R**: record or stop. **Home**: go to the start. **Del**: delete the selected take. **S**: split. **L**: loop. **Ctrl+Z / Ctrl+Y**: undo and redo. **M**: marker at the cursor. **Alt+← / Alt+→**: previous and next marker.
+- **Space**: play or stop. **R**: record or stop. **Home**: go to the start. **Del**: delete the selected take. **S**: split. **L**: loop. **Ctrl+Z / Ctrl+Y**: undo and redo. **M**: marker at the cursor. **Alt+← / Alt+→**: previous and next marker. **W**: write automation.
 
 # Pedalboard and effects
 Each studio track has its pedalboard: a row of pedals the sound goes through, from left to right.
@@ -189,7 +211,7 @@ Each studio track has its pedalboard: a row of pedals the sound goes through, fr
 - **Pedal**: adds an effect at the end. **Presets**: loads a complete pedalboard (guitar, bass, vocals, keyboards) or saves yours in *My presets*. **Easy voice**: the vocal assistant (see the topic *Vocals: tuning and effects*).
 - The **footswitch** at the bottom of each pedal turns it on or off (the red light shows it is on). You can do it while the song plays: it switches with a short fade and, if the pedal delays the sound (limiter, auto-tune, some plugins), when off it keeps the same delay so nothing slips out of place.
 - The arrows move the pedal left or right; the X removes it.
-- **Double-click** a knob to return it to its initial value. Drag while holding **Ctrl** to move it very slowly. Drop-down lists (key, scale…) are chosen from the list. **Right-click**: type the exact value (for example “-3.5” or “2.5k”).
+- **Double-click** a knob to return it to its initial value. Drag while holding **Ctrl** to move it very slowly. Drop-down lists (key, scale…) are chosen from the list. **Right-click**: type the exact value (for example “-3.5” or “2.5k”). It can also show the control's automation. A control whose name is in amber is being moved by a curve.
 - You can also add VST3 effect plugins from the library; **Interface** opens their window.
 ## The built-in effects
 - **Noise gate**: silences what is below the threshold (background noise between phrases).
@@ -599,7 +621,7 @@ Each tool's keys work when its page is open and you are not typing in a text box
 ## Throughout the program
 - **Alt** (hold) + mouse: help for what is underneath. **F1**: sticky help.
 ## Studio
-- **Space** play or stop · **R** record · **Home** to the start · **Del** delete the take · **S** split · **L** loop · **Ctrl+Z / Ctrl+Y** undo and redo · **M** marker · **Alt+← / Alt+→** previous and next marker.
+- **Space** play or stop · **R** record · **Home** to the start · **Del** delete the take · **S** split · **L** loop · **Ctrl+Z / Ctrl+Y** undo and redo · **M** marker · **Alt+← / Alt+→** previous and next marker · **W** write automation.
 ## Metronome
 - **Space** start or stop · **↑↓** ±1 BPM · **Page Up / Page Down** ±5 BPM · **T** tap tempo.
 ## Practice

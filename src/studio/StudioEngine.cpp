@@ -94,6 +94,7 @@ namespace amt::studio
         mixBuffer.clear();
         for (auto& p : masterPeaks)
             p.store (0.0f);
+        publishTempoMap();
     }
 
     StudioEngine::~StudioEngine()
@@ -1534,10 +1535,10 @@ namespace amt::studio
             studio::removeTime (t.clips, from, to, edgeFadeSamples());
             studio::removeTime (t.frozenClips, from, to, edgeFadeSamples());
             for (auto& lane : t.automation)
-                removeAutomationTime (lane.points, lane.stepped, from, to);
+                removeAutomationTime (lane.points, lane.shape, from, to);
         }
         for (auto& lane : masterAutomation)
-            removeAutomationTime (lane.points, lane.stepped, from, to);
+            removeAutomationTime (lane.points, lane.shape, from, to);
         // Compases enteros: los cambios de tempo de después se van con ellos
         if (const auto cut = tempoMap.withoutTime (from, to, clipsSampleRate > 0.0 ? clipsSampleRate : 48000.0))
         {
@@ -1565,10 +1566,10 @@ namespace amt::studio
             studio::insertTime (t.clips, at, length, edgeFadeSamples());
             studio::insertTime (t.frozenClips, at, length, edgeFadeSamples());
             for (auto& lane : t.automation)
-                insertAutomationTime (lane.points, lane.stepped, at, length);
+                insertAutomationTime (lane.points, lane.shape, at, length);
         }
         for (auto& lane : masterAutomation)
-            insertAutomationTime (lane.points, lane.stepped, at, length);
+            insertAutomationTime (lane.points, lane.shape, at, length);
         if (const auto wider = tempoMap.withTimeInserted (at, length, clipsSampleRate > 0.0 ? clipsSampleRate : 48000.0))
         {
             tempoMap = *wider;
@@ -2484,6 +2485,7 @@ namespace amt::studio
         markers.clear();
         masterAutomation.clear();
         gestures.clear();
+        automationWrite = false;
         lastMixerKey.clear();
         tempoMap = TempoMap();
         publishTempoMap();
@@ -2511,6 +2513,7 @@ namespace amt::studio
         projectFolder = folder;
         clipsSampleRate = sampleRate.load();
         midiFollowsTempo = true;
+        masterVolume.store (1.0f);      // no el del proyecto que hubiera abierto
         recordFloat.store (true);
         panLaw.store (static_cast<int> (PanLaw::constantPowerCentre));
 
@@ -2555,7 +2558,7 @@ namespace amt::studio
                 if (! lane.enabled)          ax->setAttribute ("enabled", false);
                 ax->setAttribute ("min", static_cast<double> (lane.min));
                 ax->setAttribute ("max", static_cast<double> (lane.max));
-                if (lane.stepped)            ax->setAttribute ("stepped", true);
+                ax->setAttribute ("shape", automationShapeKey (lane.shape));
                 juce::StringArray points;
                 for (const auto& p : lane.points)
                     points.add (juce::String (static_cast<double> (p.position) / sr, 6) + ":" + juce::String (p.value, 6));
@@ -2861,7 +2864,7 @@ namespace amt::studio
                 lane.enabled = ax->getBoolAttribute ("enabled", true);
                 lane.min = static_cast<float> (ax->getDoubleAttribute ("min", 0.0));
                 lane.max = std::max (lane.min, static_cast<float> (ax->getDoubleAttribute ("max", 1.0)));
-                lane.stepped = ax->getBoolAttribute ("stepped", false);
+                lane.shape = automationShapeFromKey (ax->getStringAttribute ("shape").toStdString());
                 for (const auto& text : juce::StringArray::fromTokens (ax->getStringAttribute ("points"), " ", {}))
                     if (text.containsChar (':'))
                         lane.points.push_back ({ static_cast<std::int64_t> (std::llround (text.upToFirstOccurrenceOf (":", false, false).getDoubleValue() * sr)),

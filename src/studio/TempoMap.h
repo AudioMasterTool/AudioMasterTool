@@ -87,6 +87,34 @@ namespace amt::studio
         /** Posición más cercana de una rejilla de 'grid' pulsos (0 = compases enteros) que empieza en cada compás. */
         double snapBeat (double beat, double grid) const noexcept;
 
+        /** Principio de la casilla de la rejilla en la que cae (misma rejilla que snapBeat). */
+        double floorBeat (double beat, double grid) const noexcept;
+        /** Lo que dura la casilla de la rejilla en esa posición (segundos). */
+        double gridSecondsAt (double seconds, double grid) const noexcept;
+
+        enum class Line { bar, beat, division };
+        /**
+            Líneas de la rejilla entre dos momentos: fn (segundos, clase, número de compás). 'grid' en pulsos;
+            0 = solo compases. No llama antes del principio de la canción.
+        */
+        template <typename Fn>
+        void forEachLine (double fromSeconds, double toSeconds, double grid, Fn&& fn) const
+        {
+            for (auto bar = std::max<std::int64_t> (1, positionAtBeat (beatAtSeconds (fromSeconds)).bar);; ++bar)
+            {
+                const double start = beatOfBar (bar), end = beatOfBar (bar + 1);
+                const double startSeconds = secondsAtBeat (start);
+                if (startSeconds > toSeconds)
+                    return;
+                fn (startSeconds, Line::bar, bar);
+                if (grid <= 0.0)
+                    continue;
+                const double perBeat = 60.0 / bpmAtSeconds (startSeconds);
+                for (int i = 1; start + i * grid < end - 1.0e-6; ++i)
+                    fn (startSeconds + i * grid * perBeat, std::abs (std::remainder (i * grid, 1.0)) < 1.0e-6 ? Line::beat : Line::division, bar);
+            }
+        }
+
         /** Tempo en una posición y, si cambia dentro de las 'count' muestras siguientes, dónde. */
         struct Span
         {

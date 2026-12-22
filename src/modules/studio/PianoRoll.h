@@ -53,8 +53,12 @@ namespace amt::modules
         bool copySelected();
         bool pasteAt (double projectSeconds);
         bool duplicateSelected();
-        /** Rejilla en segundos (0 = libre). */
-        double gridSeconds() const;
+        /** Pulsos de la rejilla: 0 = compases enteros, -1 = libre. */
+        double gridBeats() const;
+        /** Lo que dura la casilla de la rejilla en un momento de la canción (una semicorchea si es libre). */
+        double stepSeconds (double at) const;
+        /** Principio de la casilla en la que cae. */
+        double floorProject (double t) const;
         void setGridIndex (int index);
         /** Ajusta la vista a la toma entera (tecla 0). */
         void fitToClip();

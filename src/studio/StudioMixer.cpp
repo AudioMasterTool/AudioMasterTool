@@ -17,6 +17,29 @@ namespace amt::studio
         /** Cambios seguidos del mismo mando con menos de esto entre medias son un solo paso de deshacer. */
         constexpr juce::uint32 sameGestureMs = 1000;
 
+        /** Mandos de un pedal (o solo 'onlyParam'). */
+        void appendPedalInfo (std::vector<StudioEngine::AutomationInfo>& list, const fx::ChainSlot& slot, int position, const std::string* onlyParam)
+        {
+            const auto prefix = juce::String (position + 1) + ". " + slot.getName() + juce::String::fromUTF8 (" · ");
+            for (const auto& p : slot.getAutomatableParams())
+            {
+                if (onlyParam != nullptr && p.id != *onlyParam)
+                    continue;
+                StudioEngine::AutomationInfo info;
+                info.id = { AutomationTarget::pedal, slot.getUid(), p.id };
+                info.name = prefix + (slot.isPlugin() ? p.name : juce::String::fromUTF8 (amt::i18n::trc ("efecto", p.name.toRawUTF8())));
+                info.min = p.min;
+                info.max = p.max;
+                info.unit = p.unit;
+                for (const auto& c : p.choices)
+                    info.choices.add (u (c.toRawUTF8()));
+                info.shape = p.stepped ? AutomationShape::stepped
+                           : (p.unit == "Hz" || p.unit == "ms") && p.min > 0.0f ? AutomationShape::logarithmic
+                                                                                : AutomationShape::linear;
+                list.push_back (std::move (info));
+            }
+        }
+
         /** Punto que se guarda si el mando llevaba quieto más de esto (para que la curva no se incline sola). */
         constexpr double holdSeconds = 0.03;
     }
@@ -98,10 +121,10 @@ namespace amt::studio
             const auto end = pos + n;
             switch (lane.target)
             {
-                case AutomationTarget::volume: t.controls->volume.store (automationValueAt (lane.points, lane.stepped, end)); break;
-                case AutomationTarget::pan:    t.controls->pan.store (automationValueAt (lane.points, lane.stepped, end)); break;
-                case AutomationTarget::mute:   t.controls->mute.store (automationValueAt (lane.points, lane.stepped, end) >= 0.5f); break;
-                case AutomationTarget::send:   lane.level->store (automationValueAt (lane.points, lane.stepped, end)); break;
+                case AutomationTarget::volume: t.controls->volume.store (automationValueAt (lane.points, lane.shape, end)); break;
+                case AutomationTarget::pan:    t.controls->pan.store (automationValueAt (lane.points, lane.shape, end)); break;
+                case AutomationTarget::mute:   t.controls->mute.store (automationValueAt (lane.points, lane.shape, end) >= 0.5f); break;
+                case AutomationTarget::send:   lane.level->store (automationValueAt (lane.points, lane.shape, end)); break;
                 case AutomationTarget::pedal:  pedals = true; break;
             }
         }
@@ -110,7 +133,7 @@ namespace amt::studio
             {
                 for (const auto& lane : t.lanes)
                     if (lane.target == AutomationTarget::pedal && lane.item == slot.getUid() && ! lane.touched->load())
-                        slot.setAutomatable (lane.param, automationValueAt (lane.points, lane.stepped, pos + remaining));
+                        slot.setAutomatable (lane.param, automationValueAt (lane.points, lane.shape, pos + remaining));
             });
     }
 
@@ -121,12 +144,12 @@ namespace amt::studio
             const auto out = pos - masterChain->latencySamples();      // lo que sale ahora de los pedales del máster
             for (const auto& lane : arr->masterLanes)
                 if (lane.target == AutomationTarget::volume && ! lane.touched->load())
-                    masterVolume.store (automationValueAt (lane.points, lane.stepped, isPlaying ? out + n : pos));
+                    masterVolume.store (automationValueAt (lane.points, lane.shape, isPlaying ? out + n : pos));
             masterChain->forEachSlot ([&] (fx::ChainSlot& slot, int remaining)
             {
                 for (const auto& lane : arr->masterLanes)
                     if (lane.target == AutomationTarget::pedal && lane.item == slot.getUid() && ! lane.touched->load())
-                        slot.setAutomatable (lane.param, automationValueAt (lane.points, lane.stepped, isPlaying ? out + remaining : pos));
+                        slot.setAutomatable (lane.param, automationValueAt (lane.points, lane.shape, isPlaying ? out + remaining : pos));
             });
         }
         masterChain->process (left, right, n);
@@ -318,7 +341,7 @@ namespace amt::studio
         {
             if (! lane.active())
                 continue;
-            RtLane rt { lane.id.target, lane.id.item, 0, lane.stepped, lane.points, lane.touched, nullptr };
+            RtLane rt { lane.id.target, lane.id.item, 0, lane.shape, lane.points, lane.touched, nullptr };
             if (lane.id.target == AutomationTarget::pedal)
             {
                 const auto* slot = chain.findSlot (lane.id.item);
@@ -376,37 +399,72 @@ namespace amt::studio
         return lane != nullptr && lane->active();
     }
 
-    std::vector<StudioEngine::AutomationInfo> StudioEngine::getAutomatable (int trackIndex) const
+    std::vector<StudioEngine::AutomationInfo> StudioEngine::getMixerControls (int trackIndex) const
     {
         std::vector<AutomationInfo> list;
-        const auto* chain = chainOf (trackIndex);
-        if (chain == nullptr)
+        if (chainOf (trackIndex) == nullptr)
             return list;
-        list.push_back ({ { AutomationTarget::volume, 0, {} }, u ("Volumen"), 0.0f, 1.5f, false });
+        const auto linear = AutomationShape::linear;
+        list.push_back ({ { AutomationTarget::volume, 0, {} }, u ("Volumen"), 0.0f, 1.5f, linear, "gain", {} });
         if (trackIndex != masterIndex)
         {
             const auto& t = tracks[static_cast<size_t> (trackIndex)];
-            list.push_back ({ { AutomationTarget::pan, 0, {} }, u ("Panorama"), -1.0f, 1.0f, false });
-            list.push_back ({ { AutomationTarget::mute, 0, {} }, u ("Silencio"), 0.0f, 1.0f, true });
+            list.push_back ({ { AutomationTarget::pan, 0, {} }, u ("Panorama"), -1.0f, 1.0f, linear, "pan", {} });
+            list.push_back ({ { AutomationTarget::mute, 0, {} }, u ("Silencio"), 0.0f, 1.0f, AutomationShape::stepped, {}, { u ("Suena"), u ("En silencio") } });
             for (const auto& send : t.sends)
                 if (const int bus = trackIndexForId (send.busId); bus >= 0)
-                    list.push_back ({ { AutomationTarget::send, send.busId, {} }, u ("Envío a ") + tracks[static_cast<size_t> (bus)].name, 0.0f, 1.5f, false });
-        }
-        for (int i = 0; i < chain->size(); ++i)
-        {
-            const auto* slot = chain->getSlot (i);
-            const auto prefix = juce::String (i + 1) + ". " + slot->getName() + juce::String::fromUTF8 (" · ");
-            for (const auto& p : slot->getAutomatableParams())
-                list.push_back ({ { AutomationTarget::pedal, slot->getUid(), p.id },
-                                  prefix + (slot->isPlugin() ? p.name : juce::String::fromUTF8 (amt::i18n::trc ("efecto", p.name.toRawUTF8()))),
-                                  p.min, p.max, p.stepped });
+                    list.push_back ({ { AutomationTarget::send, send.busId, {} }, u ("Envío a ") + tracks[static_cast<size_t> (bus)].name, 0.0f, 1.5f, linear, "gain", {} });
         }
         return list;
     }
 
+    std::vector<StudioEngine::AutomationInfo> StudioEngine::getAutomatable (int trackIndex) const
+    {
+        auto list = getMixerControls (trackIndex);
+        if (const auto* chain = chainOf (trackIndex))
+            for (int i = 0; i < chain->size(); ++i)
+                appendPedalInfo (list, *chain->getSlot (i), i, nullptr);
+        return list;
+    }
+
+    juce::String StudioEngine::formatAutomation (const AutomationInfo& info, float value)
+    {
+        if (! info.choices.isEmpty())
+            return info.choices[juce::jlimit (0, info.choices.size() - 1, juce::roundToInt (value))];
+        auto text = [&info, value]() -> juce::String
+        {
+            const double v = value;
+            if (info.unit == "gain")
+                return v < 0.0005 ? juce::String ("-inf dB") : juce::String (juce::Decibels::gainToDecibels (v), 1) + " dB";
+            if (info.unit == "pan")
+                return std::abs (v) < 0.01 ? u ("Centro") : (v < 0.0 ? u ("Izq. ") : u ("Der. ")) + juce::String (juce::roundToInt (std::abs (v) * 100.0)) + " %";
+            if (info.unit == "%")
+                return juce::String (juce::roundToInt (v * 100.0)) + " %";
+            if (info.unit == "Hz" && v >= 1000.0)
+                return juce::String (v / 1000.0, 2) + " kHz";
+            const float range = info.max - info.min;
+            return juce::String (v, range <= 2.0f ? 2 : range <= 60.0f ? 1 : 0) + (info.unit.isNotEmpty() ? " " + info.unit : juce::String());
+        }();
+        return text.replaceCharacter ('.', info.unit == "pan" ? '.' : ',');
+    }
+
     std::optional<StudioEngine::AutomationInfo> StudioEngine::describeAutomation (int trackIndex, const AutomationId& id) const
     {
-        for (auto& info : getAutomatable (trackIndex))
+        if (id.target == AutomationTarget::pedal)
+        {
+            // Solo ese pedal: un plugin puede tener miles de mandos y esto se llama al arrastrar
+            if (const auto* chain = chainOf (trackIndex))
+                for (int i = 0; i < chain->size(); ++i)
+                    if (const auto* slot = chain->getSlot (i); slot->getUid() == id.item)
+                    {
+                        std::vector<AutomationInfo> found;
+                        appendPedalInfo (found, *slot, i, &id.param);
+                        if (! found.empty())
+                            return std::move (found.front());
+                    }
+            return std::nullopt;
+        }
+        for (auto& info : getMixerControls (trackIndex))
             if (info.id == id)
                 return std::move (info);
         return std::nullopt;
@@ -440,7 +498,7 @@ namespace amt::studio
                 lane.id = id;
                 lane.min = info->min;
                 lane.max = info->max;
-                lane.stepped = info->stepped;
+                lane.shape = info->shape;
             }
             lane.points = std::move (points);
             cleanAutomation (lane);
@@ -555,7 +613,7 @@ namespace amt::studio
         return std::max<std::int64_t> (0, playing.load() ? now - outputLatency.load() : now);
     }
 
-    void StudioEngine::moveControl (int trackIndex, const AutomationId& id, float value)
+    void StudioEngine::moveControl (int trackIndex, const AutomationId& id, float value, const juce::String& undoKey)
     {
         const auto info = describeAutomation (trackIndex, id);
         if (! info || ! std::isfinite (value) || exporting.load())
@@ -570,7 +628,7 @@ namespace amt::studio
         const int trackId = trackIndex == masterIndex ? 0 : tracks[static_cast<size_t> (trackIndex)].id;
         if (! writing)
         {
-            beginMixerChange (juce::String (automationKey (id.target)) + ":" + juce::String (trackId) + ":" + juce::String (id.item) + ":" + juce::String (id.param),
+            beginMixerChange (undoKey.isNotEmpty() ? undoKey + juce::String (trackId) : juce::String (automationKey (id.target)) + ":" + juce::String (trackId) + ":" + juce::String (id.item) + ":" + juce::String (id.param),
                               u ("Mover ") + info->name);
             setControlValue (trackIndex, id, value);
             dirty = true;
@@ -585,7 +643,7 @@ namespace amt::studio
         }
         else
         {
-            Gesture once { trackId, id, false, 0, {} };     // un clic, la rueda del ratón, un valor escrito
+            Gesture once { trackId, id, getControlValue (trackIndex, id), false, 0, {} };     // un clic, la rueda del ratón, un valor escrito
             writeGesturePoint (once, value);
             setControlValue (trackIndex, id, value);
             commitGesture (once);
@@ -601,7 +659,7 @@ namespace amt::studio
             return;
         const int trackId = trackIndex == masterIndex ? 0 : tracks[static_cast<size_t> (trackIndex)].id;
         if (std::none_of (gestures.begin(), gestures.end(), [&] (const Gesture& g) { return g.trackId == trackId && g.id == id; }))
-            gestures.push_back ({ trackId, id, false, 0, {} });
+            gestures.push_back ({ trackId, id, getControlValue (trackIndex, id), false, 0, {} });
     }
 
     void StudioEngine::endControlGesture (int trackIndex, const AutomationId& id)
@@ -632,7 +690,7 @@ namespace amt::studio
             const auto trackId = g.trackId;
             const auto id = g.id;
             commitGesture (g);
-            g = Gesture { trackId, id, false, 0, {} };
+            g = Gesture { trackId, id, getControlValue (index, id), false, 0, {} };
             lane = findAutomation (index, g.id);
         }
         if (! g.moved)
@@ -670,6 +728,7 @@ namespace amt::studio
             return;
         }
         pushUndo (u ("Escribir automatización: ") + info->name);
+        setInSnapshot (undoStack.back(), index, g.id, g.before);
         auto it = std::find_if (lanes->begin(), lanes->end(), [&g] (const AutomationLane& l) { return l.id == g.id; });
         if (it == lanes->end())
         {
@@ -677,7 +736,7 @@ namespace amt::studio
             lane.id = g.id;
             lane.min = info->min;
             lane.max = info->max;
-            lane.stepped = info->stepped;
+            lane.shape = info->shape;
             lanes->push_back (std::move (lane));
             it = std::prev (lanes->end());
         }
@@ -686,7 +745,10 @@ namespace amt::studio
         if (to == g.from)
             setAutomationPoint (it->points, to, g.recorded.back().value);        // parado o un clic: un punto y ya está
         else
-            writeAutomation (it->points, it->stepped, g.from, to, std::move (g.recorded), it->stepped ? 0.0f : (it->max - it->min) * 0.002f);
+            {
+            const float range = it->shape == AutomationShape::logarithmic ? std::log (it->max / it->min) : it->max - it->min;
+            writeAutomation (it->points, it->shape, g.from, to, std::move (g.recorded), it->shape == AutomationShape::stepped ? 0.0f : range * 0.002f);
+        }
         cleanAutomation (*it);
         rebuildArrangement();
         release();
@@ -706,7 +768,7 @@ namespace amt::studio
             {
                 lane.min = info->min;
                 lane.max = info->max;
-                lane.stepped = info->stepped;
+                lane.shape = info->shape;
                 cleanAutomation (lane);
                 return lane.points.empty();
             }
@@ -1014,6 +1076,42 @@ namespace amt::studio
         s.loopStart = loopStart.load();
         s.loopEnd = loopEnd.load();
         return s;
+    }
+
+    void StudioEngine::setInSnapshot (Snapshot& s, int trackIndex, const AutomationId& id, float value) const
+    {
+        const bool master = trackIndex == masterIndex;
+        if (! master && ! juce::isPositiveAndBelow (trackIndex, static_cast<int> (s.mix.size())))
+            return;
+        if (id.target == AutomationTarget::pedal)
+        {
+            auto& chain = master ? s.masterChain : s.mix[static_cast<size_t> (trackIndex)].chain;
+            for (auto& item : chain.items)
+                if (const int param = item.slot->automatableIndex (id.param); item.slot->getUid() == id.item && param >= 0 && param < static_cast<int> (item.values.size()))
+                    item.values[static_cast<size_t> (param)] = value;
+            return;
+        }
+        if (master)
+        {
+            s.masterVolume = value;
+            return;
+        }
+        auto& mix = s.mix[static_cast<size_t> (trackIndex)];
+        switch (id.target)
+        {
+            case AutomationTarget::volume: mix.volume = value; break;
+            case AutomationTarget::pan:    mix.pan = value; break;
+            case AutomationTarget::mute:   mix.mute = value >= 0.5f; break;
+            case AutomationTarget::send:
+            {
+                const auto& sends = s.tracks[static_cast<size_t> (trackIndex)].sends;
+                for (size_t i = 0; i < sends.size() && i < mix.sends.size(); ++i)
+                    if (sends[i].busId == id.item)
+                        mix.sends[i].level = value;
+                break;
+            }
+            case AutomationTarget::pedal: break;
+        }
     }
 
     void StudioEngine::pushUndo (const juce::String& description)

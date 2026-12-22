@@ -27,7 +27,12 @@ namespace amt::fx
     {
         std::vector<AutomatableParam> list;
         for (const auto& p : effect->descriptor().params)
-            list.push_back ({ p.id, juce::String::fromUTF8 (p.name), p.min, p.max, p.toggle || ! p.choices.empty() });
+        {
+            AutomatableParam a { p.id, juce::String::fromUTF8 (p.name), p.min, p.max, p.toggle || ! p.choices.empty(), juce::String::fromUTF8 (p.unit), {} };
+            for (const auto* c : p.choices)
+                a.choices.add (juce::String::fromUTF8 (c));
+            list.push_back (std::move (a));
+        }
         return list;
     }
 
@@ -104,7 +109,7 @@ namespace amt::fx
         std::vector<AutomatableParam> list;
         for (const auto* p : plugin->getParameters())
             if (p->isAutomatable())
-                list.push_back ({ pluginParamId (*p), p->getName (40), 0.0f, 1.0f, p->isBoolean() || p->isDiscrete() });
+                list.push_back ({ pluginParamId (*p), p->getName (40), 0.0f, 1.0f, p->isBoolean() || p->isDiscrete(), {}, {} });
         return list;
     }
 

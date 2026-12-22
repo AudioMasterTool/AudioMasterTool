@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.29.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.30.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -444,6 +444,8 @@ if (AMT_BUILD_APP)
         src/modules/studio/VoiceAssistant.cpp
         src/modules/studio/PitchEditor.cpp
         src/modules/studio/PianoRoll.cpp
+        src/modules/studio/AutomationEditor.cpp
+        src/modules/studio/RoutePanel.cpp
         src/modules/analysis/AnalysisComponent.cpp
         src/modules/mastering/MasteringComponent.cpp
         src/modules/editor/EditorComponent.cpp

@@ -597,6 +597,7 @@ namespace amt::modules
         std::function<void (const juce::ModifierKeys&)> onPress;
 
     private:
+        using juce::TextButton::clicked;
         void clicked (const juce::ModifierKeys& mods) override
         {
             if (onPress)

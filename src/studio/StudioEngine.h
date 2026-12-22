@@ -388,8 +388,12 @@ namespace amt::studio
             AutomationId id;
             juce::String name;          // «Volumen», «Envío a Reverb», «Reverb · Mezcla»
             float min = 0.0f, max = 1.0f;
-            bool stepped = false;
+            AutomationShape shape = AutomationShape::linear;
+            juce::String unit;          // "dB", "Hz"... Volumen y envíos: "gain" (lineal, se enseña en dB)
+            juce::StringArray choices;  // listas: el valor es la posición
         };
+        /** Un valor escrito como lo lee una persona: «-3,5 dB», «2,50 kHz», «Izq. 30 %». */
+        static juce::String formatAutomation (const AutomationInfo& info, float value);
         /** Todo lo que se puede automatizar en una pista (o en el máster), tal como está ahora. */
         std::vector<AutomationInfo> getAutomatable (int trackIndex) const;
         std::optional<AutomationInfo> describeAutomation (int trackIndex, const AutomationId& id) const;
@@ -411,7 +415,7 @@ namespace amt::studio
             El usuario ha movido un mando: lo cambia y, según el caso, guarda un paso de deshacer (uno por
             gesto) o escribe automatización. Con la curva encendida y sin «Escribir» no hace nada: manda la curva.
         */
-        void moveControl (int trackIndex, const AutomationId& id, float value);
+        void moveControl (int trackIndex, const AutomationId& id, float value, const juce::String& undoKey = {});
         /** Principio y final de un arrastre: mientras dura, la curva no mueve ese mando. */
         void beginControlGesture (int trackIndex, const AutomationId& id);
         void endControlGesture (int trackIndex, const AutomationId& id);
@@ -612,7 +616,7 @@ namespace amt::studio
 
         // --- Máster ---------------------------------------------------------------------------
         /** Pedalera de la mezcla (después de todas las pistas y antes del volumen general). */
-        fx::EffectChain& getMasterChain() noexcept { return *masterChain; }
+        fx::EffectChain& getMasterChain() const noexcept { return *masterChain; }
         void loadMasterPreset (const juce::XmlElement& chainXml);
 
         /** Medidas de sonoridad de la salida del estudio (se reinician al empezar a reproducir). */
@@ -693,7 +697,7 @@ namespace amt::studio
             AutomationTarget target;
             int item;                                  // envío: identificador del bus; pedal: su uid
             int param;                                 // pedal: posición del mando
-            bool stepped;
+            AutomationShape shape;
             std::vector<AutomationPoint> points;
             std::shared_ptr<std::atomic<bool>> touched;
             std::atomic<float>* level;                 // envío: su mando
@@ -899,6 +903,8 @@ namespace amt::studio
         };
         Snapshot captureSnapshot (const juce::String& description) const;
         void restoreSnapshot (Snapshot snapshot);
+        /** Corrige un mando en una foto que se hizo después de moverlo. */
+        void setInSnapshot (Snapshot& snapshot, int trackIndex, const AutomationId& id, float value) const;
         juce::String lastMixerKey;
         juce::uint32 lastMixerTime = 0;
 
@@ -909,6 +915,8 @@ namespace amt::studio
         void publishTempoMap();
 
         std::vector<AutomationLane>* automationOf (int trackIndex) noexcept;
+        /** Volumen, panorama, silencio y envíos (sin los pedales). */
+        std::vector<AutomationInfo> getMixerControls (int trackIndex) const;
         fx::EffectChain* chainOf (int trackIndex) const noexcept;
         bool automationWrite = false;
         /** Mando que se está escribiendo. */
@@ -916,6 +924,7 @@ namespace amt::studio
         {
             int trackId = 0;                          // 0 = máster
             AutomationId id;
+            float before = 0.0f;                      // dónde estaba el mando, para deshacer
             bool moved = false;
             std::int64_t from = 0;
             std::vector<AutomationPoint> recorded;

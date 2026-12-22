@@ -224,21 +224,34 @@ namespace amt::modules
 
         void paintTimeLines (juce::Graphics& g, juce::Rectangle<int> area)
         {
-            const double beat = 60.0 / owner.studio.getTempo();
-            const double bar = beat * owner.studio.getBeatsPerBar();
-            const double sub = owner.gridSeconds();
+            const auto& map = owner.studio.getTempoMap();
             const double t0 = secondsAt (static_cast<float> (area.getX())), t1 = secondsAt (static_cast<float> (area.getRight()));
-            auto lines = [&] (double step, juce::Colour c)
+            // Divisiones solo si caben (y pulsos, y compases)
+            const double grid = owner.gridBeats();
+            auto fits = [&] (double beats) { return map.gridSecondsAt (std::max (0.0, t0), beats) * pxPerSecond >= 5.0; };
+            const double step = grid > 0.0 && fits (grid) ? grid : fits (1.0) ? 1.0 : 0.0;
+            auto line = [&] (double t, juce::Colour c)
             {
-                if (step <= 0.0 || step * pxPerSecond < 5.0)
-                    return;
                 g.setColour (c);
-                for (double t = std::floor (t0 / step) * step; t <= t1; t += step)
-                    g.fillRect (xOf (t), static_cast<float> (area.getY()), 1.0f, static_cast<float> (area.getHeight()));
+                g.fillRect (xOf (t), static_cast<float> (area.getY()), 1.0f, static_cast<float> (area.getHeight()));
             };
-            lines (sub, ui::Colours::outline.withAlpha (0.18f));
-            lines (beat, ui::Colours::outline.withAlpha (0.4f));
-            lines (bar, ui::Colours::brassDark.withAlpha (0.8f));
+            // Los tresillos no pasan por los pulsos en todas las casillas: se dibujan aparte
+            if (step > 0.0 && std::abs (step - 1.0) > 1.0e-9 && fits (1.0))
+                map.forEachLine (t0, t1, 1.0, [&] (double t, studio::TempoMap::Line kind, std::int64_t)
+                {
+                    if (kind == studio::TempoMap::Line::beat)
+                        line (t, ui::Colours::outline.withAlpha (0.4f));
+                });
+            map.forEachLine (t0, t1, step, [&] (double t, studio::TempoMap::Line kind, std::int64_t)
+            {
+                if (kind == studio::TempoMap::Line::bar)
+                {
+                    if (map.gridSecondsAt (t, 0.0) * pxPerSecond >= 5.0)
+                        line (t, ui::Colours::brassDark.withAlpha (0.8f));
+                }
+                else
+                    line (t, ui::Colours::outline.withAlpha (kind == studio::TempoMap::Line::beat ? 0.4f : 0.18f));
+            });
         }
 
         void paintRuler (juce::Graphics& g)
@@ -246,21 +259,22 @@ namespace amt::modules
             const juce::Rectangle<int> r (keysWidth(), 0, getWidth() - keysWidth(), rulerHeight);
             g.setColour (ui::Colours::panel);
             g.fillRect (r);
-            const double bar = 60.0 / owner.studio.getTempo() * owner.studio.getBeatsPerBar();
-            const int every = bar * pxPerSecond < 30.0 ? 4 : bar * pxPerSecond < 60.0 ? 2 : 1;
+            const auto& map = owner.studio.getTempoMap();
             g.setFont (ui::makeFont (11.5f));
             const double t0 = secondsAt (static_cast<float> (r.getX())), t1 = secondsAt (static_cast<float> (r.getRight()));
-            for (auto b = static_cast<int> (std::floor (t0 / bar)); b * bar <= t1; ++b)
+            map.forEachLine (t0, t1, 0.0, [&] (double t, studio::TempoMap::Line, std::int64_t bar)
             {
-                if (b < 0 || b % every != 0)
-                    continue;
-                const float x = xOf (b * bar);
+                const double barPx = map.gridSecondsAt (t, 0.0) * pxPerSecond;
+                const int every = barPx < 30.0 ? 4 : barPx < 60.0 ? 2 : 1;
+                if ((bar - 1) % every != 0)
+                    return;
+                const float x = xOf (t);
                 g.setColour (ui::Colours::brass);
                 g.fillRect (x, static_cast<float> (rulerHeight - 8), 1.0f, 8.0f);
                 g.setColour (ui::Colours::textDim);
-                g.drawText (juce::String (b + 1), juce::Rectangle<float> (x + 3.0f, 0.0f, 40.0f, static_cast<float> (rulerHeight)).toNearestInt(),
+                g.drawText (juce::String (bar), juce::Rectangle<float> (x + 3.0f, 0.0f, 40.0f, static_cast<float> (rulerHeight)).toNearestInt(),
                             juce::Justification::centredLeft);
-            }
+            });
             g.setColour (ui::Colours::panelRaised);
             g.fillRect (0, 0, keysWidth(), rulerHeight);
             g.setColour (ui::Colours::panelRaised);
@@ -425,10 +439,9 @@ namespace amt::modules
             // Hueco
             if (owner.pencil.getToggleState())
             {
-                const double grid = owner.gridSeconds();
                 const double t = secondsAt (p.x);
-                const double start = grid > 0.0 && ! e.mods.isAltDown() ? std::floor (t / grid) * grid : t;
-                const double length = grid > 0.0 ? grid : 60.0 / owner.studio.getTempo() / 4.0;
+                const double start = e.mods.isAltDown() ? t : owner.floorProject (t);
+                const double length = owner.stepSeconds (start);
                 if (owner.sourceSeconds (start) < 0.0)
                     return;
                 for (auto& n : owner.notes)
@@ -528,7 +541,7 @@ namespace amt::modules
                         const double end = owner.projectSeconds (a.start + a.length);
                         const double target = owner.snapProject (end + dx, free);
                         const double delta = target - end;
-                        const double minimum = owner.gridSeconds() > 0.0 && ! free ? owner.gridSeconds() : studio::minNoteLength;
+                        const double minimum = owner.gridBeats() >= 0.0 && ! free ? owner.stepSeconds (owner.projectSeconds (a.start)) : studio::minNoteLength;
                         for (auto& n : owner.notes)
                             if (n.selected)
                                 n.note.length = std::max (std::min (minimum, n.note.length), n.note.length + delta);
@@ -578,10 +591,8 @@ namespace amt::modules
                 owner.deleteSelected();
                 return;
             }
-            const double grid = owner.gridSeconds();
-            const double t = secondsAt (e.position.x);
-            const double start = grid > 0.0 ? std::floor (t / grid) * grid : t;
-            owner.addNote (start, pitchAt (e.position.y), lastLength > 0.0 ? lastLength : (grid > 0.0 ? grid : 60.0 / owner.studio.getTempo() / 4.0),
+            const double start = owner.floorProject (secondsAt (e.position.x));
+            owner.addNote (start, pitchAt (e.position.y), lastLength > 0.0 ? lastLength : owner.stepSeconds (start),
                            lastVelocity);
         }
 
@@ -921,15 +932,25 @@ namespace amt::modules
     }
 
     // =====================================================================================
-    double PianoRoll::gridSeconds() const
+    double PianoRoll::gridBeats() const
     {
         const int index = gridBox.getSelectedId() - 1;
         if (index <= 0 || index >= static_cast<int> (std::size (gridChoices)))
-            return 0.0;
-        const double beat = 60.0 / studio.getTempo();
-        if (gridChoices[index].beats < 0.0)
-            return beat * studio.getBeatsPerBar();
-        return beat * gridChoices[index].beats;
+            return -1.0;
+        return std::max (0.0, gridChoices[index].beats);
+    }
+
+    double PianoRoll::stepSeconds (double at) const
+    {
+        const double grid = gridBeats();
+        return studio.getTempoMap().gridSecondsAt (std::max (0.0, at), grid < 0.0 ? 0.25 : grid);
+    }
+
+    double PianoRoll::floorProject (double t) const
+    {
+        const auto& map = studio.getTempoMap();
+        const double grid = gridBeats();
+        return grid < 0.0 ? t : map.secondsAtBeat (map.floorBeat (map.beatAtSeconds (t), grid));
     }
 
     void PianoRoll::setGridIndex (int index)
@@ -948,10 +969,11 @@ namespace amt::modules
 
     double PianoRoll::snapProject (double t, bool free) const
     {
-        const double g = gridSeconds();
-        if (free || g <= 0.0)
+        const double grid = gridBeats();
+        if (free || grid < 0.0)
             return t;
-        return std::round (t / g) * g;
+        const auto& map = studio.getTempoMap();
+        return map.secondsAtBeat (map.snapBeat (map.beatAtSeconds (t), grid));
     }
 
     std::vector<std::size_t> PianoRoll::selectedIndices() const
@@ -1057,8 +1079,7 @@ namespace amt::modules
 
     bool PianoRoll::quantizeSelected (double strength, bool ends)
     {
-        const double grid = gridSeconds();
-        if (grid <= 0.0)
+        if (gridBeats() < 0.0)
         {
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, u ("Cuantizar"),
                                                     u ("Elige una rejilla (por ejemplo 1/16) para cuantizar."));
@@ -1073,8 +1094,9 @@ namespace amt::modules
             if (notes[i].selected)
                 indices.push_back (i);
         }
-        // La rejilla del proyecto vista desde la toma: su origen es -desplazamiento
-        studio::quantize (seq, indices, grid, -clipShift(), strength, ends);
+        // La rejilla de la canción (con sus cambios de tempo), vista desde la toma
+        studio::quantize (seq, indices, [this] (double t) { return sourceSeconds (snapProject (projectSeconds (t), false)); },
+                          [this] (double t) { return stepSeconds (projectSeconds (t)); }, strength, ends);
         const auto selectedBefore = indices;
         notes.clear();
         for (const auto& n : seq.notes)
@@ -1162,8 +1184,11 @@ namespace amt::modules
         if (from > 1.0e8)
             return false;
         double span = to - from;
-        if (const double g = gridSeconds(); g > 0.0)
+        if (gridBeats() >= 0.0)
+        {
+            const double g = stepSeconds (projectSeconds (from));
             span = std::ceil (span / g - 1.0e-9) * g;       // que la copia caiga en la rejilla
+        }
         std::vector<EditNote> copies;
         for (auto& n : notes)
             if (n.selected)
@@ -1263,7 +1288,14 @@ namespace amt::modules
         }
         if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey)
         {
-            const double g = gridSeconds() > 0.0 ? gridSeconds() : 60.0 / studio.getTempo() / 4.0;
+            double at = 0.0;
+            for (const auto& n : notes)
+                if (n.selected)
+                {
+                    at = projectSeconds (n.note.start);
+                    break;
+                }
+            const double g = stepSeconds (at);
             moveSelected (code == juce::KeyPress::leftKey ? -g : g, 0);
             return true;
         }

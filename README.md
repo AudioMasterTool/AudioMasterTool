@@ -66,7 +66,7 @@ It uses the work of many people and free projects: JUCE, sfizz, TinySoundFont, S
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, the Chakra Petch, Cinzel Decorative, Share Tech Mono and Bravura fonts,
 and the authors of the library instruments. The full list, with authors and licenses, is in [`CREDITS.md`](CREDITS.md).
 
-## Current status — v0.29.0
+## Current status — v0.30.0
 
 | Module | Status |
 |---|---|
@@ -90,12 +90,12 @@ and the authors of the library instruments. The full list, with authors and lice
 | Devices: MIDI keyboards and controllers over USB or Bluetooth (detected when plugged in and enabled automatically), connection notices, a meter for each audio input, automatic recovery of the chosen interface | ✅ |
 | Tuner: choosing the audio input where the instrument is | ✅ |
 | Studio: MIDI tracks with their own instrument (built-in, SFZ, SoundFont or VST3), recording notes from the MIDI keyboard (with sustain pedal and latency compensation), piano roll (add, move, lengthen, velocity, quantize at 100/50 %, transpose, copy and duplicate), importing and exporting .mid, drums on channel 10 with General MIDI names | ✅ |
-| Multitrack studio: layered recording from any input or the virtual instrument, a metronome that is never recorded (also only on outputs 3-4, 5-6 or 7-8), count-in, punch in/out or loop takes, markers, mono monitoring and phase correlation, latency compensation (with automatic measurement), takes in 32-bit floating-point WAV (or 24-bit) that are recovered by themselves if the program closes while recording, crossfades when recording over and no clicks when starting, stopping, jumping or looping, audio import with alias-free sample-rate conversion, trim, split, fades, comping, loop, undo, selectable pan law, master with LUFS meter, export to 16-bit (dithered), 24-bit or 32-bit WAV / FLAC / MP3, at another sample rate and normalized, and of each track separately (stems); project autosave and backups | ✅ |
+| Multitrack studio: layered recording from any input or the virtual instrument, a metronome that is never recorded (also only on outputs 3-4, 5-6 or 7-8), count-in, punch in/out or loop takes, markers, buses and sends with every path aligned, automation of volume, pan, sends, pedals and master (written by moving the controls or drawn), track freezing, tempo and time signature changes, mono monitoring and phase correlation, latency compensation (with automatic measurement), takes in 32-bit floating-point WAV (or 24-bit) that are recovered by themselves if the program closes while recording, crossfades when recording over and no clicks when starting, stopping, jumping or looping, audio import with alias-free sample-rate conversion, trim, split, fades, comping, loop, undo, selectable pan law, master with LUFS meter, export to 16-bit (dithered), 24-bit or 32-bit WAV / FLAC / MP3, at another sample rate and normalized, and of each track or group separately (stems); project autosave and backups | ✅ |
 | Editing in the studio: selecting ranges on one or several tracks, copy, cut, paste (chained), duplicate, delete, remove time, insert silence, move takes between tracks, normalize and reverse a take, grid (bar, beat, 1/2, 1/4 or free), edit bar, context menu and shortcuts (Ctrl+C/X/V/D/A, Del, Esc) | ✅ |
 | Pedalboard per track and on the master: 25 effects (gate, compressor, limiter, sidechain that follows another track, channel utility with phase, width and delay, overdrive, distortion, fuzz, amplifier with cabinet, equalizer, studio parametric EQ with curve and spectrum, precision treble filter, wah, chorus, flanger, phaser, tremolo, delay, reverb, auto-tune, harmonizer, de-esser, doubler, ring modulator and lo-fi), VST3 effect plugins, presets | ✅ |
 | Vocals: auto-tune (from natural to the Cher / robot effect) and manual note-by-note tuning, harmonizer, de-esser and doubler; 35 vocal presets in five sections and the three-step "Easy voice" assistant with key detection from the take | ✅ |
 | Mini player in the status bar: says which tool is still playing when you change page, with pause / resume, stop and go to it | ✅ |
-| Using it with AI: AudioMasterToolCLI with 27 JSON tools and an MCP server over stdio (older versions and 2026-07-28), with allowed folders and never overwriting: 8 audio tools (analyse, measure, master, convert, tags) and 19 to compose a whole song in a Studio project (tracks and instruments, chords with voice leading in 8 styles, bass in 7 styles, drums with 42 beats or patterns of its own, melodies note by note, copying and clearing bars, changing the tempo without displacing the notes, mixing with pedals and presets, normalized export, importing audio) | ✅ |
+| Using it with AI: AudioMasterToolCLI with 27 JSON tools and an MCP server over stdio (older versions and 2026-07-28), with allowed folders and never overwriting: 8 audio tools (analyse, measure, master, convert, tags) and 19 to compose a whole song in a Studio project (tracks and instruments, chords with voice leading in 8 styles, bass in 7 styles, drums with 42 beats or patterns of its own, melodies note by note, copying and clearing bars, changing the tempo without displacing the notes, mixing with pedals, presets, buses, sends and automation, tempo and time signature changes, normalized export, importing audio) | ✅ |
 | Live studio: if another program (an AI with the MCP server) changes the open project, the Studio reloads it by itself; if there are unsaved changes, it asks | ✅ |
 | Help: a detailed guide with search and help for what is under the mouse while holding Alt (F1 makes it sticky) | ✅ |
 | Learn: a 53-lesson self-production course in 10 blocks, each lesson with a foldable "Going deeper" section (basics, home studio, writing, recording, editing, mixing, mastering, releasing...), search, saved progress and practice tasks with a button that opens the tool or the help topic | ✅ |
@@ -170,7 +170,13 @@ with glowing nixie-style digits and coloured pilot lights.
 - **Several takes (comping)**: when recording on top, the earlier passes stay underneath. Right-click → *Choose the
   take for this section*: the chosen pass plays in that section, across the whole loop or whole, with click-free cuts.
 - **Loop**: by dragging over the ruler; L turns it on. Only on playback (recording goes straight through).
-- **Undo / redo** (Ctrl+Z / Ctrl+Y, 100 steps): tracks and takes; not knobs or pedals.
+- **Undo / redo** (Ctrl+Z / Ctrl+Y, 100 steps): tracks, takes, controls, sends, pedals, automation and tempo.
+- **Buses and sends** (*Track → Bus* and each track's **BUS** button): track groups and shared effects, with pre- or post-fader sends.
+  Delay lines keep the paths aligned even when they carry pedals that delay the sound.
+- **Automation**: **Write** (W) records whatever you move while it plays; the **A** button shows the curve so you can draw it. Live
+  playback and export are the same.
+- **Freeze** (track gear): the track plays already rendered and frees the processor; unfreeze it whenever you like.
+- **Tempo and time signature changes**: right-click the ruler. MIDI notes can follow the tempo; audio is not stretched.
 - **Master**: pedalboard for the whole mix with presets that end in a limiter (ceiling -1 dB) and an
   ITU-R BS.1770 / EBU R128 loudness meter (short-term, integrated LUFS and true peak).
 - **Export**: mixes everything down to 24-bit WAV, FLAC or 320 kbps MP3 (with the included FFmpeg) in `Documents\AudioMasterTool\Exportaciones`,
@@ -186,6 +192,7 @@ with glowing nixie-style digits and coloured pilot lights.
 | S | Split the take at the cursor |
 | L | Turn the loop on / off |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
+| W | Write automation |
 
 ## Vocals
 

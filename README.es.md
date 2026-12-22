@@ -66,7 +66,7 @@ Usa el trabajo de muchas personas y proyectos libres: JUCE, sfizz, TinySoundFont
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, las tipografías Chakra Petch, Cinzel Decorative, Share Tech Mono y Bravura,
 y los autores de los instrumentos de la biblioteca. La lista completa, con autores y licencias, está en [`CREDITOS.md`](CREDITOS.md).
 
-## Estado actual — v0.29.0
+## Estado actual — v0.30.0
 
 | Módulo | Estado |
 |---|---|
@@ -90,12 +90,12 @@ y los autores de los instrumentos de la biblioteca. La lista completa, con autor
 | Dispositivos: teclados y controladores MIDI por USB o Bluetooth (se detectan al enchufarlos y se activan solos), avisos de conexión, medidor por cada entrada de audio, recuperación automática de la interfaz elegida | ✅ |
 | Afinador: elección de la entrada de audio donde está el instrumento | ✅ |
 | Estudio: pistas MIDI con su propio instrumento (incluido, SFZ, SoundFont o VST3), grabación de notas desde el teclado MIDI (con pedal de sostenido y compensación de latencia), piano roll (añadir, mover, alargar, fuerza, cuantizar al 100/50 %, transponer, copiar y duplicar), importar y exportar .mid, baterías por el canal 10 con nombres General MIDI | ✅ |
-| Estudio multipista: grabación por capas desde cualquier entrada o el instrumento virtual, metrónomo que no se graba (también solo por las salidas 3-4, 5-6 o 7-8), cuenta previa, grabar solo un tramo o por tomas en bucle, marcadores, escucha en mono y correlación de fase, compensación de latencia (con medida automática), tomas en WAV de 32 bits coma flotante (o 24) que se recuperan solas si el programa se cierra grabando, fundidos cruzados al grabar encima y sin chasquidos al arrancar, parar, saltar o en el bucle, importación de audio con conversión de frecuencia sin aliasing, recortar, dividir, fundidos, comping, bucle, deshacer, ley de panorama a elegir, máster con medidor LUFS, exportación a WAV de 16 (con tramado), 24 o 32 bits / FLAC / MP3, a otra frecuencia y normalizada, y de cada pista por separado (stems); autoguardado y copias de seguridad del proyecto | ✅ |
+| Estudio multipista: grabación por capas desde cualquier entrada o el instrumento virtual, metrónomo que no se graba (también solo por las salidas 3-4, 5-6 o 7-8), cuenta previa, grabar solo un tramo o por tomas en bucle, marcadores, buses y envíos con todos los caminos alineados, automatización de volumen, panorama, envíos, pedales y máster (escrita moviendo los mandos o dibujada), congelar pistas, cambios de tempo y de compás, escucha en mono y correlación de fase, compensación de latencia (con medida automática), tomas en WAV de 32 bits coma flotante (o 24) que se recuperan solas si el programa se cierra grabando, fundidos cruzados al grabar encima y sin chasquidos al arrancar, parar, saltar o en el bucle, importación de audio con conversión de frecuencia sin aliasing, recortar, dividir, fundidos, comping, bucle, deshacer, ley de panorama a elegir, máster con medidor LUFS, exportación a WAV de 16 (con tramado), 24 o 32 bits / FLAC / MP3, a otra frecuencia y normalizada, y de cada pista o grupo por separado (stems); autoguardado y copias de seguridad del proyecto | ✅ |
 | Edición en el estudio: seleccionar tramos en una o varias pistas, copiar, cortar, pegar (encadenado), duplicar, borrar, quitar tiempo, insertar silencio, mover tomas entre pistas, normalizar y dar la vuelta a una toma, rejilla (compás, tiempo, 1/2, 1/4 o libre), barra de edición, menú contextual y atajos (Ctrl+C/X/V/D/A, Supr, Esc) | ✅ |
 | Pedalera por pista y de máster: 25 efectos (puerta, compresor, limitador, sidechain que sigue a otra pista, utilidad de canal con fase, anchura y retardo, overdrive, distorsión, fuzz, amplificador con pantalla, ecualizador, EQ paramétrico de estudio con curva y espectro, filtro de agudos de precisión, wah, chorus, flanger, phaser, trémolo, delay, reverb, afinador automático, armonizador, de-esser, doblador, modulador en anillo y lo-fi), plugins VST3 de efecto, presets | ✅ |
 | Voz: afinación automática (de natural a efecto Cher / robot) y a mano nota a nota, armonizador, de-esser y doblador; 35 presets de voz en cinco apartados y asistente «Voz fácil» en tres pasos con detección de la tonalidad de la toma | ✅ |
 | Reproductor pequeño en la barra de estado: dice qué herramienta sigue sonando al cambiar de página, con pausa / seguir, parar e ir a ella | ✅ |
-| Uso con IA: AudioMasterToolCLI con 27 herramientas en JSON y servidor MCP por stdio (versiones antiguas y 2026-07-28), con carpetas permitidas y sin sobrescribir nunca: 8 de audio (analizar, medir, masterizar, convertir, etiquetas) y 19 para componer una canción entera en un proyecto del Estudio (pistas e instrumentos, acordes con enlace de voces en 8 estilos, bajo en 7 estilos, batería con 42 ritmos o patrones propios, melodías nota a nota, copiar y borrar compases, cambiar el tempo sin descolocar las notas, mezcla con pedales y presets, exportación normalizada, importar audio) | ✅ |
+| Uso con IA: AudioMasterToolCLI con 27 herramientas en JSON y servidor MCP por stdio (versiones antiguas y 2026-07-28), con carpetas permitidas y sin sobrescribir nunca: 8 de audio (analizar, medir, masterizar, convertir, etiquetas) y 19 para componer una canción entera en un proyecto del Estudio (pistas e instrumentos, acordes con enlace de voces en 8 estilos, bajo en 7 estilos, batería con 42 ritmos o patrones propios, melodías nota a nota, copiar y borrar compases, cambiar el tempo sin descolocar las notas, mezcla con pedales, presets, buses, envíos y automatización, cambios de tempo y de compás, exportación normalizada, importar audio) | ✅ |
 | Estudio en directo: si otro programa (una IA con el servidor MCP) cambia el proyecto abierto, el Estudio lo vuelve a cargar solo; si hay cambios sin guardar, pregunta | ✅ |
 | Ayuda: guía detallada con buscador y ayuda de lo que hay bajo el ratón manteniendo Alt (F1 la deja fija) | ✅ |
 | Aprender: curso de autoproducción de 53 lecciones en 10 bloques, cada una con un apartado plegable «Para saber más» (fundamentos, estudio en casa, componer, grabar, editar, mezclar, masterizar, publicar...), buscador, progreso guardado y prácticas con un botón que abre la herramienta o el tema de la ayuda | ✅ |
@@ -171,7 +171,13 @@ con cifras luminosas tipo nixie y pilotos de colores.
 - **Varias tomas (comping)**: al grabar encima, las pasadas anteriores quedan debajo. Botón derecho → *Elegir toma para
   este trozo*: suena la pasada elegida en ese trozo, en todo el bucle o entera, con cortes sin chasquidos.
 - **Bucle**: arrastrando sobre la regla; L lo activa. Solo al reproducir (al grabar se graba de corrido).
-- **Deshacer / rehacer** (Ctrl+Z / Ctrl+Y, 100 pasos): pistas y tomas; no los mandos ni los pedales.
+- **Deshacer / rehacer** (Ctrl+Z / Ctrl+Y, 100 pasos): pistas, tomas, mandos, envíos, pedales, automatización y tempo.
+- **Buses y envíos** (*Pista → Bus* y botón **BUS** de cada pista): grupos de pistas y efectos compartidos, con envíos antes o después
+  del volumen. Las líneas de retardo igualan los caminos aunque lleven pedales que retrasan.
+- **Automatización**: **Escribir** (W) graba lo que muevas mientras suena; el botón **A** enseña la curva para dibujarla. Igual en directo
+  que al exportar.
+- **Congelar** (engranaje de la pista): la pista suena ya calculada y libera procesador; se descongela cuando quieras.
+- **Cambios de tempo y de compás**: botón derecho en la regla. Las notas MIDI pueden seguir al tempo; el audio no se estira.
 - **Máster**: pedalera de toda la mezcla con presets que terminan en un limitador (techo -1 dB) y medidor de sonoridad
   ITU-R BS.1770 / EBU R128 (LUFS a corto plazo, integrada y pico real).
 - **Exportar**: mezcla todo a WAV 24 bits, FLAC o MP3 320 kbps (con el FFmpeg incluido) en `Documentos\AudioMasterTool\Exportaciones`,
@@ -187,6 +193,7 @@ con cifras luminosas tipo nixie y pilotos de colores.
 | S | Dividir la toma en el cursor |
 | L | Activar / desactivar el bucle |
 | Ctrl+Z / Ctrl+Y | Deshacer / rehacer |
+| W | Escribir automatización |
 
 ## Voz
 

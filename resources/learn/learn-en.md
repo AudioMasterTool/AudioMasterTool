@@ -702,7 +702,7 @@ Without an order, you spend hours moving knobs in circles.
 - **Space**: reverb and delay.
 - **Check** against references, on several systems and with fresh ears.
 ## A limitation of the program
-- The Studio does not yet have automation (knobs moving on their own over the song) or sends to an effects bus. To change the volume of a section, **split the take** and use **Take volume**; for reverb, put it on each track's pedalboard with the same settings. Lesson 6.9 explains more techniques.
+- To move controls over the song there is **automation** (lesson 6.9), and to share a reverb or a compressor between several tracks, **buses** (lesson 6.10).
 ## Work in sections
 - Start with the densest section (usually the last chorus): if everything fits there, the rest will be easy.
 - Listen to tracks on their own only as much as needed: decisions are made with the whole mix playing.
@@ -775,7 +775,7 @@ The compressor lowers the volume of whatever goes above a threshold. It evens ou
 - The ratio says how much goes in for each decibel that comes out above the threshold: at 4:1, if the signal goes 8 dB over the threshold, only 2 dB come out over it (6 dB of reduction).
 - Very short attacks (less than 1-2 ms) clip the start of each note and can sound flat or distorted in the lows; a very short release makes the volume "pump".
 - Two gentle compressors in a row (each reducing 2-3 dB) sound more natural than a single one reducing 6 dB.
-- **Parallel compression** (mixing the uncompressed signal with a heavily compressed one) adds body without losing the hits. The Studio does not have sends yet, but you can do it by duplicating the take on another track, compressing the copy heavily and mixing it in below the original.
+- **Parallel compression** (mixing the uncompressed signal with a heavily compressed one) adds body without losing the hits. In the Studio: create a bus with a strong compressor, feed the track to it with a send and mix it in below the original.
 - The limiter is a very fast compressor with infinite ratio: it lets nothing through above the ceiling. It is used at the end of the master chain, not to add character.
 ## Practice
 > studio | Put a Compressor on the vocal and adjust it so that the loud and soft phrases are more even without losing life.
@@ -795,7 +795,7 @@ Reverb and delay place sounds in a space: in front or at the back, in a small ro
 - A reverb with little **brightness** sounds further away than a bright one: highs are lost with distance in a real room.
 - On vocals, a reverb that starts a little after the voice (pre-delay) keeps it in front. Without a pre-delay control, a trick is to combine a short delay (20-40 ms) with a little reverb.
 - To stop the delay blurring the vocal, lower its Tone (darker) and lower the Mix: it is felt more than heard.
-- Since there are no sends, put the same reverb (same preset) on the tracks you want to place in the same space and vary only the Mix: that way it sounds coherent.
+- To place several tracks in the same space, put a single reverb on a bus (with Mix at 100 %) and feed each track to it with a send: that way it sounds coherent.
 - Long reverbs on low sounds muddy things: put the reverb on tracks without lows or take the lows out of the track first.
 ## Practice
 > studio | Put a Reverb on the vocal and on the guitar with the same room size and different mix, so that the vocal stays in front.
@@ -810,7 +810,7 @@ The lyrics have to be understood effortlessly. It is the number one goal of the 
 - Backing vocals lower than the lead vocal and spread to the sides. The **Doubler** simulates a second take; a real second take sounds even better.
 ## Going deeper
 - Intelligibility lives mainly in the consonants (2-5 kHz). A vocal with lots of lows and little presence sounds "big" but cannot be understood.
-- If the vocal goes up and down in volume within a phrase, the compressor alone is not enough: split the take and adjust the **Take volume** on the words that get lost. That is what engineers do with automation.
+- If the vocal goes up and down in volume within a phrase, the compressor alone is not enough: automate the volume (or split the take and adjust the **Take volume**) on the words that get lost.
 - The **De-esser** is set with **Listen to s's** on: hear what it is removing and lower it until the s's stop bothering you without sounding lispy.
 - Backing vocals: if they are on the same note as the lead, lower them more and take out lows so they do not compete; if they are harmonies, they can be a bit louder.
 ## Practice
@@ -850,37 +850,38 @@ The low end is the hardest thing to mix at home: rooms are misleading and small 
 > studio | Listen to just the kick and the bass, decide who rules the sub-bass and take a little of that range out of the other with an Equalizer.
 
 # 6.9 · Movement in the mix
-A static mix sounds flat. Big programs use automation; in AudioMasterTool you get it with other tools.
+A static mix sounds flat. Automation makes the controls move by themselves over the song.
 ## Techniques
-- **Volume by sections**: split the take at the point where you want it to go up or down and change the **Take volume** of that piece (from +6 to -12 dB). With short **fades** at the cuts the transition is not noticeable.
-- **Long fades**: a fade-in of several bars makes an instrument "appear" gradually; a fade-out at the end of a section takes it away.
-- **Changing pedalboard by section**: duplicate the track, put a different pedalboard on the copy (more reverb, more distortion) and share out the pieces: the verses on one track and the choruses on the other.
+- **Riding the vocal**: raise or lower individual phrases by 1-3 dB so that they can all be understood. It is the first thing an engineer automates, and it is more noticeable than any compressor.
+- **Filter sweeps**: close the **Treble filter** in the verse and open it towards the chorus.
+- **More reverb at the end of a phrase**: automate the **send** to the reverb so that it only rises on the last word.
 - **Arrangement**: adding or removing instruments is the clearest way to move the energy (lesson 3.2).
 ## In AudioMasterTool
-- In the **Studio**: **S** to split, right-click → **Take volume** and **Fades**, and the amber handles to adjust the fades by hand.
+- In the **Studio**, turn on **Write** (W), play and move the control. Or draw it: the track's **A** button, choose the curve and place points with the mouse.
+- For a one-off, the usual way still works: **S** to split the take and right-click → **Take volume** and **Fades**.
 ## Going deeper
-- Engineers "ride" the vocal: they raise or lower individual words by a few dB so that they can all be understood. Splitting the take at the words that get lost and raising them 1-3 dB has the same effect.
+- Automate at the end, once the overall balance is done: with a curve on, the control can no longer be moved by hand.
 - Raising the last chorus a couple of decibels (or adding an instrument to it) gives a sense of ending without touching the master.
-- For an effect on a single section (for example more echo on the last word of a phrase), export the track soloed, open it in the Audio editor, apply the effect only to that selection and import it back from the start of the song, in place of the original.
+- The fade-out at the end of a song goes on the master volume: **More... → Master automation**.
 ## Practice
-> studio | Split the vocal in the chorus and raise it 2 dB only there, with short fades at the cuts. Compare with the unchanged version.
+> studio | Automate the vocal volume so that it rises 2 dB only in the chorus. Turn the curve off and on to compare.
 
 # 6.10 · Groups and combined tracks (stems)
-Processing several tracks together (all the vocals, the whole drum kit) gives cohesion. The Studio does not have buses yet, but you can get there with partial exports.
+Processing several tracks together (all the vocals, the whole drum kit) gives cohesion. That is what buses are for.
 ## What you need to know
-- A **stem** is the sum of a group of tracks in a single file: drums, vocals, instruments...
-- Processing a group with a gentle compressor "glues" it; giving it a shared reverb places it in the same space.
-- Stems are also used to hand your song to someone else (for mixing, mastering or a remix) or to play live with backing tracks.
+- A **bus** sums several tracks and treats them as one: one volume, one pedalboard.
+- Processing a group with a gentle compressor "glues" it; sending it to a shared reverb places it in the same space.
+- A **stem** is the sum of a group of tracks in a single file. It is used to hand your song to someone else (for mixing, mastering or a remix) or to play live with backing tracks.
 ## How to do it in AudioMasterTool
-- **Solo** (S) the tracks in the group and **export**: the file contains only what is playing. Repeat with each group.
-- To get **each track in its own file** in one go: *Export → Separate tracks*. They all start at 0 and have the same length.
-- In a new project (or in the same one, muting the originals), **import** each stem onto a track by dragging the file and put the group's pedalboard on it.
+- **Track → Bus**, and on each track of the group, **BUS → Goes to** that bus. The bus pedalboard acts on the whole group.
+- To share a reverb, create another bus with the reverb at 100 % mix and add a **send** on each track.
+- *Export → Separate tracks* writes one file per group and one per loose track. They all start at 0 and have the same length.
 ## Going deeper
-- Export the stems without normalizing and with no limiter on the master, all from the start of the song: that way, when you import them, they line up.
-- If you add up all the stems, you should get the complete mix. If it sounds different, some master effect or some track was left out.
+- Export the stems without the master: whoever receives them will have room to work.
+- If you add up all the stems, you should get the complete mix. With the master pedals it is not exact: a limiter does not react to each part as it does to the whole.
 - Compressing the drum group with a slow attack and little reduction (2-3 dB) is one of the most widely used techniques for adding punch without losing naturalness.
 ## Practice
-> studio | Export your drums as a stem (solo on their tracks), import it onto a new track and put a gentle compressor on it. Compare with the individual tracks.
+> studio | Create a bus for the drums, send their tracks there and put a gentle compressor on it. Turn it on and off to compare.
 
 # Block 7 · Mastering
 Mastering is the last technical step: adjusting the volume, tone and dynamics of the finished mix so that it sounds good anywhere and at the right level for its destination.

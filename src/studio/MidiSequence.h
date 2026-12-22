@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -61,6 +62,11 @@ namespace amt::studio
     */
     void quantize (MidiSequence& seq, const std::vector<std::size_t>& indices, double grid, double gridOrigin,
                    double strength, bool ends);
+    /** Lo mismo con una rejilla que cambia por el camino: 'snap' da el punto más cercano y 'cell', lo que dura la casilla ahí. */
+    void quantize (MidiSequence& seq, const std::vector<std::size_t>& indices, const std::function<double (double)>& snap,
+                   const std::function<double (double)>& cell, double strength, bool ends);
+    /** Pasa unas notas escritas a un tempo fijo a los tempos de la canción, empezando en 'startBeat'. */
+    MidiSequence atSongTempo (const MidiSequence& seq, double bpm, const TempoMap& tempoMap, double startBeat);
     /** Sube o baja semitonos (las notas que se saldrían de 0..127 se quedan en el borde). */
     void transpose (MidiSequence& seq, const std::vector<std::size_t>& indices, int semitones);
     /** Fuerza (velocity): multiplica y suma, y limita a 1..127. */
