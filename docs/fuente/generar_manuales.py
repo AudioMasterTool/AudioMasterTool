@@ -5,8 +5,10 @@ Genera los manuales de AudioMasterTool, en español y en inglés:
 
   docs/Manual-AudioMasterTool.html      manual interactivo (un solo archivo, con buscador)
   docs/Folleto-AudioMasterTool.pdf      folleto con todo lo que hace el programa
+  docs/Manual-Tecnico-AudioMasterTool.pdf   manual para técnicos de sonido: todas las funciones y cómo se comporta la señal
   docs/Manual-AudioMasterTool-EN.html   los mismos, en inglés
   docs/Brochure-AudioMasterTool.pdf
+  docs/Technical-Manual-AudioMasterTool.pdf
 
 Fuentes (todo dentro del repositorio):
   resources/help/ayuda.md            el texto de la ayuda del programa (el mismo que la página «Ayuda»)
@@ -17,6 +19,8 @@ Fuentes (todo dentro del repositorio):
   docs/fuente/pedales.json           pedales, mandos y presets (AudioMasterTool --lang es --export-pedals docs/fuente/pedales.json)
   docs/fuente/pedales-en.json        lo mismo en inglés (AudioMasterTool --lang en --export-pedals docs/fuente/pedales-en.json)
   docs/fuente/posibilidades.md       qué se puede hacer combinando herramientas (y posibilidades-en.md)
+  docs/fuente/manual-tecnico.md      manual técnico (y manual-tecnico-en.md): sus directivas (@ayuda, @pedal...) se explican en technical_body()
+  LIMITACIONES.md, KNOWN-ISSUES.md   los límites conocidos, que van al final del manual técnico
   docs/fuente/plantilla-*.html       plantillas del manual y del folleto (y las -en.html)
   src/MainComponent.cpp              la lista de herramientas (título, subtítulo y descripción)
   CMakeLists.txt                     el número de versión
@@ -26,7 +30,8 @@ Fuentes (todo dentro del repositorio):
   resources/fonts                    tipografías (SIL OFL), incrustadas en el HTML
 
 Uso:  python docs/fuente/generar_manuales.py [--sin-pdf] [--idioma es|en]   (sin --idioma, los dos)
-El PDF se imprime con Google Chrome o Microsoft Edge en modo sin ventana. Pillow (opcional) reduce las capturas a JPEG.
+Los PDF se imprimen con Google Chrome o Microsoft Edge en modo sin ventana. Pillow (opcional) reduce las capturas a JPEG.
+pypdf (opcional) pone los números de página en el índice del manual técnico.
 """
 import base64, html, io, json, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
@@ -41,10 +46,12 @@ LANG = "es"
 FILES = {
     "es": {"help": "ayuda.md", "learn": "aprender.md", "pedals": "pedales.json", "ideas": "posibilidades.md",
            "manual_tpl": "plantilla-manual.html", "brochure_tpl": "plantilla-folleto.html", "shots": "capturas",
-           "manual": "Manual-AudioMasterTool.html", "brochure": "Folleto-AudioMasterTool.pdf"},
+           "manual": "Manual-AudioMasterTool.html", "brochure": "Folleto-AudioMasterTool.pdf",
+           "technical_src": "manual-tecnico.md", "limits": "LIMITACIONES.md", "technical": "Manual-Tecnico-AudioMasterTool.pdf"},
     "en": {"help": "help-en.md", "learn": "learn-en.md", "pedals": "pedales-en.json", "ideas": "posibilidades-en.md",
            "manual_tpl": "plantilla-manual-en.html", "brochure_tpl": "plantilla-folleto-en.html", "shots": "capturas-en",
-           "manual": "Manual-AudioMasterTool-EN.html", "brochure": "Brochure-AudioMasterTool.pdf"},
+           "manual": "Manual-AudioMasterTool-EN.html", "brochure": "Brochure-AudioMasterTool.pdf",
+           "technical_src": "manual-tecnico-en.md", "limits": "KNOWN-ISSUES.md", "technical": "Technical-Manual-AudioMasterTool.pdf"},
 }
 TEXT = {
     "es": {
@@ -65,6 +72,16 @@ TEXT = {
                         "Tus propias pedaleras se guardan en <em>Mis presets</em>.",
         "help_label": "Ayuda: ", "home": "Inicio", "practice": "Practica",
         "filter": "Filtrar atajos (por ejemplo «deshacer» o «DJ»)...", "where": "Dónde", "key": "Tecla",
+        "tech_title": "Manual para técnicos de sonido",
+        "tech_sub": "Todas las funciones en detalle: recorrido de la señal, grabación, edición, mezcla, efectos, masterización y entrega.",
+        "tech_version": "Versión", "tech_license": "Software libre · AGPLv3", "tech_toc": "Índice",
+        "tech_note": "Dato técnico", "tech_warn": "Atención", "preset": "Preset", "description": "Descripción", "chain": "Cadena",
+        "flow_caption": "Recorrido de la señal en una pista (arriba) y en el máster (abajo)",
+        "flow": {"live": "ENTRADA", "live2": "en directo", "clips": "TOMAS", "clips2": "o instrumento", "fx": "PEDALERA", "fx2": "de la pista",
+                 "fader": "VOLUMEN", "fader2": "y panorama", "out": "SALIDA", "out2": "máster o bus", "rec": "Grabación en seco", "key": "Sidechain",
+                 "pre": "Envío PRE", "post": "Envío normal", "sum": "SUMA", "sum2": "pistas y buses", "mfx": "PEDALERA", "mfx2": "del máster",
+                 "gen": "GENERAL", "gen2": "volumen", "mon": "MONO · DIM", "mon2": "solo escucha", "prot": "PROTECCIÓN", "prot2": "tope 0 dBFS",
+                 "spk": "SALIDAS", "spk2": "1-2", "meter": "Medidores", "exp": "Exportación", "click": "Metrónomo"},
     },
     "en": {
         "first_steps_sub": "The essentials to start making sound", "page": "Page ", "zoom": " · click to enlarge",
@@ -84,6 +101,16 @@ TEXT = {
                         "Your own pedalboards are saved in <em>My presets</em>.",
         "help_label": "Help: ", "home": "Home", "practice": "Practice",
         "filter": "Filter shortcuts (for example \"undo\" or \"DJ\")...", "where": "Where", "key": "Key",
+        "tech_title": "Manual for sound engineers",
+        "tech_sub": "Every feature in detail: signal path, recording, editing, mixing, effects, mastering and delivery.",
+        "tech_version": "Version", "tech_license": "Free software · AGPLv3", "tech_toc": "Contents",
+        "tech_note": "Technical note", "tech_warn": "Caution", "preset": "Preset", "description": "Description", "chain": "Chain",
+        "flow_caption": "Signal path on a track (top) and on the master (bottom)",
+        "flow": {"live": "INPUT", "live2": "live", "clips": "TAKES", "clips2": "or instrument", "fx": "PEDALBOARD", "fx2": "of the track",
+                 "fader": "VOLUME", "fader2": "and pan", "out": "OUTPUT", "out2": "master or bus", "rec": "Dry recording", "key": "Sidechain",
+                 "pre": "PRE send", "post": "Normal send", "sum": "SUM", "sum2": "tracks and buses", "mfx": "PEDALBOARD", "mfx2": "of the master",
+                 "gen": "MASTER", "gen2": "volume", "mon": "MONO · DIM", "mon2": "listening only", "prot": "PROTECTION", "prot2": "0 dBFS stop",
+                 "spk": "OUTPUTS", "spk2": "1-2", "meter": "Meters", "exp": "Export", "click": "Metronome"},
     },
 }
 GROUP_NAMES = {"es": {}, "en": {"empezar": "Getting started", "crear": "Making music", "practicar": "Practise and analyse",
@@ -483,6 +510,26 @@ def param_value(prm, v):
         return number(v * 100) + " %"
     return number(v) + (" " + unit if unit else "")
 
+def knob_rows(p):
+    """Filas «mando, rango, inicial, qué hace» de un pedal."""
+    rows = []
+    for prm in p["params"]:
+        what = prm.get("help", "")
+        if what.startswith(prm["name"]):
+            what = what[len(prm["name"]):].lstrip(":. ")     # el nombre ya va en su columna (puede llevar «:» dentro)
+        elif ": " in what:
+            what = what.split(": ", 1)[1]
+        what = what[:1].upper() + what[1:]
+        if prm.get("choices"):
+            rng = " · ".join(prm["choices"]) if len(prm["choices"]) <= 4 else str(len(prm["choices"])) + T("options")
+        elif prm.get("toggle"):
+            rng = T("yes_no")
+        else:
+            rng = param_value(prm, prm["min"]) + T("to") + param_value(prm, prm["max"])
+        rows.append("<tr><td><b>" + html.escape(prm["name"]) + "</b></td><td>" + html.escape(rng) + "</td><td>"
+                    + html.escape(param_value(prm, prm["default"])) + "</td><td>" + html.escape(what) + "</td></tr>")
+    return rows
+
 def pedals_html(data):
     """Referencia de pedales (agrupados por tipo) y presets de fábrica."""
     order, by_cat = [], {}
@@ -497,19 +544,7 @@ def pedals_html(data):
         for p in by_cat[cat]:
             colour = "#" + p["colour"][-6:] if p.get("colour") else "#5a4630"
             help_text = p["help"].split(": ", 1)[1] if ": " in p["help"] else p["help"]
-            rows = []
-            for prm in p["params"]:
-                what = prm.get("help", "")
-                what = what.split(": ", 1)[1] if ": " in what else what
-                what = what[:1].upper() + what[1:]
-                if prm.get("choices"):
-                    rng = " · ".join(prm["choices"]) if len(prm["choices"]) <= 4 else str(len(prm["choices"])) + T("options")
-                elif prm.get("toggle"):
-                    rng = T("yes_no")
-                else:
-                    rng = param_value(prm, prm["min"]) + T("to") + param_value(prm, prm["max"])
-                rows.append("<tr><td><b>" + html.escape(prm["name"]) + "</b></td><td>" + html.escape(rng) + "</td><td>"
-                            + html.escape(param_value(prm, prm["default"])) + "</td><td>" + html.escape(what) + "</td></tr>")
+            rows = knob_rows(p)
             out.append('<div class="pedal" id="pedal-' + p["id"] + '"><div class="pedal-head"><span class="swatch" style="background:' + colour + '"></span><h4>'
                        + html.escape(p["name"]) + '</h4></div><p>' + html.escape(help_text) + '</p>'
                        + '<table class="knobs"><thead><tr><th>' + T("knob") + '</th><th>' + T("range") + '</th><th>' + T("default") + '</th><th>' + T("what") + '</th></tr></thead><tbody>'
@@ -613,7 +648,7 @@ def build_brochure(ver, tl):
     by_id = {t["id"]: t for t in tl}
     def shot(tid, w=1400):
         # La portada lleva la captura entera (con la barra lateral); el resto, solo la página
-        return image("capturas", tid, w, crop_sidebar=(tid != "home")) or ""
+        return image("capturas", tid, w, crop_sidebar=(tid != "home" and not tid.startswith("tec-"))) or ""
     def icon(tid):
         return image("iconos", tid) or ""
     template = (SRC / FILES[LANG]["brochure_tpl"]).read_text(encoding="utf-8")
@@ -624,7 +659,7 @@ def build_brochure(ver, tl):
         return ('<div class="tile"><img src="' + icon(tid) + '" alt=""><div><strong>' + html.escape(t["title"]) + '</strong>'
                 + '<span>' + html.escape(t["subtitle"]) + '</span></div></div>')
     page = template.replace("{{FONTS}}", fonts_css()).replace("{{VERSION}}", ver).replace("{{NUM_TOOLS}}", str(len(tl)))
-    page = re.sub(r"\{\{SHOT:(\w+)\}\}", lambda m: shot(m.group(1)), page)
+    page = re.sub(r"\{\{SHOT:([\w-]+)\}\}", lambda m: shot(m.group(1)), page)
     page = re.sub(r"\{\{ICON:(\w+)\}\}", lambda m: icon(m.group(1)), page)
     page = page.replace("{{TILES}}", "".join(tile(t["id"]) for t in tl))
     pdata = pedals()
@@ -650,7 +685,7 @@ def build_brochure(ver, tl):
     pcats = {}
     for pr in pdata["presets"]:
         pcats.setdefault(pr["category"], []).append(pr["name"])
-    page = page.replace("{{PRESETS}}", "".join('<div><b>' + html.escape(c) + ' (' + str(len(n)) + ')</b>: ' + html.escape(", ".join(n[:8]) + ("..." if len(n) > 8 else "")) + '</div>'
+    page = page.replace("{{PRESETS}}", "".join('<div><b>' + html.escape(c) + ' (' + str(len(n)) + ')</b>: ' + html.escape(", ".join(n[:7]) + ("..." if len(n) > 7 else "")) + '</div>'
                                                for c, n in pcats.items()))
     course = []
     n_lessons = 0
@@ -672,6 +707,275 @@ def build_brochure(ver, tl):
     tmp.write_text(page, encoding="utf-8")
     return tmp
 
+# ---------------------------------------------------------------------------------------------
+# Manual para técnicos de sonido
+def technical_md(lines):
+    """Como md_to_html, con lo que necesita el manual técnico: tablas, listas dentro de listas y bloques de código."""
+    out, para, stack, i = [], [], [], 0
+    def flush():
+        if para:
+            out.append("<p>" + inline(" ".join(para)) + "</p>")
+            para.clear()
+    def close(depth=0):
+        while len(stack) > depth:
+            out.append("</li></" + stack.pop() + ">")
+    while i < len(lines):
+        line = lines[i].rstrip()
+        if line.startswith("```"):
+            flush(); close()
+            end = next((k for k in range(i + 1, len(lines)) if lines[k].startswith("```")), len(lines))
+            out.append("<pre><code>" + html.escape("\n".join(lines[i + 1:end])) + "</code></pre>")
+            i = end + 1
+            continue
+        if line.startswith("|") and i + 1 < len(lines) and re.match(r"^\|[-| ]+\|\s*$", lines[i + 1]):
+            flush(); close()
+            cells = lambda l: [inline(c.strip()) for c in l.strip().strip("|").split("|")]
+            out.append("<table><thead><tr>" + "".join("<th>" + c + "</th>" for c in cells(line)) + "</tr></thead><tbody>")
+            i += 2
+            while i < len(lines) and lines[i].startswith("|"):
+                out.append("<tr>" + "".join("<td>" + c + "</td>" for c in cells(lines[i])) + "</tr>")
+                i += 1
+            out.append("</tbody></table>")
+            continue
+        m = re.match(r"^(\s*)(-|\d+\.) (.*)", line)
+        if m:
+            flush()
+            depth, kind = (2 if len(m.group(1)) >= 2 and stack else 1), ("ul" if m.group(2) == "-" else "ol")
+            close(depth)
+            if len(stack) == depth and stack[-1] != kind:
+                close(depth - 1)
+            if len(stack) == depth:
+                out.append("</li><li>" + inline(m.group(3)))
+            else:
+                stack.append(kind)
+                start = "" if kind == "ul" or m.group(2) == "1." else ' start="' + m.group(2)[:-1] + '"'
+                out.append("<" + kind + start + "><li>" + inline(m.group(3)))
+        elif line.startswith("## "):
+            flush(); close()
+            out.append("<h4>" + inline(line[3:].strip()) + "</h4>")
+        elif not line.strip():
+            flush(); close()
+        elif stack and lines[i][:1] == " ":
+            out.append(" " + inline(line.strip()))     # la línea continúa el punto anterior
+        else:
+            close()
+            para.append(line.strip())
+        i += 1
+    flush(); close()
+    return "\n".join(out)
+
+def help_excerpt(helps, spec):
+    """
+    «Tema» o «Tema > Apartado» → líneas de la ayuda. Si el nombre ya no existe se para: así un cambio en
+    la ayuda no deja el manual con un hueco sin que nadie lo vea.
+    """
+    topic, _, sub = (x.strip() for x in spec.partition(" > "))
+    if topic not in helps:
+        sys.exit("Manual técnico: la ayuda no tiene el tema «" + topic + "».")
+    lines = helps[topic]
+    if not sub:
+        return lines
+    heads = {l[3:].strip(): i for i, l in enumerate(lines) if l.startswith("## ")}
+    if sub not in heads:
+        sys.exit("Manual técnico: el tema «" + topic + "» no tiene el apartado «" + sub + "».")
+    start = heads[sub] + 1
+    return lines[start:next((i for i in sorted(heads.values()) if i >= start), len(lines))]
+
+def signal_flow_svg():
+    """Recorrido de la señal: una pista y el máster (el orden de StudioEngine::process)."""
+    t = {k: html.escape(v) for k, v in T("flow").items()}
+    out = ['<svg viewBox="0 0 900 372" xmlns="http://www.w3.org/2000/svg" font-family="Chakra Petch">'
+           '<defs><marker id="fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">'
+           '<path d="M0 0L10 5L0 10z" fill="#6b5026"/></marker></defs><rect width="900" height="372" rx="8" fill="#f7f1e5"/>']
+    def box(x, y, w, key, dark=False):
+        out.append(f'<rect x="{x}" y="{y}" width="{w}" height="50" rx="6" fill="{"#6b5026" if dark else "#fff"}" stroke="#8a6a2c" stroke-width="1.5"/>'
+                   f'<text x="{x + w / 2}" y="{y + 22}" text-anchor="middle" font-size="14" font-weight="600" fill="{"#fff" if dark else "#3a2a0b"}">{t[key]}</text>'
+                   f'<text x="{x + w / 2}" y="{y + 39}" text-anchor="middle" font-size="12" fill="{"#f3e6c8" if dark else "#665a48"}">{t[key + "2"]}</text>')
+    def line(*points, dash=False):
+        out.append('<polyline points="' + " ".join(f"{x},{y}" for x, y in points) + '" fill="none" stroke="' + ("#24685d" if dash else "#6b5026")
+                   + '" stroke-width="2"' + (' stroke-dasharray="5 4"' if dash else ' marker-end="url(#fa)"') + '/>')
+    def tap(x, y1, y2, key):
+        out.append(f'<circle cx="{x}" cy="{y1}" r="4.5" fill="#24685d"/>')
+        line((x, y1), (x, y2), dash=True)
+        out.append(f'<text x="{x}" y="{y2 + 16}" text-anchor="middle" font-size="13" font-weight="600" fill="#24685d">{t[key]}</text>')
+    box(20, 24, 130, "clips"); box(20, 98, 130, "live")
+    line((150, 49), (180, 49), (180, 72), (225, 72)); line((150, 123), (180, 123), (180, 72), (225, 72))
+    tap(165, 123, 158, "rec")
+    box(227, 47, 150, "fx"); line((377, 72), (548, 72))
+    tap(412, 72, 112, "key"); tap(500, 72, 112, "pre")
+    box(550, 47, 130, "fader"); line((680, 72), (766, 72)); tap(722, 72, 112, "post")
+    box(768, 47, 114, "out", True)
+    out.append('<line x1="20" y1="200" x2="880" y2="200" stroke="#dccdb0" stroke-width="1.5"/>')
+    y, c = 236, 261
+    box(20, y, 124, "sum", True); line((144, c), (170, c))
+    box(172, y, 118, "mfx"); line((290, c), (316, c))
+    box(318, y, 98, "gen"); line((416, c), (510, c)); tap(440, c, 304, "exp"); tap(484, c, 330, "meter")
+    box(512, y, 118, "mon"); line((630, c), (682, c))
+    out.append('<circle cx="655" cy="261" r="10" fill="#fff" stroke="#8a6a2c" stroke-width="1.5"/><path d="M650 261h10M655 256v10" stroke="#3a2a0b" stroke-width="1.8"/>')
+    out.append(f'<text x="655" y="330" text-anchor="middle" font-size="13" font-weight="600" fill="#3a2a0b">{t["click"]}</text>')
+    line((655, 314), (655, 273))
+    box(684, y, 108, "prot"); line((792, c), (808, c)); box(810, y, 76, "spk", True)
+    return "".join(out) + "</svg>"
+
+def pedal_card(p, number_html):
+    colour = "#" + p["colour"][-6:] if p.get("colour") else "#5a4630"
+    text = p["help"].split(": ", 1)[1] if ": " in p["help"] else p["help"]
+    return ('<div class="pedal' + (" long" if len(p["params"]) > 12 else "") + '"><div class="ph"><span style="background:' + colour + '"></span>' + number_html + '</div><p>' + html.escape(text[:1].upper() + text[1:])
+            + '</p><table><thead><tr><th>' + T("knob") + '</th><th>' + T("range") + '</th><th>' + T("default") + '</th><th>' + T("what")
+            + '</th></tr></thead><tbody>' + "".join(knob_rows(p)) + '</tbody></table></div>')
+
+def presets_table(presets):
+    out = []
+    for cat in dict.fromkeys(p["category"] for p in presets):
+        out.append("<h4>" + html.escape(cat) + '</h4><table class="presets"><thead><tr><th>' + T("preset") + "</th><th>" + T("description") + "</th><th>"
+                   + T("chain") + "</th></tr></thead><tbody>")
+        for p in presets:
+            if p["category"] == cat:
+                out.append("<tr><td>" + html.escape(p["name"]) + "</td><td>" + html.escape(p.get("description", "")) + "</td><td>"
+                           + " → ".join(html.escape(x) for x in p["pedals"]) + "</td></tr>")
+        out.append("</tbody></table>")
+    return "".join(out)
+
+def technical_body(helps):
+    """
+    manual-tecnico.md → (HTML, índice). Además de Markdown (# parte, ## capítulo, ### apartado) admite:
+      @ayuda Tema [> Apartado]                      ese trozo de la ayuda del programa
+      @cubre Tema > Apartado                         no escribe nada: ese apartado ya está explicado de otra forma
+      @pedal id · @presets                           ficha de un pedal · todas las pedaleras de fábrica
+      @captura id | pie                              captura de docs/fuente/capturas (si no está, se omite con un aviso)
+      @diagrama flujo · @limites                     recorrido de la señal · LIMITACIONES.md
+      !> texto · !! texto                            recuadros «Dato técnico» y «Atención» (seguidos, van juntos)
+    """
+    data = pedals()
+    by_id = {p["id"]: p for p in data["pedals"]}
+    used, body, toc, plain_lines = set(), [], [], []
+    chapter = section = part = 0
+    def flush():
+        if any(l.strip() for l in plain_lines):
+            body.append(technical_md(plain_lines))
+        plain_lines.clear()
+    def heading(level, text):
+        nonlocal chapter, section, part
+        if level == 1:
+            part += 1
+            num, anchor = "", f"p{part}"
+        elif level == 2:
+            chapter += 1; section = 0
+            num, anchor = str(chapter), f"c{chapter}"
+        else:
+            section += 1
+            num, anchor = f"{chapter}.{section}", f"c{chapter}-{section}"
+        toc.append((level, num, text, anchor))
+        return (f'<h{level} id="{anchor}"' + (' class="part"' if level == 1 else "") + ">" + (f'<span class="n">{num}</span>' if num else "") + inline(text) + f"</h{level}>")
+    lines = (SRC / FILES[LANG]["technical_src"]).read_text(encoding="utf-8").splitlines()
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        m = re.match(r"^(#{1,3}) (.+)$", line)
+        box = line[:3] if line[:3] in ("!> ", "!! ") else None
+        if m:
+            flush(); body.append(heading(len(m.group(1)), m.group(2).strip()))
+        elif box:
+            flush()
+            texts = []
+            while i < len(lines) and lines[i].startswith(box):
+                texts.append("<p>" + inline(lines[i][3:]) + "</p>")
+                i += 1
+            warn = box == "!! "
+            body.append('<div class="note' + (" warn" if warn else "") + '"><span class="lab">' + T("tech_warn" if warn else "tech_note") + "</span>" + "".join(texts) + "</div>")
+            continue
+        elif line.startswith("@"):
+            flush()
+            name, _, arg = line[1:].partition(" ")
+            arg = arg.strip()
+            if name == "ayuda":
+                body.append(technical_md(help_excerpt(helps, arg)))
+            elif name == "pedal":
+                if arg not in by_id:
+                    sys.exit("Manual técnico: no existe el pedal «" + arg + "».")
+                used.add(arg)
+                body.append(pedal_card(by_id[arg], heading(3, by_id[arg]["name"])))
+            elif name == "presets":
+                body.append(presets_table(data["presets"]))
+            elif name == "captura":
+                shot, _, caption = (x.strip() for x in arg.partition("|"))
+                uri = image("capturas", shot, 1500, crop_sidebar=not shot.startswith("tec-"))
+                if uri:
+                    body.append('<figure><img src="' + uri + '" alt=""><figcaption>' + inline(caption) + "</figcaption></figure>")
+                else:
+                    print("Aviso: falta la captura", shot, "del manual técnico.")
+            elif name == "diagrama" and arg == "flujo":
+                body.append("<figure>" + signal_flow_svg() + "<figcaption>" + html.escape(T("flow_caption")) + "</figcaption></figure>")
+            elif name == "cubre":
+                help_excerpt(helps, arg)
+            elif name == "limites":
+                text = (ROOT / FILES[LANG]["limits"]).read_text(encoding="utf-8").splitlines()
+                body.append(technical_md(text[next(k for k, l in enumerate(text) if l.startswith("## ")):]))
+            else:
+                sys.exit("Manual técnico: directiva desconocida: " + line)
+        else:
+            plain_lines.append(line)
+        i += 1
+    flush()
+    missing = [p["name"] for p in data["pedals"] if p["id"] not in used]
+    if missing:
+        sys.exit("Manual técnico: faltan pedales: " + ", ".join(missing))
+    # Lo que la ayuda explica y el manual no recoge (un tema citado entero cubre todos sus apartados)
+    cited = {l.split(" ", 1)[1].strip() for l in lines if l.startswith(("@ayuda ", "@cubre "))}
+    absent = []
+    for topic, text in helps.items():
+        if topic in cited or topic == help_title("Primeros pasos"):
+            continue
+        subs = [l[3:].strip() for l in text if l.startswith("## ")]
+        absent += [topic + " > " + x for x in subs if topic + " > " + x not in cited] if subs else [topic]
+    if absent:
+        print("Aviso: apartados de la ayuda que no están en el manual técnico:", "; ".join(absent))
+    return "\n".join(body), toc
+
+def toc_html(toc, pages):
+    out = []
+    for level, num, text, anchor in toc:
+        if level == 1:
+            out.append('<div class="tp">' + inline(text) + "</div>")
+        else:
+            page = str(pages[anchor]) if anchor in pages else ""
+            out.append(f'<a class="{"tc" if level == 2 else "ts"}" href="#{anchor}"><span>{num}</span><span>{html.escape(text)}</span><i></i><b>{page}</b></a>')
+    return "".join(out)
+
+def pdf_pages(pdf_file):
+    """Página de cada título del índice (los enlaces del PDF llevan su destino con nombre)."""
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        print("Aviso: sin pypdf, el índice del manual técnico sale sin números de página (pip install pypdf).")
+        return {}
+    reader = PdfReader(str(pdf_file))
+    return {name.lstrip("/"): reader.get_destination_page_number(d) + 1 for name, d in reader.named_destinations.items()}
+
+def build_technical(ver, helps):
+    body, toc = technical_body(helps)
+    hero = image("capturas", "studio", 1500)
+    template = (SRC / "plantilla-tecnico.html").read_text(encoding="utf-8")
+    for key, value in {"LANG": LANG, "FONTS": fonts_css(), "VERSION": ver, "TITLE": T("tech_title"), "SUBTITLE": T("tech_sub"),
+                       "HERO": '<img src="' + hero + '" alt="">' if hero else "", "VERSION_LABEL": T("tech_version"),
+                       "LICENSE_LABEL": T("tech_license"), "TOC_TITLE": T("tech_toc"), "BODY": body}.items():
+        template = template.replace("{{" + key + "}}", value)
+    pdf, tmp = OUT / FILES[LANG]["technical"], SRC / ("_tecnico-" + LANG + ".html")
+    try:
+        # Dos pasadas: la primera dice en qué página cae cada título; la segunda lo escribe en el índice
+        for pages in ({}, None):
+            if pages is None:
+                pages = pdf_pages(pdf)
+                if not pages:
+                    break
+            tmp.write_text(template.replace("{{TOC}}", toc_html(toc, pages)), encoding="utf-8")
+            if not print_pdf(tmp, pdf, outline=True):
+                return None
+    finally:
+        if "--conservar-html" not in sys.argv:
+            tmp.unlink(missing_ok=True)
+    return pdf
+
 def find_browser():
     candidates = [shutil.which(n) for n in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "msedge", "chrome")]
     for env in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
@@ -684,7 +988,7 @@ def find_browser():
             return c
     return None
 
-def print_pdf(html_file, pdf_file):
+def print_pdf(html_file, pdf_file, outline=False):
     browser = find_browser()
     if browser is None:
         print("Aviso: no se encuentra Chrome ni Edge; no se genera el PDF.")
@@ -692,6 +996,8 @@ def print_pdf(html_file, pdf_file):
     with tempfile.TemporaryDirectory() as profile:
         cmd = [browser, "--headless=new", "--disable-gpu", "--no-sandbox", f"--user-data-dir={profile}",
                "--no-pdf-header-footer", "--virtual-time-budget=8000", f"--print-to-pdf={pdf_file}", html_file.resolve().as_uri()]
+        if outline:
+            cmd.insert(-1, "--generate-pdf-document-outline")
         subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
     return pdf_file.exists()
 
@@ -712,6 +1018,9 @@ def build(lang):
             print("Folleto:", pdf, f"({pdf.stat().st_size // 1024} KB)")
         if "--conservar-html" not in sys.argv:
             brochure.unlink(missing_ok=True)
+        technical = build_technical(ver, helps)
+        if technical:
+            print("Manual técnico:", technical, f"({technical.stat().st_size // 1024} KB)")
 
 def main():
     langs = list(FILES)

@@ -62,9 +62,10 @@ foreach ($name in @("README.md", "README.es.md", "LICENSE", "CREDITOS.md", "CRED
 }
 # Script para conectar el programa a Claude Desktop (busca AudioMasterToolCLI.exe junto a él)
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "conectar-con-claude.ps1") -Destination $stage
-# Manuales (HTML interactivo y folleto PDF, en español y en inglés), si están
+# Manuales (HTML interactivo, folleto y manual técnico en PDF, en español y en inglés), si están
 $docs = Join-Path $root "docs"
-foreach ($name in @("Manual-AudioMasterTool.html", "Folleto-AudioMasterTool.pdf", "Manual-AudioMasterTool-EN.html", "Brochure-AudioMasterTool.pdf")) {
+foreach ($name in @("Manual-AudioMasterTool.html", "Folleto-AudioMasterTool.pdf", "Manual-Tecnico-AudioMasterTool.pdf",
+                    "Manual-AudioMasterTool-EN.html", "Brochure-AudioMasterTool.pdf", "Technical-Manual-AudioMasterTool.pdf")) {
     $file = Join-Path $docs $name
     if (Test-Path -LiteralPath $file -PathType Leaf) {
         New-Item -ItemType Directory -Force -Path (Join-Path $stage "Manual") | Out-Null

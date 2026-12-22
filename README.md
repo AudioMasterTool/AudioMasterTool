@@ -12,6 +12,7 @@ a built-in self-production course and a studio interface inspired by audio hardw
 
 - **Interactive manual**: [`docs/Manual-AudioMasterTool-EN.html`](docs/Manual-AudioMasterTool-EN.html) (download it and open it in your browser) · in Spanish: [`docs/Manual-AudioMasterTool.html`](docs/Manual-AudioMasterTool.html)
 - **Brochure**: [`docs/Brochure-AudioMasterTool.pdf`](docs/Brochure-AudioMasterTool.pdf) · in Spanish: [`docs/Folleto-AudioMasterTool.pdf`](docs/Folleto-AudioMasterTool.pdf)
+- **Manual for sound engineers** (PDF): [`docs/Technical-Manual-AudioMasterTool.pdf`](docs/Technical-Manual-AudioMasterTool.pdf) · in Spanish: [`docs/Manual-Tecnico-AudioMasterTool.pdf`](docs/Manual-Tecnico-AudioMasterTool.pdf)
 - **Credits**: [`CREDITS.md`](CREDITS.md) · **License**: [AGPLv3](LICENSE)
 - **Known limitations and issues**: [`KNOWN-ISSUES.md`](KNOWN-ISSUES.md)
 - The program is in **English and Spanish** (interface, help, course, manuals and command-line tool); choose it in *Settings*.
@@ -103,7 +104,7 @@ and the authors of the library instruments. The full list, with authors and lice
 | Updates from the versions published on GitHub, checked with SHA-256 and with an Ed25519 signature (once the repository has a key), downloaded in the background and installed automatically when the program closes, rolling back if they fail | ✅ |
 | Bug reports: a log that survives an unexpected close; on reopening, the program offers to send it by email or as a GitHub issue, with a preview, no personal data and the computer details only if ticked | ✅ |
 | Output protection: nothing goes over 0 dBFS and no broken value (NaN) goes out to the speakers; clipping and audio dropout warnings in the status bar | ✅ |
-| Manual: interactive HTML (every tool in detail, a reference of the 27 pedals with their controls, ranges and values, the 56 presets, usage recipes and the full course) and a 10-page PDF brochure (`docs/`), in English and Spanish, generated from the program's help, course and pedal catalogue | ✅ |
+| Manual: interactive HTML (every tool in detail, a reference of the 27 pedals with their controls, ranges and values, the 56 presets, usage recipes and the full course) a 12-page PDF brochure and a technical PDF manual with the signal path and the internal values (`docs/`), in English and Spanish, generated from the program's help, course and pedal catalogue | ✅ |
 | Drum machine: 16 patterns in any time signature (1–16 / 2, 4, 8, 16), grid note value, 1–8 bars and swing; song mode; 42 factory beats, each with its tempo; synthesized kit (acoustic, 808, 909) or library kits (SFZ, SoundFont, VST3); sync with the studio; export to WAV, MIDI or a studio track | ✅ |
 
 ## Interface
@@ -774,7 +775,8 @@ automatic updates use.
 
 `docs/Manual-AudioMasterTool-EN.html` (interactive, with search; a single file that opens in any browser) and
 `docs/Brochure-AudioMasterTool.pdf` (a brochure with everything the program does), and their Spanish versions
-`docs/Manual-AudioMasterTool.html` and `docs/Folleto-AudioMasterTool.pdf`. All four are generated with
+`docs/Manual-AudioMasterTool.html` and `docs/Folleto-AudioMasterTool.pdf`. The manual for sound engineers is
+`docs/Technical-Manual-AudioMasterTool.pdf` (`docs/Manual-Tecnico-AudioMasterTool.pdf` in Spanish). All six are generated with
 `python docs/fuente/generar_manuales.py` (`--idioma en` or `--idioma es` for just one) from:
 
 - the program's help (`resources/help/help-en.md` and `ayuda.md`) and course (`resources/learn/learn-en.md` and
@@ -786,7 +788,9 @@ automatic updates use.
   Spanish ones), the tool list in `src/MainComponent.cpp` (translated with `resources/i18n/en.json`), the screenshots in
   `docs/fuente/capturas-en` and `capturas` (`--lang en|es --snapshot folder`) and the icons (`--export-icons folder`).
 
-The PDF needs Google Chrome or Microsoft Edge installed.
+- `docs/fuente/manual-tecnico-en.md` (and `manual-tecnico.md`) for the technical manual, which also takes passages from the help and `KNOWN-ISSUES.md`.
+
+The PDFs need Google Chrome or Microsoft Edge installed; with `pip install pypdf`, the technical manual's contents show page numbers.
 
 ## Structure
 
