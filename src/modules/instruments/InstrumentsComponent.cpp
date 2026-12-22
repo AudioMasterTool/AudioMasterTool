@@ -8,13 +8,17 @@
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Drawing.h"
 
+#include <algorithm>
+#include <array>
+
 namespace amt::modules
 {
     namespace
     {
         namespace Keys
         {
-            constexpr const char* last           = "instruments.last";
+            constexpr const char* layers         = "instruments.layers";
+            constexpr const char* last           = "instruments.last";      // hasta la v0.31: un solo instrumento
             constexpr const char* pluginState    = "instruments.pluginState";
             constexpr const char* pluginStateFor = "instruments.pluginStateFor";
             constexpr const char* volume         = "instruments.volume";
@@ -67,6 +71,11 @@ namespace amt::modules
                 case library::EntryKind::sf2:              return ui::Colours::copper.brighter (0.3f);
             }
             return ui::Colours::text;
+        }
+
+        juce::String keyName (int note)
+        {
+            return juce::String::fromUTF8 (dsp::noteNameWithOctave (note, dsp::defaultNaming()).c_str());
         }
 
         // ---------------------------------------------------------------------
@@ -249,6 +258,72 @@ namespace amt::modules
     };
 
     // =========================================================================
+    class InstrumentsComponent::LayerStrip final : public juce::Component,
+                                                   public juce::SettableTooltipClient
+    {
+    public:
+        explicit LayerStrip (InstrumentsComponent& o) : owner (o)
+        {
+            setTooltip (ui::utf8 ("Instrumentos cargados. Pulsa uno para elegirlo: lo que cargues de la biblioteca va a él."));
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto& rack = owner.engine.getInstruments();
+            for (int i = 0; i < static_cast<int> (owner.layers.size()); ++i)
+            {
+                const auto& layer = owner.layers[static_cast<size_t> (i)];
+                const bool isSelected = i == owner.selected;
+                const bool muted = rack.isMuted (layer.slot);
+                const auto area = chip (i);
+                const auto colour = owner.colourOf (layer);
+
+                g.setColour (isSelected ? colour.withAlpha (0.22f) : ui::Colours::recess);
+                g.fillRoundedRectangle (area, 6.0f);
+                g.setColour (isSelected ? colour : ui::Colours::brassDark.withAlpha (0.6f));
+                g.drawRoundedRectangle (area.reduced (0.5f), 6.0f, isSelected ? 1.6f : 1.0f);
+                g.setColour (muted ? colour.withAlpha (0.25f) : colour);
+                g.fillRoundedRectangle (area.withWidth (4.0f).reduced (0.0f, 5.0f).translated (4.0f, 0.0f), 2.0f);
+
+                auto text = area.toNearestInt().withTrimmedLeft (13).withTrimmedRight (5).reduced (0, 3);
+                g.setColour (muted ? ui::Colours::textDim : ui::Colours::text);
+                g.setFont (ui::makeFont (13.0f, true));
+                g.drawText (layer.loadingName.isNotEmpty() ? layer.loadingName : owner.nameOf (layer),
+                            text.removeFromTop (text.getHeight() / 2 + 1), juce::Justification::centredLeft, true);
+
+                const int octave = rack.getOctave (layer.slot);
+                juce::String detail = muted ? juce::String::fromUTF8 (amt::i18n::tr ("Silenciada"))
+                                            : keyName (rack.getLowKey (layer.slot)) + ui::utf8 ("–") + keyName (rack.getHighKey (layer.slot));
+                if (octave != 0 && ! muted)
+                    detail << (octave > 0 ? "  +" : ui::utf8 ("  −")) << std::abs (octave) << ui::utf8 (" oct.");
+                g.setColour (isSelected ? ui::Colours::text.withAlpha (0.8f) : ui::Colours::textDim);
+                g.setFont (ui::makeFont (11.5f));
+                g.drawText (detail, text, juce::Justification::centredLeft, true);
+            }
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            for (int i = 0; i < static_cast<int> (owner.layers.size()); ++i)
+                if (chip (i).contains (e.position))
+                {
+                    owner.selectLayer (i);
+                    return;
+                }
+        }
+
+    private:
+        juce::Rectangle<float> chip (int i) const
+        {
+            const auto count = static_cast<float> (juce::jmax (size_t { 1 }, owner.layers.size()));
+            const float w = juce::jmin (190.0f, static_cast<float> (getWidth()) / count);
+            return { w * static_cast<float> (i), 0.0f, w - 5.0f, static_cast<float> (getHeight()) };
+        }
+
+        InstrumentsComponent& owner;
+    };
+
+    // =========================================================================
     InstrumentsComponent::Keyboard::Keyboard (juce::MidiKeyboardState& keyboardState)
         : juce::MidiKeyboardComponent (keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard)
     {
@@ -262,6 +337,23 @@ namespace amt::modules
         setColour (shadowColourId, juce::Colours::black.withAlpha (0.4f));
         setColour (upDownButtonBackgroundColourId, ui::Colours::panelRaised);
         setColour (upDownButtonArrowColourId, ui::Colours::brass);
+    }
+
+    void InstrumentsComponent::Keyboard::paintOverChildren (juce::Graphics& g)
+    {
+        // Con un solo instrumento en todo el teclado no hay nada que distinguir.
+        constexpr float height = 5.0f;
+        float y = 0.0f;
+        for (const auto& zone : zones)
+        {
+            const auto first = getRectangleForKey (juce::jmax (zone.low, getRangeStart()));
+            const auto last = getRectangleForKey (juce::jmin (zone.high, getRangeEnd()));
+            g.setColour (juce::Colours::black.withAlpha (0.7f));
+            g.fillRect (juce::Rectangle<float>::leftTopRightBottom (first.getX(), y, last.getRight(), y + height));
+            g.setColour (zone.colour);
+            g.fillRect (juce::Rectangle<float>::leftTopRightBottom (first.getX() + 1.0f, y + 0.5f, last.getRight() - 1.0f, y + height - 1.0f));
+            y += height;
+        }
     }
 
     void InstrumentsComponent::Keyboard::releaseAllKeys()
@@ -346,17 +438,82 @@ namespace amt::modules
         addAndMakeVisible (emptyHint);
 
         // --- Instrumento activo -------------------------------------------------
-        ui::styleSectionHeader (playerHeader, "Instrumento activo");
-        ui::styleCaption (programCaption, "Sonido / programa");
+        ui::styleSectionHeader (playerHeader, "Instrumentos cargados");
+        ui::styleCaption (programCaption, "Sonido");
         ui::styleCaption (volumeCaption, "Volumen");
         ui::styleCaption (midiCaption, "Entrada MIDI");
-        for (auto* l : { &playerHeader, &programCaption, &volumeCaption, &midiCaption })
+        ui::styleCaption (keysCaption, "Teclado");
+        ui::styleCaption (octaveCaption, "Octava");
+        keysDash.setText (ui::utf8 ("–"), juce::dontSendNotification);
+        keysDash.setColour (juce::Label::textColourId, ui::Colours::textDim);
+        keysDash.setJustificationType (juce::Justification::centred);
+        for (auto* l : { &playerHeader, &keysCaption, &keysDash, &octaveCaption, &programCaption, &volumeCaption, &midiCaption })
             addAndMakeVisible (l);
 
+        layerStrip = std::make_unique<LayerStrip> (*this);
+        addAndMakeVisible (*layerStrip);
+
+        addLayerButton.setButtonText (juce::String::fromUTF8 (amt::i18n::tr ("Añadir")));
+        addLayerButton.setIcon (ui::Icon::plus);
+        addLayerButton.setTooltip (ui::utf8 ("Carga otro instrumento a la vez, en otra parte del teclado o encima de este"));
+        addLayerButton.onClick = [this] { showAddLayerMenu(); };
+
+        for (int n = 0; n < 128; ++n)
+        {
+            lowKeyBox.addItem (keyName (n), n + 1);
+            highKeyBox.addItem (keyName (n), n + 1);
+        }
+        lowKeyBox.setTooltip (ui::utf8 ("Primera tecla en la que suena este instrumento"));
+        highKeyBox.setTooltip (ui::utf8 ("Última tecla en la que suena este instrumento"));
+        lowKeyBox.onChange = [this]
+        {
+            auto& rack = engine.getInstruments();
+            const int slot = selectedLayer().slot, low = lowKeyBox.getSelectedId() - 1;
+            rack.setRange (slot, low, juce::jmax (low, rack.getHighKey (slot)));
+            layersChanged();
+        };
+        highKeyBox.onChange = [this]
+        {
+            auto& rack = engine.getInstruments();
+            const int slot = selectedLayer().slot, high = highKeyBox.getSelectedId() - 1;
+            rack.setRange (slot, juce::jmin (high, rack.getLowKey (slot)), high);
+            layersChanged();
+        };
+
+        for (int o = -instruments::LayerRack::maxOctaveShift; o <= instruments::LayerRack::maxOctaveShift; ++o)
+            octaveBox.addItem (o == 0 ? juce::String ("0") : (o > 0 ? juce::String ("+") : ui::utf8 ("−")) + juce::String (std::abs (o)),
+                               o + instruments::LayerRack::maxOctaveShift + 1);
+        octaveBox.setTooltip (ui::utf8 ("Octavas más arriba o más abajo de lo que tocas"));
+        octaveBox.onChange = [this]
+        {
+            engine.getInstruments().setOctave (selectedLayer().slot, octaveBox.getSelectedId() - 1 - instruments::LayerRack::maxOctaveShift);
+            layersChanged();
+        };
+        for (auto* box : { &lowKeyBox, &highKeyBox, &octaveBox })
+            addAndMakeVisible (box);
+
+        muteLayerButton.setIcon (ui::Icon::speaker);
+        muteLayerButton.setTooltip (ui::utf8 ("Silenciar este instrumento y dejar los demás"));
+        muteLayerButton.onClick = [this]
+        {
+            auto& rack = engine.getInstruments();
+            const int slot = selectedLayer().slot;
+            rack.setMuted (slot, ! rack.isMuted (slot));
+            layersChanged();
+        };
+        removeLayerButton.setIcon (ui::Icon::trash);
+        removeLayerButton.setTooltip (ui::utf8 ("Quitar este instrumento"));
+        removeLayerButton.onClick = [this] { removeSelectedLayer(); };
+
+        programBox.setTooltip (ui::utf8 ("Sonido del SoundFont o programa del plugin"));
+        volumeSlider.setTooltip (ui::utf8 ("Volumen de este instrumento"));
         programBox.onChange = [this]
         {
-            if (auto* inst = engine.getInstruments().getInstrument(); inst != nullptr && programBox.getSelectedId() > 0)
+            if (auto* inst = hostOf (selectedLayer()).getInstrument(); inst != nullptr && programBox.getSelectedId() > 0)
+            {
                 inst->selectProgram (programBox.getSelectedId() - 1);
+                saveLayers();
+            }
         };
         addAndMakeVisible (programBox);
 
@@ -366,11 +523,10 @@ namespace amt::modules
         volumeSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 26);
         volumeSlider.onValueChange = [this]
         {
-            const double v = volumeSlider.getValue() / 100.0;
-            engine.getInstruments().setGain (static_cast<float> (v * v * 1.6));
-            settings.setValue (Keys::volume, volumeSlider.getValue());
+            selectedLayer().volume = volumeSlider.getValue();
+            applyVolume (selectedLayer());
+            saveLayers();
         };
-        volumeSlider.setValue (juce::jlimit (0.0, 100.0, settings.getDoubleValue (Keys::volume, 75.0)), juce::sendNotificationSync);
         addAndMakeVisible (volumeSlider);
 
         editorButton.setButtonText (juce::String::fromUTF8 (amt::i18n::tr ("Interfaz")));
@@ -397,7 +553,7 @@ namespace amt::modules
         builtinButton.setTooltip (ui::utf8 ("Carga el piano eléctrico incluido (no necesita ninguna biblioteca)"));
         builtinButton.onClick = [this] { loadBuiltin(); };
 
-        for (auto* b : { &editorButton, &keysButton, &panicButton, &builtinButton })
+        for (auto* b : { &editorButton, &keysButton, &panicButton, &builtinButton, &addLayerButton, &muteLayerButton, &removeLayerButton })
         {
             b->setWantsKeyboardFocus (false);
             addAndMakeVisible (b);
@@ -430,9 +586,9 @@ namespace amt::modules
         libraryManager.addChangeListener (this);
 
         midiText = ui::utf8 ("Sin teclados MIDI conectados");
+        restoreLayers();
         refreshList();
         refreshScanStatus();
-        restoreLastInstrument();
 
         if (libraryManager.needsRescan())
             libraryManager.startScan (false);
@@ -446,8 +602,11 @@ namespace amt::modules
         keyboardState.removeListener (this);
 
         closeEditor();
-        saveCurrentPluginState();
-        engine.getInstruments().setInstrument (nullptr);
+        for (auto& layer : layers)
+            rememberPluginState (layer);
+        saveLayers();
+        for (const auto& layer : layers)
+            engine.getInstruments().clearLayer (layer.slot).reset();
     }
 
     // -------------------------------------------------------------------------
@@ -488,7 +647,7 @@ namespace amt::modules
             emptyHint.setText (ui::utf8 ("Nada coincide con la búsqueda o el filtro."), juce::dontSendNotification);
 
         emptyHint.setVisible (visibleRows.empty());
-        loadButton.setEnabled (! loading && list.getSelectedRow() >= 0 && list.getSelectedRow() < static_cast<int> (visibleRows.size()));
+        loadButton.setEnabled (selectedLayer().loadingName.isEmpty() && list.getSelectedRow() >= 0 && list.getSelectedRow() < static_cast<int> (visibleRows.size()));
     }
 
     void InstrumentsComponent::refreshScanStatus()
@@ -537,13 +696,13 @@ namespace amt::modules
         return static_cast<int> (visibleRows.size());
     }
 
-    void InstrumentsComponent::paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected)
+    void InstrumentsComponent::paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool rowSelected)
     {
         const auto* e = entryForRow (row);
         if (e == nullptr)
             return;
 
-        if (selected)
+        if (rowSelected)
         {
             g.setColour (ui::Colours::brass.withAlpha (0.16f));
             g.fillRect (0, 0, width, height);
@@ -596,7 +755,7 @@ namespace amt::modules
         if (const auto* entry = entryForRow (row); entry != nullptr && e.x < starWidth)
             libraryManager.setFavourite (entry->kind, entry->location, ! entry->favourite);
 
-        loadButton.setEnabled (! loading && entryForRow (list.getSelectedRow()) != nullptr);
+        loadButton.setEnabled (selectedLayer().loadingName.isEmpty() && entryForRow (list.getSelectedRow()) != nullptr);
     }
 
     void InstrumentsComponent::listBoxItemDoubleClicked (int row, const juce::MouseEvent& e)
@@ -608,7 +767,7 @@ namespace amt::modules
     void InstrumentsComponent::returnKeyPressed (int row)
     {
         if (const auto* entry = entryForRow (row))
-            loadEntry (*entry);
+            loadEntry (selectedLayer().id, *entry);
     }
 
     juce::String InstrumentsComponent::getTooltipForRow (int row)
@@ -663,11 +822,167 @@ namespace amt::modules
     }
 
     // -------------------------------------------------------------------------
-    // Instrumento activo
+    // Capas
     // -------------------------------------------------------------------------
-    void InstrumentsComponent::loadEntry (const library::LibraryEntry& entry)
+    InstrumentsComponent::Layer* InstrumentsComponent::layerWithId (int id)
     {
-        if (loading)
+        for (auto& layer : layers)
+            if (layer.id == id)
+                return &layer;
+        return nullptr;
+    }
+
+    instruments::InstrumentHost& InstrumentsComponent::hostOf (const Layer& layer)
+    {
+        return engine.getInstruments().host (layer.slot);
+    }
+
+    juce::Colour InstrumentsComponent::colourOf (const Layer& layer) const
+    {
+        static const std::array<juce::Colour, instruments::LayerRack::maxLayers> colours {
+            ui::Colours::amber, ui::Colours::verdigris, juce::Colour (0xffd9694f), juce::Colour (0xff6fa8dc),
+            juce::Colour (0xffc58be0), juce::Colour (0xffb9c94a), juce::Colour (0xffe59ab5), juce::Colour (0xffb8b2a6)
+        };
+        return colours[static_cast<size_t> (layer.slot)];
+    }
+
+    juce::String InstrumentsComponent::nameOf (const Layer& layer)
+    {
+        auto* inst = hostOf (layer).getInstrument();
+        return inst != nullptr ? inst->name() : juce::String::fromUTF8 (amt::i18n::tr ("Ninguno"));
+    }
+
+    int InstrumentsComponent::createLayer()
+    {
+        for (int slot = 0; slot < instruments::LayerRack::maxLayers; ++slot)
+        {
+            if (std::any_of (layers.begin(), layers.end(), [slot] (const Layer& l) { return l.slot == slot; }))
+                continue;
+            Layer layer;
+            layer.id = nextLayerId++;
+            layer.slot = slot;
+            layers.push_back (layer);
+            applyVolume (layers.back());
+            return static_cast<int> (layers.size()) - 1;
+        }
+        return -1;
+    }
+
+    void InstrumentsComponent::showAddLayerMenu()
+    {
+        const auto& rack = engine.getInstruments();
+        const int slot = selectedLayer().slot;
+        const bool divisible = rack.getHighKey (slot) > rack.getLowKey (slot);
+        const bool room = static_cast<int> (layers.size()) < instruments::LayerRack::maxLayers;
+
+        juce::PopupMenu menu;
+        menu.addSectionHeader (ui::utf8 ("Otro instrumento, junto a «") + nameOf (selectedLayer()) + ui::utf8 ("»"));
+        menu.addItem (1, ui::utf8 ("A su izquierda (parte grave del teclado)"), room && divisible);
+        menu.addItem (2, ui::utf8 ("A su derecha (parte aguda del teclado)"), room && divisible);
+        menu.addItem (3, ui::utf8 ("En las mismas teclas (suenan juntos)"), room);
+
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (addLayerButton),
+                            [safe = juce::Component::SafePointer<InstrumentsComponent> (this)] (int result)
+                            {
+                                if (safe != nullptr && result > 0)
+                                    safe->addLayer (result == 1 ? Placement::left : result == 2 ? Placement::right : Placement::over);
+                            });
+    }
+
+    void InstrumentsComponent::addLayer (Placement placement)
+    {
+        auto& rack = engine.getInstruments();
+        const int current = selectedLayer().slot;
+        const int low = rack.getLowKey (current), high = rack.getHighKey (current);
+        if (placement != Placement::over && low == high)
+            return;
+
+        const int added = createLayer();
+        if (added < 0)
+            return;
+        const int slot = layers[static_cast<size_t> (added)].slot;
+
+        // El teclado se parte por el Do central si está dentro; si no, por la mitad del tramo.
+        const int split = low < 60 && high >= 60 ? 60 : low + (high - low + 1) / 2;
+        switch (placement)
+        {
+            case Placement::left:
+                rack.setRange (slot, low, split - 1);
+                rack.setRange (current, split, high);
+                break;
+            case Placement::right:
+                rack.setRange (slot, split, high);
+                rack.setRange (current, low, split - 1);
+                break;
+            case Placement::over:
+                rack.setRange (slot, low, high);
+                break;
+        }
+
+        install (layers[static_cast<size_t> (added)].id, instruments::createBuiltinInstrument(), "builtin");
+        selectLayer (added);
+    }
+
+    void InstrumentsComponent::removeSelectedLayer()
+    {
+        if (layers.size() < 2)
+            return;
+
+        releaseScreenKeyboard();
+        rememberPluginState (selectedLayer());
+        if (pluginWindowLayer == selectedLayer().id)
+            closeEditor();
+        engine.getInstruments().clearLayer (selectedLayer().slot).reset();
+        layers.erase (layers.begin() + selected);
+        selectLayer (juce::jmin (selected, static_cast<int> (layers.size()) - 1));
+        layersChanged();
+    }
+
+    void InstrumentsComponent::selectLayer (int index)
+    {
+        selected = juce::jlimit (0, static_cast<int> (layers.size()) - 1, index);
+        refreshInstrumentInfo();
+        layersChanged();
+        refreshList();
+    }
+
+    void InstrumentsComponent::applyVolume (Layer& layer)
+    {
+        const double v = layer.volume / 100.0;
+        hostOf (layer).setGain (static_cast<float> (v * v * 1.6));
+    }
+
+    void InstrumentsComponent::layersChanged()
+    {
+        const auto& rack = engine.getInstruments();
+        const int slot = selectedLayer().slot;
+
+        lowKeyBox.setSelectedId (rack.getLowKey (slot) + 1, juce::dontSendNotification);
+        highKeyBox.setSelectedId (rack.getHighKey (slot) + 1, juce::dontSendNotification);
+        octaveBox.setSelectedId (rack.getOctave (slot) + instruments::LayerRack::maxOctaveShift + 1, juce::dontSendNotification);
+        volumeSlider.setValue (selectedLayer().volume, juce::dontSendNotification);
+        muteLayerButton.setToggleState (rack.isMuted (slot), juce::dontSendNotification);
+        removeLayerButton.setEnabled (layers.size() > 1);
+        addLayerButton.setEnabled (static_cast<int> (layers.size()) < instruments::LayerRack::maxLayers);
+
+        keyboard.zones.clear();
+        const bool wholeKeyboard = layers.size() == 1 && rack.getLowKey (slot) == 0 && rack.getHighKey (slot) == 127;
+        if (! wholeKeyboard)
+            for (const auto& layer : layers)
+                if (! rack.isMuted (layer.slot))
+                    keyboard.zones.push_back ({ rack.getLowKey (layer.slot), rack.getHighKey (layer.slot), colourOf (layer) });
+        keyboard.repaint();
+
+        layerStrip->repaint();
+        repaint (displayBounds);
+        saveLayers();
+    }
+
+    // -------------------------------------------------------------------------
+    void InstrumentsComponent::loadEntry (int layerId, const library::LibraryEntry& entry, const juce::String& state, int program)
+    {
+        auto* layer = layerWithId (layerId);
+        if (layer == nullptr || layer->loadingName.isNotEmpty())
             return;
 
         if (! library::isPlayable (entry.kind))
@@ -678,23 +993,25 @@ namespace amt::modules
             return;
         }
 
-        loading = true;
-        statusText = ui::utf8 ("Cargando ") + fromStd (entry.name) + ui::utf8 ("…");
+        layer->loadingName = ui::utf8 ("Cargando ") + fromStd (entry.name) + ui::utf8 ("…");
         refreshList();
+        layerStrip->repaint();
         repaint (displayBounds);
 
         const auto copy = entry;
-        auto& host = engine.getInstruments();
+        auto& host = hostOf (*layer);
 
         libraryManager.loadInstrument (entry, host.getSampleRate(), host.getMaxBlockSize(),
-            [safe = juce::Component::SafePointer<InstrumentsComponent> (this), copy]
+            [safe = juce::Component::SafePointer<InstrumentsComponent> (this), copy, layerId, state, program]
             (std::unique_ptr<instruments::Instrument> instrument, const juce::String& error)
             {
                 if (safe == nullptr)
                     return;
 
-                safe->loading = false;
-                safe->statusText.clear();
+                auto* target = safe->layerWithId (layerId);
+                if (target == nullptr)
+                    return;                     // la capa se quitó mientras cargaba
+                target->loadingName.clear();
 
                 if (instrument == nullptr)
                 {
@@ -706,78 +1023,159 @@ namespace amt::modules
                     return;
                 }
 
-                // Estado guardado del plugin (ajustes hechos en su interfaz la última vez).
-                if (copy.kind == library::EntryKind::pluginInstrument
-                    && safe->settings.getValue (Keys::pluginStateFor) == fromStd (copy.location))
+                juce::String restored;
+
+                // Ajustes del plugin: los de esta capa o, si no hay, los de la última vez que se usó.
+                if (copy.kind == library::EntryKind::pluginInstrument)
                 {
-                    juce::MemoryBlock state;
-                    if (state.fromBase64Encoding (safe->settings.getValue (Keys::pluginState)))
-                        instrument->restoreState (state);
+                    auto saved = state;
+                    if (saved.isEmpty() && safe->settings.getValue (Keys::pluginStateFor) == fromStd (copy.location))
+                        saved = safe->settings.getValue (Keys::pluginState);
+                    juce::MemoryBlock data;
+                    if (saved.isNotEmpty() && data.fromBase64Encoding (saved))
+                    {
+                        instrument->restoreState (data);
+                        restored = saved;
+                    }
+                }
+                else if (juce::isPositiveAndBelow (program, instrument->programNames().size()))
+                {
+                    instrument->selectProgram (program);
                 }
 
-                safe->install (std::move (instrument));
-                safe->settings.setValue (Keys::last, entryKey (copy.kind) + "|" + fromStd (copy.location));
+                safe->install (layerId, std::move (instrument), entryKey (copy.kind) + "|" + fromStd (copy.location));
+                target->state = restored;
+                safe->saveLayers();
                 safe->refreshList();
             });
     }
 
     void InstrumentsComponent::loadBuiltin()
     {
-        if (loading)
-            return;
-        install (instruments::createBuiltinInstrument());
-        settings.setValue (Keys::last, "builtin");
+        if (selectedLayer().loadingName.isEmpty())
+            install (selectedLayer().id, instruments::createBuiltinInstrument(), "builtin");
     }
 
-    void InstrumentsComponent::install (std::unique_ptr<instruments::Instrument> instrument)
+    void InstrumentsComponent::install (int layerId, std::unique_ptr<instruments::Instrument> instrument, const juce::String& source)
     {
-        closeEditor();
-        saveCurrentPluginState();
+        auto* layer = layerWithId (layerId);
+        if (layer == nullptr)
+            return;
+
+        if (pluginWindowLayer == layerId)
+            closeEditor();
+        rememberPluginState (*layer);
         releaseScreenKeyboard();
 
-        auto previous = engine.getInstruments().setInstrument (std::move (instrument));
+        auto previous = hostOf (*layer).setInstrument (std::move (instrument));
         previous.reset();   // se destruye aquí, ya fuera del hilo de audio
+        layer->source = source;
+        layer->state.clear();
+        layer->program = -1;
 
         refreshInstrumentInfo();
+        layerStrip->repaint();
+        saveLayers();
     }
 
-    void InstrumentsComponent::restoreLastInstrument()
+    void InstrumentsComponent::rememberPluginState (Layer& layer)
     {
-        const auto last = settings.getValue (Keys::last, "builtin");
-        const auto kindKey = last.upToFirstOccurrenceOf ("|", false, false);
-        const auto location = last.fromFirstOccurrenceOf ("|", false, false);
-
-        if (const auto kind = entryKindFromKey (kindKey))
-        {
-            if (const auto* entry = libraryManager.find (*kind, location.toStdString()))
-            {
-                // Mientras carga se puede tocar el piano incluido.
-                install (instruments::createBuiltinInstrument());
-                loadEntry (*entry);
-                return;
-            }
-        }
-
-        install (instruments::createBuiltinInstrument());
-    }
-
-    void InstrumentsComponent::saveCurrentPluginState()
-    {
-        auto* inst = engine.getInstruments().getInstrument();
+        auto* inst = hostOf (layer).getInstrument();
         if (inst == nullptr || inst->kind() != instruments::Instrument::Kind::plugin)
             return;
 
         const auto state = inst->saveState();
         if (state.getSize() > 0)
         {
-            settings.setValue (Keys::pluginState, state.toBase64Encoding());
+            layer.state = state.toBase64Encoding();
+            settings.setValue (Keys::pluginState, layer.state);
             settings.setValue (Keys::pluginStateFor, inst->source());
         }
     }
 
+    void InstrumentsComponent::saveLayers()
+    {
+        // Al arrancar, las capas todavía sin cargar no deben sustituir a las guardadas.
+        if (restoring || std::any_of (layers.begin(), layers.end(), [] (const Layer& l) { return l.loadingName.isNotEmpty(); }))
+            return;
+
+        const auto& rack = engine.getInstruments();
+        juce::XmlElement root ("LAYERS");
+        root.setAttribute ("selected", selected);
+
+        for (const auto& layer : layers)
+        {
+            auto* e = root.createNewChildElement ("LAYER");
+            e->setAttribute ("source", layer.source);
+            e->setAttribute ("low", rack.getLowKey (layer.slot));
+            e->setAttribute ("high", rack.getHighKey (layer.slot));
+            e->setAttribute ("octave", rack.getOctave (layer.slot));
+            e->setAttribute ("muted", rack.isMuted (layer.slot));
+            e->setAttribute ("volume", layer.volume);
+
+            auto* inst = hostOf (layer).getInstrument();
+            const int program = inst != nullptr && inst->kind() == instruments::Instrument::Kind::sf2 ? inst->currentProgram()
+                                                                                                      : layer.program;
+            if (program >= 0)
+                e->setAttribute ("program", program);
+            if (layer.state.isNotEmpty())
+                e->setAttribute ("state", layer.state);
+        }
+        settings.setValue (Keys::layers, &root);
+    }
+
+    void InstrumentsComponent::restoreLayers()
+    {
+        auto xml = settings.getXmlValue (Keys::layers);
+        if (xml == nullptr || ! xml->hasTagName ("LAYERS") || xml->getNumChildElements() == 0)
+        {
+            // Ajustes de una versión con un solo instrumento.
+            xml = std::make_unique<juce::XmlElement> ("LAYERS");
+            auto* e = xml->createNewChildElement ("LAYER");
+            e->setAttribute ("source", settings.getValue (Keys::last, "builtin"));
+            e->setAttribute ("volume", settings.getDoubleValue (Keys::volume, 75.0));
+        }
+
+        restoring = true;
+        auto& rack = engine.getInstruments();
+        struct Pending { int id; library::LibraryEntry entry; juce::String state; int program; };
+        std::vector<Pending> pending;
+
+        for (auto* e : xml->getChildWithTagNameIterator ("LAYER"))
+        {
+            const int index = createLayer();
+            if (index < 0)
+                break;
+            auto& layer = layers[static_cast<size_t> (index)];
+            rack.setRange (layer.slot, e->getIntAttribute ("low", 0), e->getIntAttribute ("high", 127));
+            rack.setOctave (layer.slot, e->getIntAttribute ("octave", 0));
+            rack.setMuted (layer.slot, e->getBoolAttribute ("muted", false));
+            layer.volume = juce::jlimit (0.0, 100.0, e->getDoubleAttribute ("volume", 75.0));
+            applyVolume (layer);
+
+            // Mientras carga suena el piano incluido. Si no se puede cargar (un disco sin conectar), sigue
+            // el piano, pero se recuerda cuál era para la próxima vez.
+            const int id = layer.id;
+            install (id, instruments::createBuiltinInstrument(), "builtin");
+
+            const auto source = e->getStringAttribute ("source");
+            layer.source = source;
+            layer.state = e->getStringAttribute ("state");
+            layer.program = e->getIntAttribute ("program", -1);
+            if (const auto kind = entryKindFromKey (source.upToFirstOccurrenceOf ("|", false, false)))
+                if (const auto* entry = libraryManager.find (*kind, source.fromFirstOccurrenceOf ("|", false, false).toStdString()))
+                    pending.push_back ({ id, *entry, layer.state, layer.program });
+        }
+
+        for (const auto& p : pending)
+            loadEntry (p.id, p.entry, p.state, p.program);
+        selectLayer (xml->getIntAttribute ("selected", 0));
+        restoring = false;
+    }
+
     void InstrumentsComponent::refreshInstrumentInfo()
     {
-        auto* inst = engine.getInstruments().getInstrument();
+        auto* inst = hostOf (selectedLayer()).getInstrument();
 
         instrumentName = inst != nullptr ? inst->name() : juce::String::fromUTF8 (amt::i18n::tr ("Ninguno"));
         instrumentKind = inst != nullptr ? instruments::kindLabel (inst->kind()) : juce::String();
@@ -801,16 +1199,21 @@ namespace amt::modules
     {
         if (pluginWindow != nullptr)
         {
-            pluginWindow->toFront (true);
-            return;
+            if (pluginWindowLayer == selectedLayer().id)
+            {
+                pluginWindow->toFront (true);
+                return;
+            }
+            closeEditor();
         }
 
-        auto* inst = engine.getInstruments().getInstrument();
+        auto* inst = hostOf (selectedLayer()).getInstrument();
         if (inst == nullptr || ! inst->hasEditor())
             return;
 
         if (auto* editor = inst->createEditor())
         {
+            pluginWindowLayer = selectedLayer().id;
             pluginWindow = std::make_unique<PluginWindow> (editor, inst->name(),
                 [safe = juce::Component::SafePointer<InstrumentsComponent> (this)]
                 {
@@ -822,6 +1225,7 @@ namespace amt::modules
 
     void InstrumentsComponent::closeEditor()
     {
+        pluginWindowLayer = 0;
         pluginWindow = nullptr;   // borra el editor antes de que se pueda borrar el plugin
     }
 
@@ -830,7 +1234,7 @@ namespace amt::modules
     // -------------------------------------------------------------------------
     void InstrumentsComponent::openKeyMap()
     {
-        auto* inst = engine.getInstruments().getInstrument();
+        auto* inst = hostOf (selectedLayer()).getInstrument();
         if (inst == nullptr || inst->kind() != instruments::Instrument::Kind::sfz)
             return;
 
@@ -852,22 +1256,31 @@ namespace amt::modules
         }
 
         const auto safe = juce::Component::SafePointer<InstrumentsComponent> (this);
-        editor->onPreview = [safe] (int note, bool on)
+        keyMapLayer = selectedLayer().id;
+        editor->onPreview = [safe, path = file.getFullPathName()] (int note, bool on)
         {
-            if (safe != nullptr)
-                safe->sendNote (note, on);
+            // Directo a su capa: el editor enseña las teclas del archivo, no las del teclado repartido.
+            if (safe == nullptr)
+                return;
+            const auto* layer = safe->layerWithId (safe->keyMapLayer);
+            if (layer == nullptr)
+                return;
+            if (auto* active = safe->hostOf (*layer).getInstrument(); active != nullptr && (! on || active->source() == path))
+                safe->engine.getInstruments().playDirect (layer->slot, note, on ? 100 : 0);
         };
-        editor->onSaved = [safe, file]
+        editor->onSaved = [safe, path = file.getFullPathName()]
         {
             if (safe == nullptr)
                 return;
 
-            // Se vuelve a cargar solo si sigue siendo el instrumento activo.
-            auto* active = safe->engine.getInstruments().getInstrument();
-            const auto location = file.getFullPathName().toStdString();
-            if (active != nullptr && active->source() == file.getFullPathName())
-                if (const auto* entry = safe->libraryManager.find (library::EntryKind::sfz, location))
-                    safe->loadEntry (library::LibraryEntry (*entry));
+            // Se vuelve a cargar en todas las capas que lo tengan puesto.
+            const auto* entry = safe->libraryManager.find (library::EntryKind::sfz, path.toStdString());
+            if (entry == nullptr)
+                return;
+            const library::LibraryEntry copy (*entry);
+            for (const auto& layer : safe->layers)
+                if (auto* active = safe->hostOf (layer).getInstrument(); active != nullptr && active->source() == path)
+                    safe->loadEntry (layer.id, copy);
         };
 
         keyMapWindow = std::make_unique<KeyMapWindow> (std::move (editor), [safe] { if (safe != nullptr) safe->requestCloseKeyMap(); });
@@ -910,14 +1323,13 @@ namespace amt::modules
                                       });
     }
 
-    void InstrumentsComponent::sendNote (int note, bool on, float velocity)
+    void InstrumentsComponent::offerNoteToKeyMap (int key)
     {
-        midi::MidiEvent e;
-        e.size = 3;
-        e.data[0] = static_cast<std::uint8_t> (on ? 0x90 : 0x80);
-        e.data[1] = static_cast<std::uint8_t> (note & 0x7f);
-        e.data[2] = static_cast<std::uint8_t> (on ? juce::jlimit (1, 127, juce::roundToInt (velocity * 127.0f)) : 0);
-        engine.getMidiQueue().push (e);
+        // Lo que se toca llega al instrumento con la octava de su capa.
+        if (keyMapWindow == nullptr)
+            return;
+        if (const auto* layer = layerWithId (keyMapLayer))
+            keyMapWindow->editor.notePlayed (key + 12 * engine.getInstruments().getOctave (layer->slot));
     }
 
     // -------------------------------------------------------------------------
@@ -928,8 +1340,7 @@ namespace amt::modules
         if (echoingExternal)
             return;
 
-        if (keyMapWindow != nullptr)
-            keyMapWindow->editor.notePlayed (midiNoteNumber);
+        offerNoteToKeyMap (midiNoteNumber);
 
         midi::MidiEvent e;
         e.size = 3;
@@ -1014,8 +1425,7 @@ namespace amt::modules
             if (status == 0x90 && e.data[2] > 0)
             {
                 keyboardState.noteOn (channel, e.data[1], static_cast<float> (e.data[2]) / 127.0f);
-                if (keyMapWindow != nullptr)
-                    keyMapWindow->editor.notePlayed (e.data[1]);
+                offerNoteToKeyMap (e.data[1]);
             }
             else if (status == 0x80 || status == 0x90)
                 keyboardState.noteOff (channel, e.data[1], 0.0f);
@@ -1075,14 +1485,21 @@ namespace amt::modules
 
         // Pantalla con el nombre del instrumento
         ui::drawDisplayWindow (g, displayBounds.toFloat(), 12.0f);
-        auto inner = displayBounds.toFloat().reduced (20.0f, 12.0f);
-        const auto title = loading ? statusText : instrumentName;
-        ui::drawGlowText (g, title, inner.removeFromTop (inner.getHeight() * 0.62f), ui::makeFont (26.0f, true),
+        auto inner = displayBounds.toFloat().reduced (20.0f, displayBounds.getHeight() < 58 ? 5.0f : 12.0f);
+        const auto& current = selectedLayer();
+        const bool loading = current.loadingName.isNotEmpty();
+        const auto title = loading ? current.loadingName : instrumentName;
+        const auto titleArea = inner.removeFromTop (inner.getHeight() * 0.62f);
+        ui::drawGlowText (g, title, titleArea, ui::makeFont (juce::jmin (26.0f, titleArea.getHeight()), true),
                           loading ? ui::Colours::amber.withAlpha (0.7f) : ui::Colours::amber,
                           juce::Justification::centredLeft, 12.0f, 0.55f);
         g.setColour (ui::Colours::brassLight.withAlpha (0.8f));
         g.setFont (ui::makeFont (13.5f, true).withExtraKerningFactor (0.1f));
-        g.drawText (loading ? juce::String ("CARGANDO") : ui::toUpperSpanish (instrumentKind), inner, juce::Justification::centredLeft);
+        auto subtitle = loading ? juce::String::fromUTF8 (amt::i18n::tr ("Cargando")) : instrumentKind;
+        if (layers.size() > 1)
+            subtitle << ui::utf8 ("  ·  ") << ui::utf8 ("Instrumento %1 de %2").replace ("%1", juce::String (selected + 1))
+                                                                             .replace ("%2", juce::String (static_cast<int> (layers.size())));
+        g.drawText (ui::toUpperSpanish (subtitle), inner, juce::Justification::centredLeft);
 
         // Medidor de salida
         {
@@ -1123,7 +1540,9 @@ namespace amt::modules
         area.removeFromBottom (14);
 
         const int gap = 18;
-        libraryPlate = area.removeFromLeft ((area.getWidth() - gap) * 11 / 20);
+        // Con poco ancho, los controles del instrumento necesitan más parte que la lista.
+        const int usable = area.getWidth() - gap;
+        libraryPlate = area.removeFromLeft (usable < 760 ? usable / 2 : usable * 11 / 20);
         area.removeFromLeft (gap);
         playerPlate = area;
 
@@ -1155,32 +1574,52 @@ namespace amt::modules
         // --- Instrumento activo -------------------------------------------------
         {
             auto inner = playerPlate.reduced (24, 16);
-            playerHeader.setBounds (inner.removeFromTop (28));
+            auto header = inner.removeFromTop (30);
+            addLayerButton.setBounds (header.removeFromRight (120));
+            playerHeader.setBounds (header);
             inner.removeFromTop (6);
 
-            // Lo fijo ocupa ~244 px; la pantalla usa lo que sobre (entre 64 y 92 px).
-            const int displayHeight = juce::jlimit (64, 92, inner.getHeight() - 244);
-            displayBounds = inner.removeFromTop (displayHeight);
-            inner.removeFromTop (6);
-            meterBounds = inner.removeFromTop (12);
-            inner.removeFromTop (8);
+            // Lo fijo ocupa ~316 px; la pantalla usa lo que sobre (entre 60 y 92 px).
+            const bool tight = inner.getHeight() < 376;
+            const int space = tight ? 5 : 9;
+            layerStrip->setBounds (inner.removeFromTop (38));
+            inner.removeFromTop (space);
+            displayBounds = inner.removeFromTop (juce::jlimit (tight ? 46 : 60, 92, inner.getHeight() - 270));
+            inner.removeFromTop (5);
+            meterBounds = inner.removeFromTop (10);
+            inner.removeFromTop (space);
 
-            programCaption.setBounds (inner.removeFromTop (20));
-            inner.removeFromTop (4);
-            auto programRow = inner.removeFromTop (32);
+            const int rowSize = tight ? 28 : 32;
+            const bool captions = inner.getWidth() >= 330;      // sin sitio, quedan las ayudas de cada control
+            for (auto* l : { &keysCaption, &octaveCaption, &programCaption, &volumeCaption })
+                l->setVisible (captions);
+            auto keysRow = inner.removeFromTop (rowSize);
+            octaveBox.setBounds (keysRow.removeFromRight (62));
+            octaveCaption.setBounds (keysRow.removeFromRight (captions ? 58 : 8));
+            keysCaption.setBounds (keysRow.removeFromLeft (captions ? 70 : 0));
+            const int keyWidth = juce::jmin (110, (keysRow.getWidth() - 22) / 2);
+            lowKeyBox.setBounds (keysRow.removeFromLeft (keyWidth));
+            keysDash.setBounds (keysRow.removeFromLeft (18));
+            highKeyBox.setBounds (keysRow.removeFromLeft (keyWidth));
+            inner.removeFromTop (space);
+
+            auto programRow = inner.removeFromTop (rowSize);
+            programCaption.setBounds (programRow.removeFromLeft (captions ? 80 : 0));
             keysButton.setBounds (programRow.removeFromRight (120));
             programRow.removeFromRight (8);
             programBox.setBounds (programRow);
-            inner.removeFromTop (10);
+            inner.removeFromTop (space);
 
-            auto volumeRow = inner.removeFromTop (32);
-            volumeCaption.setBounds (volumeRow.removeFromLeft (80));
+            auto volumeRow = inner.removeFromTop (rowSize);
+            volumeCaption.setBounds (volumeRow.removeFromLeft (captions ? 80 : 0));
+            removeLayerButton.setBounds (volumeRow.removeFromRight (rowSize + 4));
+            volumeRow.removeFromRight (6);
+            muteLayerButton.setBounds (volumeRow.removeFromRight (rowSize + 4));
+            volumeRow.removeFromRight (8);
             volumeSlider.setBounds (volumeRow);
-            inner.removeFromTop (10);
+            inner.removeFromTop (space);
 
-            midiLampBounds = inner.removeFromTop (36);
             midiCaption.setVisible (false);
-            inner.removeFromTop (8);
 
             auto buttons = inner.removeFromBottom (38);
             const int w = (buttons.getWidth() - 16) / 3;
@@ -1189,6 +1628,8 @@ namespace amt::modules
             panicButton.setBounds (buttons.removeFromLeft (w));
             buttons.removeFromLeft (8);
             builtinButton.setBounds (buttons);
+            inner.removeFromBottom (space);
+            midiLampBounds = inner.removeFromTop (juce::jmin (36, inner.getHeight()));
         }
 
         // --- Teclado ------------------------------------------------------------

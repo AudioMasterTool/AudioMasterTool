@@ -66,7 +66,7 @@ Usa el trabajo de muchas personas y proyectos libres: JUCE, sfizz, TinySoundFont
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, las tipografías Chakra Petch, Cinzel Decorative, Share Tech Mono y Bravura,
 y los autores de los instrumentos de la biblioteca. La lista completa, con autores y licencias, está en [`CREDITOS.md`](CREDITOS.md).
 
-## Estado actual — v0.31.0
+## Estado actual — v0.32.0
 
 | Módulo | Estado |
 |---|---|
@@ -136,6 +136,8 @@ con cifras luminosas tipo nixie y pilotos de colores.
 - **Biblioteca**: en *Instrumentos → Carpetas…* indica dónde guardas bibliotecas SFZ o SoundFont (.sf2) y pulsa
   *Escanear*. Los plugins VST3 instalados en las carpetas estándar se encuentran con *Escanear → muestras y plugins*.
   Si un plugin se cuelga al escanearse, la próxima vez se salta (se puede volver a probar desde *Carpetas…*).
+- **Varios instrumentos a la vez** (botón *Añadir*, hasta 8): cada uno con su tramo de teclado, octava y volumen, para
+  dividir el teclado o superponer sonidos.
 - **Teclas** (en *Instrumentos*, con un SFZ cargado): cambia en qué teclas suena cada sonido, sin modificar el archivo
   original (los cambios van en un `.amtteclas` a su lado y valen en todo el programa).
 - Los SFZ que solo son piezas de otros (`#include`) no se listan. No los borres: el instrumento que los usa los necesita.

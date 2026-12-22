@@ -10,7 +10,7 @@
 #include "dsp/MetronomeEngine.h"
 #include "dsp/LatencyProbe.h"
 #include "fx/EffectChain.h"
-#include "instruments/InstrumentHost.h"
+#include "instruments/LayerRack.h"
 #include "midi/MidiEventQueue.h"
 #include "studio/StudioEngine.h"
 
@@ -47,7 +47,7 @@ namespace amt
         /** Medida de la latencia de ida y vuelta (señal de prueba por las salidas, grabada por las entradas). */
         dsp::LatencyProbe&           getLatencyProbe() noexcept  { return latencyProbe; }
         InputTap&                    getInputTap() noexcept      { return inputTap; }
-        instruments::InstrumentHost& getInstruments() noexcept   { return instrumentHost; }
+        instruments::LayerRack& getInstruments() noexcept        { return instrumentLayers; }
         studio::StudioEngine&        getStudio() noexcept        { return studio; }
         drums::DrumEngine&           getDrums() noexcept         { return drumMachine; }
         score::ScorePlayer&          getScorePlayer() noexcept   { return scorePlayer; }
@@ -139,7 +139,7 @@ namespace amt
         dsp::LatencyProbe        latencyProbe;
         InputTap                 inputTap;
 
-        instruments::InstrumentHost instrumentHost;
+        instruments::LayerRack instrumentLayers;
         midi::MidiEventQueue midiQueue { 4096 };
         juce::MidiBuffer midiBlock;       // reservado en el constructor
         juce::MidiBuffer emptyMidi;
