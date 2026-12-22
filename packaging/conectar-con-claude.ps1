@@ -7,8 +7,9 @@
 #   powershell -ExecutionPolicy Bypass -File conectar-con-claude.ps1 [-Carpeta <carpeta>] [-Programa <AudioMasterToolCLI.exe>]
 #
 #   -Carpeta   Carpeta donde la IA puede leer y escribir (por defecto Música\IA; se crea si no existe).
-#   -Programa  Ruta de AudioMasterToolCLI.exe. Por defecto: el que está junto a este script o, en el código
-#              fuente, el compilado más reciente dentro de build\.
+#   -Programa  Ruta de AudioMasterToolCLI.exe. Por defecto: el que está junto a este script. Desde el código
+#              fuente, la versión más alta entre el programa instalado y lo compilado en build\. Una compilación
+#              Debug solo se usa si no hay otra: calcula el audio muchas veces más despacio.
 #   -Pausa     Espera a que se pulse Intro antes de cerrar (lo usa el instalador, que lo abre en su propia ventana).
 
 param(
@@ -34,19 +35,39 @@ function Fallo ([string]$mensaje) {
 }
 
 # --- 1. El programa --------------------------------------------------------------------------------
+function VersionDe ([string]$ruta) {
+    $texto = ''
+    try { $texto = (& $ruta --version 2>$null | Out-String).Trim() } catch { }
+    $v = [version]'0.0.0'
+    if ([version]::TryParse($texto, [ref]$v)) { return $v }
+    return [version]'0.0.0'
+}
+
+function EsDebug ([string]$ruta) { return $ruta -match '[\\/]Debug[\\/]' }
+
 if (-not $Programa) {
-    $candidatos = @()
     $junto = Join-Path $PSScriptRoot 'AudioMasterToolCLI.exe'
-    if (Test-Path $junto) { $candidatos += Get-Item $junto }
-    $build = Join-Path (Split-Path $PSScriptRoot -Parent) 'build'
-    if (Test-Path $build) {
-        $candidatos += Get-ChildItem $build -Recurse -Filter 'AudioMasterToolCLI.exe' -ErrorAction SilentlyContinue |
-                       Where-Object { $_.FullName -notmatch '_claude-sync' }
+    if (Test-Path $junto) {
+        $Programa = $junto
+    } else {
+        $candidatos = @()
+        if ($env:LOCALAPPDATA) {
+            $instalado = Join-Path $env:LOCALAPPDATA 'Programs/AudioMasterTool/AudioMasterToolCLI.exe'
+            if (Test-Path $instalado) { $candidatos += Get-Item $instalado }
+        }
+        $build = Join-Path (Split-Path $PSScriptRoot -Parent) 'build'
+        if (Test-Path $build) {
+            $candidatos += Get-ChildItem $build -Recurse -Filter 'AudioMasterToolCLI.exe' -ErrorAction SilentlyContinue |
+                           Where-Object { $_.FullName -notmatch '_claude-sync' }
+        }
+        if ($candidatos.Count -eq 0) {
+            Fallo 'No encuentro AudioMasterToolCLI.exe. Instala el programa, compílalo o indica la ruta con -Programa.'
+        }
+        $Programa = ($candidatos | Sort-Object @{ Expression = { EsDebug $_.FullName }; Descending = $false },
+                                               @{ Expression = { VersionDe $_.FullName }; Descending = $true },
+                                               @{ Expression = { $_.LastWriteTime }; Descending = $true } |
+                     Select-Object -First 1).FullName
     }
-    if ($candidatos.Count -eq 0) {
-        Fallo 'No encuentro AudioMasterToolCLI.exe. Compila el proyecto o indica la ruta con -Programa.'
-    }
-    $Programa = ($candidatos | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
 }
 if (-not (Test-Path $Programa -PathType Leaf)) { Fallo "No existe $Programa" }
 $Programa = (Resolve-Path $Programa).Path
@@ -57,6 +78,9 @@ if ($LASTEXITCODE -ne 0 -or -not $herramientas.Contains('"create_project"')) {
     Fallo "$Programa es de una versión antigua (sin las herramientas para componer). Vuelve a compilar el proyecto y repite."
 }
 $version = (& $Programa --version 2>$null | Out-String).Trim()
+if (EsDebug $Programa) {
+    Write-Host 'Aviso: es una compilación Debug, muy lenta al exportar canciones. Instala el programa o compila en Release y repite.' -ForegroundColor Yellow
+}
 
 # --- 2. La carpeta de trabajo ---------------------------------------------------------------------------
 if (-not (Test-Path $Carpeta)) { New-Item -ItemType Directory -Path $Carpeta | Out-Null }
