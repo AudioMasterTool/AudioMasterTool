@@ -10,6 +10,7 @@
 #include "drums/DrumPattern.h"
 #include "instruments/Instrument.h"
 #include "library/LibraryIndex.h"
+#include "singing/VocalTake.h"
 #include "studio/StudioEngine.h"
 #include "studio/Timeline.h"
 #include "ui/EffectHelp.h"
@@ -272,6 +273,20 @@ namespace amt::ai
         juce::File folder;
         std::size_t stamp = 0;
         juce::File libraryFile;
+        /** Voz que se está cantando en segundo plano. El trabajo solo escribe 'audio'; en el proyecto la pone el hilo de las herramientas. */
+        struct PendingVocal
+        {
+            juce::String job;
+            juce::File folder;
+            int trackId = 0;                    // pista de audio elegida (0: una nueva)
+            juce::String trackName;
+            std::int64_t melodyStart = 0;
+            singing::VocalPlan plan;
+            std::shared_ptr<singing::SungAudio> audio;
+        };
+        std::vector<PendingVocal> vocals;
+        std::shared_ptr<singing::Singer> singer = std::make_shared<singing::Singer>();     // modelos cargados: solo lo usa el trabajo en marcha
+
         juce::StringArray notices;     // avisos al abrir (instrumentos que faltan...) para la siguiente respuesta
 
         static std::size_t stampOf (const juce::File& projectFolder)
@@ -3284,6 +3299,264 @@ namespace amt::ai
             return {};
         }
 
+        // --- Voz cantada ----------------------------------------------------------------------------------------
+        std::shared_ptr<const singing::VoiceBank> voiceBank (const ToolContext& ctx, juce::String& error)
+        {
+            if (ctx.voiceFolder != juce::File())
+                return singing::VoiceBank::open (ctx.voiceFolder, error);
+            auto bank = singing::installedVoice (singing::chiaki());
+            if (bank == nullptr)
+                error = u ("La voz no está instalada. La tiene que instalar el usuario, porque hay que aceptar sus condiciones de uso: en el programa, "
+                           "Estudio → botón derecho en una toma MIDI → «Cantar con letra...» → «Descargar la voz».");
+            return bank;
+        }
+
+        ToolOutcome listVoices (const juce::var& args, const ToolContext& ctx)
+        {
+            if (const auto error = unknownArguments (args, {}); error.isNotEmpty())
+                return fail (error);
+            const auto& voice = singing::chiaki();
+            juce::String problem, reason;
+            const auto bank = voiceBank (ctx, problem);
+            const bool possible = singing::canSing (reason);
+            auto v = obj();
+            v->setProperty ("name", voice.name);
+            v->setProperty ("version", bank != nullptr ? bank->version : juce::String (voice.version));
+            v->setProperty ("installed", bank != nullptr);
+            v->setProperty ("ready", bank != nullptr && possible);
+            if (bank == nullptr || ! possible)
+                v->setProperty ("problem", bank == nullptr ? problem : reason);
+            juce::Array<juce::var> languages;
+            for (const auto* l : { "es", "es-419", "en" })
+                languages.add (juce::String (l));
+            v->setProperty ("languages", languages);
+            v->setProperty ("lowest", str (compose::pitchName (voice.lowestPitch)));
+            v->setProperty ("highest", str (compose::pitchName (voice.highestPitch)));
+            v->setProperty ("credit", juce::String (voice.credit));
+            v->setProperty ("terms", juce::String (voice.termsUrl));
+            v->setProperty ("notes", u ("Voz femenina. Canta mejor en japonés, inglés y chino que en español, que según su autora puede tener alguna pronunciación inexacta. "
+                                        "Las canciones se pueden publicar y vender poniendo el crédito."));
+            auto o = obj();
+            o->setProperty ("voices", juce::Array<juce::var> { juce::var (v.get()) });
+            return ok (o, juce::String (voice.name) + (bank != nullptr ? u (": instalada") : u (": sin instalar")));
+        }
+
+        /** Pone en sus proyectos las voces ya terminadas (hilo de las herramientas) y olvida las que fallaron o se cancelaron. */
+        void settleVocals (ComposeSession::Impl& session, BackgroundJobs& jobs)
+        {
+            for (std::size_t i = 0; i < session.vocals.size();)
+            {
+                const auto status = jobs.status (session.vocals[i].job);
+                if (status && ! status->finished())
+                {
+                    ++i;
+                    continue;
+                }
+                const auto vocal = std::move (session.vocals[i]);
+                session.vocals.erase (session.vocals.begin() + static_cast<std::ptrdiff_t> (i));
+                if (! status || status->state != BackgroundJobs::State::done)
+                    continue;
+                // El resultado del trabajo es este mismo objeto: render_status enseña lo que se le añada
+                auto* result = status->result.getDynamicObject();
+                auto error = session.open (vocal.folder);
+                int index = -1;
+                if (error.isEmpty())
+                {
+                    auto& e = *session.engine;
+                    index = vocal.trackId > 0 ? e.trackIndexForId (vocal.trackId) : -1;
+                    if (index < 0)      // pista nueva, o la que había ya no está. Si dos frases pidieron la misma pista nueva, comparten la primera
+                        for (int t = 0; t < e.getNumTracks(); ++t)
+                            if (! isMidiTrack (e, t) && ! e.getTrack (t).isBus() && e.getTrack (t).name.equalsIgnoreCase (vocal.trackName))
+                                index = t;
+                    error = singing::placeVocal (e, index, vocal.trackName, vocal.plan, *vocal.audio, vocal.melodyStart);
+                    if (error.isEmpty())
+                        error = session.save();
+                }
+                if (result != nullptr)
+                {
+                    result->setProperty ("placed", error.isEmpty());
+                    if (error.isEmpty())
+                    {
+                        result->setProperty ("track", index + 1);
+                        result->setProperty ("track_name", session.engine->getTrack (index).name);
+                    }
+                    else
+                        result->setProperty ("error", error);
+                }
+                if (error.isNotEmpty())
+                {
+                    session.stamp = 0;
+                    session.notices.add (u ("No se pudo poner la voz en el proyecto: ") + error);
+                }
+            }
+        }
+
+        /** Aviso si a un proyecto todavía le falta una voz que se está cantando (exportar ahora la dejaría fuera). */
+        juce::String vocalsPending (const Project& p)
+        {
+            for (const auto& v : p.session.vocals)
+                if (v.folder == p.folder)
+                    return u ("Todavía se está cantando una voz de este proyecto (") + v.job + u ("): espera a que termine con render_status, o cancélala con render_cancel.");
+            return {};
+        }
+
+        ToolOutcome singLyrics (const juce::var& args, const ToolContext& ctx, const Progress& progress)
+        {
+            juce::String error = unknownArguments (args, { "project", "track", "lyrics", "language", "from_bar", "bars", "vocal_track", "transpose",
+                                                           "expression", "breath", "tension", "gender", "draft", "preview", "wait" });
+            const auto lyrics = text (args, "lyrics", error);
+            const auto language = text (args, "language", error, false);
+            const auto fromBar = integer (args, "from_bar", 1, maxBar, error);
+            const auto bars = integer (args, "bars", 1, maxBar, error);
+            const auto transpose = integer (args, "transpose", -36, 36, error);
+            const auto expression = number (args, "expression", 0.0, 100.0, error);
+            const auto breath = number (args, "breath", -100.0, 100.0, error);
+            const auto tension = number (args, "tension", -100.0, 100.0, error);
+            const auto gender = number (args, "gender", -100.0, 100.0, error);
+            const auto draft = flag (args, "draft", error);
+            const auto preview = flag (args, "preview", error);
+            const auto wait = flag (args, "wait", error);
+            if (error.isNotEmpty())
+                return fail (error);
+            singing::VocalSettings settings;
+            settings.lyrics = *lyrics;
+            if (language && ! singing::languageFromCode (language->toStdString(), settings.language))
+                return fail (u ("«language» es es (España), es-419 (América) o en."));
+            settings.transpose = transpose.value_or (0);
+            settings.sound = { expression.value_or (100.0), breath.value_or (0.0), tension.value_or (0.0), gender.value_or (0.0), draft.value_or (false) };
+
+            const bool onlyPreview = preview.value_or (false);
+            SessionHolder holder (ctx);
+            auto p = openProject (holder, ctx, args, ! onlyPreview, error);
+            if (! p)
+                return fail (error);
+            const int index = trackIndex (p->engine, args, "track", error);
+            if (index < 0)
+                return fail (error);
+            if (! isMidiTrack (p->engine, index) || p->engine.isDrumTrack (index))
+                return fail (u ("«track» es la pista MIDI con la melodía que se canta (escríbela con write_notes)."));
+
+            // Dónde va: una pista de audio que ya existe, o una nueva
+            int trackId = 0;
+            auto trackName = u ("Voz");
+            if (const auto v = args.getProperty ("vocal_track", {}); ! (v.isVoid() || v.isUndefined()))
+            {
+                if (v.isString())
+                {
+                    trackName = v.toString().trim().substring (0, 60);
+                    if (trackName.isEmpty())
+                        return fail (u ("«vocal_track» no puede estar vacío."));
+                }
+                else
+                {
+                    const int t = trackIndex (p->engine, args, "vocal_track", error);
+                    if (t < 0)
+                        return fail (error);
+                    trackName = p->engine.getTrack (t).name;
+                    trackId = p->engine.getTrack (t).id;
+                }
+            }
+            for (int t = 0; t < p->engine.getNumTracks() && trackId == 0; ++t)
+                if (p->engine.getTrack (t).name.equalsIgnoreCase (trackName))
+                    trackId = p->engine.getTrack (t).id;
+            if (trackId > 0)
+            {
+                const int t = p->engine.trackIndexForId (trackId);
+                if (isMidiTrack (p->engine, t) || p->engine.getTrack (t).isBus())
+                    return fail (u ("La voz va en una pista de audio: elige otro nombre en «vocal_track» y se crea una nueva."));
+                if (const auto locked = p->engine.clipsLocked (t); locked.isNotEmpty())
+                    return fail (locked);
+            }
+
+            const double from = p->barToBeat (fromBar.value_or (1));
+            const double to = p->barToBeat (bars ? std::min (maxBar + 1, fromBar.value_or (1) + *bars) : maxBar + 1);
+            const auto origin = p->toSamples (from);
+            std::vector<singing::MelodyNote> notes;
+            for (const auto& n : soundingNotes (*p, index, from, to))
+            {
+                const auto start = p->toSamples (n.start), end = p->toSamples (n.start + n.length);
+                notes.push_back ({ static_cast<double> (start - origin) / engineRate, static_cast<double> (end - start) / engineRate, n.pitch });
+            }
+            juce::String voiceProblem;
+            const auto bank = voiceBank (ctx, voiceProblem);
+            const auto plan = singing::planVocal (settings, std::move (notes), bank.get());
+
+            auto o = obj();
+            o->setProperty ("syllables", static_cast<int> (plan.lyrics.syllables.size()));
+            o->setProperty ("notes_needed", plan.lyrics.notesNeeded());
+            o->setProperty ("melody_notes", static_cast<int> (plan.melody.size()));
+            o->setProperty ("sung", plan.describe (400));
+            juce::Array<juce::var> warnings;
+            for (const auto& w : plan.warnings)
+                warnings.add (w);
+            if (! warnings.isEmpty())
+                o->setProperty ("warnings", warnings);
+            if (onlyPreview)
+            {
+                o->setProperty ("ok", plan.ok());
+                if (! plan.ok())
+                    o->setProperty ("problems", plan.errors.joinIntoString (" "));
+                o->setProperty ("voice_installed", bank != nullptr);
+                return ok (o, plan.ok() ? u ("La letra encaja con la melodía") : plan.errors.joinIntoString (" "));
+            }
+            if (! plan.ok())
+                return fail (plan.errors.joinIntoString (" "));
+            if (bank == nullptr)
+                return fail (voiceProblem);
+            if (juce::String reason; ! singing::canSing (reason))
+                return fail (reason);
+
+            const auto audio = std::make_shared<singing::SungAudio>();
+            auto work = [singer = p->session.singer, bank, plan, audio, result = juce::var (o.get())] (const BackgroundJobs::Reporter& report)
+            {
+                if (! singer->isLoaded() || singer->getBank()->folder != bank->folder)
+                {
+                    report.stage ("loading");
+                    if (const auto problem = singer->load (bank); problem.isNotEmpty())
+                        return fail (problem);
+                }
+                report.stage ("singing");
+                if (const auto problem = singing::singPlan (*singer, plan, *audio, report.progress); problem.isNotEmpty())
+                    return fail (problem);
+                auto* r = result.getDynamicObject();
+                r->setProperty ("duration_s", num (audio->audio.getNumSamples() / singing::voiceSampleRate, 1));
+                r->setProperty ("credit", juce::String (singing::chiaki().credit));
+                return ToolOutcome { false, result, u ("Voz cantada") };
+            };
+
+            const auto jobs = ctx.jobs != nullptr ? ctx.jobs : std::make_shared<BackgroundJobs>();
+            auto request = obj();
+            request->setProperty ("project", p->folder.getFullPathName());
+            request->setProperty ("vocal_track", trackName);
+            const auto id = jobs->start ("sing", juce::var (request.get()), {}, std::move (work));
+            if (id.isEmpty())
+                return fail (u ("Hay demasiadas exportaciones en la cola: espera a que terminen o cancela alguna con render_cancel."));
+            p->session.vocals.push_back ({ id, p->folder, trackId, trackName, origin, plan, audio });
+            if (! wait.value_or (false) && ctx.jobs != nullptr)
+            {
+                auto r = juce::DynamicObject::Ptr (jobVar (*jobs->status (id)).getDynamicObject());
+                r->setProperty ("sung", plan.describe (400));
+                if (! warnings.isEmpty())
+                    r->setProperty ("warnings", warnings);
+                r->setProperty ("next", u ("Se está cantando en segundo plano. Pregunta con render_status (admite wait_s) hasta que state sea done: entonces ya está en su pista. "
+                                           "Con render_cancel se cancela."));
+                return ok (r, u ("Cantando: ") + id);
+            }
+            bool stopped = false;
+            auto status = jobs->wait (id, -1.0, [&] (double x) { stopped = progress && ! progress (x); return ! stopped; });
+            if (stopped)
+            {
+                jobs->cancel (id);
+                status = jobs->wait (id, -1.0);
+            }
+            settleVocals (p->session, *jobs);
+            if (! status || status->state != BackgroundJobs::State::done)
+                return fail (status && status->error.isNotEmpty() ? status->error : u ("Cancelado."));
+            if (const auto problem = o->getProperty ("error").toString(); problem.isNotEmpty())
+                return fail (problem);
+            return ok (o, u ("Voz en la pista «") + trackName + u ("»"));
+        }
+
         ToolOutcome renderMix (const juce::var& args, const ToolContext& ctx, const Progress& progress)
         {
             juce::String error = unknownArguments (args, { "project", "output", "normalize_lufs", "ceiling_dbtp", "wait" });
@@ -3296,6 +3569,8 @@ namespace amt::ai
             SessionHolder holder (ctx);
             auto p = openProject (holder, ctx, args, true, error);
             if (! p)
+                return fail (error);
+            if (error = vocalsPending (*p); error.isNotEmpty())
                 return fail (error);
             juce::File output;
             if (error = checkRenderOutput (ctx, *p, *outPath, output); error.isNotEmpty())
@@ -3329,6 +3604,8 @@ namespace amt::ai
             SessionHolder holder (ctx);
             auto p = openProject (holder, ctx, args, true, error);
             if (! p)
+                return fail (error);
+            if (error = vocalsPending (*p); error.isNotEmpty())
                 return fail (error);
             juce::File folder;
             if (error = checkRenderOutput (ctx, *p, *outPath, folder); error.isNotEmpty())
@@ -3393,6 +3670,8 @@ namespace amt::ai
             const auto status = seconds ? ctx.jobs->wait (*id, *seconds, progress) : ctx.jobs->status (*id);
             if (! status)
                 return fail (u ("No existe la exportación «") + *id + u ("» (se olvidan al cerrar el servidor)."));
+            if (ctx.compose != nullptr)
+                settleVocals (*ctx.compose->impl, *ctx.jobs);       // si era una voz, ya queda en su pista
             return ok (juce::DynamicObject::Ptr (jobVar (*status).getDynamicObject()), *id + ": " + BackgroundJobs::key (status->state));
         }
 
@@ -3442,7 +3721,7 @@ namespace amt::ai
             "list_instruments", "list_effects", "list_styles", "create_project", "get_project", "set_project", "add_track", "set_track",
             "remove_track", "write_notes", "write_chords", "write_bass", "write_drums", "read_notes", "clear_bars", "copy_bars",
             "set_master", "import_audio", "render_mix", "render_stems", "render_status", "render_cancel",
-            "write_automation", "read_automation", "clear_automation", "humanize_notes"
+            "write_automation", "read_automation", "clear_automation", "humanize_notes", "list_voices", "sing_lyrics"
         };
     }
 
@@ -3715,6 +3994,33 @@ namespace amt::ai
                                       { "through_master", prop ("boolean", u ("Pasar cada archivo por los pedales y el volumen del máster. Por defecto false.")) },
                                       { "wait", waitForIt } },
                                     { "project", "folder" }), false, false));
+            list.add (tool ("list_voices", u ("Voces para cantar"),
+                            u ("Voz que puede cantar una letra con sing_lyrics: si está instalada, idiomas, tesitura, y el crédito que hay que poner al publicar la canción."),
+                            schema ({}, {}), true, false));
+
+            list.add (tool ("sing_lyrics", u ("Cantar una letra"),
+                            u ("Una voz de IA canta la letra con la melodía de una pista MIDI, y la deja como audio en una pista del proyecto, en su sitio. Cada sílaba va en una nota, en orden: "
+                               "escribe la melodía con una nota por sílaba (write_notes) y comprueba el reparto con preview antes de cantar. En la letra: «_» detrás de una sílaba la alarga a la nota "
+                               "siguiente; «te~amo» junta dos vocales en una nota; «su-a-ve» obliga a separar; «[es/l es/a]» da los fonemas de una sílaba. Canta por partes (from_bar y bars: "
+                               "estrofa, estribillo...) y vuelve a cantar una parte para sustituirla. Es lento: trabaja en segundo plano y responde con un job para render_status. "
+                               "Después trata la pista como cualquier voz: pedales con set_track (compresor, reverb...)."),
+                            schema ({ { "project", project },
+                                      { "track", multiType ({ "integer", "string" }, u ("Pista MIDI con la melodía: su número o su nombre. De los acordes solo se canta la nota más aguda.")) },
+                                      { "lyrics", prop ("string", u ("Letra. Los signos de puntuación y los saltos de línea no cuentan.")) },
+                                      { "language", enumProp ({ "es", "es-419", "en" }, u ("es: español de España; es-419: con seseo; en: inglés. Por defecto es.")) },
+                                      { "from_bar", prop ("integer", u ("Primer compás que se canta. Por defecto 1.")) },
+                                      { "bars", prop ("integer", u ("Cuántos compases. Por defecto, hasta el final de la melodía.")) },
+                                      { "vocal_track", multiType ({ "integer", "string" }, u ("Pista de audio donde se pone (si no hay ninguna con ese nombre, se crea). Por defecto «Voz». Usa otra para coros o segundas voces.")) },
+                                      { "transpose", prop ("integer", u ("Semitonos que se sube o baja la melodía al cantarla (12 = una octava). Su tesitura va de C3 a G5.")) },
+                                      { "expression", prop ("number", u ("0..100: vibrato y portamentos. Por defecto 100.")) },
+                                      { "breath", prop ("number", u ("-100..100: aire en la voz. Por defecto 0.")) },
+                                      { "tension", prop ("number", u ("-100 (suave) .. 100 (con fuerza). Por defecto 0.")) },
+                                      { "gender", prop ("number", u ("-100 (más aniñada) .. 100 (más grave). Unos 40 dan una voz de chico. Por defecto 0.")) },
+                                      { "draft", prop ("boolean", u ("true: borrador más rápido y con peor timbre, para probar.")) },
+                                      { "preview", prop ("boolean", u ("true: no canta; enseña qué sílaba va en cada nota y si sobra o falta letra.")) },
+                                      { "wait", prop ("boolean", u ("true: no responde hasta terminar (la petición puede caducar). Por defecto false.")) } },
+                                    { "project", "track", "lyrics" }), false, false));
+
             list.add (tool ("render_status", u ("Cómo va una exportación"),
                             u ("Estado de una exportación: queued (en cola), running (con progress de 0 a 1 y remaining_s), done (con result), error o cancelled. Sin job, todas las de esta "
                                "sesión. Con wait_s espera a que termine, como mucho ese tiempo: mejor que preguntar muchas veces seguidas."),
@@ -3727,6 +4033,11 @@ namespace amt::ai
 
         ToolOutcome call (const juce::String& name, const juce::var& args, const ToolContext& ctx, const Progress& progress)
         {
+            // Lo que se ha terminado de cantar entra en su proyecto antes de atender cualquier orden
+            if (ctx.compose != nullptr && ctx.jobs != nullptr)
+                settleVocals (*ctx.compose->impl, *ctx.jobs);
+            if (name == "list_voices")      return listVoices (args, ctx);
+            if (name == "sing_lyrics")      return singLyrics (args, ctx, progress);
             if (name == "list_instruments") return listInstruments (args, ctx);
             if (name == "list_effects")     return listEffects (args);
             if (name == "list_styles")      return listStyles (args);
@@ -3754,6 +4065,12 @@ namespace amt::ai
             if (name == "clear_automation") return clearAutomationTool (args, ctx);
             if (name == "humanize_notes")   return humanizeNotesTool (args, ctx);
             return fail (u ("Herramienta desconocida: ") + name);
+        }
+
+        void finishPending (const ToolContext& ctx)
+        {
+            if (ctx.compose != nullptr && ctx.jobs != nullptr)
+                settleVocals (*ctx.compose->impl, *ctx.jobs);
         }
     }
 }

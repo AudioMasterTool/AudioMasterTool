@@ -83,6 +83,8 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
 es.ConnectClaude=Conectar con Claude Desktop (para componer canciones con IA)
 en.ConnectClaude=Connect to Claude Desktop (to compose songs with AI)
+es.SingingVoice=Descargar la voz que canta, CHiAKi (unos 450 MB). Al marcarla aceptas sus condiciones: chiaki.ch/en/character/chiaki
+en.SingingVoice=Download the CHiAKi singing voice (about 450 MB). By ticking this you accept its terms: chiaki.ch/en/character/chiaki
 es.ExtraTasks=Opciones:
 en.ExtraTasks=Options:
 es.Manual=Manual de AudioMasterTool
@@ -96,6 +98,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 #if HasClaudeScript
 Name: "claude"; Description: "{cm:ConnectClaude}"; GroupDescription: "{cm:ExtraTasks}"; Flags: unchecked; Check: ClaudeDesktopInstalled
 #endif
+; La voz no va en el paquete (tiene sus propias condiciones): la baja y la comprueba el propio programa
+Name: "voz"; Description: "{cm:SingingVoice}"; GroupDescription: "{cm:ExtraTasks}"; Flags: unchecked; Check: SingingVoiceMissing
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -113,6 +117,9 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
   Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\conectar-con-claude.ps1"" -Pausa"; \
   WorkingDir: "{app}"; StatusMsg: "{cm:ConnectClaude}"; Tasks: claude; Flags: waituntilterminated
 #endif
+; En una ventana visible, para ver cómo va; si falla se queda abierta con el motivo (y se puede instalar luego desde el Estudio)
+Filename: "{cmd}"; Parameters: "/C ""chcp 65001 >nul & ""{app}\AudioMasterToolCLI.exe"" install-voice --accept-terms || pause"""; \
+  WorkingDir: "{app}"; StatusMsg: "{cm:SingingVoice}"; Tasks: voz; Flags: waituntilterminated
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
@@ -124,6 +131,11 @@ Type: filesandordirs; Name: "{app}"
 function ClaudeDesktopInstalled: Boolean;
 begin
   Result := DirExists(ExpandConstant('{userappdata}\Claude'));
+end;
+
+function SingingVoiceMissing: Boolean;
+begin
+  Result := not FileExists(ExpandConstant('{userappdata}\AudioMasterTool\Voces\chiaki\voz.json'));
 end;
 
 function ManualIncluded: Boolean;

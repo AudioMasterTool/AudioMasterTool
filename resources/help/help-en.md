@@ -282,6 +282,18 @@ Softens the "s" and "sh" sounds that are too loud, without touching the rest of 
 ## Doubler
 Simulates the same phrase recorded twice, one on each side: a wider, thicker voice.
 - **Spread**: the small delay between the copies. **Variation**: how much they vary in pitch and timing. **Mix** and **Width**.
+## Sing with lyrics: an AI voice
+Write a melody on a MIDI track, add the lyrics and the **CHiAKi** voice sings it on your computer. The result is a normal audio take, ready to mix.
+- **The first time**: right-click a MIDI take → **Sing with lyrics...** → **Download the voice**. It is about 450 MB, it comes from its official page, and you are asked to accept its terms first. If you already have the *Chiaki.zip* file of the same version, use **Install from a zip...**.
+- **The lyrics**: each syllable goes on one note, in order. As you type, the right side shows what is sung on each note and, below, whether there are too many or too few syllables.
+- **"_"** holds the syllable over the next note (*moon_*). **"~"** joins two words on one note (*the~end*). In Spanish, **"-"** forces a split (*su-a-ve*, three notes).
+- **Language**: Spanish from Spain, Latin American Spanish or English. To fix a pronunciation, write the word as it sounds or the syllable with its phonemes in square brackets: *[en/l en/ah en/v]*.
+- **Pitch**: moves it up or down by whole octaves. Its comfortable range is C3 to G5.
+- **Expression** is the vibrato and the slides; **Air** makes it more whispered; **Power**, softer or with more drive; **Character**, more childlike or deeper. **Draft** sings faster and worse, for trying things out.
+- **Changing it**: right-click the sung take → **Change the lyrics and sing again...**. It brings back the lyrics and the settings, and the new take replaces the old one (you can undo it).
+- If the song starts singing at the very first instant, the consonants before the first note don't fit: leave an empty bar in front.
+- It sings better in English than in Spanish: its author warns that Spanish may have some inaccurate pronunciation.
+- **When you publish** a song with it, also if you sell it, give the credit: *Vocal: CHiAKi (DiffSinger)*. The full terms are under the **Terms of use** button.
 ## Tips
 - Recommended order: gate → auto-tune → equalizer → de-esser → compressor → doubler or harmonizer → delay → reverb.
 - If the voice sounds metallic with auto-tune, raise the speed (more natural), lower the strength or check the key.
@@ -591,11 +603,12 @@ Connect the server to your assistant (below) and ask it for whatever you want, f
 - **It exports and checks**: it listens to the mix with **Analyze** (tempo, key and chords of what actually sounds) and masters it.
 If you have the project open in the **Studio** while the AI works, you will see each change appear: the Studio reloads it by itself. If you have unsaved changes, it asks before loading the AI's. When it finishes, the project is yours: listen to it, change notes in the piano roll, change instruments or record your voice on top.
 To make it sound like real instruments, download **GeneralUser GS** in **Library** (piano, bass, strings, winds, guitars, drums...). Without it, the AI only has the built-in synth and drums. The AI cannot load VST3 plugins: change them yourself afterwards in the Studio.
-Sung vocals are not generated yet: the AI can leave the vocal melody as a guide on a track and the lyrics saved with the project (*cancion.json*), for you to record.
+It can also **sing**: if you have installed the CHiAKi voice (topic *Vocals: tuning and effects*, section *Sing with lyrics*), the AI writes the melody and the lyrics, and the vocals land on their own track. Installing it is up to you, because its terms must be accepted. Without it, the AI leaves the melody as a guide for you to record.
 ## Tools
 - **Audio**: **audio_info** · **analyze_audio** (tempo, time signature, key, tuning, chords and loudness) · **measure_loudness** (LUFS, LRA and true peak) · **list_mastering_presets** · **master_audio** · **convert_audio** (WAV, FLAC or MP3) · **read_tags** · **write_tags**.
-- **Compose**: **list_instruments** · **list_effects** · **list_styles** · **create_project** · **get_project** · **set_project** (tempo, time signature, title, key, notes and lyrics) · **add_track** · **set_track** · **remove_track** · **write_chords** · **write_bass** · **write_drums** · **write_notes** · **read_notes** · **copy_bars** · **clear_bars** · **set_master** · **import_audio** · **write_automation** · **read_automation** · **clear_automation** · **humanize_notes** · **render_mix** · **render_stems** · **render_status** · **render_cancel**.
+- **Compose**: **list_instruments** · **list_effects** · **list_styles** · **create_project** · **get_project** · **set_project** (tempo, time signature, title, key, notes and lyrics) · **add_track** · **set_track** · **remove_track** · **write_chords** · **write_bass** · **write_drums** · **write_notes** · **read_notes** · **copy_bars** · **clear_bars** · **set_master** · **import_audio** · **write_automation** · **read_automation** · **clear_automation** · **humanize_notes** · **list_voices** · **sing_lyrics** · **render_mix** · **render_stems** · **render_status** · **render_cancel**.
 - **render_mix** (the mix) and **render_stems** (separate tracks or groups, all starting at second 0) work in the background: they answer with an identifier, **render_status** says how it is going and **render_cancel** stops it. Meanwhile you can go on composing.
+- **sing_lyrics** also works in the background. With *preview: true* it doesn't sing: it shows which syllable goes on each note. While vocals are being sung, that project can't be exported.
 - **copy_bars** and **clear_bars** leave the automation alone unless asked (*automation: true*).
 - The tool names, their arguments and the names of instruments, styles and presets are the same in both languages. Tool messages follow the program language (or **--lang**).
 ## Connecting it to an assistant (MCP)

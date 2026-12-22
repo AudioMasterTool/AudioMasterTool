@@ -34,5 +34,7 @@ namespace amt::ai
         void addDefinitions (juce::Array<juce::var>& list);
         bool isKnown (const juce::String& name);
         ToolOutcome call (const juce::String& name, const juce::var& args, const ToolContext& context, const Progress& progress);
+        /** Pone en su proyecto lo que se haya terminado de cantar y nadie haya preguntado (al cerrar el servidor MCP). */
+        void finishPending (const ToolContext& context);
     }
 }

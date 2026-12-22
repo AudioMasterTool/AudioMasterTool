@@ -49,7 +49,7 @@ Las herramientas están pensadas para trabajar juntas: lo que sale de una entra 
 1. Conecta **AudioMasterToolCLI** (servidor **MCP**) a tu asistente de IA y descarga **GeneralUser GS** en la **Biblioteca** para que suene a instrumentos de verdad.
 2. Pídele la canción con detalle: estilo, tempo, tonalidad, instrumentos y estructura. La IA crea el proyecto, escribe acordes, bajo, batería y melodía, monta intro, estrofas y estribillos y la mezcla con los pedales.
 3. Abre el proyecto en el **Estudio** y mira cómo aparece cada parte. Al acabar, la IA exporta, comprueba el tempo y la tonalidad con el análisis y masteriza.
-4. Sigue tú: cambia notas en el piano roll, prueba otros instrumentos y graba tu voz sobre la melodía guía.
+4. Sigue tú: cambia notas en el piano roll, prueba otros instrumentos y graba tu voz sobre la melodía guía. Si no quieres cantar tú, instala la voz **CHiAKi** y pídele a la IA que cante la letra.
 
 ## Trabajar con una IA
 - La herramienta de consola **AudioMasterToolCLI** y su servidor **MCP** dejan que un asistente de IA componga en el Estudio y analice, convierta, normalice o masterice archivos, solo dentro de las carpetas que le permitas y sin sobrescribir nunca nada.

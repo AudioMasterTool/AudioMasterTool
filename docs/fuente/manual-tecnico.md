@@ -380,6 +380,8 @@ Milisegundos = 60.000 / BPM para la negra.
 !> Dos copias retrasadas (la segunda, 1,37 veces más que la primera) y repartidas a los lados. Al sumar a mono, la diferencia entre las copias se cancela: comprueba con **MONO**.
 ### El asistente «Voz fácil»
 @ayuda Voz: afinación y efectos > Modo fácil: el asistente «Voz fácil»
+### Cantar con letra
+@ayuda Voz: afinación y efectos > Cantar con letra: una voz de IA
 ### Orden de la cadena y consejos
 @ayuda Voz: afinación y efectos > Consejos
 ## Efectos especiales

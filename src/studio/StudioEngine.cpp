@@ -1908,14 +1908,31 @@ namespace amt::studio
 
     juce::String StudioEngine::addRenderedClip (const juce::String& trackName, const juce::AudioBuffer<float>& audio, std::int64_t pos)
     {
+        int index = -1;
+        return placeRenderedClip (index, trackName, audio, pos, {});
+    }
+
+    juce::String StudioEngine::placeRenderedClip (int& trackIndex, const juce::String& name, const juce::AudioBuffer<float>& audio, std::int64_t pos,
+                                                  const std::vector<int>& replacedClips, juce::File* newFile)
+    {
         if (! hasProject())
             return u ("Primero crea o abre un proyecto en el Estudio.");
         if (structureLocked())
             return u ("No se puede añadir mientras se graba o se exporta.");
         if (audio.getNumSamples() <= 0)
             return u ("No hay audio que añadir.");
-        if (getNumTracks() >= maxTracks)
+        const bool newTrack = trackIndex < 0;
+        if (newTrack && getNumTracks() >= maxTracks)
             return u ("El proyecto ya tiene el máximo de pistas.");
+        if (! newTrack)
+        {
+            if (trackIndex >= getNumTracks())
+                return u ("Elige una pista.");
+            if (tracks[static_cast<size_t> (trackIndex)].isMidi())
+                return u ("El audio va en una pista de audio, no en una MIDI.");
+            if (const auto locked = clipsLocked (trackIndex); locked.isNotEmpty())
+                return locked;
+        }
 
         const double sr = sampleRate.load() > 0.0 ? sampleRate.load() : clipsSampleRate;
         if (sr <= 0.0)
@@ -1923,7 +1940,7 @@ namespace amt::studio
         if (clipsSampleRate > 0.0 && ! clips.empty() && std::abs (clipsSampleRate - sr) > 0.5)
             return u ("El dispositivo ha cambiado de frecuencia: espera a que se recargue el proyecto.");
 
-        const auto file = uniqueAudioFile (trackName);
+        const auto file = uniqueAudioFile (name);
         if (auto error = writeWav (file, audio, sr, recordFloat.load()); error.isNotEmpty())
             return error;
 
@@ -1934,9 +1951,16 @@ namespace amt::studio
         clip->audio = audio;
         computePeaks (*clip);
 
-        const int index = addTrack (trackName, TrackSource::none, 0, false);
-        if (index < 0)
-            return u ("No se pudo crear la pista.");
+        if (newTrack)
+        {
+            // Pista y toma son un solo paso de deshacer (el de "añadir pista")
+            const int index = addTrack (name, TrackSource::none, 0, false);
+            if (index < 0)
+                return u ("No se pudo crear la pista.");
+            trackIndex = index;
+        }
+        else
+            pushUndo (replacedClips.empty() ? u ("Añadir toma") : u ("Cambiar toma"));
         if (clipsSampleRate <= 0.0)
             clipsSampleRate = sr;
         clips[clip->id] = clip;
@@ -1944,11 +1968,18 @@ namespace amt::studio
         placed.clipId = clip->id;
         placed.start = std::max<std::int64_t> (0, pos);
         placed.length = clip->length();
-        // Pista y toma son un solo paso de deshacer (el de "añadir pista" ya está guardado)
-        tracks[static_cast<size_t> (index)].clips.push_back (placed);
+        auto& list = tracks[static_cast<size_t> (trackIndex)].clips;
+        const auto isReplaced = [&replacedClips] (const TrackClip& c)
+        { return std::find (replacedClips.begin(), replacedClips.end(), c.clipId) != replacedClips.end(); };
+        if (const auto old = std::find_if (list.begin(), list.end(), isReplaced); old != list.end())
+            placed.gainDb = old->gainDb;
+        list.erase (std::remove_if (list.begin(), list.end(), isReplaced), list.end());
+        list.insert (std::find_if (list.begin(), list.end(), [&placed] (const TrackClip& c) { return c.start > placed.start; }), placed);
         rebuildArrangement();
         dirty = true;
         sendChangeMessage();
+        if (newFile != nullptr)
+            *newFile = file;
         return saveProject();
     }
 

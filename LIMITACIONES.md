@@ -5,7 +5,7 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 22-12-2026 (v0.33.0).
+Última revisión: 22-12-2026 (v0.34.0).
 
 ## Sin probar en un equipo real
 
@@ -88,6 +88,18 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
   micrófono y guitarra, no las del instrumento virtual.
 - Dos notas iguales que se solapan en el piano roll suenan como una: la segunda se corta cuando termina la primera.
 
+## Voz cantada con IA
+
+- Hay **una sola voz** (CHiAKi 1.8.2) y no va dentro del programa: se descarga una vez (unos 450 MB) tras aceptar sus condiciones.
+- Canta en **español e inglés**. Su autora avisa de que en español puede pronunciar algo mal. El reparto en sílabas y la afinación están
+  comprobados con la voz 1.8, la anterior a la que se instala (unos 9 cents de error medio); **falta que alguien la escuche** con canciones completas y opine de la pronunciación.
+- Usa **solo el procesador**. En un equipo de dos núcleos tarda algo más de lo que dura lo cantado, y ocupa entre 0,8 y 1,4 GB de memoria mientras canta (más cuanto más largas son las frases sin pausa).
+- Cada vez que canta sale un poco distinto (los modelos parten de ruido) y no se puede repetir una toma idéntica.
+- Al cancelar, puede tardar unos segundos en parar. Al cerrar el servidor MCP, lo que se esté cantando se pierde.
+- Las palabras inglesas que no están en el diccionario hay que escribirlas de otra forma o con sus fonemas.
+- La **fuerza de las notas** MIDI no cambia el volumen de la voz.
+- Si dos frases cantadas aparte se tocan, la segunda corta el final de la primera, como cualquier toma encima de otra.
+
 ## Mesa de DJ
 
 - Dos platos, sin sampler ni cuatro canales.
@@ -104,8 +116,6 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 
 ## Componer con una IA
 
-- Las herramientas no generan **voces cantadas**: la melodía queda como guía y la letra en `cancion.json`; la voz la
-  grabas tú.
 - Solo instrumentos incluidos y los SoundFont/SFZ de la Biblioteca; los VST3 solo desde el programa.
 - La cola de reverb de la exportación puede dejar hasta 20 s casi en silencio al final.
 

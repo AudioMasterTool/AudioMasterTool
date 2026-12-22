@@ -133,6 +133,9 @@ namespace amt::modules
         int trackIndexAtScreen (juce::Point<int> screenPoint) const;
         void openPitchEditor (int trackIndex, int clipIndex);
         juce::Component::SafePointer<juce::Component> pitchEditor;
+        /** Cantar la melodía de una toma MIDI con una letra, o cambiar la letra de una toma ya cantada. */
+        void openSingPanel (int trackIndex, int clipIndex);
+        juce::Component::SafePointer<juce::Component> singPanel;
         // --- Pistas MIDI ---------------------------------------------------------------------
         class PluginWindow;
         void openPianoRoll (int trackIndex, int clipIndex);

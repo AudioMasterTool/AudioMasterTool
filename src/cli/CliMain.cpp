@@ -7,6 +7,7 @@
 #include "ai/ComposeTools.h"
 #include "ai/McpServer.h"
 #include "core/Paths.h"
+#include "singing/VoiceStore.h"
 #include "update/Signature.h"
 
 #include <juce_core/juce_core.h>
@@ -136,6 +137,7 @@ namespace
             "  AudioMasterToolCLI call <herramienta> '<json>'   Cualquier herramienta con sus argumentos\n"
             "  AudioMasterToolCLI --list-tools                  Herramientas y sus argumentos (JSON Schema)\n"
             "  AudioMasterToolCLI --mcp                         Servidor MCP por stdio (para asistentes de IA)\n"
+            "  AudioMasterToolCLI install-voice [zip]           Instala la voz que canta (pide --accept-terms)\n"
             "  AudioMasterToolCLI release-keys <carpeta>        Crea las claves para firmar las versiones publicadas\n"
             "  AudioMasterToolCLI sign-release <paquete.zip>    Firma un paquete (clave en AMT_UPDATE_SIGNING_KEY)\n"
             "\n"
@@ -147,10 +149,47 @@ namespace
             "                      Sin --allow se puede leer en cualquier sitio pero no se escribe nada.\n"
             "  --ffmpeg <carpeta>  Carpeta de ffmpeg y ffprobe (por defecto, la del conversor del programa).\n"
             "  --library <archivo> library.xml con los instrumentos SFZ/SoundFont (por defecto, el del programa).\n"
+            "  --voice <carpeta>   Banco de voz CHiAKi ya descomprimido (por defecto, el instalado con el programa).\n"
             "  --lang es|en        Idioma de los mensajes (por defecto, el del programa).\n"
             "\n"
             "Nunca se sobrescribe un archivo ni se toca el original (salvo las etiquetas con write_tags).\n"
             "Código de salida: 0 si va bien, 1 si la herramienta falla, 2 si los argumentos no son válidos."));
+    }
+
+    /** Descarga e instala la voz cantada (o la instala de un zip ya descargado). Solo tras aceptar sus condiciones. */
+    int installVoice (bool accepted, const juce::File& zip)
+    {
+        const auto& voice = singing::chiaki();
+        writeLine (juce::String (voice.name) + " " + voice.version + "  ·  " + voice.page);
+        if (singing::installedVoice (voice) != nullptr)
+        {
+            writeLine (u ("La voz ya está instalada."));
+            return 0;
+        }
+        if (! accepted)
+        {
+            writeError (u ("Lee sus condiciones de uso y, si las aceptas, repite la orden con --accept-terms: ") + voice.termsUrl);
+            return 2;
+        }
+        int lastPercent = -10;
+        const auto progress = [&lastPercent] (double p, const juce::String& text)
+        {
+            const int percent = p < 0.0 ? -1 : static_cast<int> (p * 100.0);
+            if (percent < 0 || percent >= lastPercent + 5)
+            {
+                lastPercent = std::max (percent, lastPercent);
+                writeLine ((percent >= 0 ? juce::String (percent) + " %  " : juce::String()) + text);
+            }
+            return true;
+        };
+        const auto error = zip == juce::File() ? singing::downloadVoice (voice, progress) : singing::installVoiceZip (voice, zip, progress);
+        if (error.isNotEmpty())
+        {
+            writeError (error);
+            return 1;
+        }
+        writeLine (u ("Voz instalada. Al publicar una canción pon el crédito: ") + voice.credit);
+        return 0;
     }
 
     // --- Firma de las versiones publicadas ------------------------------------------------
@@ -262,6 +301,7 @@ namespace
             server.handleLine (juce::String::fromUTF8 (line.data(), static_cast<int> (line.size())));
         // El cliente cerró la entrada: se terminan las respuestas pendientes y se sale
         server.waitUntilIdle();
+        ai::compose_tools::finishPending (ctx);      // una voz ya cantada que nadie llegó a pedir
         return 0;
     }
 }
@@ -278,7 +318,7 @@ int main (int argc, char* argv[])
     setupLanguage (args);
     ai::ToolContext ctx;
     juce::StringArray rest;
-    bool mcp = false, listTools = false;
+    bool mcp = false, listTools = false, acceptTerms = false;
     juce::File ffmpeg;
     for (int i = 0; i < args.size(); ++i)
     {
@@ -292,6 +332,16 @@ int main (int argc, char* argv[])
             }
             ctx.libraryFile = fileFromPath (args[++i]);
         }
+        else if (a == "--voice")
+        {
+            if (i + 1 >= args.size() || ! fileFromPath (args[i + 1]).isDirectory())
+            {
+                writeError (u ("Falta la carpeta de la voz después de --voice (usa una ruta completa)."));
+                return 2;
+            }
+            ctx.voiceFolder = fileFromPath (args[++i]);
+        }
+        else if (a == "--accept-terms")                acceptTerms = true;
         else if (a == "--allow" || a == "--ffmpeg")
         {
             if (i + 1 >= args.size())
@@ -367,6 +417,8 @@ int main (int argc, char* argv[])
     }
     if (command == "presets" && rest.size() == 1)
         return runTool ("list_mastering_presets", {}, ctx);
+    if (command == "install-voice" && rest.size() <= 2)
+        return installVoice (acceptTerms, rest.size() == 2 ? fileFromPath (rest[1]) : juce::File());
     if (command == "release-keys" && rest.size() == 2)
         return createReleaseKeys (fileFromPath (rest[1]));
     if (command == "sign-release" && rest.size() == 2)

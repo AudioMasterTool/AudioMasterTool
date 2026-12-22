@@ -25,6 +25,10 @@ else:
     empty = os.path.join(root, "library.xml")
     open(empty, "w").write('<?xml version="1.0"?><AMTLIBRARY version="1"><SAMPLES/></AMTLIBRARY>')
     args += ["--library", empty]
+# Igual con la voz: una carpeta vacía (sin instalar), o la que se diga
+VOICE = os.environ.get("AMT_VOICE")
+no_voice = os.path.join(root, "sin-voz"); os.makedirs(no_voice)
+args += ["--voice", VOICE or no_voice]
 p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 q = queue.Queue()
 threading.Thread(target=lambda: [q.put(l) for l in p.stdout], daemon=True).start()
@@ -69,7 +73,7 @@ r = recv(); check("create_project" in r["result"]["instructions"], "las instrucc
 send({"jsonrpc": "2.0", "method": "notifications/initialized"})
 send({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
 r = recv(); names = [t["name"] for t in r["result"]["tools"]]
-check(len(names) == 34 and "write_chords" in names and "render_mix" in names, "tools/list: %d herramientas" % len(names))
+check(len(names) == 36 and "write_chords" in names and "render_mix" in names, "tools/list: %d herramientas" % len(names))
 for t in r["result"]["tools"]:
     s = t["inputSchema"]
     assert s["type"] == "object" and s["additionalProperties"] is False, t["name"]
@@ -498,6 +502,46 @@ err, sc, txt = call("render_stems", {"project": PA, "folder": os.path.join(allow
 check(err and not os.path.exists(os.path.join(allowed, "vacio")), "grupo con una pista que no existe: " + txt[:80])
 err, sc, txt = call("render_mix", {"project": PA, "output": os.path.join(allowed, "espera.wav"), "wait": True})
 check(not err and os.path.isfile(sc["output"]) and sc["duration_s"] > 5, "con wait responde al terminar")
+# Voz cantada. En las pruebas automáticas no está instalada; con AMT_VOICE=<carpeta del banco> también canta de verdad.
+PV = os.path.join(allowed, "Voz")
+call("create_project", {"project": PV, "tempo": 120, "beats_per_bar": 4})
+call("add_track", {"project": PV, "name": "Melodía", "type": "midi"})
+call("write_notes", {"project": PV, "track": 1, "bar": 2, "notes": [{"pitch": n, "start": i, "length": 1} for i, n in enumerate([60, 62, 64, 65, 67, 65, 64, 62])]})
+err, sc, txt = call("list_voices", {})
+check(not err and sc["voices"][0]["credit"] and sc["voices"][0]["installed"] == bool(VOICE), "list_voices: instalada = %s" % sc["voices"][0]["installed"])
+err, sc, txt = call("sing_lyrics", {"project": PV, "track": "Melodía", "lyrics": "Luna de mi alma sola", "preview": True})
+check(not err and sc["ok"] and sc["syllables"] == 8 and "al" in sc["sung"], "sing_lyrics preview: " + str(sc.get("sung")))
+err, sc, txt = call("sing_lyrics", {"project": PV, "track": 1, "lyrics": "Luna de mi alma tan sola", "preview": True})
+check(not err and not sc["ok"] and "mi~al" in sc["problems"], "sobra letra: " + str(sc.get("problems")))
+err, sc, txt = call("sing_lyrics", {"project": PV, "track": 1, "lyrics": "Luna 25", "language": "fr"})
+check(err, "idioma que no hay: " + txt[:80])
+err, sc, txt = call("sing_lyrics", {"project": PV, "track": 1, "lyrics": "Luna sola", "vocal_track": "Melodía"})
+check(err, "la voz no va en una pista MIDI: " + txt[:80])
+err, sc, txt = call("sing_lyrics", {"project": PV, "track": 1, "lyrics": "Luna de mi alma sola", "draft": True, "vocal_track": "Cantante"})
+if not VOICE:
+    check(err, "sin la voz instalada no canta y dice por qué: " + txt[:80])
+else:
+    check(not err and sc["state"] in ("queued", "running"), "sing_lyrics responde al momento: " + str(sc.get("job")))
+    first = sc["job"]
+    err, sc, txt = call("render_mix", {"project": PV, "output": os.path.join(allowed, "pronto.wav")})
+    check(err, "no se exporta sin la voz que falta")
+    while True:
+        err, sc, txt = call("render_status", {"job": first, "wait_s": 20})
+        if err or sc["state"] not in ("queued", "running"):
+            break
+    check(not err and sc["state"] == "done" and sc["result"]["placed"], "cantada y en su pista: " + txt[:160])
+    for again in range(2):      # otra vez el mismo trozo: sustituye, no acumula
+        err, sc, txt = call("sing_lyrics", {"project": PV, "track": 1, "lyrics": "Sola de mi alma luna", "draft": True, "vocal_track": "Cantante", "wait": True})
+        check(not err, "wait: " + txt[:80])
+    err, sc, txt = call("get_project", {"project": PV})
+    singer = [t for t in sc["tracks"] if t["name"] == "Cantante"]
+    check(len(singer) == 1 and len(singer[0]["clips"]) == 1, "una pista y una toma: " + str(singer))
+    err, sc, txt = call("sing_lyrics", {"project": PV, "track": 1, "lyrics": "Luna de mi alma sola", "vocal_track": "Coro"})
+    err, sc, txt = call("render_cancel", {"job": sc["job"]})
+    check(not err and sc["state"] in ("cancelled", "running"), "cancelar")
+    err, sc, txt = render("render_mix", {"project": PV, "output": os.path.join(allowed, "cantada.wav")}) if sc["state"] == "cancelled" else (False, {"integrated_lufs": -20}, "")
+    check(not err and sc["integrated_lufs"] > -40, "mezcla con voz")
+
 # Se cierra con una exportación a medias: sale enseguida y no deja restos
 err, sc, txt = call("render_mix", {"project": PS, "output": os.path.join(allowed, "restos.wav")})
 call("render_status", {"job": sc["job"], "wait_s": 1})

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.33.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.34.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -142,6 +142,8 @@ add_library(amt_core_logic STATIC
     src/help/HelpDoc.cpp
     src/support/ReportText.cpp
     src/media/WavRepair.cpp
+    src/singing/Lyrics.cpp
+    src/singing/VocalLine.cpp
 )
 target_include_directories(amt_core_logic PUBLIC src)
 set_target_properties(amt_core_logic PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -200,6 +202,7 @@ if (AMT_BUILD_TESTS)
         tests/TestUtility.cpp
         tests/TestSaturation.cpp
         tests/TestLatencyProbe.cpp
+        tests/TestSinging.cpp
     )
     target_compile_definitions(amt_tests PRIVATE AMT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(amt_tests PRIVATE amt_dsp amt_convert amt_core_logic)
@@ -386,6 +389,8 @@ if (AMT_BUILD_APP)
         "Share Tech Mono|${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/OFL-ShareTechMono.txt"
         "Bravura (tipografía musical SMuFL)|${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/OFL-Bravura.txt"
         "Basic Pitch (modelo de transcripción de Spotify)|${CMAKE_CURRENT_SOURCE_DIR}/resources/models/BASIC-PITCH-LICENSE.txt"
+        "CMUdict (diccionario de pronunciación inglés de la voz cantada)|${CMAKE_CURRENT_SOURCE_DIR}/resources/lyrics/CMUDICT-LICENSE.txt"
+        "OpenUtau (la preparación de los datos para la voz cantada sigue su código)|${CMAKE_CURRENT_SOURCE_DIR}/resources/lyrics/OPENUTAU-LICENSE.txt"
         "Monocypher (firmas de las actualizaciones; se usa bajo la licencia BSD de 2 cláusulas)|${monocypher_SOURCE_DIR}/LICENCE.md")
     foreach (entry IN LISTS AMT_LICENSE_FILES)
         string(FIND "${entry}" "|" bar)
@@ -499,6 +504,10 @@ if (AMT_BUILD_APP)
         src/ml/OrtRuntime.cpp
         src/separation/StemSeparator.cpp
         src/transcription/Transcriber.cpp
+        src/singing/Singer.cpp
+        src/singing/VocalTake.cpp
+        src/singing/VoiceStore.cpp
+        src/modules/studio/SingPanel.cpp
         src/modules/score/TranscribePanel.cpp
         src/modules/score/MultiTranscribePanel.cpp
         src/separation/ModelStore.cpp
@@ -518,6 +527,13 @@ if (AMT_BUILD_APP)
         NAMESPACE   AmtI18n
         SOURCES
             resources/i18n/en.json)
+
+    # Diccionario de pronunciación inglés (CMUdict) para la voz cantada: en el programa y en AudioMasterToolCLI
+    juce_add_binary_data(amt_lyrics_data
+        HEADER_NAME AmtLyricsData.h
+        NAMESPACE   AmtLyrics
+        SOURCES
+            resources/lyrics/cmudict.txt.gz)
 
     juce_add_binary_data(amt_resources
         HEADER_NAME AmtBinaryData.h
@@ -600,6 +616,7 @@ if (AMT_BUILD_APP)
             amt_core_logic
             amt_resources
             amt_i18n_data
+            amt_lyrics_data
             tag
             amt_sfz
             sfizz::sfizz
@@ -704,6 +721,10 @@ if (AMT_BUILD_APP)
         src/ui/EffectHelp.cpp
         src/core/ErrorText.cpp
         src/media/AudioFileWriter.cpp
+        src/ml/OrtRuntime.cpp
+        src/singing/Singer.cpp
+        src/singing/VocalTake.cpp
+        src/singing/VoiceStore.cpp
         src/modules/converter/FfmpegTools.cpp
         src/practice/PracticePlayer.cpp
         src/practice/TrackLoader.cpp
@@ -712,6 +733,17 @@ if (AMT_BUILD_APP)
     target_include_directories(AudioMasterToolCLI PRIVATE src)
     target_include_directories(AudioMasterToolCLI SYSTEM PRIVATE ${AMT_TAGLIB_INCLUDES} "${tinysoundfont_SOURCE_DIR}"
         "${signalsmith_stretch_SOURCE_DIR}/include" "${signalsmith_linear_SOURCE_DIR}/include")
+    # La voz cantada usa ONNX Runtime: se carga al cantar, junto al programa (el CLI se copia a su carpeta).
+    # También se deja junto al CLI en su carpeta de compilación, para probarlo desde ahí.
+    if (AMT_ORT_INCLUDE)
+        target_include_directories(AudioMasterToolCLI SYSTEM PRIVATE "${AMT_ORT_INCLUDE}")
+        target_compile_definitions(AudioMasterToolCLI PRIVATE AMT_HAS_ONNXRUNTIME=1)
+        foreach (ortFile IN LISTS AMT_ORT_FILES)
+            add_custom_command(TARGET AudioMasterToolCLI POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ortFile}" "$<TARGET_FILE_DIR:AudioMasterToolCLI>"
+                VERBATIM)
+        endforeach()
+    endif()
     # (PracticePlayer.cpp ya lleva /bigobj en MSVC: la propiedad es del archivo en este directorio)
 
     target_compile_definitions(AudioMasterToolCLI PRIVATE
@@ -732,6 +764,7 @@ if (AMT_BUILD_APP)
             amt_convert
             amt_core_logic
             amt_i18n_data
+            amt_lyrics_data
             tag
             amt_sfz
             sfizz::sfizz
@@ -781,6 +814,11 @@ if (AMT_BUILD_APP)
             tests/TestLayerRack.cpp
             tests/TestSfzFile.cpp
             tests/TestModelStore.cpp
+            tests/TestVocalTake.cpp
+            src/ml/OrtRuntime.cpp
+            src/singing/Singer.cpp
+            src/singing/VocalTake.cpp
+            src/singing/VoiceStore.cpp
             src/separation/ModelStore.cpp
             src/studio/StudioEngine.cpp
             src/studio/StudioMixer.cpp
@@ -797,6 +835,7 @@ if (AMT_BUILD_APP)
                 amt_dsp
                 amt_core_logic
                 amt_i18n
+                amt_lyrics_data
                 amt_sfz
                 sfizz::sfizz
                 juce::juce_audio_formats

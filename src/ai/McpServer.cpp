@@ -120,7 +120,7 @@ namespace amt::ai
                             "y para componer canciones enteras en un proyecto del Estudio. Usa siempre rutas completas. "
                             "Para componer: create_project (tempo y compás primero) → list_instruments y add_track → write_chords, write_bass, "
                             "write_drums y write_notes (tiempos en pulsos desde el compás indicado) → copy_bars para montar la estructura → "
-                            "set_track y set_master para mezclar (list_effects), write_automation para fundidos y barridos, humanize_notes para que no suene a máquina → "
+                            "set_track y set_master para mezclar (list_effects), write_automation para fundidos y barridos, humanize_notes para que no suene a máquina, sing_lyrics para que una voz cante la letra (list_voices dice si está instalada) → "
                             "render_mix (o render_stems), que trabaja en segundo plano: pregunta con render_status hasta que termine → analyze_audio para comprobar y master_audio para el máster. "
                             "get_project, read_notes y read_automation enseñan lo que hay. El proyecto se puede abrir en el programa (Estudio → Abrir) para escucharlo y seguir a mano. ");
         if (context.allowedFolders.isEmpty())

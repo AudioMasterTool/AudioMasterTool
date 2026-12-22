@@ -36,7 +36,7 @@ a built-in self-production course and a studio interface inspired by audio hardw
 | **DJing** | **DJ decks** with spinning turntables and scratch, SYNC, loops, tempo-synced effects and tricks, automatic mixing on the bar, Auto DJ, session recording and MIDI controllers. |
 | **Learning** | A 53-lesson **self-production course**, from sound basics to release, with practice tasks that open each tool. **Help** with search and an explanation of whatever is under the mouse (Alt). |
 | **Composing with AI** | An AI assistant (Claude, for example) can **make a song from start to finish** with the **MCP server**: it creates the project, chooses instruments, writes chords, bass, drums and melody, builds the structure, mixes with the pedals, exports, checks the result with the analysis and masters it. The project opens in the Studio and you can watch it change live while the AI works. |
-| **The program** | In **English and Spanish**. It **updates itself** from the versions published here (checked with SHA-256), protects your speakers from clipping, and comes with a command-line tool (`AudioMasterToolCLI`) with 34 JSON tools. |
+| **The program** | In **English and Spanish**. It **updates itself** from the versions published here (checked with SHA-256), protects your speakers from clipping, and comes with a command-line tool (`AudioMasterToolCLI`) with 36 JSON tools. |
 
 ## Download and install
 
@@ -67,7 +67,7 @@ It uses the work of many people and free projects: JUCE, sfizz, TinySoundFont, S
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, the Chakra Petch, Cinzel Decorative, Share Tech Mono and Bravura fonts,
 and the authors of the library instruments. The full list, with authors and licenses, is in [`CREDITS.md`](CREDITS.md).
 
-## Current status — v0.33.0
+## Current status — v0.34.0
 
 | Module | Status |
 |---|---|
@@ -96,7 +96,7 @@ and the authors of the library instruments. The full list, with authors and lice
 | Pedalboard per track and on the master: 27 effects (gate, compressor, limiter, sidechain that follows another track, channel utility with phase, width and delay, tape, tube or transistor saturation, clipper, overdrive, distortion, fuzz, amplifier with cabinet, equalizer, studio parametric EQ with curve and spectrum, precision treble filter, wah, chorus, flanger, phaser, tremolo, delay, reverb, auto-tune, harmonizer, de-esser, doubler, ring modulator and lo-fi), VST3 effect plugins, presets | ✅ |
 | Vocals: auto-tune (from natural to the Cher / robot effect) and manual note-by-note tuning, harmonizer, de-esser and doubler; 35 vocal presets in five sections and the three-step "Easy voice" assistant with key detection from the take | ✅ |
 | Mini player in the status bar: says which tool is still playing when you change page, with pause / resume, stop and go to it | ✅ |
-| Using it with AI: AudioMasterToolCLI with 34 JSON tools and an MCP server over stdio (older versions and 2026-07-28), with allowed folders and never overwriting: 8 audio tools (analyse, measure, master, convert, tags) and 26 to compose a whole song in a Studio project (tracks and instruments, chords with voice leading in 8 styles, bass in 7 styles, drums with 42 beats or patterns of its own, melodies note by note, copying and clearing bars, changing the tempo without displacing the notes, mixing with pedals, presets, buses, sends and automation, tempo and time signature changes, normalized export, importing audio) | ✅ |
+| Using it with AI: AudioMasterToolCLI with 36 JSON tools and an MCP server over stdio (older versions and 2026-07-28), with allowed folders and never overwriting: 8 audio tools (analyse, measure, master, convert, tags) and 28 to compose a whole song in a Studio project (tracks and instruments, chords with voice leading in 8 styles, bass in 7 styles, drums with 42 beats or patterns of its own, melodies note by note, copying and clearing bars, changing the tempo without displacing the notes, mixing with pedals, presets, buses, sends and automation, tempo and time signature changes, normalized export, importing audio, and singing lyrics) | ✅ |
 | Live studio: if another program (an AI with the MCP server) changes the open project, the Studio reloads it by itself; if there are unsaved changes, it asks | ✅ |
 | Help: a detailed guide with search and help for what is under the mouse while holding Alt (F1 makes it sticky) | ✅ |
 | Learn: a 53-lesson self-production course in 10 blocks, each lesson with a foldable "Going deeper" section (basics, home studio, writing, recording, editing, mixing, mastering, releasing...), search, saved progress and practice tasks with a button that opens the tool or the help topic | ✅ |
@@ -578,7 +578,7 @@ the converter says so and lets you point to another folder with `ffmpeg.exe` and
 
 ## Using it with AI: AudioMasterToolCLI and MCP server
 
-`AudioMasterToolCLI` (built with the application and copied to its folder) exposes **34 tools** without an interface, with
+`AudioMasterToolCLI` (built with the application and copied to its folder) exposes **36 tools** without an interface, with
 JSON arguments and results, from the command line or as an **MCP server** for an AI assistant.
 
 ### Connecting it to an assistant (Claude Desktop, Claude Code...)
@@ -640,8 +640,9 @@ Sounds: with nothing installed there is a simple synth and synthesized drums. Fo
 drums, download **GeneralUser GS** in *Library* (inside the program): the AI uses it with
 `{"source":"library","name":"GeneralUser GS","gm_program":N}` (the 128 General MIDI programs). The server only reads
 the SoundFonts and SFZs in the program's library (`library.xml`); VST3 plugins are used from the program.
-Sung vocals are not generated yet: the AI can leave the vocal melody as a guide and the lyrics in the project,
-for recording on an audio track.
+**Singing**: `sing_lyrics` sings lyrics to the melody of a MIDI track and `list_voices` tells whether the voice is installed. It uses CHiAKi, which
+the user installs once from the Studio (*Sing with lyrics...*), with the installer or with `AudioMasterToolCLI install-voice --accept-terms`.
+When publishing, give the credit: *Vocal: CHiAKi (DiffSinger)*.
 
 ### Command line
 

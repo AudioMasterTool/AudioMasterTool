@@ -36,6 +36,8 @@ AudioMasterTool exists thanks to many people who have published their work so th
 | [Demucs / HT-Demucs](https://github.com/facebookresearch/demucs) | Stem separation | Simon Rouard, Francisco Massa and Alexandre Défossez (Meta AI Research) | MIT |
 | [htdemucs-onnx](https://huggingface.co/StemSplitio/htdemucs-onnx), [htdemucs-ft-onnx](https://huggingface.co/StemSplitio/htdemucs-ft-onnx) and [htdemucs-6s-onnx](https://huggingface.co/StemSplitio/htdemucs-6s-onnx) | ONNX versions of the model above, its fine-tuned version and its 6-stem version (downloaded from within the program) | StemSplitio (Hugging Face) | MIT |
 | [Basic Pitch](https://github.com/spotify/basic-pitch) | Transcribing audio to notes (included) | Spotify AB (Rachel Bittner, Juan José Bosch, David Rubinstein, Gabriel Meseguer-Brocal and Sebastian Ewert) | Apache-2.0 |
+| [CHiAKi](https://chiaki.ch/en/character/chiaki) 1.8.2 | Singing voice (downloaded from the program) | Voice: Suzukaze Chiaki. Vocoder: Chiaki.C, trained on VocalSet (CC BY 4.0) and NIT SONG070 F001 (CC BY 3.0). Engine: Team OpenVPI | [Its own terms](https://chiaki.ch/en/character/chiaki#chiaki-terms); vocoder, Apache-2.0. Credit when publishing: *Vocal: CHiAKi (DiffSinger)* |
+| [CMUdict](https://github.com/cmusphinx/cmudict) | English pronunciation for the singing voice (included) | Carnegie Mellon University | 2-clause BSD |
 
 ## Fonts
 
@@ -106,6 +108,7 @@ AudioMasterTool's code is its own, but it builds on work published by others:
 - **Tempo and beats**: dynamic-programming beat tracking by Daniel P. W. Ellis, as implemented by librosa.
 - **Key**: profiles by Carol L. Krumhansl and Edward J. Kessler.
 - **Transcription**: note decoding ported from the Basic Pitch reference implementation (Spotify).
+- **Singing voice**: preparing the data for the models follows the code of [OpenUtau](https://github.com/openutau/OpenUtau) and OpenUtau-Chiaki (MIT); the models are [DiffSinger](https://github.com/openvpi/DiffSinger), by Jinglin Liu and others, in Team OpenVPI's version.
 - **Drum transcription**: semi-adaptive non-negative matrix factorization (NMF) by Christian Dittmar and Daniel Gärtner (2014).
 - **Reverb**: the structure of Freeverb by Jezar at Dreampoint (public domain).
 - **Crossover filters**: Linkwitz-Riley (Siegfried Linkwitz and Russ Riley).
