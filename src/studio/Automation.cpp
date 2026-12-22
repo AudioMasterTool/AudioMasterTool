@@ -20,6 +20,45 @@ namespace amt::studio
         }
     }
 
+    namespace
+    {
+        /** Recorrido (0..1) de un tramo a una fracción t de su duración. */
+        double progress (AutomationShape shape, const AutomationPoint& from, double t) noexcept
+        {
+            if (shape == AutomationShape::stepped || from.segment == AutomationSegment::step)
+                return 0.0;
+            const double k = from.segment == AutomationSegment::curve ? automationMaxBend * static_cast<double> (from.bend) : 0.0;
+            return std::abs (k) < 1.0e-6 ? t : std::expm1 (k * t) / std::expm1 (k);
+        }
+
+        double valueOn (AutomationShape shape, const AutomationPoint& a, const AutomationPoint& b, std::int64_t position) noexcept
+        {
+            const double t = static_cast<double> (position - a.position) / static_cast<double> (b.position - a.position);
+            const double x = progress (shape, a, t);
+            if (x <= 0.0)
+                return a.value;
+            const double from = onCurve (shape, a.value), to = onCurve (shape, b.value);
+            const double v = from + (to - from) * x;
+            return shape == AutomationShape::logarithmic ? std::exp (v) : v;
+        }
+    }
+
+    const char* automationSegmentKey (AutomationSegment segment) noexcept
+    {
+        return segment == AutomationSegment::curve ? "curve" : segment == AutomationSegment::step ? "step" : "line";
+    }
+
+    bool automationSegmentFromKey (std::string_view key, AutomationSegment& segment) noexcept
+    {
+        for (const auto s : { AutomationSegment::line, AutomationSegment::curve, AutomationSegment::step })
+            if (key == automationSegmentKey (s))
+            {
+                segment = s;
+                return true;
+            }
+        return false;
+    }
+
     const char* automationKey (AutomationTarget target) noexcept
     {
         switch (target)
@@ -76,13 +115,94 @@ namespace amt::studio
             return points.back().value;
         if (next == points.begin() || next->position == position)
             return next->value;
-        const auto& previous = *(next - 1);
-        if (shape == AutomationShape::stepped)
-            return previous.value;
-        const double t = static_cast<double> (position - previous.position) / static_cast<double> (next->position - previous.position);
-        if (shape == AutomationShape::logarithmic)
-            return static_cast<float> (std::exp (onCurve (shape, previous.value) + (onCurve (shape, next->value) - onCurve (shape, previous.value)) * t));
-        return static_cast<float> (previous.value + (next->value - previous.value) * t);
+        return static_cast<float> (valueOn (shape, *(next - 1), *next, position));
+    }
+
+    int splitAutomation (std::vector<AutomationPoint>& points, AutomationShape shape, std::int64_t position)
+    {
+        if (points.empty())
+            return -1;
+        const auto next = firstAtOrAfter (points, position);
+        const auto index = static_cast<size_t> (next - points.begin());
+        if (next != points.end() && next->position == position)
+            return static_cast<int> (index);
+        AutomationPoint point { position, automationValueAt (points, shape, position) };
+        if (next != points.begin())
+        {
+            auto& previous = points[index - 1];
+            point.segment = previous.segment;
+            if (next != points.end() && previous.segment == AutomationSegment::curve)
+            {
+                // Un trozo de exponencial es otra exponencial, con el exponente que le toca por su duración
+                const auto t = static_cast<float> (static_cast<double> (position - previous.position)
+                                                   / static_cast<double> (next->position - previous.position));
+                point.bend = previous.bend * (1.0f - t);
+                previous.bend *= t;
+            }
+        }
+        points.insert (next, point);
+        return static_cast<int> (index);
+    }
+
+    std::vector<AutomationPoint> copyAutomationRange (const std::vector<AutomationPoint>& points, AutomationShape shape,
+                                                      std::int64_t from, std::int64_t to)
+    {
+        if (points.empty() || to <= from)
+            return {};
+        auto all = points;
+        splitAutomation (all, shape, from);
+        splitAutomation (all, shape, to - 1);
+        std::vector<AutomationPoint> part;
+        for (auto p : all)
+            if (p.position >= from && p.position < to)
+            {
+                p.position -= from;
+                part.push_back (p);
+            }
+        return part;
+    }
+
+    void pasteAutomationRange (std::vector<AutomationPoint>& points, AutomationShape shape, std::int64_t at, std::int64_t length,
+                               const std::vector<AutomationPoint>& part)
+    {
+        if (part.empty() || length <= 0 || at < 0)
+            return;
+        if (! points.empty())
+        {
+            if (at > 0)
+                splitAutomation (points, shape, at - 1);
+            splitAutomation (points, shape, at + length);
+            std::erase_if (points, [at, length] (const AutomationPoint& p) { return p.position >= at && p.position < at + length; });
+            // El salto de una muestra hasta lo pegado es recto
+            for (auto& p : points)
+                if (p.position == at - 1 && p.segment == AutomationSegment::curve)
+                    p.segment = AutomationSegment::line;
+        }
+        auto where = firstAtOrAfter (points, at) - points.begin();
+        for (auto p : part)
+        {
+            p.position += at;
+            if (p.position < at || p.position >= at + length)
+                continue;
+            points.insert (points.begin() + where++, p);
+        }
+    }
+
+    void eraseAutomationRange (std::vector<AutomationPoint>& points, AutomationShape shape, std::int64_t from, std::int64_t to)
+    {
+        const auto inside = [from, to] (const AutomationPoint& p) { return p.position >= from && p.position < to; };
+        if (to <= from || std::none_of (points.begin(), points.end(), inside))
+            return;
+        if (std::all_of (points.begin(), points.end(), inside))
+        {
+            points.clear();
+            return;
+        }
+        const int first = splitAutomation (points, shape, from);
+        splitAutomation (points, shape, to);
+        points[static_cast<size_t> (first)].segment = AutomationSegment::line;
+        points[static_cast<size_t> (first)].bend = 0.0f;
+        std::erase_if (points, [from, to] (const AutomationPoint& p) { return p.position > from && p.position < to; });
     }
 
     int setAutomationPoint (std::vector<AutomationPoint>& points, std::int64_t position, float value)
@@ -93,7 +213,15 @@ namespace amt::studio
         if (at != points.end() && at->position == position)
             points[static_cast<size_t> (index)].value = value;
         else
-            points.insert (at, { position, value });
+        {
+            AutomationPoint point { position, value };
+            if (index > 0)
+            {
+                point.segment = points[static_cast<size_t> (index) - 1].segment;
+                point.bend = points[static_cast<size_t> (index) - 1].bend;
+            }
+            points.insert (at, point);
+        }
         return index;
     }
 
@@ -105,7 +233,8 @@ namespace amt::studio
         const auto lowest = i > 0 ? points[i - 1].position + 1 : 0;
         if (i + 1 < points.size())
             position = std::min (position, points[i + 1].position - 1);
-        points[i] = { std::max (lowest, position), value };
+        points[i].position = std::max (lowest, position);
+        points[i].value = value;
     }
 
     void thinAutomation (std::vector<AutomationPoint>& points, AutomationShape shape, float tolerance)
@@ -121,7 +250,19 @@ namespace amt::studio
         }
         else
         {
-            std::vector<std::pair<size_t, size_t>> pending { { 0, points.size() - 1 } };
+            // Solo se puede quitar un punto entre dos rectas: los tramos doblados y los saltos se respetan
+            std::vector<std::pair<size_t, size_t>> pending;
+            size_t start = 0;
+            for (size_t i = 0; i + 1 < points.size(); ++i)
+                if (points[i].segment != AutomationSegment::line)
+                {
+                    keep[i] = keep[i + 1] = 1;
+                    if (i > start)
+                        pending.push_back ({ start, i });
+                    start = i + 1;
+                }
+            if (points.size() - 1 > start)
+                pending.push_back ({ start, points.size() - 1 });
             while (! pending.empty())
             {
                 const auto [a, b] = pending.back();
@@ -178,6 +319,23 @@ namespace amt::studio
         // Justo antes del tramo la curva sigue valiendo lo que valía
         const bool hadCurve = ! points.empty();
         const float before = hadCurve && from > 0 ? automationValueAt (points, shape, from - 1) : 0.0f;
+        const float after = hadCurve ? automationValueAt (points, shape, to + 1) : 0.0f;
+        const bool goesOn = hadCurve && points.back().position > to;
+        const bool pointAfter = goesOn && firstAtOrAfter (points, to + 1)->position == to + 1;
+        if (shape != AutomationShape::stepped && hadCurve)
+        {
+            // Los tramos cortados conservan su forma por los dos lados
+            if (from > 0 && points.front().position < from - 1)
+                splitAutomation (points, shape, from - 1);
+            if (goesOn)
+                splitAutomation (points, shape, to + 1);
+            for (auto& p : points)
+                if (p.position == from - 1)
+                {
+                    p.segment = AutomationSegment::line;
+                    p.bend = 0.0f;
+                }
+        }
         for (const auto& p : points)
             if (p.position < from)
                 result.push_back (p);
@@ -187,8 +345,8 @@ namespace amt::studio
             result.push_back ({ 0, before });
         result.insert (result.end(), written.begin(), written.end());
         // Al soltar se vuelve a la curva, si sigue; si no había nada después, el mando se queda donde se dejó
-        if (hadCurve && points.back().position > to && firstAtOrAfter (points, to + 1)->position != to + 1)
-            result.push_back ({ to + 1, automationValueAt (points, shape, to + 1) });
+        if (goesOn && ! pointAfter && shape == AutomationShape::stepped)
+            result.push_back ({ to + 1, after });
         for (const auto& p : points)
             if (p.position > to)
                 result.push_back (p);
@@ -201,18 +359,27 @@ namespace amt::studio
             return;
         const float before = automationValueAt (points, shape, from), after = automationValueAt (points, shape, to);
         const bool reachesBefore = points.front().position < from, reachesAfter = points.back().position > to;
+        // En el corte cada lado conserva su valor y su forma (con un salto si no coincidían)
+        if (reachesBefore && shape != AutomationShape::stepped && before != after && from > 0)
+        {
+            const int last = splitAutomation (points, shape, from - 1);
+            points[static_cast<size_t> (last)].segment = AutomationSegment::line;
+            points[static_cast<size_t> (last)].bend = 0.0f;
+        }
+        const int next = splitAutomation (points, shape, to);
+        const auto atCut = points[static_cast<size_t> (next)];
         std::vector<AutomationPoint> result;
         for (const auto& p : points)
             if (p.position < from)
                 result.push_back (p);
-        // En el corte cada lado conserva su valor (con un salto si no coincidían)
-        if (reachesBefore && shape != AutomationShape::stepped && before != after && result.back().position < from - 1 && from > 0)
-            result.push_back ({ from - 1, before });
         if (reachesAfter || result.empty() || before != after)
-            result.push_back ({ from, after });
-        for (const auto& p : points)
+            result.push_back ({ from, after, atCut.segment, atCut.bend });
+        for (auto p : points)
             if (p.position > to)
-                result.push_back ({ p.position - (to - from), p.value });
+            {
+                p.position -= to - from;
+                result.push_back (p);
+            }
         points = std::move (result);
         thinAutomation (points, shape, 0.0f);
     }
@@ -222,21 +389,23 @@ namespace amt::studio
         if (points.empty() || length <= 0)
             return;
         // Dentro del hueco se queda el valor del punto de corte
-        const float value = automationValueAt (points, shape, at);
         const bool crosses = points.front().position < at && points.back().position >= at;
+        const bool pointAt = std::any_of (points.begin(), points.end(), [at] (const AutomationPoint& p) { return p.position == at; });
+        const float value = automationValueAt (points, shape, at);
+        if (crosses && shape != AutomationShape::stepped && ! pointAt)
+            splitAutomation (points, shape, at);
         std::vector<AutomationPoint> result;
         for (const auto& p : points)
             if (p.position < at)
                 result.push_back (p);
         if (crosses && shape != AutomationShape::stepped)
-        {
             result.push_back ({ at, value });
-            if (firstAtOrAfter (points, at)->position != at)
-                result.push_back ({ at + length, value });
-        }
-        for (const auto& p : points)
+        for (auto p : points)
             if (p.position >= at)
-                result.push_back ({ p.position + length, p.value });
+            {
+                p.position += length;
+                result.push_back (p);
+            }
         points = std::move (result);
     }
 
@@ -248,8 +417,9 @@ namespace amt::studio
         for (auto p : lane.points)
         {
             p.value = std::clamp (p.value, lane.min, lane.max);
+            p.bend = p.segment == AutomationSegment::curve && std::isfinite (p.bend) ? std::clamp (p.bend, -1.0f, 1.0f) : 0.0f;
             if (! result.empty() && result.back().position == p.position)
-                result.back().value = p.value;
+                result.back() = p;
             else
                 result.push_back (p);
         }

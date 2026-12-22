@@ -1007,18 +1007,12 @@ namespace amt::studio
         return { loudMomentary.load(), loudShort.load(), loudIntegrated.load(), loudPeak.load() };
     }
 
-    void StudioEngine::loadMasterPreset (const juce::XmlElement& chainXml)
+    juce::StringArray StudioEngine::loadMasterPreset (const juce::XmlElement& chainXml)
     {
         if (exporting.load())
-            return;
+            return {};
         beginMixerChange ("preset:0", u ("Cambiar los pedales del máster"));
-        masterChain->clear();
-        auto pending = masterChain->restoreBuiltins (chainXml);
-        if (! pending.empty())
-            restorePlugins (masterId, std::move (pending));
-        chainStructureChanged (masterIndex);
-        dirty = true;
-        sendChangeMessage();
+        return replaceChain (masterIndex, chainXml);
     }
 
     // =====================================================================================
@@ -1227,19 +1221,74 @@ namespace amt::studio
         return dependsOn (sourceTrackId, tracks[static_cast<size_t> (trackIndex)].id);
     }
 
-    void StudioEngine::loadChainPreset (int trackIndex, const juce::XmlElement& chainXml)
+    juce::StringArray StudioEngine::loadChainPreset (int trackIndex, const juce::XmlElement& chainXml)
     {
         if (! juce::isPositiveAndBelow (trackIndex, getNumTracks()) || exporting.load() || tracks[static_cast<size_t> (trackIndex)].isFrozen())
-            return;
+            return {};
         beginMixerChange ("preset:" + juce::String (tracks[static_cast<size_t> (trackIndex)].id), u ("Cambiar los pedales"));
-        auto& chain = *tracks[static_cast<size_t> (trackIndex)].chain;
+        return replaceChain (trackIndex, chainXml);
+    }
+
+    juce::StringArray StudioEngine::replaceChain (int trackIndex, const juce::XmlElement& chainXml)
+    {
+        const bool master = trackIndex == masterIndex;
+        auto& chain = master ? *masterChain : *tracks[static_cast<size_t> (trackIndex)].chain;
+        auto* lanes = automationOf (trackIndex);
+
+        // Los pedales nuevos estrenan identificador: la curva del segundo EQ pasa al segundo EQ, etc.
+        auto kinds = [&chain]
+        {
+            std::vector<std::pair<juce::String, int>> list;          // pedal y su identificador, en orden
+            for (int i = 0; i < chain.size(); ++i)
+            {
+                auto* slot = chain.getSlot (i);
+                if (auto* builtin = dynamic_cast<fx::BuiltinSlot*> (slot))
+                    list.emplace_back (builtin->getEffect().descriptor().id, slot->getUid());
+                else
+                    list.emplace_back ("plugin:" + slot->getName(), slot->getUid());
+            }
+            return list;
+        };
+        const auto before = kinds();
+        std::map<int, juce::String> names;                           // curva (por posición) y cómo se llama
+        for (size_t i = 0; i < lanes->size(); ++i)
+            if ((*lanes)[i].id.target == AutomationTarget::pedal)
+                if (const auto info = describeAutomation (trackIndex, (*lanes)[i].id))
+                    names[static_cast<int> (i)] = info->name;
+
         chain.clear();
         auto pending = chain.restoreBuiltins (chainXml);
+        const auto after = kinds();
+        juce::StringArray lost;
+        for (size_t i = 0; i < lanes->size(); ++i)
+        {
+            auto& id = (*lanes)[i].id;
+            if (id.target != AutomationTarget::pedal)
+                continue;
+            int place = 0;                  // qué número hacía entre los de su clase
+            juce::String kind;
+            for (const auto& [name, uid] : before)
+                if (uid == id.item)
+                    kind = name;
+            for (const auto& [name, uid] : before)
+            {
+                if (uid == id.item)
+                    break;
+                place += name == kind ? 1 : 0;
+            }
+            int found = 0;
+            for (const auto& [name, uid] : after)
+                if (name == kind && place-- == 0)
+                    found = uid;
+            id.item = found;
+            if (found == 0 && names.count (static_cast<int> (i)) > 0)
+                lost.add (names[static_cast<int> (i)]);
+        }
+
         if (! pending.empty())
-            restorePlugins (tracks[static_cast<size_t> (trackIndex)].id, std::move (pending));
-        chainStructureChanged (trackIndex);
-        dirty = true;
-        sendChangeMessage();
+            restorePlugins (master ? masterId : tracks[static_cast<size_t> (trackIndex)].id, std::move (pending));
+        chainStructureChanged (trackIndex);         // quita las que se han quedado sin pedal
+        return lost;
     }
 
     // =====================================================================================
@@ -2561,7 +2610,10 @@ namespace amt::studio
                 ax->setAttribute ("shape", automationShapeKey (lane.shape));
                 juce::StringArray points;
                 for (const auto& p : lane.points)
-                    points.add (juce::String (static_cast<double> (p.position) / sr, 6) + ":" + juce::String (p.value, 6));
+                    // posición:valor y, si el tramo hasta el siguiente no es recto, ":s" (salto) o ":c" y cuánto se dobla
+                    points.add (juce::String (static_cast<double> (p.position) / sr, 6) + ":" + juce::String (p.value, 6)
+                                + (p.segment == AutomationSegment::step ? juce::String (":s")
+                                   : p.segment == AutomationSegment::curve ? ":c" + juce::String (p.bend, 5) : juce::String()));
                 ax->setAttribute ("points", points.joinIntoString (" "));
             }
         };
@@ -2866,9 +2918,20 @@ namespace amt::studio
                 lane.max = std::max (lane.min, static_cast<float> (ax->getDoubleAttribute ("max", 1.0)));
                 lane.shape = automationShapeFromKey (ax->getStringAttribute ("shape").toStdString());
                 for (const auto& text : juce::StringArray::fromTokens (ax->getStringAttribute ("points"), " ", {}))
-                    if (text.containsChar (':'))
-                        lane.points.push_back ({ static_cast<std::int64_t> (std::llround (text.upToFirstOccurrenceOf (":", false, false).getDoubleValue() * sr)),
-                                                 text.fromFirstOccurrenceOf (":", false, false).getFloatValue() });
+                {
+                    const auto parts = juce::StringArray::fromTokens (text, ":", {});
+                    if (parts.size() < 2)
+                        continue;
+                    AutomationPoint p { static_cast<std::int64_t> (std::llround (parts[0].getDoubleValue() * sr)), parts[1].getFloatValue() };
+                    if (parts[2].startsWithChar ('s'))
+                        p.segment = AutomationSegment::step;
+                    else if (parts[2].startsWithChar ('c'))
+                    {
+                        p.segment = AutomationSegment::curve;
+                        p.bend = parts[2].substring (1).getFloatValue();
+                    }
+                    lane.points.push_back (p);
+                }
                 cleanAutomation (lane);
                 const bool repeated = std::any_of (lanes.begin(), lanes.end(), [&lane] (const AutomationLane& l) { return l.id == lane.id; });
                 if (! lane.points.empty() && ! repeated)

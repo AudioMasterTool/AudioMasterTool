@@ -4,6 +4,7 @@
 #include "studio/MidiSequence.h"
 #include "studio/TempoMap.h"
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -270,4 +271,89 @@ TEST_CASE ("Linea de retardo: retrasa lo pedido y no corta entre bloques")
     }
     for (size_t i = 0; i < out.size(); ++i)
         CHECK (out[i] == (i < 137 ? 0.0f : static_cast<float> (i - 137)));
+}
+
+namespace
+{
+    /** La misma curva en [from, to) (menos en el hueco [skipFrom, skipTo)), con 'shift' de diferencia de posición. */
+    double curveDifference (const std::vector<AutomationPoint>& a, const std::vector<AutomationPoint>& b, AutomationShape shape,
+                            std::int64_t from, std::int64_t to, std::int64_t shift = 0)
+    {
+        double worst = 0.0;
+        for (auto p = from; p < to; ++p)
+            worst = std::max (worst, std::abs (static_cast<double> (automationValueAt (a, shape, p)) - automationValueAt (b, shape, p + shift)));
+        return worst;
+    }
+
+    const std::vector<AutomationPoint> mixedCurve {
+        { 100, 0.1f, AutomationSegment::curve, 0.6f }, { 1100, 0.9f, AutomationSegment::step, 0.0f },
+        { 1500, 0.4f }, { 2000, 0.7f, AutomationSegment::curve, -0.8f }, { 3000, 0.2f } };
+}
+
+TEST_CASE ("Automatizacion: tramos rectos, doblados y en escalon")
+{
+    const std::vector<AutomationPoint> step { { 0, 0.2f, AutomationSegment::step, 0.0f }, { 100, 0.8f } };
+    CHECK_NEAR (automationValueAt (step, linear, 99), 0.2, 1e-7);
+    CHECK_NEAR (automationValueAt (step, linear, 100), 0.8, 1e-7);
+
+    // De 0 a -20 dB doblada con ln(0,1): recta en decibelios
+    const std::vector<AutomationPoint> decibels { { 0, 1.0f, AutomationSegment::curve, static_cast<float> (std::log (0.1) / automationMaxBend) }, { 1000, 0.1f } };
+    for (const int i : { 0, 250, 500, 750, 1000 })
+        CHECK_NEAR (20.0 * std::log10 (automationValueAt (decibels, linear, i)), -20.0 * i / 1000.0, 1e-3);
+
+    for (const float bend : { -1.0f, -0.3f, 0.5f, 1.0f })
+    {
+        const std::vector<AutomationPoint> p { { 0, 0.0f, AutomationSegment::curve, bend }, { 1000, 1.0f } };
+        CHECK ((automationValueAt (p, linear, 500) < 0.5f) == (bend > 0.0f));
+        CHECK_NEAR (automationValueAt (p, linear, 999), 1.0, 0.01);
+    }
+}
+
+TEST_CASE ("Automatizacion: partir, copiar, pegar y borrar tramos no cambia lo de fuera")
+{
+    for (const auto shape : { linear, AutomationShape::logarithmic })
+    {
+        auto split = mixedCurve;
+        for (const int at : { 50, 600, 1300, 2500, 2700, 4000 })
+            splitAutomation (split, shape, at);
+        CHECK (split.size() == mixedCurve.size() + 6);
+        CHECK (curveDifference (mixedCurve, split, shape, 0, 4500) < 2.0e-6);
+
+        const auto part = copyAutomationRange (mixedCurve, shape, 600, 2600);
+        REQUIRE (part.size() >= 4);
+        CHECK (part.front().position == 0 && part.back().position == 1999);
+        auto pasted = mixedCurve;
+        pasteAutomationRange (pasted, shape, 5000, 2000, part);
+        CHECK (curveDifference (mixedCurve, pasted, shape, 0, 5000) < 2.0e-6);
+        CHECK (curveDifference (mixedCurve, pasted, shape, 600, 2600, 4400) < 2.0e-6);
+        CHECK (curveDifference (mixedCurve, pasted, shape, 7000, 8000) < 2.0e-6);
+        // Encima de lo que ya había
+        auto over = mixedCurve;
+        pasteAutomationRange (over, shape, 1000, 500, copyAutomationRange (mixedCurve, shape, 2000, 2500));
+        CHECK (curveDifference (mixedCurve, over, shape, 0, 1000) < 2.0e-6);
+        CHECK (curveDifference (mixedCurve, over, shape, 2000, 2500, -1000) < 2.0e-6);
+        CHECK (curveDifference (mixedCurve, over, shape, 1500, 3500) < 2.0e-6);
+
+        auto erased = mixedCurve;
+        eraseAutomationRange (erased, shape, 900, 2500);
+        CHECK (curveDifference (mixedCurve, erased, shape, 0, 900) < 2.0e-6);
+        CHECK (curveDifference (mixedCurve, erased, shape, 2500, 3500) < 2.0e-6);
+        CHECK (std::none_of (erased.begin(), erased.end(), [] (const auto& p) { return p.position > 900 && p.position < 2500; }));
+        eraseAutomationRange (erased, shape, 0, 9000);
+        CHECK (erased.empty());
+
+        // Insertar y quitar el mismo tiempo deja la curva como estaba, también en medio de un tramo doblado
+        auto moved = mixedCurve;
+        insertAutomationTime (moved, shape, 2500, 700);
+        CHECK (curveDifference (mixedCurve, moved, shape, 0, 2500) < 2.0e-6);
+        CHECK (curveDifference (mixedCurve, moved, shape, 2500, 3500, 700) < 2.0e-6);
+        removeAutomationTime (moved, shape, 2500, 3200);
+        CHECK (curveDifference (mixedCurve, moved, shape, 0, 3500) < 2.0e-6);
+
+        auto written = mixedCurve;
+        writeAutomation (written, shape, 2300, 2400, { { 2300, 0.5f }, { 2400, 0.5f } }, 0.0f);
+        CHECK (curveDifference (mixedCurve, written, shape, 0, 2300) < 2.0e-6);
+        CHECK (curveDifference (mixedCurve, written, shape, 2401, 3500) < 2.0e-6);
+        CHECK_NEAR (automationValueAt (written, shape, 2350), 0.5, 1e-6);
+    }
 }

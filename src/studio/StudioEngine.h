@@ -447,8 +447,12 @@ namespace amt::studio
         /** Por qué no se pueden cambiar las tomas de esa pista (es un bus, está congelada), o vacío. */
         juce::String clipsLocked (int trackIndex) const;
 
-        /** Sustituye la cadena de efectos de una pista por la de un preset (los plugins se cargan aparte). */
-        void loadChainPreset (int trackIndex, const juce::XmlElement& chainXml);
+        /**
+            Sustituye la cadena de efectos de una pista por la de un preset (los plugins se cargan aparte).
+            Las curvas de los pedales que siguen en la cadena nueva (el mismo pedal; si hay varios iguales,
+            por su orden) se conservan; las de los que ya no están se borran y se devuelven sus nombres.
+        */
+        juce::StringArray loadChainPreset (int trackIndex, const juce::XmlElement& chainXml);
 
         // --- Sidechain ------------------------------------------------------------------------
         // Un pedal con sidechain sigue a otra pista por su Track::id (ChainSlot::setKeyTrack). La señal
@@ -617,7 +621,7 @@ namespace amt::studio
         // --- Máster ---------------------------------------------------------------------------
         /** Pedalera de la mezcla (después de todas las pistas y antes del volumen general). */
         fx::EffectChain& getMasterChain() const noexcept { return *masterChain; }
-        void loadMasterPreset (const juce::XmlElement& chainXml);
+        juce::StringArray loadMasterPreset (const juce::XmlElement& chainXml);
 
         /** Medidas de sonoridad de la salida del estudio (se reinician al empezar a reproducir). */
         struct LoudnessReading
@@ -824,6 +828,7 @@ namespace amt::studio
         void resumeAfterRender();
 
         void rebuildArrangement();
+        juce::StringArray replaceChain (int trackIndex, const juce::XmlElement& chainXml);
         void pushUndo (const juce::String& description);
         Track* trackForEdit (int trackIndex, int clipIndex);
         void processChunk (const Arrangement* arrangement, RecordSession* session,
