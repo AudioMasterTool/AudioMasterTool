@@ -258,12 +258,14 @@ if (AMT_BUILD_APP)
         else()
             string(FIND "${text}" "${after}" position)
             if (position EQUAL -1)
-                message(FATAL_ERROR "sfizz ha cambiado: revisa la corrección de los controladores en ${fileName}")
+                message(FATAL_ERROR "sfizz ha cambiado: revisa la corrección de ${fileName}")
             endif()
         endif()
     endfunction()
     amt_fix_sfizz(Defaults.cpp "ccNumber { 0, {0, config::numCCs}, 0 }" "ccNumber { 0, {0, config::numCCs - 1}, 0 }")
     amt_fix_sfizz(Region.cpp "opcode.parameters.back() > config::numCCs" "opcode.parameters.back() >= config::numCCs")
+    # Copiar cero bytes desde un puntero nulo es inofensivo, pero no está permitido (UBSan lo señala).
+    amt_fix_sfizz(Buffer.h "\n        std::memcpy(normalData, oldNormalData," "\n        if (oldNormalData != nullptr) std::memcpy(normalData, oldNormalData,")
     # Algunos targets de sfizz piden C++14 y usan literales flotantes hexadecimales (C++17):
     # MSVC los acepta igual, GCC y Clang no. Se suben a C++17.
     foreach (sfizz_target sfizz_internal sfizz_static sfizz_parser sfizz_messaging)
