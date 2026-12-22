@@ -821,6 +821,8 @@ namespace amt::ai
                     else
                     {
                         o->setProperty ("plugin", true);
+                        if (dynamic_cast<fx::MissingPluginSlot*> (slot) != nullptr)
+                            o->setProperty ("loaded", false);       // no suena desde aquí, pero se conserva en el proyecto
                     }
                     o->setProperty ("bypassed", slot->isBypassed());
                     list.add (juce::var (o.get()));

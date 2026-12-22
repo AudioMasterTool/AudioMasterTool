@@ -46,7 +46,8 @@ namespace amt::dsp::fx
         limiter,
         parametricEq,
         sidechain,
-        treble
+        treble,
+        utility
     };
 
     struct EffectDescriptor

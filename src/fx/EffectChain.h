@@ -144,6 +144,34 @@ namespace amt::fx
         int maxBlock = 0;
     };
 
+    /**
+        Sitio de un plugin que aún se está cargando o que no se pudo cargar (no instalado, movido...).
+        Deja pasar el sonido y conserva su estado tal cual: guardar el proyecto no lo pierde, y al
+        abrirlo donde el plugin sí está vuelve con sus ajustes.
+    */
+    class MissingPluginSlot final : public ChainSlot
+    {
+    public:
+        explicit MissingPluginSlot (const juce::XmlElement& savedState);
+
+        juce::String getName() const override;
+        bool isPlugin() const noexcept override { return true; }
+        void prepare (double, int) override {}
+        void reset() noexcept override {}
+        void process (float*, float*, int) noexcept override {}
+        std::unique_ptr<juce::XmlElement> saveState() const override;
+
+        /** Por qué no está (vacío mientras se carga). */
+        const juce::String& getError() const noexcept { return error; }
+        void setError (const juce::String& e)         { error = e; }
+        int getToken() const noexcept                 { return token; }
+
+    private:
+        juce::XmlElement state;
+        juce::String error;
+        int token;
+    };
+
     /** Crea un pedal incluido a partir de su estado guardado (nullptr si no es válido). */
     std::unique_ptr<BuiltinSlot> createBuiltinSlot (const juce::XmlElement& xml);
     std::unique_ptr<BuiltinSlot> createBuiltinSlot (const juce::String& effectId);
@@ -179,15 +207,22 @@ namespace amt::fx
         /** Pistas a las que siguen los pedales de esta cadena (puede haber repetidas). */
         std::vector<int> getKeyTracks() const;
 
-        /** Pedales incluidos del estado guardado; los plugins se devuelven para cargarlos aparte. */
+        /**
+            Pone los pedales del estado guardado al final de la cadena. Los plugins quedan como
+            MissingPluginSlot en su sitio y se devuelven para cargarlos aparte (resolvePlugin / failPlugin).
+        */
         struct PendingPlugin
         {
-            int position;
+            int token;
             juce::String identifier;
             std::unique_ptr<juce::XmlElement> state;
             bool bypassed;
         };
         std::vector<PendingPlugin> restoreBuiltins (const juce::XmlElement& xml);
+        /** El plugin ya está cargado: ocupa su sitio con el estado y el bypass que tenía. false si el hueco ya no existe. */
+        bool resolvePlugin (int token, std::unique_ptr<PluginSlot> plugin);
+        /** No se pudo cargar: el hueco se queda, con el motivo. */
+        void failPlugin (int token, const juce::String& error);
 
         // --- Hilo lector --------------------------------------------------------------------
         /** 'keys' da la señal de las otras pistas; sin él (máster, editor) los sidechain siguen su propia entrada. */
@@ -217,10 +252,13 @@ namespace amt::fx
 
     private:
         void publishSnapshot();
+        int indexOfMissing (int token) const noexcept;
 
         struct Snapshot { std::vector<ChainSlot*> slots; };
 
         std::vector<std::unique_ptr<ChainSlot>> slots;     // propiedad (hilo de interfaz)
+        // Huecos ya ocupados por su plugin: la interfaz puede seguir dibujándolos hasta que se entere del cambio
+        std::vector<std::unique_ptr<ChainSlot>> retired;
         RtPublisher<Snapshot> published;
         juce::CriticalSection prepareLock;
         double sampleRate = 0.0;

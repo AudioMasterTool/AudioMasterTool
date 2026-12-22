@@ -49,6 +49,7 @@ add_library(amt_dsp STATIC
     src/dsp/fx/Presets.cpp
     src/dsp/fx/Sidechain.cpp
     src/dsp/fx/TrebleFilter.cpp
+    src/dsp/fx/Utility.cpp
     src/dsp/DrumSynth.cpp
     src/dsp/DrumSampler.cpp
     src/dsp/Fft.cpp
@@ -190,6 +191,7 @@ if (AMT_BUILD_TESTS)
         tests/TestParametricEq.cpp
         tests/TestSidechain.cpp
         tests/TestTrebleFilter.cpp
+        tests/TestUtility.cpp
         tests/TestLatencyProbe.cpp
     )
     target_compile_definitions(amt_tests PRIVATE AMT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

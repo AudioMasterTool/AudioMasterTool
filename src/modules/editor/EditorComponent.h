@@ -180,7 +180,7 @@ namespace amt::modules
         void zoomToSelection();
         void refreshAll();
         void refreshProcessPanel();
-        void insertPluginWhenIdle (fx::EffectChain* target, int index, std::shared_ptr<std::unique_ptr<fx::PluginSlot>> slot);
+        void insertPluginWhenIdle (fx::EffectChain* target, int token, std::shared_ptr<std::unique_ptr<fx::PluginSlot>> slot);
         void updatePreview();
         void timerCallback() override;
         void showMessage (const juce::String& title, const juce::String& text, bool warning = false);

@@ -34,7 +34,7 @@ namespace amt::dsp::fx
         auto& st = state[static_cast<size_t> (channel)];
         double y = x;
         for (int s = 0; s < sections; ++s)
-            y = st[static_cast<size_t> (s)].process (coeffs[static_cast<size_t> (s)], y);
+            y = st[static_cast<size_t> (s)].step (coeffs[static_cast<size_t> (s)], y);
         return static_cast<float> (y);
     }
 

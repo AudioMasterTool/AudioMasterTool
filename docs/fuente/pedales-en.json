@@ -258,6 +258,92 @@
       ]
     },
     {
+      "id": "utility",
+      "name": "Channel utility",
+      "category": "Mix",
+      "colour": "ff6a6458",
+      "help": "Channel utility: what you find at the top of any console channel. Gain before the pedals, phase inversion for microphones that cancel each other, fine delay to align them, stereo width and mono lows.",
+      "params": [
+        {
+          "id": "gain",
+          "name": "Gain",
+          "min": -36.0,
+          "max": 24.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Gain: raises or lowers the signal at this point of the chain. Put it first to feed the next pedals at a good level."
+        },
+        {
+          "id": "delay",
+          "name": "Delay",
+          "min": 0.0,
+          "max": 100.0,
+          "default": 0.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Delay: delays the track on purpose. Use it to align two microphones on the same instrument: 1 ms is about 34 cm of distance."
+        },
+        {
+          "id": "width",
+          "name": "Width",
+          "min": 0.0,
+          "max": 2.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Width: 100 % changes nothing; 0 % makes it mono; 200 % doubles the width. Check it with the MONO button in the studio."
+        },
+        {
+          "id": "monoBelow",
+          "name": "Mono below",
+          "min": 20.0,
+          "max": 500.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Mono below: below this frequency, the lows go to the centre. 100-150 Hz gives a solid bass. At 20 Hz it does nothing."
+        },
+        {
+          "id": "invertLeft",
+          "name": "Invert left",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Invert left: flips the phase of the left side. On a mono track, turn on both."
+        },
+        {
+          "id": "invertRight",
+          "name": "Invert right",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Invert right: flips the phase of the right side. If the sound loses body when two microphones are summed, invert both sides on one of the tracks."
+        },
+        {
+          "id": "swapSides",
+          "name": "Swap sides",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Swap sides: what is on the left plays on the right and vice versa."
+        }
+      ]
+    },
+    {
       "id": "overdrive",
       "name": "Overdrive",
       "category": "Saturation",

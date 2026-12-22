@@ -14,6 +14,7 @@
 #include <array>
 #include <atomic>
 #include <functional>
+#include <limits>
 #include <map>
 #include <set>
 #include <memory>
@@ -66,6 +67,21 @@ namespace amt::studio
         void resetLive() noexcept { liveHeld.fill (false); liveHeldCount = 0; liveSustain = false; }
     };
 
+    /** Qué se graba respecto al tramo marcado en la regla (el del bucle). */
+    enum class RecordMode
+    {
+        normal = 0,     // desde el cursor hasta parar
+        punch = 1,      // solo dentro del tramo: antes y después suena lo que había
+        loopTakes = 2   // el tramo en bucle: cada vuelta es una toma
+    };
+
+    /** Punto con nombre en la regla (estrofa, estribillo...). */
+    struct Marker
+    {
+        std::int64_t position = 0;
+        juce::String name;
+    };
+
     /** Controles de una pista que se cambian sin reconstruir nada (atómicos). */
     struct TrackControls
     {
@@ -102,6 +118,7 @@ namespace amt::studio
         std::shared_ptr<fx::EffectChain> chain = std::make_shared<fx::EffectChain>();
         std::vector<TrackClip> clips;   // en orden de grabación (las últimas tapan a las anteriores)
         std::shared_ptr<MidiInstrument> instrument;   // solo las pistas MIDI
+        std::vector<std::shared_ptr<const juce::XmlElement>> missingClips;   // tomas cuyo archivo no está: se vuelven a guardar tal cual
 
         bool isMidi() const noexcept { return source == TrackSource::midi; }
     };
@@ -379,6 +396,27 @@ namespace amt::studio
         bool redo();
         static constexpr size_t maxUndoSteps = 100;
 
+        // --- Marcadores ---------------------------------------------------------------------------
+        /** Ordenados por posición. Se guardan en el proyecto y siguen a «quitar tiempo» e «insertar silencio». */
+        const std::vector<Marker>& getMarkers() const noexcept { return markers; }
+        /** Añade uno (si ya hay otro a menos de 10 ms, lo renombra). Sin nombre, se numera. Se puede hacer grabando. */
+        void addMarker (std::int64_t at, const juce::String& name = {});
+        void renameMarker (int index, const juce::String& name);
+        void removeMarker (int index);
+        /** Posición del marcador siguiente (o anterior) a 'from'; -1 si no hay. */
+        std::int64_t markerAfter (std::int64_t from) const noexcept;
+        std::int64_t markerBefore (std::int64_t from) const noexcept;
+        static constexpr int maxMarkers = 500;
+
+        // --- Escucha (solo lo que sale por los altavoces: ni grabación, ni medidores, ni exportación) ---
+        void setMonitorMono (bool b) noexcept { monitorMono.store (b); }
+        bool isMonitorMono() const noexcept   { return monitorMono.load(); }
+        /** Baja la escucha 20 dB (para hablar o descansar) sin tocar el volumen de la mezcla. */
+        void setMonitorDim (bool b) noexcept  { monitorDim.store (b); }
+        bool isMonitorDim() const noexcept    { return monitorDim.load(); }
+        /** Correlación de fase de la mezcla: 1 = mono, 0 = muy abierta, < 0 = se cancela al pasarla a mono. */
+        float getCorrelation() const noexcept { return correlation.load(); }
+
         // --- Bucle -------------------------------------------------------------------------------
         /** Región de bucle (muestras). Al reproducir (no al grabar) vuelve a 'start' al llegar a 'end'. */
         void setLoopRange (std::int64_t start, std::int64_t end);
@@ -402,6 +440,9 @@ namespace amt::studio
         // --- Transporte -----------------------------------------------------------------------
         void play();
         juce::String record();
+        /** Cómo graba record(). Los modos punch y loopTakes usan el tramo de setLoopRange(). Se guarda en el proyecto. */
+        void setRecordMode (RecordMode mode) noexcept;
+        RecordMode getRecordMode() const noexcept { return recordMode; }
         /** Para. Si se grababa, las tomas se cierran y se cargan en segundo plano (ver completeRecording). */
         void stop();
         void locate (std::int64_t position);
@@ -544,6 +585,7 @@ namespace amt::studio
             std::int64_t pendingSilence = 0;    // muestras perdidas (disco lento) que se escriben como silencio (hilo de audio)
             std::int64_t latency = 0;
             std::int64_t placedStart = 0;       // dónde empieza la toma en el proyecto (ya compensada)
+            std::int64_t writeEnd = std::numeric_limits<std::int64_t>::max();   // tiempo de grabación en que deja de escribir
             std::int64_t skipRemaining = 0;     // muestras del principio que no se escriben (la latencia que cae antes del 0; hilo de audio)
             juce::File sidecar;                 // ficha .amttoma junto al WAV mientras la toma no está en el proyecto
 
@@ -556,9 +598,20 @@ namespace amt::studio
 
         struct RecordSession
         {
-            std::int64_t recordStart = 0;
+            RecordMode mode = RecordMode::normal;
+            std::int64_t recordStart = 0;       // primera muestra del proyecto que se graba
+            std::int64_t from = 0, to = 0;      // el tramo (punch y loopTakes)
+            // Tiempo de grabación: igual que la posición del proyecto, pero sin volver atrás en cada
+            // vuelta del bucle (hilo de audio)
+            std::int64_t time = 0;
+            /** En este trozo se graba (las pistas armadas no reproducen lo que tenían). */
+            bool capturing (int n) const noexcept { return time + n > recordStart && (mode != RecordMode::punch || time < to); }
             std::vector<std::unique_ptr<Take>> takes;    // mismo orden que Arrangement::tracks (nullptr = no graba)
         };
+
+        /** Vuelta grabada: cuándo empezó (tiempo de grabación), dónde va en el proyecto y cuánto dura. */
+        struct RecordedPass { std::int64_t time, start, length; };
+        static std::vector<RecordedPass> recordedPasses (const RecordSession& session, std::int64_t endTime);
 
         /** Señales de las pistas ya procesadas en este trozo, para los sidechain (hilo lector). */
         class TrackKeys final : public fx::KeySource
@@ -582,6 +635,8 @@ namespace amt::studio
             int count = 0;
             std::uint32_t keys = 0;      // pistas a las que sigue alguien
         };
+        /** Retardo de la pista cuyos pedales más retrasan (muestras). */
+        static std::int64_t longestTrackLatency (const Arrangement* arrangement) noexcept;
         static ProcessOrder processOrder (const Arrangement& arrangement, int onlyTrack) noexcept;
 
         void rebuildArrangement();
@@ -596,7 +651,7 @@ namespace amt::studio
         /** Lee las tomas de una pista con fundidos donde la lectura arranca, se para o salta. */
         void readTrackDeclicked (const RtTrack& t, float* left, float* right, int n, std::int64_t pos, bool reading) noexcept;
         void processMidiTrack (const RtTrack& t, Take* take, const LiveSources& live, float* left, float* right, int n,
-                               std::int64_t pos, bool playClips, bool forExport) noexcept;
+                               std::int64_t pos, std::int64_t recordTime, bool playClips, bool forExport) noexcept;
         void addScheduledMidi (const RtTrack& t, juce::MidiBuffer& buffer, int destOffset, std::int64_t readPos, int n) noexcept;
         std::shared_ptr<MidiInstrument> createMidiInstrument() const;
         void loadTrackInstrument (int trackId, const InstrumentRef& ref, juce::MemoryBlock state);
@@ -646,7 +701,11 @@ namespace amt::studio
         {
             juce::String description;
             std::vector<Track> tracks;
+            std::vector<Marker> markers;
         };
+        std::vector<Marker> markers;
+        RecordMode recordMode = RecordMode::normal;
+        void sortMarkers();
         std::vector<Snapshot> undoStack, redoStack;
 
         juce::AudioFormatManager formats;
@@ -684,13 +743,22 @@ namespace amt::studio
         enum class Command { none, play, stop, locate };
         std::atomic<int> command { 0 };
         std::atomic<std::int64_t> commandPosition { 0 };
-        std::atomic<bool> commandRecord { false };
+        std::atomic<bool> commandRecord { false }, commandRecordLoop { false };
 
         std::atomic<bool> playing { false };
         std::atomic<std::int64_t> position { 0 };
         std::atomic<std::int64_t> playStart { 0 };
         std::atomic<std::int64_t> recordStartPos { 0 };
         bool recordingActive = false;     // hilo de audio
+        bool recordingLoop = false;       // hilo de audio: se graba dando vueltas al tramo
+        /** Hilo de audio: el transporte da vueltas al tramo (al reproducir, si el bucle está activo; al grabar, solo por tomas). */
+        bool loopsNow() const noexcept { return recordingActive ? recordingLoop : loopEnabled.load(); }
+
+        std::atomic<bool> monitorMono { false }, monitorDim { false };
+        std::atomic<float> correlation { 1.0f };
+        float monoAmount = 0.0f, dimGain = 1.0f;                       // hilo de audio
+        double sumLL = 0.0, sumRR = 0.0, sumLR = 0.0;                  // hilo de audio
+        void processMonitor (float* left, float* right, int n) noexcept;
 
         std::atomic<bool> suspended { false };
         std::atomic<bool> exporting { false };

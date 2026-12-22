@@ -129,3 +129,30 @@ TEST_CASE ("EQ paramétrico: el analizador guarda lo último que sale")
     CHECK (eq->readAnalyser (got.data(), 100) == 100);
     CHECK (std::abs (got.back() - l.back()) < 1.0e-6f);
 }
+
+TEST_CASE ("EQ paramétrico: barrer cortes y cambiar pendientes sonando no chasquea")
+{
+    using Eq = amt::dsp::fx::ParametricEq;
+    constexpr double sr = 48000.0;
+    constexpr int step = 9600;
+    const std::pair<int, float> changes[] = { { Eq::lpSlope, 3.0f }, { Eq::lpFreq, 1500.0f }, { Eq::lpFreq, 12000.0f }, { Eq::lpSlope, 0.0f },
+                                              { Eq::lowGain, 12.0f }, { Eq::lowGain, 0.0f }, { Eq::hpSlope, 1.0f }, { Eq::hpSlope, 0.0f } };
+    std::vector<float> s (static_cast<size_t> (step) * (std::size (changes) + 1));
+    for (size_t i = 0; i < s.size(); ++i)
+        s[i] = 0.5f * static_cast<float> (std::sin (2.0 * 3.14159265358979 * 200.0 * static_cast<double> (i) / sr));
+    Eq eq;
+    eq.setParam (Eq::hpFreq, 20.0f);
+    eq.prepare (sr, 256);
+    for (size_t k = 0; k <= std::size (changes); ++k)
+    {
+        if (k > 0)
+            eq.setParam (changes[k - 1].first, changes[k - 1].second);
+        for (int i = 0; i < step; i += 240)
+            eq.process (s.data() + k * step + i, s.data() + k * step + i, 240);
+    }
+    float worst = 0.0f;
+    for (size_t i = 1; i < s.size(); ++i)
+        worst = std::max (worst, std::abs (s[i] - s[i - 1]));
+    const auto natural = static_cast<float> (2.0 * 3.14159265358979 * 200.0 / sr * 0.5);
+    CHECK (worst < natural * 1.6f);
+}

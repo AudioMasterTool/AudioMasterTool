@@ -1842,50 +1842,48 @@ namespace amt::modules
         std::weak_ptr<bool> weak = alive;
         for (size_t k = 0; k < pending.size(); ++k)
         {
-            auto state = std::make_shared<juce::XmlElement> (*pending[k].state);
-            const int desiredIndex = pending[k].position + static_cast<int> (k);
+            const int token = pending[k].token;
             const auto identifier = pending[k].identifier;
-            const auto pluginName = state->getStringAttribute ("name", identifier);
-            const bool bypassed = pending[k].bypassed;
+            const auto pluginName = pending[k].state->getStringAttribute ("name", identifier);
             auto* target = &chain;
             library.loadEffectPlugin (identifier, sr, bs,
-                [this, weak, target, desiredIndex, identifier, pluginName, state, bypassed] (std::unique_ptr<juce::AudioPluginInstance> plugin,
-                                                                                             const juce::String& error)
+                [this, weak, target, token, identifier, pluginName] (std::unique_ptr<juce::AudioPluginInstance> plugin, const juce::String& error)
                 {
                     if (weak.lock() == nullptr)
                         return;
                     if (plugin == nullptr)
                     {
+                        target->failPlugin (token, error);
+                        processPanel->getPedalboard().refresh();
                         showMessage (u ("Efectos"), u ("No se pudo cargar el efecto «") + pluginName + u ("»: ") + error, true);
                         return;
                     }
                     auto slot = std::make_shared<std::unique_ptr<fx::PluginSlot>> (std::make_unique<fx::PluginSlot> (std::move (plugin), identifier));
-                    (*slot)->restoreState (*state);
-                    (*slot)->setBypassed (bypassed);
                     // Mientras se aplica (la cadena está fuera de línea) se espera a que termine
-                    insertPluginWhenIdle (target, desiredIndex, std::move (slot));
+                    insertPluginWhenIdle (target, token, std::move (slot));
                 });
         }
         updatePreview();
         refreshProcessPanel();
     }
 
-    void EditorComponent::insertPluginWhenIdle (fx::EffectChain* target, int index, std::shared_ptr<std::unique_ptr<fx::PluginSlot>> slot)
+    void EditorComponent::insertPluginWhenIdle (fx::EffectChain* target, int token, std::shared_ptr<std::unique_ptr<fx::PluginSlot>> slot)
     {
         if (slot == nullptr || *slot == nullptr || target != &engine.getEditorChain())
             return;
         if (busy)
         {
             std::weak_ptr<bool> weak = alive;
-            juce::Timer::callAfterDelay (250, [this, weak, target, index, slot]
+            juce::Timer::callAfterDelay (250, [this, weak, target, token, slot]
             {
                 if (weak.lock() != nullptr)
-                    insertPluginWhenIdle (target, index, slot);
+                    insertPluginWhenIdle (target, token, slot);
             });
             return;
         }
-        target->insert (std::min (index, target->size()), std::move (*slot));
-        processPanel->getPedalboard().refresh();
+        processPanel->getPedalboard().detach();      // suelta el hueco antes de cambiarlo por el plugin
+        target->resolvePlugin (token, std::move (*slot));
+        processPanel->getPedalboard().setExternal (chainHost);
         updatePreview();
         refreshProcessPanel();
     }

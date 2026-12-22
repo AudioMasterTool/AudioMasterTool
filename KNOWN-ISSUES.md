@@ -74,6 +74,8 @@ set of annotated real recordings. With real music the figures will be lower.
   on each track or by exporting groups (lesson 6.10).
 - **Separate tracks (stems)** export gives one file per track: it does not group several tracks into one stem.
 - All of a project's audio is held in memory (each stereo minute takes about 23 MB): projects with many long tracks need a lot of RAM.
+- **Loop takes** stack in the same track for comping: there are no take folders or playlists. On a MIDI track, a note held across the
+  loop point is cut there.
 - A take from a recording that was cut short is recovered with what was recorded up to one second before the crash.
 - One tempo and one time signature per project (no changes mid-song).
 - The **sidechain** is only for the built-in pedals: VST3 plugins do not receive another track's signal. If pedals that

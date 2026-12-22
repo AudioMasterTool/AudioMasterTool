@@ -3,6 +3,7 @@
 #include "dsp/fx/ParametricEq.h"
 #include "dsp/fx/Sidechain.h"
 #include "dsp/fx/TrebleFilter.h"
+#include "dsp/fx/Utility.h"
 #include "dsp/PitchCorrector.h"
 
 #include <algorithm>
@@ -70,6 +71,15 @@ namespace amt::dsp::fx
                     { "keyHighCut", "Clave: hasta", 60.0f, 20000.0f, 20000.0f, "Hz" },
                     { "mix",        "Mezcla", 0.0f, 1.0f, 1.0f, "%" },
                     { "listen",     "Oír clave", 0.0f, 1.0f, 0.0f, "", true } } },
+
+                { EffectType::utility, "utility", "Utilidad de canal", "Mezcla", 0xff6a6458,
+                  { { "gain",        "Ganancia", -36.0f, 24.0f, 0.0f, "dB" },
+                    { "delay",       "Retardo", 0.0f, 100.0f, 0.0f, "ms" },
+                    { "width",       "Anchura", 0.0f, 2.0f, 1.0f, "%" },
+                    { "monoBelow",   "Mono hasta", 20.0f, 500.0f, 20.0f, "Hz" },
+                    { "invertLeft",  "Invertir izq.", 0.0f, 1.0f, 0.0f, "", true },
+                    { "invertRight", "Invertir der.", 0.0f, 1.0f, 0.0f, "", true },
+                    { "swapSides",   "Cambiar lados", 0.0f, 1.0f, 0.0f, "", true } } },
 
                 { EffectType::overdrive, "overdrive", "Overdrive", "Saturación", 0xff3f7a3a,
                   { { "drive", "Drive", 0.0f, 40.0f, 18.0f, "dB" },
@@ -1514,6 +1524,7 @@ namespace amt::dsp::fx
             case EffectType::parametricEq: return std::make_unique<ParametricEq>();
             case EffectType::sidechain:  return std::make_unique<SidechainCompressor>();
             case EffectType::treble:     return std::make_unique<TrebleFilter>();
+            case EffectType::utility:    return std::make_unique<Utility>();
         }
         return nullptr;
     }

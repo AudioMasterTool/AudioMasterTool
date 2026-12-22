@@ -35,28 +35,10 @@ namespace amt::dsp::fx
         static double responseDb (const Values& values, double sampleRate, double hz) noexcept;
 
     private:
-        /**
-            Biquad en forma directa I (doble precisión): guarda la señal y no productos con los
-            coeficientes, así que cambiar la frecuencia sobre la marcha no da saltos (la forma
-            transpuesta de BiquadState sí los da al barrer deprisa un corte de mucha pendiente).
-        */
-        struct Section
-        {
-            double x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
-            double process (const BiquadCoeffs& c, double x) noexcept
-            {
-                const double y = c.b0 * x + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2;
-                x2 = x1; x1 = x;
-                y2 = y1; y1 = y;
-                return y;
-            }
-            void reset() noexcept { x1 = x2 = y1 = y2 = 0.0; }
-        };
-
         struct Bank
         {
             std::array<BiquadCoeffs, maxSections> coeffs {};
-            std::array<std::array<Section, maxSections>, 2> state {};
+            std::array<std::array<BiquadState, maxSections>, 2> state {};
             int sections = 0;
             float process (int channel, float x) noexcept;
         };

@@ -632,6 +632,8 @@ def build_brochure(ver, tl):
     for p in pdata["pedals"]:
         if p["category"] not in cats:
             cats.append(p["category"])
+    # Los apartados de un solo pedal, al final: así las tres columnas del folleto se reparten mejor
+    cats.sort(key=lambda c: sum(1 for p in pdata["pedals"] if p["category"] == c) == 1)
     blocks = []
     for cat in cats:
         cards = []

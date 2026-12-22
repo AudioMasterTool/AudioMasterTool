@@ -65,6 +65,13 @@ namespace amt::dsp::fx
             bool active = false;
         };
 
+        /** Filtro de paso que se apaga mientras entra el de la pendiente nueva. */
+        struct SlopeFade
+        {
+            Band old;
+            int left = 0;       // muestras que faltan
+        };
+
         void updateFilters() noexcept;
         static void designBand (Band& band, const std::array<float, numParameters>& v, int index, double sampleRate) noexcept;
 
@@ -74,6 +81,8 @@ namespace amt::dsp::fx
         bool first = true;
         float smoothing = 0.1f;
         std::array<Band, 7> bands {};            // paso altos, graves, 3 campanas, agudos, paso bajos
+        std::array<SlopeFade, 2> slopeFades {}; // paso altos y paso bajos
+        int fadeLength = 480;
         float outputGain = 1.0f;
 
         std::unique_ptr<std::atomic<float>[]> analyser { new std::atomic<float>[analyserSize] {} };

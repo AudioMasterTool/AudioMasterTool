@@ -14,6 +14,8 @@
 #include <algorithm>
 #include <map>
 
+#include <optional>
+
 namespace amt::modules
 {
     namespace
@@ -37,8 +39,72 @@ namespace amt::modules
                 return juce::String (v / 1000.0, 2) + " kHz";
             if (unit == "ms" && v >= 1000.0)
                 return juce::String (v / 1000.0, 2) + " s";
+            if (unit == "ms")
+                return juce::String (v, v < 10.0 ? 2 : v < 100.0 ? 1 : 0) + " ms";
             const int decimals = (p.max - p.min) <= 2.0f ? 2 : ((p.max - p.min) <= 30.0f ? 1 : 0);
             return juce::String (v, decimals) + (unit.isNotEmpty() ? " " + unit : juce::String());
+        }
+
+        /** Valor escrito a mano: «-3,5», «2.5k», «120 Hz», «50 %». */
+        std::optional<double> parseValue (const dsp::fx::ParamInfo& p, const juce::String& typed)
+        {
+            const auto text = typed.trim().toLowerCase().replaceCharacter (',', '.');
+            const auto number = text.initialSectionContainingOnly ("+-.0123456789");
+            if (! number.containsAnyOf ("0123456789"))
+                return {};
+            const auto suffix = text.substring (number.length()).trim();
+            double v = number.getDoubleValue();
+            const juce::String unit = u (p.unit);
+            if (unit == "%")
+                v /= 100.0;
+            else if ((unit == "Hz" && suffix.startsWithChar ('k')) || (unit == "ms" && suffix == "s"))
+                v *= 1000.0;
+            return juce::jlimit (static_cast<double> (p.min), static_cast<double> (p.max), v);
+        }
+
+        /** Mando giratorio en el que el botón derecho permite escribir el valor exacto. */
+        class Knob final : public juce::Slider
+        {
+        public:
+            Knob() : juce::Slider (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox) {}
+            std::function<void()> onType;
+
+            void mouseDown (const juce::MouseEvent& e) override
+            {
+                typing = e.mods.isPopupMenu() && onType != nullptr;
+                if (typing)
+                    onType();
+                else
+                    juce::Slider::mouseDown (e);
+            }
+            void mouseDrag (const juce::MouseEvent& e) override { if (! typing) juce::Slider::mouseDrag (e); }
+            void mouseUp (const juce::MouseEvent& e) override   { if (! typing) juce::Slider::mouseUp (e); }
+
+        private:
+            bool typing = false;
+        };
+
+        /** Pide un valor escrito para un mando y se lo pone. */
+        void askForValue (juce::Slider& slider, const dsp::fx::ParamInfo& info, const juce::String& title)
+        {
+            auto* window = new juce::AlertWindow (title, u ("Mínimo ") + formatValue (info, info.min) + u (", máximo ") + formatValue (info, info.max),
+                                                  juce::MessageBoxIconType::NoIcon, &slider);
+            window->addTextEditor ("value", formatValue (info, slider.getValue()));
+            window->addButton (u ("Aceptar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+            window->addButton (u ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            juce::Component::SafePointer<juce::Slider> safe (&slider);
+            window->enterModalState (true, juce::ModalCallbackFunction::create ([window, safe, info] (int ok)
+            {
+                if (ok == 0 || safe == nullptr)
+                    return;
+                if (const auto v = parseValue (info, window->getTextEditorContents ("value")))
+                    safe->setValue (*v, juce::sendNotificationSync);
+            }), true);
+            if (auto* editor = window->getTextEditor ("value"))
+            {
+                editor->selectAll();
+                editor->grabKeyboardFocus();
+            }
         }
 
         std::unique_ptr<juce::XmlElement> presetToXml (const dsp::fx::Preset& preset)
@@ -219,7 +285,9 @@ namespace amt::modules
                     }
                     else
                     {
-                        control->knob = std::make_unique<juce::Slider> (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox);
+                        auto knob = std::make_unique<Knob>();
+                        knob->onType = [info, kp = knob.get(), name = fxText (info.name)] { askForValue (*kp, info, name); };
+                        control->knob = std::move (knob);
                         auto& k = *control->knob;
                         k.setRotaryParameters (juce::degreesToRadians (225.0f), juce::degreesToRadians (495.0f), true);
                         k.setRange (info.min, info.max, 0.0);
@@ -234,8 +302,8 @@ namespace amt::modules
                         k.setDoubleClickReturnValue (true, info.defaultValue);
                         k.textFromValueFunction = [info] (double v) { return formatValue (info, v); };
                         k.setPopupDisplayEnabled (true, true, this);
-                        k.setTooltip (fxText (info.name) + u (" (doble clic: valor inicial)"));
-                        ui::setHelp (k, controlHelp + u ("\nArrastra arriba o abajo para girarlo; doble clic lo devuelve a su valor inicial."));
+                        k.setTooltip (fxText (info.name) + u (" (doble clic: valor inicial; botón derecho: escribirlo)"));
+                        ui::setHelp (k, controlHelp + u ("\nArrastra arriba o abajo para girarlo (con Ctrl, muy despacio); doble clic lo devuelve a su valor inicial; botón derecho, para escribir el valor exacto."));
                         k.onValueChange = [this, &effect, p, &k]
                         {
                             effect.setParam (p, static_cast<float> (k.getValue()));
@@ -256,6 +324,20 @@ namespace amt::modules
                     curveButton.setWantsKeyboardFocus (false);
                     addAndMakeVisible (curveButton);
                 }
+            }
+            else if (const auto* missing = dynamic_cast<const fx::MissingPluginSlot*> (&slot))
+            {
+                colour = juce::Colour (0xff5a3a34);
+                const bool loading = missing->getError().isEmpty();
+                ui::setHelp (*this, slot.getName() + u ("\nPlugin que no está disponible en este equipo. El sonido pasa sin cambios y sus ajustes se conservan "
+                                                         "en el proyecto: instálalo, búscalo en Instrumentos y vuelve a abrir el proyecto. X: quitarlo del todo.")
+                                         + (loading ? juce::String() : "\n" + missing->getError()));
+                missingLabel.setText (loading ? u ("Cargando...") : u ("No disponible\n(se conserva)"), juce::dontSendNotification);
+                missingLabel.setFont (ui::makeFont (12.5f));
+                missingLabel.setJustificationType (juce::Justification::centred);
+                missingLabel.setColour (juce::Label::textColourId, ui::Colours::text);
+                missingLabel.setInterceptsMouseClicks (false, false);
+                addAndMakeVisible (missingLabel);
             }
             else
             {
@@ -345,6 +427,7 @@ namespace amt::modules
             if (controls.empty())
             {
                 editorButton.setBounds (area.withSizeKeepingCentre (std::min (area.getWidth(), 120), 30));
+                missingLabel.setBounds (area.withSizeKeepingCentre (area.getWidth(), std::min (area.getHeight(), 44)));
                 return;
             }
 
@@ -561,6 +644,7 @@ namespace amt::modules
         std::vector<std::unique_ptr<Control>> controls;
         juce::ComboBox* keyBox = nullptr;            // el del sidechain (dentro de controls)
         static constexpr int noKeyItem = 1, ownKeyItem = 2, firstTrackItem = 10;
+        juce::Label missingLabel;                    // plugin que no está
         ui::IconTextButton editorButton { "Interfaz", ui::Icon::window };
         ui::IconTextButton leftButton { {}, ui::Icon::chevronLeft };
         ui::IconTextButton rightButton { {}, ui::Icon::chevronRight };

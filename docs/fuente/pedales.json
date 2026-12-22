@@ -258,6 +258,92 @@
       ]
     },
     {
+      "id": "utility",
+      "name": "Utilidad de canal",
+      "category": "Mezcla",
+      "colour": "ff6a6458",
+      "help": "Utilidad de canal: lo que tiene la cabecera de cualquier mesa. Ganancia antes de los pedales, inversión de fase para micrófonos que se cancelan, retardo fino para alinearlos, anchura estéreo y graves en mono.",
+      "params": [
+        {
+          "id": "gain",
+          "name": "Ganancia",
+          "min": -36.0,
+          "max": 24.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Ganancia: sube o baja la señal en este punto de la cadena. Ponla la primera para entrar con buen nivel en los pedales siguientes."
+        },
+        {
+          "id": "delay",
+          "name": "Retardo",
+          "min": 0.0,
+          "max": 100.0,
+          "default": 0.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Retardo: retrasa la pista a propósito. Sirve para alinear dos micrófonos del mismo instrumento: 1 ms son unos 34 cm de distancia."
+        },
+        {
+          "id": "width",
+          "name": "Anchura",
+          "min": 0.0,
+          "max": 2.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Anchura: 100 % no cambia nada; 0 % la deja en mono; 200 % la abre el doble. Compruébala con el botón MONO del estudio."
+        },
+        {
+          "id": "monoBelow",
+          "name": "Mono hasta",
+          "min": 20.0,
+          "max": 500.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Mono hasta: por debajo de esta frecuencia, los graves van al centro. 100-150 Hz da un bajo firme. A 20 Hz no actúa."
+        },
+        {
+          "id": "invertLeft",
+          "name": "Invertir izq.",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Invertir izq.: da la vuelta a la fase del lado izquierdo. En una pista mono, activa los dos."
+        },
+        {
+          "id": "invertRight",
+          "name": "Invertir der.",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Invertir der.: da la vuelta a la fase del lado derecho. Si al sumar dos micrófonos el sonido se queda sin cuerpo, invierte los dos lados en una de las pistas."
+        },
+        {
+          "id": "swapSides",
+          "name": "Cambiar lados",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Cambiar lados: lo de la izquierda suena a la derecha y al revés."
+        }
+      ]
+    },
+    {
       "id": "overdrive",
       "name": "Overdrive",
       "category": "Saturación",

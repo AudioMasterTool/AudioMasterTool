@@ -20,7 +20,8 @@ namespace amt::modules
 
         constexpr const char* lastProjectKey = "studio.lastProject";
         constexpr const char* zoomKey = "studio.zoom";
-        constexpr int rulerHeight = 26;
+        constexpr int markerLane = 15;                     // franja de los marcadores, arriba de la regla
+        constexpr int rulerHeight = 26 + markerLane;
         constexpr int transportHeight = 154;
         constexpr int pedalboardHeight = 300;
 
@@ -1033,7 +1034,7 @@ namespace amt::modules
 
             g.setColour (ui::Colours::textDim);
             g.setFont (ui::makeFont (12.0f, true));
-            g.drawText (u ("Compás"), juce::Rectangle<int> (12, 0, headerWidth - 20, getHeight()), juce::Justification::centredLeft);
+            g.drawText (u ("Compás"), juce::Rectangle<int> (12, markerLane, headerWidth - 20, getHeight() - markerLane), juce::Justification::centredLeft);
 
             const double spb = 60.0 / owner.studio.getTempo();
             const double bar = spb * owner.studio.getBeatsPerBar();
@@ -1052,7 +1053,7 @@ namespace amt::modules
                 g.setColour (ui::Colours::brass.withAlpha (0.7f));
                 g.fillRect (x, static_cast<float> (getHeight() - 9), 1.0f, 8.0f);
                 g.setColour (ui::Colours::text);
-                g.drawText (juce::String (b + 1), juce::Rectangle<float> (x + 3.0f, 0.0f, 40.0f, static_cast<float> (getHeight() - 6)),
+                g.drawText (juce::String (b + 1), juce::Rectangle<float> (x + 3.0f, static_cast<float> (markerLane), 40.0f, static_cast<float> (getHeight() - markerLane - 6)),
                             juce::Justification::centredLeft);
             }
             // Bucle
@@ -1065,20 +1066,43 @@ namespace amt::modules
                 const auto x1 = static_cast<float> (headerWidth + owner.secondsToX (static_cast<double> (from) / sr));
                 const auto x2 = static_cast<float> (headerWidth + owner.secondsToX (static_cast<double> (to) / sr));
                 const bool on = selecting || st.isLoopEnabled();
-                const auto band = juce::Rectangle<float> (x1, 2.0f, std::max (2.0f, x2 - x1), 7.0f);
+                const auto band = juce::Rectangle<float> (x1, markerLane + 2.0f, std::max (2.0f, x2 - x1), 7.0f);
                 g.setColour ((on ? ui::Colours::amber : ui::Colours::textDim).withAlpha (on ? 0.75f : 0.35f));
                 g.fillRoundedRectangle (band, 2.0f);
+            }
+            // Marcadores: una banderita con su nombre (hasta el siguiente)
+            const auto& markers = st.getMarkers();
+            g.setFont (ui::makeFont (11.5f, true));
+            for (size_t i = 0; i < markers.size(); ++i)
+            {
+                const auto flag = flagBounds (static_cast<int> (i));
+                if (flag.getRight() < headerWidth || flag.getX() > getWidth())
+                    continue;
+                g.setColour (ui::Colours::verdigris.withAlpha (0.85f));
+                g.fillRect (static_cast<float> (flag.getX()), 0.0f, 1.5f, static_cast<float> (getHeight()));
+                g.setColour (ui::Colours::verdigris.withAlpha (0.35f));
+                g.fillRect (flag);
+                g.setColour (ui::Colours::text);
+                g.drawText (markers[i].name, flag.reduced (4, 0), juce::Justification::centredLeft, true);
             }
             g.restoreState();
         }
 
         void mouseDown (const juce::MouseEvent& e) override
         {
+            pressedMarker = -1;
             if (e.x < headerWidth || owner.studio.isRecording())
                 return;
+            const int marker = markerAt (e.getPosition());
             if (e.mods.isPopupMenu())
             {
-                showMenu();
+                showMenu (positionAt (e.x, e.mods.isShiftDown()), marker);
+                return;
+            }
+            if (marker >= 0)
+            {
+                pressedMarker = marker;         // clic en la banderita: el cursor va justo a ella
+                owner.studio.locate (owner.studio.getMarkers()[static_cast<size_t> (marker)].position);
                 return;
             }
             selecting = false;
@@ -1088,7 +1112,7 @@ namespace amt::modules
 
         void mouseDrag (const juce::MouseEvent& e) override
         {
-            if (e.x < headerWidth && ! selecting)
+            if (pressedMarker >= 0 || (e.x < headerWidth && ! selecting))
                 return;
             if (e.mods.isPopupMenu() || owner.studio.isRecording())
                 return;
@@ -1100,6 +1124,12 @@ namespace amt::modules
                 repaint();
                 owner.repaintOverlay();
             }
+        }
+
+        void mouseDoubleClick (const juce::MouseEvent& e) override
+        {
+            if (const int marker = markerAt (e.getPosition()); marker >= 0 && ! owner.studio.isRecording())
+                owner.renameMarker (marker);
         }
 
         void mouseUp (const juce::MouseEvent&) override
@@ -1146,10 +1176,53 @@ namespace amt::modules
             return owner.secondsToSamples (seconds);
         }
 
-        void showMenu()
+        /** Banderita de un marcador: su nombre, sin pisar la siguiente. */
+        juce::Rectangle<int> flagBounds (int index) const
+        {
+            const auto& markers = owner.studio.getMarkers();
+            const double sr = owner.sampleRate();
+            const auto xOf = [&] (size_t i) { return headerWidth + juce::roundToInt (owner.secondsToX (static_cast<double> (markers[i].position) / sr)); };
+            const auto i = static_cast<size_t> (index);
+            const int x = xOf (i);
+            int width = 14 + juce::roundToInt (juce::GlyphArrangement::getStringWidth (ui::makeFont (11.5f, true), markers[i].name));
+            if (i + 1 < markers.size())
+                width = std::min (width, std::max (6, xOf (i + 1) - x - 1));
+            return { x, 0, width, markerLane - 1 };
+        }
+
+        int markerAt (juce::Point<int> p) const
+        {
+            if (p.y >= markerLane || p.x < headerWidth)
+                return -1;
+            for (int i = static_cast<int> (owner.studio.getMarkers().size()); --i >= 0;)
+                if (flagBounds (i).contains (p))
+                    return i;
+            return -1;
+        }
+
+        void showMenu (std::int64_t clicked, int marker)
         {
             auto& st = owner.studio;
             juce::PopupMenu m;
+            if (marker >= 0)
+            {
+                m.addSectionHeader (st.getMarkers()[static_cast<size_t> (marker)].name);
+                m.addItem (11, u ("Cambiar el nombre..."));
+                m.addItem (12, u ("Quitar el marcador"));
+                m.addItem (13, u ("Bucle desde aquí hasta el siguiente marcador"), static_cast<size_t> (marker) + 1 < st.getMarkers().size());
+            }
+            else
+            {
+                m.addItem (10, u ("Poner un marcador aquí (M: en el cursor)"));
+            }
+            if (! st.getMarkers().empty())
+            {
+                juce::PopupMenu go;
+                for (size_t i = 0; i < st.getMarkers().size(); ++i)
+                    go.addItem (1000 + static_cast<int> (i), juce::String (studio::formatTime (st.getMarkers()[i].position, owner.sampleRate())) + "   " + st.getMarkers()[i].name);
+                m.addSubMenu (u ("Ir al marcador"), go);
+            }
+            m.addSeparator();
             m.addItem (1, st.isLoopEnabled() ? u ("Desactivar el bucle (L)") : u ("Activar el bucle (L)"), st.getLoopEnd() > st.getLoopStart());
             const bool clipSelected = owner.selectedTrack >= 0 && owner.selectedClip >= 0
                                       && owner.selectedClip < static_cast<int> (st.getTrack (owner.selectedTrack).clips.size());
@@ -1158,13 +1231,32 @@ namespace amt::modules
             m.addSeparator();
             m.addItem (4, u ("Arrastra sobre la regla para marcar un bucle"), false);
             juce::Component::SafePointer<Ruler> safe (this);
-            m.showMenuAsync (juce::PopupMenu::Options(), [safe] (int r)
+            m.showMenuAsync (juce::PopupMenu::Options(), [safe, clicked, marker] (int r)
             {
-                if (safe == nullptr)
+                if (safe == nullptr || r == 0)
                     return;
                 auto& o = safe->owner;
                 auto& s = o.studio;
-                if (r == 1)
+                const auto& markers = s.getMarkers();
+                if (r == 10)
+                {
+                    s.addMarker (clicked);
+                    for (size_t i = 0; i < markers.size(); ++i)
+                        if (markers[i].position == clicked)
+                            o.renameMarker (static_cast<int> (i));
+                }
+                else if (r == 11)
+                    o.renameMarker (marker);
+                else if (r == 12)
+                    s.removeMarker (marker);
+                else if (r == 13 && juce::isPositiveAndBelow (marker + 1, static_cast<int> (markers.size())))
+                {
+                    s.setLoopRange (markers[static_cast<size_t> (marker)].position, markers[static_cast<size_t> (marker) + 1].position);
+                    s.setLoopEnabled (true);
+                }
+                else if (r >= 1000 && juce::isPositiveAndBelow (r - 1000, static_cast<int> (markers.size())))
+                    s.locate (markers[static_cast<size_t> (r - 1000)].position);
+                else if (r == 1)
                     o.toggleLoop();
                 else if (r == 2 && o.selectedTrack >= 0 && o.selectedClip >= 0)
                 {
@@ -1183,6 +1275,7 @@ namespace amt::modules
 
         StudioComponent& owner;
         bool selecting = false;
+        int pressedMarker = -1;
         std::int64_t selectFrom = 0, selectTo = 0;
     };
 
@@ -1206,7 +1299,8 @@ namespace amt::modules
             {
                 auto& st = owner.studio;
                 const bool marking = owner.ruler->isSelecting();
-                if ((st.isLoopEnabled() && st.getLoopEnd() > st.getLoopStart()) || marking)
+                const bool rangeInUse = st.isLoopEnabled() || st.getRecordMode() != studio::RecordMode::normal;
+                if ((rangeInUse && st.getLoopEnd() > st.getLoopStart()) || marking)
                 {
                     const auto from = marking ? owner.ruler->selectionStart() : st.getLoopStart();
                     const auto to = marking ? owner.ruler->selectionEnd() : st.getLoopEnd();
@@ -1222,17 +1316,31 @@ namespace amt::modules
 
             if (owner.studio.isRecording() && owner.studio.isPlaying())
             {
-                const auto x0 = static_cast<float> (headerWidth + owner.secondsToX (static_cast<double> (owner.studio.getPlayStart()) / sr));
+                // Desde dónde se graba (y hasta dónde, si es solo un tramo). Por tomas, desde el principio del tramo
+                const auto mode = owner.studio.getRecordMode();
+                auto recordFrom = owner.studio.getPlayStart();
+                auto recordTo = pos;
+                if (mode == studio::RecordMode::punch)
+                {
+                    recordFrom = std::max (recordFrom, owner.studio.getLoopStart());
+                    recordTo = std::min (recordTo, owner.studio.getLoopEnd());
+                }
+                else if (mode == studio::RecordMode::loopTakes && pos < recordFrom)
+                {
+                    recordFrom = std::min (pos, owner.studio.getLoopStart());
+                }
+                const auto x0 = static_cast<float> (headerWidth + owner.secondsToX (static_cast<double> (recordFrom) / sr));
+                const auto x1 = static_cast<float> (headerWidth + owner.secondsToX (static_cast<double> (recordTo) / sr));
                 const int viewY = owner.viewport.getViewPositionY();
                 for (int i = 0; i < owner.studio.getNumTracks(); ++i)
                 {
                     if (! owner.studio.getControls (i).armed.load() || owner.studio.getTrack (i).source == studio::TrackSource::none)
                         continue;
                     const float y = static_cast<float> (rulerHeight + i * rowHeight - viewY + 5);
-                    if (x > x0)
+                    if (x1 > x0)
                     {
                         g.setColour (ui::Colours::bad.withAlpha (0.28f));
-                        g.fillRoundedRectangle (x0, y, x - x0, static_cast<float> (rowHeight - 10), 4.0f);
+                        g.fillRoundedRectangle (x0, y, x1 - x0, static_cast<float> (rowHeight - 10), 4.0f);
                     }
                 }
             }
@@ -1347,11 +1455,39 @@ namespace amt::modules
         gridBox.setTooltip (u ("A qué se ajustan las tomas y los tramos al arrastrar (Mayús: libre)"));
         gridBox.setWantsKeyboardFocus (false);
         for (auto* c : std::initializer_list<juce::Component*> { &cutButton, &copyButton, &pasteButton, &duplicateButton, &deleteButton,
-                                                                  &editMenuButton, &gridBox, &editCaption, &gridCaption })
+                                                                  &editMenuButton, &gridBox, &editCaption, &gridCaption, &recordModeBox })
         {
             c->setWantsKeyboardFocus (false);
             addAndMakeVisible (*c);
         }
+        recordModeBox.addItem (u ("Grabar: normal"), 1);
+        recordModeBox.addItem (u ("Grabar: solo el tramo"), 2);
+        recordModeBox.addItem (u ("Grabar: por tomas"), 3);
+        recordModeBox.setTooltip (u ("Qué graba el botón rojo: desde el cursor, solo dentro del tramo marcado en la regla, o el tramo en bucle con una toma por vuelta"));
+        recordModeBox.onChange = [this]
+        {
+            studio.setRecordMode (static_cast<studio::RecordMode> (std::max (0, recordModeBox.getSelectedId() - 1)));
+            playhead->repaint();
+        };
+        ui::setHelp (recordModeBox, u ("Modo de grabación\n«Normal» graba desde el cursor hasta que pares. «Solo el tramo» sirve para arreglar una frase: marca el tramo en la regla, "
+                                       "pon el cursor un poco antes y toca; antes y después suena lo que ya tenías. «Por tomas» repite el tramo y guarda cada vuelta como una toma: "
+                                       "después eliges la mejor con el botón derecho sobre ella."));
+        for (auto* b : { &monoButton, &dimButton })
+        {
+            b->setClickingTogglesState (true);
+            b->setWantsKeyboardFocus (false);
+            b->setColour (juce::TextButton::buttonOnColourId, ui::Colours::amberDeep);
+            addAndMakeVisible (*b);
+        }
+        monoButton.setButtonText ("MONO");
+        dimButton.setButtonText ("DIM");
+        monoButton.setTooltip (u ("Escuchar en mono (solo los altavoces: no cambia la mezcla ni la exportación)"));
+        dimButton.setTooltip (u ("Bajar la escucha 20 dB sin tocar el volumen de la mezcla"));
+        ui::setHelp (monoButton, u ("Escucha en mono\nSuma los dos lados en los altavoces, como un móvil o un altavoz pequeño. Si algo desaparece o pierde cuerpo, hay fase cancelada: "
+                                    "mira la correlación de la pantalla y usa «Utilidad de canal» para invertir o alinear esa pista. No afecta a la exportación."));
+        ui::setHelp (dimButton, u ("Atenuar la escucha\nBaja lo que oyes 20 dB para hablar o descansar el oído, sin perder el volumen que tenías. No afecta a la exportación."));
+        monoButton.onClick = [this] { studio.setMonitorMono (monoButton.getToggleState()); };
+        dimButton.onClick = [this] { studio.setMonitorDim (dimButton.getToggleState()); };
         ui::setHelp (cutButton, u ("Cortar\nQuita el tramo seleccionado (o la toma) y lo guarda para pegarlo en otro sitio. Atajo: Ctrl+X."));
         ui::setHelp (copyButton, u ("Copiar\nGuarda el tramo seleccionado (o la toma) para pegarlo. Para seleccionar un tramo, arrastra en un hueco de la pista o con Alt encima de una toma; arrastrando hacia arriba o abajo coges varias pistas. Atajo: Ctrl+C."));
         ui::setHelp (pasteButton, u ("Pegar\nPone lo copiado en el cursor (la línea blanca), en la pista seleccionada, sustituyendo lo que haya. El cursor salta al final: pulsa otra vez para repetir. Atajo: Ctrl+V."));
@@ -1598,7 +1734,8 @@ namespace amt::modules
                                                                  &countCaption, &clickCaption, &masterCaption, &zoomCaption, ruler.get(), &viewport,
                                                                  playhead.get(), &hScroll, &zoomSlider, &pedalboard,
                                                                  &cutButton, &copyButton, &pasteButton, &duplicateButton, &deleteButton,
-                                                                 &editMenuButton, &gridBox, &editCaption, &gridCaption })
+                                                                 &editMenuButton, &gridBox, &editCaption, &gridCaption,
+                                                                 &recordModeBox, &monoButton, &dimButton })
             c->setVisible (project);
         updateEditButtons();
 
@@ -1618,6 +1755,10 @@ namespace amt::modules
         ui::setPrimary (masterButton, pedalboard.isShowingMaster());
         tempoSlider.setEnabled (! recording);
         meterBox.setEnabled (! recording);
+        recordModeBox.setEnabled (! recording);
+        recordModeBox.setSelectedId (static_cast<int> (studio.getRecordMode()) + 1, juce::dontSendNotification);
+        monoButton.setToggleState (studio.isMonitorMono(), juce::dontSendNotification);
+        dimButton.setToggleState (studio.isMonitorDim(), juce::dontSendNotification);
 
         tempoSlider.setValue (studio.getTempo(), juce::dontSendNotification);
         meterBox.setSelectedId (studio.getBeatsPerBar(), juce::dontSendNotification);
@@ -1789,6 +1930,21 @@ namespace amt::modules
             splitAtPlayhead();
             return true;
         }
+        if (! command && (code == 'M' || code == 'm'))
+        {
+            studio.addMarker (studio.getPosition());
+            return true;
+        }
+        if (key.getModifiers().isAltDown() && (key.isKeyCode (juce::KeyPress::rightKey) || key.isKeyCode (juce::KeyPress::leftKey)))
+        {
+            const auto now = studio.getPosition();
+            // Hacia atrás sonando: con medio segundo de margen, para poder pasar del marcador que acaba de sonar
+            const auto target = key.isKeyCode (juce::KeyPress::rightKey) ? studio.markerAfter (now)
+                                                                         : studio.markerBefore (now - (studio.isPlaying() ? secondsToSamples (0.5) : 0));
+            if (target >= 0)
+                studio.locate (target);
+            return true;
+        }
         if (! command && (code == 'L' || code == 'l'))
         {
             toggleLoop();
@@ -1806,6 +1962,37 @@ namespace amt::modules
             return true;
         }
         return false;
+    }
+
+    void StudioComponent::renameMarker (int index)
+    {
+        const auto& markers = studio.getMarkers();
+        if (! juce::isPositiveAndBelow (index, static_cast<int> (markers.size())))
+            return;
+        const auto position = markers[static_cast<size_t> (index)].position;
+        auto* window = new juce::AlertWindow (u ("Marcador"), u ("Nombre (estrofa, estribillo...):"), juce::MessageBoxIconType::NoIcon, this);
+        window->addTextEditor ("name", markers[static_cast<size_t> (index)].name);
+        window->addButton (u ("Aceptar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+        window->addButton (u ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        std::weak_ptr<bool> weak = alive;
+        window->enterModalState (true, juce::ModalCallbackFunction::create ([this, weak, window, position] (int ok)
+        {
+            if (weak.lock() == nullptr || ok == 0)
+                return;
+            // Por posición: la lista pudo cambiar mientras tanto
+            const auto& now = studio.getMarkers();
+            for (size_t i = 0; i < now.size(); ++i)
+                if (now[i].position == position)
+                {
+                    studio.renameMarker (static_cast<int> (i), window->getTextEditorContents ("name"));
+                    break;
+                }
+        }), true);
+        if (auto* editor = window->getTextEditor ("name"))
+        {
+            editor->selectAll();
+            editor->grabKeyboardFocus();
+        }
     }
 
     void StudioComponent::toggleLoop()
@@ -2107,6 +2294,20 @@ namespace amt::modules
         g.setColour (ui::Colours::textDim);
         g.setFont (ui::displayFont (14.0f));
         g.drawText (u ("Compás ") + juce::String (bb.bar) + "." + juce::String (bb.beat), left.toNearestInt(), juce::Justification::centredLeft);
+        // Correlación de fase: a la derecha del centro, bien; a la izquierda (rojo), se cancela en mono
+        if (auto phase = left.withTrimmedLeft (84.0f).removeFromLeft (90.0f); phase.getWidth() >= 50.0f)
+        {
+            const float value = studio.isPlaying() ? studio.getCorrelation() : 1.0f;
+            const auto track = phase.withSizeKeepingCentre (phase.getWidth(), 4.0f);
+            g.setColour (ui::Colours::textDim.withAlpha (0.35f));
+            g.fillRoundedRectangle (track, 2.0f);
+            g.fillRect (track.getCentreX() - 0.5f, track.getY() - 3.0f, 1.0f, 10.0f);
+            if (studio.isPlaying())
+            {
+                g.setColour (value < 0.0f ? ui::Colours::bad : ui::Colours::good);
+                g.fillEllipse (juce::Rectangle<float> (8.0f, 8.0f).withCentre ({ juce::jmap (value, -1.0f, 1.0f, track.getX(), track.getRight()), track.getCentreY() }));
+            }
+        }
 
         g.setColour (ui::Colours::text);
         g.setFont (ui::makeFont (14.0f, true));
@@ -2165,7 +2366,11 @@ namespace amt::modules
         auto masterArea = line1.removeFromRight (56);
         masterCaption.setBounds (masterArea.removeFromBottom (12));
         masterVolume.setBounds (masterArea);
-        line1.removeFromRight (8);
+        line1.removeFromRight (6);
+        auto monitorArea = line1.removeFromRight (50);
+        monoButton.setBounds (monitorArea.removeFromTop (monitorArea.getHeight() / 2).reduced (0, 1));
+        dimButton.setBounds (monitorArea.reduced (0, 1));
+        line1.removeFromRight (6);
         displayBounds = line1;
 
         // Línea 2: tempo, compás, metrónomo, cuenta previa, añadir pista
@@ -2199,10 +2404,11 @@ namespace amt::modules
 
         // Línea 3: edición
         auto line3 = getLocalBounds().reduced (16, 10).removeFromTop (transportHeight - 10).reduced (14, 10).removeFromBottom (30);
+        recordModeBox.setBounds (line3.removeFromRight (juce::jlimit (120, 190, line3.getWidth() / 6)).reduced (2, 0));
         editCaption.setBounds (line3.removeFromLeft (64));
         for (auto* b : std::initializer_list<juce::Component*> { &cutButton, &copyButton, &pasteButton, &duplicateButton, &deleteButton })
         {
-            b->setBounds (line3.removeFromLeft (juce::jlimit (60, 92, line3.getWidth() / 9)).reduced (2, 0));
+            b->setBounds (line3.removeFromLeft (juce::jlimit (56, 92, line3.getWidth() / 9)).reduced (2, 0));
         }
         editMenuButton.setBounds (line3.removeFromLeft (80).reduced (2, 0));
         line3.removeFromLeft (16);
