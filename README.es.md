@@ -12,6 +12,7 @@ un curso de autoproducción integrado y una interfaz de estudio inspirada en el 
 
 - **Manual interactivo**: [`docs/Manual-AudioMasterTool.html`](docs/Manual-AudioMasterTool.html) (descárgalo y ábrelo en el navegador) · en inglés: [`docs/Manual-AudioMasterTool-EN.html`](docs/Manual-AudioMasterTool-EN.html)
 - **Folleto**: [`docs/Folleto-AudioMasterTool.pdf`](docs/Folleto-AudioMasterTool.pdf) · en inglés: [`docs/Brochure-AudioMasterTool.pdf`](docs/Brochure-AudioMasterTool.pdf)
+- **Manual para técnicos de sonido** (PDF): [`docs/Manual-Tecnico-AudioMasterTool.pdf`](docs/Manual-Tecnico-AudioMasterTool.pdf) · en inglés: [`docs/Technical-Manual-AudioMasterTool.pdf`](docs/Technical-Manual-AudioMasterTool.pdf)
 - **Créditos**: [`CREDITOS.md`](CREDITOS.md) · **Licencia**: [AGPLv3](LICENSE)
 - **Limitaciones y errores conocidos**: [`LIMITACIONES.md`](LIMITACIONES.md)
 - El programa está en **español e inglés** (interfaz, ayuda, curso, manuales y herramienta de consola); se elige en *Ajustes*.
@@ -103,7 +104,7 @@ y los autores de los instrumentos de la biblioteca. La lista completa, con autor
 | Actualizaciones desde las versiones publicadas en GitHub, comprobadas con SHA-256 y con firma Ed25519 (cuando el repositorio tiene clave), descargadas en segundo plano e instaladas solas al cerrar el programa, con vuelta atrás si fallan | ✅ |
 | Informes de errores: registro que sobrevive a un cierre inesperado; al volver a abrir se ofrece enviarlo por correo o como issue de GitHub, con vista previa, sin datos personales y con los datos del equipo solo si se marcan | ✅ |
 | Protección de salida: nada pasa de 0 dBFS ni sale un valor roto (NaN) hacia los altavoces; aviso de saturación y de cortes de audio en la barra de estado | ✅ |
-| Manual: HTML interactivo (cada herramienta en detalle, referencia de los 27 pedales con sus mandos, rangos y valores, los 56 presets, recetas de uso y el curso completo) y folleto PDF de 10 páginas (`docs/`), generados desde la ayuda, el curso y el catálogo de pedales del programa | ✅ |
+| Manual: HTML interactivo (cada herramienta en detalle, referencia de los 27 pedales con sus mandos, rangos y valores, los 56 presets, recetas de uso y el curso completo) y folleto PDF de 12 páginas y manual técnico PDF con el recorrido de la señal y los valores internos (`docs/`), generados desde la ayuda, el curso y el catálogo de pedales del programa | ✅ |
 | Caja de ritmos: 16 patrones con cualquier compás (1–16 / 2, 4, 8, 16), figura de la rejilla, 1–8 compases y swing; modo canción; 42 ritmos de fábrica, cada uno con su tempo; kit sintetizado (acústico, 808, 909) o kits de la biblioteca (SFZ, SoundFont, VST3); sincronía con el estudio; exportación a WAV, MIDI o pista del estudio | ✅ |
 
 ## Interfaz
@@ -768,7 +769,8 @@ actualizaciones automáticas.
 
 `docs/Manual-AudioMasterTool.html` (interactivo, con buscador; un solo archivo que se abre en cualquier navegador) y
 `docs/Folleto-AudioMasterTool.pdf` (folleto con todo lo que hace el programa), y sus versiones en inglés
-`docs/Manual-AudioMasterTool-EN.html` y `docs/Brochure-AudioMasterTool.pdf`. Se generan los cuatro con
+`docs/Manual-AudioMasterTool-EN.html` y `docs/Brochure-AudioMasterTool.pdf`. El manual para técnicos de sonido es
+`docs/Manual-Tecnico-AudioMasterTool.pdf` (`docs/Technical-Manual-AudioMasterTool.pdf` en inglés). Se generan los seis con
 `python docs/fuente/generar_manuales.py` (`--idioma es` o `--idioma en` para uno solo) a partir de:
 
 - la ayuda del programa (`resources/help/ayuda.md` y `help-en.md`) y el curso (`resources/learn/aprender.md` y
@@ -780,7 +782,9 @@ actualizaciones automáticas.
   la lista de herramientas de `src/MainComponent.cpp` (en inglés, con `resources/i18n/en.json`), las capturas de
   `docs/fuente/capturas` y `capturas-en` (`--lang es|en --snapshot carpeta`) y los iconos (`--export-icons carpeta`).
 
-El PDF necesita Google Chrome o Microsoft Edge instalado.
+- `docs/fuente/manual-tecnico.md` (y `manual-tecnico-en.md`) para el manual técnico, que además toma trozos de la ayuda y `LIMITACIONES.md`.
+
+Los PDF necesitan Google Chrome o Microsoft Edge instalado; con `pip install pypdf`, el índice del manual técnico lleva los números de página.
 
 ## Estructura
 
