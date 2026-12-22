@@ -55,6 +55,8 @@ The virtual instrument that sounds when you play a MIDI keyboard, the on-screen 
 - **Folders…**: tell it where you keep your SFZ or SoundFont libraries and press **Scan**. VST3 plugins in the usual Windows folders are found with *Scan → samples and plugins*.
 - If a plugin crashes while being scanned, it is skipped next time; you can try it again from *Folders…*.
 - **Programs**: SoundFonts and some plugins come with several sounds; choose the one you want.
+- **Keys** (SFZ only): change which keys play each sound. Choose the sound in the list and move it with *−Oct, −1, +1, +Oct*, choose *From* and *To*, or press **Put on one key** and play the one you want. Moving it keeps its pitch; *Original note* tunes it. The SFZ file is not modified: the changes are saved next to it and *Restore* removes them.
+- Many SFZ libraries come with files that are only **parts** of others and do not sound on their own. Scanning does not list them, but do not delete them from the disk: the instrument that uses them would stop working.
 - **Plugin window**: opens the VST3 plugin's own interface to adjust it.
 - **Mute**: stops every note and releases the sustain pedal, VST3 plugins included. Use it if a note keeps sounding.
 - CLAP plugins cannot be loaded yet.

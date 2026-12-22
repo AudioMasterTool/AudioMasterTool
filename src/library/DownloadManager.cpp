@@ -1,5 +1,6 @@
 #include "library/DownloadManager.h"
 #include "i18n/I18n.h"
+#include "sfz/SfzFile.h"
 
 #include "core/Paths.h"
 #include "library/OnlineSearch.h"
@@ -53,6 +54,22 @@ namespace amt::library
             auto& slot = r.items[item.id];
             slot = item;
             return &slot;
+        }
+
+        /** Al reinstalar una biblioteca se conservan las teclas que el usuario haya cambiado en ella. */
+        void keepKeyChanges (const juce::File& oldFolder, const juce::File& newFolder)
+        {
+            if (! oldFolder.isDirectory())
+                return;
+
+            const auto extension = juce::String::fromUTF8 (sfzfile::changesFileFor ({}).c_str());
+            for (const auto& entry : juce::RangedDirectoryIterator (oldFolder, true, "*" + extension, juce::File::findFiles))
+            {
+                const auto relative = entry.getFile().getRelativePathFrom (oldFolder);
+                const auto target = newFolder.getChildFile (relative);
+                if (target.isAChildOf (newFolder) && target.getParentDirectory().isDirectory())
+                    entry.getFile().copyFileTo (target);
+            }
         }
 
         /** Lee la marca de una carpeta instalada (contenidos encontrados en Internet). */
@@ -417,6 +434,7 @@ namespace amt::library
         if (error.isEmpty())
         {
             writeLicence (item, staging);
+            keepKeyChanges (finalFolder, staging);
             if (finalFolder.exists() && ! finalFolder.deleteRecursively())
                 error = u ("No se puede sustituir la instalación anterior en ") + finalFolder.getFullPathName();
             else if (! staging.moveFileTo (finalFolder))

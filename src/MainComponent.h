@@ -113,6 +113,7 @@ namespace amt
         juce::Component* editorPage = nullptr;
         juce::Component* composePage = nullptr;
         juce::Component* tagsPage = nullptr;
+        juce::Component* instrumentsPage = nullptr;
         juce::Component* djPage = nullptr;
         juce::Component* helpPage = nullptr;
         int current = -1;

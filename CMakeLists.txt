@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.30.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.31.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -236,9 +236,36 @@ if (AMT_BUILD_APP)
         # Con GCC, Abseil se quedaba en C++14 (su propio string_view) y sfizz en C++17
         # (std::string_view): el enlazado fallaba. Abseil usa el mismo estándar que sfizz.
         set(ABSL_PROPAGATE_CXX_STD ON CACHE BOOL "" FORCE)
+        # sfizz crea esta variable en la caché con 14 la primera vez que se configura, y eso borra el 17
+        # de arriba. Si ya existe, no la toca.
+        if (NOT DEFINED CACHE{CMAKE_CXX_STANDARD})
+            set(CMAKE_CXX_STANDARD 17 CACHE STRING "Estándar de C++ de sfizz y sus dependencias")
+            set(CMAKE_CXX_STANDARD 17)
+        endif()
     endif()
     FetchContent_MakeAvailable(sfizz)
     set(CMAKE_CXX_STANDARD ${AMT_SAVED_CXX_STANDARD})
+
+    # sfizz 1.2.3 tiene 512 controladores (0..511), pero en varios sitios da por bueno el 512: un SFZ que
+    # lo use lee o escribe fuera de su memoria y cierra el programa. Se corrige en el código descargado.
+    function(amt_fix_sfizz fileName before after)
+        set(path "${sfizz_SOURCE_DIR}/src/sfizz/${fileName}")
+        file(READ "${path}" text)
+        string(FIND "${text}" "${before}" position)
+        if (NOT position EQUAL -1)
+            string(REPLACE "${before}" "${after}" text "${text}")
+            file(WRITE "${path}" "${text}")
+        else()
+            string(FIND "${text}" "${after}" position)
+            if (position EQUAL -1)
+                message(FATAL_ERROR "sfizz ha cambiado: revisa la corrección de ${fileName}")
+            endif()
+        endif()
+    endfunction()
+    amt_fix_sfizz(Defaults.cpp "ccNumber { 0, {0, config::numCCs}, 0 }" "ccNumber { 0, {0, config::numCCs - 1}, 0 }")
+    amt_fix_sfizz(Region.cpp "opcode.parameters.back() > config::numCCs" "opcode.parameters.back() >= config::numCCs")
+    # Copiar cero bytes desde un puntero nulo es inofensivo, pero no está permitido (UBSan lo señala).
+    amt_fix_sfizz(Buffer.h "\n        std::memcpy(normalData, oldNormalData," "\n        if (oldNormalData != nullptr) std::memcpy(normalData, oldNormalData,")
     # Algunos targets de sfizz piden C++14 y usan literales flotantes hexadecimales (C++17):
     # MSVC los acepta igual, GCC y Clang no. Se suben a C++17.
     foreach (sfizz_target sfizz_internal sfizz_static sfizz_parser sfizz_messaging)
@@ -246,6 +273,13 @@ if (AMT_BUILD_APP)
             set_target_properties(${sfizz_target} PROPERTIES CXX_STANDARD 17)
         endif()
     endforeach()
+
+    # Lectura de los SFZ (zonas, teclas, piezas internas) con el analizador de sfizz.
+    # C++17 como sfizz: sus cabeceras no compilan en C++20.
+    add_library(amt_sfz STATIC src/sfz/SfzFile.cpp)
+    target_include_directories(amt_sfz PUBLIC src)
+    target_link_libraries(amt_sfz PRIVATE sfizz::parser)
+    set_target_properties(amt_sfz PROPERTIES CXX_STANDARD 17 POSITION_INDEPENDENT_CODE ON)
 
     # TinySoundFont (MIT): reproductor SoundFont 2 de un solo archivo de cabecera.
     FetchContent_Declare(tinysoundfont
@@ -432,6 +466,7 @@ if (AMT_BUILD_APP)
         src/modules/home/HomeComponent.cpp
         src/modules/devices/DevicesComponent.cpp
         src/modules/instruments/InstrumentsComponent.cpp
+        src/modules/instruments/KeyMapEditor.cpp
         src/modules/metronome/MetronomeComponent.cpp
         src/modules/metronome/BeatStrip.cpp
         src/modules/tuner/TunerAnalyzer.cpp
@@ -579,6 +614,7 @@ if (AMT_BUILD_APP)
             amt_resources
             amt_i18n_data
             tag
+            amt_sfz
             sfizz::sfizz
             juce::juce_audio_utils
             juce::juce_audio_processors
@@ -709,6 +745,7 @@ if (AMT_BUILD_APP)
             amt_core_logic
             amt_i18n_data
             tag
+            amt_sfz
             sfizz::sfizz
             juce::juce_audio_formats
             juce::juce_audio_processors
@@ -753,6 +790,7 @@ if (AMT_BUILD_APP)
             tests/TestStudioEngine.cpp
             tests/TestStudioMixer.cpp
             tests/TestInstrumentHost.cpp
+            tests/TestSfzFile.cpp
             tests/TestModelStore.cpp
             src/separation/ModelStore.cpp
             src/studio/StudioEngine.cpp
@@ -760,6 +798,7 @@ if (AMT_BUILD_APP)
             src/studio/AudioClip.cpp
             src/fx/EffectChain.cpp
             src/instruments/InstrumentHost.cpp
+            src/instruments/SfzInstrument.cpp
             src/instruments/BuiltinInstrument.cpp)
         target_include_directories(amt_studio_tests PRIVATE src)
         target_compile_definitions(amt_studio_tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
@@ -768,6 +807,8 @@ if (AMT_BUILD_APP)
                 amt_dsp
                 amt_core_logic
                 amt_i18n
+                amt_sfz
+                sfizz::sfizz
                 juce::juce_audio_formats
                 juce::juce_audio_processors
                 juce::juce_cryptography

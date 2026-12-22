@@ -5,7 +5,7 @@
 What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
 release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
 
-Last reviewed: 22 Dec 2026 (v0.30.0).
+Last reviewed: 22 Dec 2026 (v0.31.0).
 
 ## Not yet tested on real hardware
 
@@ -118,6 +118,8 @@ set of annotated real recordings. With real music the figures will be lower.
 
 ## Other
 
+- **Keys of an SFZ**: only SFZ files can be changed, not SoundFont or VST3. The keys that switch articulations (key switches) do not move, and the sounds of a track already open in the studio do not change until its instrument is loaded again. If you update the library and a sample moves within the file, that change is ignored.
+- An SFZ that depends on MIDI controllers (CC) to sound may load and stay silent: the program does not have on-screen controls for them yet.
 - **Updates**: the program looks for them in this GitHub repository. If the repository is not public, it will say there
   are no new versions.
 - Windows 10/11 64-bit only. The Lite version for Android is planned, not done.
