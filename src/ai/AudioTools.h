@@ -22,6 +22,7 @@ namespace amt::ai
           copia que se comprueba antes de sustituir al original).
     */
     class ComposeSession;
+    class BackgroundJobs;
 
     struct ToolContext
     {
@@ -30,6 +31,8 @@ namespace amt::ai
         juce::File libraryFile;                  // library.xml del programa (instrumentos SFZ y SoundFont instalados)
         /** Proyecto abierto entre llamadas (servidor MCP). Sin él, cada llamada abre el proyecto otra vez. */
         std::shared_ptr<ComposeSession> compose;
+        /** Trabajos en segundo plano (servidor MCP). Sin ellos, las exportaciones se esperan hasta el final. */
+        std::shared_ptr<BackgroundJobs> jobs;
     };
 
     struct ToolOutcome

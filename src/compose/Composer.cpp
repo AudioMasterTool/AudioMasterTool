@@ -9,6 +9,7 @@
 #include <cmath>
 #include <numeric>
 #include <random>
+#include <tuple>
 
 namespace amt::compose
 {
@@ -1056,7 +1057,7 @@ namespace amt::compose
     }
 
     // =====================================================================================
-    void humanize (std::vector<Note>& notes, double amount, std::uint32_t seed, bool timing)
+    void humanize (std::vector<Note>& notes, double amount, std::uint32_t seed, bool timing, const BarGrid& bars)
     {
         amount = std::clamp (amount, 0.0, 1.0);
         if (amount <= 0.0)
@@ -1069,9 +1070,111 @@ namespace amt::compose
             if (timing)
             {
                 const double shift = unit (rng) * 0.02 * amount;
+                const double original = n.start;
                 n.start = std::max (0.0, n.start + shift);
+                // Sin salir de su compás: adelantada unas milésimas a la barra, se perdería al copiar compases
+                if (bars)
+                {
+                    const auto [from, to] = bars (original);
+                    if (n.start < from)
+                        n.start = original + std::abs (shift);
+                    if (n.start >= to - 1.0e-3)
+                        n.start = original;
+                }
             }
         }
         normalise (notes);
+    }
+
+    int applyFeel (std::vector<Note>& notes, const FeelOptions& o, const BarGrid& bars,
+                   const std::function<double (double)>& beatsPerMs, const std::function<bool (const Note&)>& touch)
+    {
+        normalise (notes);
+        std::mt19937 rng (o.seed);
+        std::uniform_real_distribution<double> unit (-1.0, 1.0);
+        const int slotsPerBeat = std::max (1, o.slotsPerBeat);
+        int rescued = 0;
+        std::vector<double> settled;                    // dónde estaba cada nota antes de las variaciones
+        settled.reserve (notes.size());
+        for (auto& n : notes)
+        {
+            settled.push_back (n.start);
+            // Los dos números se sacan siempre: excluir un instrumento no cambia lo que les toca a los demás
+            const double timing = unit (rng), force = unit (rng);
+            if (touch && ! touch (n))
+                continue;
+            const double scale = beatsPerMs (n.start);
+            auto [from, to] = bars (n.start);
+            // (salvo que en la barra ya esté esa misma tecla: serían dos a la vez y se perdería una)
+            const auto alreadyThere = [&notes, bar = to, &n] (double margin)
+            {
+                return std::any_of (notes.begin(), notes.end(), [&] (const Note& other)
+                                    { return other.pitch == n.pitch && std::abs (other.start - bar) <= margin; });
+            };
+            if (o.earlyMs > 0.0 && to - n.start <= o.earlyMs * scale && ! alreadyThere (1.0e-3))
+            {
+                n.length = std::max (0.01, n.length - (to - n.start));
+                n.start = to;
+                std::tie (from, to) = bars (n.start + 1.0e-6);
+                ++rescued;
+                settled.back() = n.start;
+            }
+            const double last = std::max (n.start, to - scale);         // lo más tarde: un milisegundo antes de la barra
+            double at = n.start;
+            if (! o.slotOffsetsMs.empty())
+            {
+                const auto slots = static_cast<int> (std::lround ((to - from) * slotsPerBeat));
+                // Con swing 75 la casilla par llega a mitad de camino de la siguiente: sigue siendo la suya
+                const auto slot = static_cast<int> (std::floor ((n.start - from) * slotsPerBeat + 0.45)) % std::max (1, slots) + 1;
+                if (const auto found = o.slotOffsetsMs.find (slot); found != o.slotOffsetsMs.end())
+                    at = std::clamp (at + found->second * scale, from, last);
+            }
+            if (o.timingMs > 0.0)
+            {
+                const double shift = timing * o.timingMs * scale;
+                double moved = at + shift;
+                if (moved < from)
+                    moved = at - shift;                                  // hacia el otro lado: no se amontonan en la barra
+                at = std::clamp (moved, from, last);
+            }
+            n.start = at;
+            if (o.velocity > 0)
+                n.velocity = clampVelocity (n.velocity + force * o.velocity);
+        }
+        // La misma tecla dos veces seguidas: ni a la vez (una se perdería) ni la primera tapando a la segunda
+        std::vector<std::size_t> order (notes.size());
+        std::iota (order.begin(), order.end(), std::size_t { 0 });
+        const auto sortByPitch = [&]
+        {
+            std::stable_sort (order.begin(), order.end(), [&notes] (std::size_t a, std::size_t b)
+                              { return std::pair (notes[a].pitch, notes[a].start) < std::pair (notes[b].pitch, notes[b].start); });
+        };
+        for (bool clash = true; clash;)
+        {
+            clash = false;
+            sortByPitch();
+            for (std::size_t k = 1; k < order.size(); ++k)
+            {
+                auto& a = notes[order[k - 1]];
+                auto& b = notes[order[k]];
+                if (a.pitch != b.pitch || b.start - a.start > 1.0e-3)
+                    continue;
+                for (const auto i : { order[k - 1], order[k] })
+                    if (std::abs (notes[i].start - settled[i]) > 0.0)
+                    {
+                        notes[i].start = settled[i];
+                        clash = true;
+                    }
+            }
+        }
+        for (std::size_t k = 1; k < order.size(); ++k)
+        {
+            auto& a = notes[order[k - 1]];
+            const auto& b = notes[order[k]];
+            if (a.pitch == b.pitch && a.start + a.length > b.start && settled[order[k - 1]] + a.length <= settled[order[k]] + 1.0e-6)
+                a.length = std::max (0.01, b.start - a.start);
+        }
+        std::stable_sort (notes.begin(), notes.end(), [] (const Note& a, const Note& b) { return a.start < b.start; });
+        return rescued;
     }
 }

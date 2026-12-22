@@ -689,6 +689,7 @@ if (AMT_BUILD_APP)
         src/cli/CliMain.cpp
         src/i18n/LanguageSetup.cpp
         src/ai/AudioTools.cpp
+        src/ai/BackgroundJobs.cpp
         src/ai/ComposeTools.cpp
         src/ai/McpServer.cpp
         src/ai/ToolSupport.cpp

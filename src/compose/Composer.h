@@ -2,6 +2,9 @@
 
 #include "theory/MusicTheory.h"
 
+#include <functional>
+#include <map>
+#include <utility>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -16,6 +19,9 @@ namespace amt::compose
         compás al tempo del proyecto) desde el principio de lo que se escribe; quien los usa
         los pasa a segundos con el tempo.
     */
+    /** Barras de compás alrededor de un pulso: {principio de su compás, principio del siguiente}. Vacía: sin barras. */
+    using BarGrid = std::function<std::pair<double, double> (double beat)>;
+
     struct Note
     {
         double start = 0.0;      // pulsos
@@ -164,5 +170,26 @@ namespace amt::compose
         Variaciones pequeñas de fuerza (±12 · amount) y, si 'timing', de tiempo (±0,02 pulsos · amount),
         para que no suene a máquina. La misma semilla da el mismo resultado. amount 0..1.
     */
-    void humanize (std::vector<Note>& notes, double amount, std::uint32_t seed, bool timing);
+    void humanize (std::vector<Note>& notes, double amount, std::uint32_t seed, bool timing, const BarGrid& bars = {});
+
+    /** Variaciones con unidades: milisegundos, puntos de fuerza y un desplazamiento fijo por casilla del compás. */
+    struct FeelOptions
+    {
+        double timingMs = 0.0;                      // hasta cuánto se adelanta o se atrasa cada nota (±)
+        int velocity = 0;                           // hasta cuánto cambia la fuerza (±)
+        int slotsPerBeat = 4;                       // casillas por pulso
+        std::map<int, double> slotOffsetsMs;        // casilla del compás (desde 1) -> ms (negativo: se adelanta)
+        std::uint32_t seed = 1;
+        double earlyMs = 0.0;                       // una nota que cae menos de esto antes de una barra es del compás siguiente
+        bool empty() const noexcept { return timingMs <= 0.0 && velocity <= 0 && slotOffsetsMs.empty() && earlyMs <= 0.0; }
+    };
+
+    /**
+        Aplica las variaciones. Ninguna nota sale de su compás: lo que se adelantaría a la barra se queda en
+        ella (o se atrasa lo mismo), así que copiar o borrar compases enteros nunca pierde ni repite notas.
+        'touch' decide qué notas se tocan. La misma semilla da siempre lo mismo. Devuelve cuántas estaban
+        justo antes de una barra y han pasado a su compás.
+    */
+    int applyFeel (std::vector<Note>& notes, const FeelOptions& options, const BarGrid& bars,
+                   const std::function<double (double beat)>& beatsPerMs, const std::function<bool (const Note&)>& touch = {});
 }
