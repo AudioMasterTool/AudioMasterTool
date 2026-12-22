@@ -13,6 +13,7 @@ namespace amt::dsp::fx
         sampleRate = sr > 0.0 ? sr : 48000.0;
         smoothing = static_cast<float> (1.0 - std::exp (-1.0 / (0.005 * sampleRate)));
         fadeLength = std::max (1, static_cast<int> (std::lround (0.010 * sampleRate)));
+        levelCoeff = std::exp (-1.0 / (0.300 * sampleRate));
         const auto size = static_cast<size_t> (std::ceil (maxDelayMs * 0.001 * sampleRate)) + 2;
         for (auto& l : line)
             l.assign (size, 0.0f);
@@ -28,6 +29,8 @@ namespace amt::dsp::fx
         writePos = 0;
         fadeLeft = 0;
         first = true;
+        sumLeft = sumRight = sumCross = 0.0;
+        correlation.store (silentCorrelation, std::memory_order_relaxed);
     }
 
     void Utility::process (float* left, float* right, int numSamples) noexcept
@@ -68,6 +71,14 @@ namespace amt::dsp::fx
                 now = wanted;
         };
 
+        const auto measure = [this] (float leftOut, float rightOut)
+        {
+            const double p = leftOut, q = rightOut;
+            sumLeft = p * p + levelCoeff * (sumLeft - p * p);
+            sumRight = q * q + levelCoeff * (sumRight - q * q);
+            sumCross = p * q + levelCoeff * (sumCross - p * q);
+        };
+
         for (int i = 0; i < numSamples; ++i)
         {
             if (fadeLeft == 0 && tap != tapNow)         // otro retardo: se cruza del punto de lectura viejo al nuevo
@@ -99,6 +110,7 @@ namespace amt::dsp::fx
             if (mono)
             {
                 left[i] = a * matrix[0];
+                measure (left[i], left[i]);
                 continue;
             }
             approach (widthNow, widthTarget);
@@ -112,6 +124,13 @@ namespace amt::dsp::fx
             const float change = (side + (high - side) * sideMix) * widthNow - side;
             left[i] = x + change;
             right[i] = y - change;
+            measure (left[i], right[i]);
         }
+
+        // Por debajo de unos -90 dB no hay nada que medir
+        const bool heard = sumLeft + sumRight > 1.0e-9;
+        const double scale = std::sqrt (sumLeft * sumRight);
+        correlation.store (! heard ? silentCorrelation : scale > 1.0e-12 ? static_cast<float> (std::clamp (sumCross / scale, -1.0, 1.0)) : 0.0f,
+                           std::memory_order_relaxed);
     }
 }

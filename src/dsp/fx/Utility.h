@@ -4,6 +4,7 @@
 #include "dsp/fx/MatchedFilters.h"
 
 #include <array>
+#include <atomic>
 #include <vector>
 
 namespace amt::dsp::fx
@@ -27,6 +28,13 @@ namespace amt::dsp::fx
         void reset() noexcept override;
         void process (float* left, float* right, int numSamples) noexcept override;
 
+        /**
+            Correlación entre los lados de lo que sale (media de unos 300 ms): 1 = mono, 0 = muy abierto,
+            por debajo de 0 se cancela al pasarlo a mono. En silencio devuelve 'silentCorrelation'.
+        */
+        float currentCorrelation() const noexcept { return correlation.load (std::memory_order_relaxed); }
+        static constexpr float silentCorrelation = 2.0f;
+
     private:
         double sampleRate = 48000.0;
         bool first = true;
@@ -44,5 +52,8 @@ namespace amt::dsp::fx
         int writePos = 0;
         int tapNow = 0, tapBefore = 0;
         int fadeLeft = 0, fadeLength = 1;
+
+        double levelCoeff = 0.0, sumLeft = 0.0, sumRight = 0.0, sumCross = 0.0;
+        std::atomic<float> correlation { silentCorrelation };
     };
 }

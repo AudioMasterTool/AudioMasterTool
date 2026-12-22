@@ -43,10 +43,13 @@ add_library(amt_dsp STATIC
     src/dsp/NoteUtils.cpp
     src/dsp/TunerPresets.cpp
     src/dsp/TestSynth.cpp
+    src/dsp/fx/Clipper.cpp
     src/dsp/fx/Effects.cpp
     src/dsp/fx/MatchedFilters.cpp
+    src/dsp/fx/Oversampler4x.cpp
     src/dsp/fx/ParametricEq.cpp
     src/dsp/fx/Presets.cpp
+    src/dsp/fx/Saturation.cpp
     src/dsp/fx/Sidechain.cpp
     src/dsp/fx/TrebleFilter.cpp
     src/dsp/fx/Utility.cpp
@@ -195,6 +198,7 @@ if (AMT_BUILD_TESTS)
         tests/TestSidechain.cpp
         tests/TestTrebleFilter.cpp
         tests/TestUtility.cpp
+        tests/TestSaturation.cpp
         tests/TestLatencyProbe.cpp
     )
     target_compile_definitions(amt_tests PRIVATE AMT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
@@ -246,26 +250,8 @@ if (AMT_BUILD_APP)
     FetchContent_MakeAvailable(sfizz)
     set(CMAKE_CXX_STANDARD ${AMT_SAVED_CXX_STANDARD})
 
-    # sfizz 1.2.3 tiene 512 controladores (0..511), pero en varios sitios da por bueno el 512: un SFZ que
-    # lo use lee o escribe fuera de su memoria y cierra el programa. Se corrige en el código descargado.
-    function(amt_fix_sfizz fileName before after)
-        set(path "${sfizz_SOURCE_DIR}/src/sfizz/${fileName}")
-        file(READ "${path}" text)
-        string(FIND "${text}" "${before}" position)
-        if (NOT position EQUAL -1)
-            string(REPLACE "${before}" "${after}" text "${text}")
-            file(WRITE "${path}" "${text}")
-        else()
-            string(FIND "${text}" "${after}" position)
-            if (position EQUAL -1)
-                message(FATAL_ERROR "sfizz ha cambiado: revisa la corrección de ${fileName}")
-            endif()
-        endif()
-    endfunction()
-    amt_fix_sfizz(Defaults.cpp "ccNumber { 0, {0, config::numCCs}, 0 }" "ccNumber { 0, {0, config::numCCs - 1}, 0 }")
-    amt_fix_sfizz(Region.cpp "opcode.parameters.back() > config::numCCs" "opcode.parameters.back() >= config::numCCs")
-    # Copiar cero bytes desde un puntero nulo es inofensivo, pero no está permitido (UBSan lo señala).
-    amt_fix_sfizz(Buffer.h "\n        std::memcpy(normalData, oldNormalData," "\n        if (oldNormalData != nullptr) std::memcpy(normalData, oldNormalData,")
+    # Fallos de sfizz corregidos en el código descargado (la lista y el porqué, en ese archivo)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/CorregirSfizz.cmake")
     # Algunos targets de sfizz piden C++14 y usan literales flotantes hexadecimales (C++17):
     # MSVC los acepta igual, GCC y Clang no. Se suben a C++17.
     foreach (sfizz_target sfizz_internal sfizz_static sfizz_parser sfizz_messaging)
