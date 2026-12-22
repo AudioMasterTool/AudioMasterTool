@@ -799,7 +799,7 @@ TEST_CASE ("Exportar: los pedales con retardo no mueven la mezcla ni se comen el
     for (const bool throughMaster : { false, true })
     {
         juce::Array<juce::File> stems;
-        CHECK (rig.studio.exportStems (rig.folder.getChildFile (throughMaster ? "con" : "sin"), {}, throughMaster, &stems).isEmpty());
+        CHECK (rig.studio.exportStems (rig.folder.getChildFile (throughMaster ? "pistas con master" : "pistas sin master"), {}, throughMaster, &stems).isEmpty());
         REQUIRE (! stems.isEmpty());
         const auto s = readAll (rig.studio, stems.getLast());
         REQUIRE (s.getNumSamples() > 24010);
