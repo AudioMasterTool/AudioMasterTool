@@ -5,7 +5,7 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 22-12-2026 (v0.31.0).
+Última revisión: 22-12-2026 (v0.32.0).
 
 ## Sin probar en un equipo real
 
@@ -117,6 +117,7 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 
 ## Otros
 
+- **Varios instrumentos a la vez**: al grabarlos en una pista de audio del estudio se graba la mezcla de todos. Una pista MIDI sigue teniendo un solo instrumento propio. El pedal y la rueda de tono actúan sobre todos, y no se reparten por canal MIDI.
 - **Teclas de un SFZ**: solo se cambian las de los SFZ, no las de SoundFont ni VST3. Las teclas que cambian de articulación (*key switches*) no se mueven, y los sonidos de una pista ya abierta en el estudio no cambian hasta volver a cargar su instrumento. Si actualizas la biblioteca y una muestra cambia de sitio en el archivo, ese cambio se ignora.
 - Un SFZ que depende de controladores MIDI (CC) para sonar puede cargar y quedarse mudo: el programa todavía no tiene mandos para ellos en pantalla.
 - **Actualizaciones**: el programa las busca en este repositorio de GitHub. Si el repositorio no es público, dirá que no

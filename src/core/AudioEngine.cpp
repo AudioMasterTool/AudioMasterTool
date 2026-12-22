@@ -59,7 +59,7 @@ namespace amt
         inputTap.setSampleRate (sampleRate);
         inputPeak.store (0.0f);
         activeInputs.store (device != nullptr ? device->getActiveInputChannels().countNumberOfSetBits() : 0);
-        instrumentHost.prepare (sampleRate, blockSize);
+        instrumentLayers.prepare (sampleRate, blockSize);
         studio.prepare (sampleRate, blockSize,
                         device != nullptr ? device->getInputLatencyInSamples() : 0,
                         device != nullptr ? device->getOutputLatencyInSamples() : 0);
@@ -186,7 +186,7 @@ namespace amt
 
             instrumentScratch.clear (0, n);
             float* instrumentChannels[2] = { instrumentScratch.getWritePointer (0), instrumentScratch.getWritePointer (1) };
-            instrumentHost.process (instrumentChannels, 2, n, offset == 0 ? midiBlock : emptyMidi);
+            instrumentLayers.process (instrumentChannels, 2, n, offset == 0 ? midiBlock : emptyMidi);
 
             float* drumChannels[2] = { drumScratch.getWritePointer (0), drumScratch.getWritePointer (1) };
             drumMachine.process (drumChannels[0], drumChannels[1], n,

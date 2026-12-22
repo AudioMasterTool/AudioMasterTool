@@ -55,6 +55,7 @@ El instrumento virtual que suena al tocar un teclado MIDI, el teclado de la pant
 - **Carpetas…**: indica dónde guardas tus bibliotecas SFZ o SoundFont y pulsa **Escanear**. Los plugins VST3 de las carpetas habituales de Windows se encuentran con *Escanear → muestras y plugins*.
 - Si un plugin se cuelga al escanearse, la próxima vez se salta; se puede volver a probar desde *Carpetas…*.
 - **Programas**: los SoundFont y algunos plugins traen varios sonidos; elige el que quieras.
+- **Varios instrumentos a la vez**: pulsa **Añadir** y elige si va *a su izquierda*, *a su derecha* o *en las mismas teclas*. Se elige uno pulsándolo en la fila de arriba, y lo que cargues de la biblioteca va a él. Cada uno tiene su tramo de *Teclado*, su *Octava* y su *Volumen*, y se puede silenciar o quitar. Los colores sobre las teclas indican dónde suena cada uno. Caben hasta 8 y se recuerdan al cerrar.
 - **Teclas** (solo SFZ): cambia en qué teclas suena cada sonido. Elige el sonido en la lista y muévelo con *−8ª, −1, +1, +8ª*, elige *Desde* y *Hasta*, o pulsa **Poner en una tecla** y toca la que quieras. Al moverlo conserva su tono; *Nota original* lo afina. El archivo SFZ no se modifica: los cambios se guardan a su lado y *Restaurar* los quita.
 - Muchas bibliotecas SFZ traen archivos que solo son **piezas** de otros y no suenan solos. Al escanear no se listan, pero no los borres del disco: el instrumento que los usa dejaría de funcionar.
 - **Ventana del plugin**: abre la interfaz propia del plugin VST3 para ajustarlo.

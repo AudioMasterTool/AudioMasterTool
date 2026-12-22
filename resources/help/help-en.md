@@ -55,6 +55,7 @@ The virtual instrument that sounds when you play a MIDI keyboard, the on-screen 
 - **Folders…**: tell it where you keep your SFZ or SoundFont libraries and press **Scan**. VST3 plugins in the usual Windows folders are found with *Scan → samples and plugins*.
 - If a plugin crashes while being scanned, it is skipped next time; you can try it again from *Folders…*.
 - **Programs**: SoundFonts and some plugins come with several sounds; choose the one you want.
+- **Several instruments at once**: press **Add** and choose whether it goes *to its left*, *to its right* or *on the same keys*. Choose one by clicking it in the row at the top, and whatever you load from the library goes to it. Each one has its own *Keyboard* range, *Octave* and *Volume*, and can be muted or removed. The colours above the keys show where each one plays. Up to 8 fit, and they are remembered when you close.
 - **Keys** (SFZ only): change which keys play each sound. Choose the sound in the list and move it with *−Oct, −1, +1, +Oct*, choose *From* and *To*, or press **Put on one key** and play the one you want. Moving it keeps its pitch; *Original note* tunes it. The SFZ file is not modified: the changes are saved next to it and *Restore* removes them.
 - Many SFZ libraries come with files that are only **parts** of others and do not sound on their own. Scanning does not list them, but do not delete them from the disk: the instrument that uses them would stop working.
 - **Plugin window**: opens the VST3 plugin's own interface to adjust it.

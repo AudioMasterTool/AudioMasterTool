@@ -66,7 +66,7 @@ It uses the work of many people and free projects: JUCE, sfizz, TinySoundFont, S
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, the Chakra Petch, Cinzel Decorative, Share Tech Mono and Bravura fonts,
 and the authors of the library instruments. The full list, with authors and licenses, is in [`CREDITS.md`](CREDITS.md).
 
-## Current status — v0.31.0
+## Current status — v0.32.0
 
 | Module | Status |
 |---|---|
@@ -136,6 +136,8 @@ with glowing nixie-style digits and coloured pilot lights.
 - **Library**: in *Instruments → Folders…* say where you keep SFZ or SoundFont (.sf2) libraries and press
   *Scan*. VST3 plugins installed in the standard folders are found with *Scan → samples and plugins*.
   If a plugin crashes while being scanned, it is skipped next time (it can be tried again from *Folders…*).
+- **Several instruments at once** (*Add* button, up to 8): each with its own keyboard range, octave and volume, to split
+  the keyboard or layer sounds.
 - **Keys** (in *Instruments*, with an SFZ loaded): change which keys play each sound without modifying the original file
   (the changes go in an `.amtteclas` file next to it and apply across the whole program).
 - SFZ files that are only parts of others (`#include`) are not listed. Do not delete them: the instrument that uses them needs them.

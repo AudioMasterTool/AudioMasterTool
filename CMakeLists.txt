@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.31.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.32.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -443,6 +443,7 @@ if (AMT_BUILD_APP)
         src/instruments/Sf2Instrument.cpp
         src/instruments/PluginInstrument.cpp
         src/instruments/InstrumentHost.cpp
+        src/instruments/LayerRack.cpp
         src/library/LibraryManager.cpp
         src/library/DownloadManager.cpp
         src/library/OnlineSearch.cpp
@@ -790,6 +791,7 @@ if (AMT_BUILD_APP)
             tests/TestStudioEngine.cpp
             tests/TestStudioMixer.cpp
             tests/TestInstrumentHost.cpp
+            tests/TestLayerRack.cpp
             tests/TestSfzFile.cpp
             tests/TestModelStore.cpp
             src/separation/ModelStore.cpp
@@ -798,6 +800,7 @@ if (AMT_BUILD_APP)
             src/studio/AudioClip.cpp
             src/fx/EffectChain.cpp
             src/instruments/InstrumentHost.cpp
+            src/instruments/LayerRack.cpp
             src/instruments/SfzInstrument.cpp
             src/instruments/BuiltinInstrument.cpp)
         target_include_directories(amt_studio_tests PRIVATE src)
