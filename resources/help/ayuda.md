@@ -151,10 +151,11 @@ Un **bus** es una pista sin tomas: suma lo que le mandan otras y le aplica su pe
 ## Automatización: que los mandos se muevan solos
 Sirve para subir la voz en el estribillo, cerrar un filtro poco a poco o terminar con un fundido. Se puede automatizar el volumen, el panorama, el silencio, los envíos, los mandos de los pedales (también los de un plugin VST3) y, en el máster, el volumen general y sus pedales.
 - **Escribirla tocando los mandos**: enciende **Escribir** (tecla **W**), reproduce y mueve el mando. Queda grabado lo que hagas. Parado, cada movimiento pone un punto en el cursor. Apaga **Escribir** al terminar.
-- **Dibujarla**: botón **A** de la pista (o botón derecho sobre el mando) y elige la curva. Clic: punto nuevo; arrastrar: moverlo (con **Mayús**, sin rejilla); doble clic: quitarlo; botón derecho: escribir su valor, apagar la curva o borrarla.
+- **Dibujarla**: botón **A** de la pista (o botón derecho sobre el mando) y elige la curva. Se abre en su propio carril debajo de la pista, y puedes ver varias a la vez. Clic: punto nuevo; arrastrar: moverlo (con **Mayús**, sin rejilla); doble clic: quitarlo; botón derecho: escribir su valor, apagar la curva o borrarla.
+- **Curvas y escalones**: entre dos puntos la línea es recta. Con **Alt** pulsado, arrastra arriba o abajo entre ellos para doblarla. Con el botón derecho eliges **Recta**, **Curva** o **Escalón** (se queda en su valor y salta al llegar al siguiente punto).
 - **Fundido final**: **Más... → Automatización del máster**. Pon un punto donde empieza a bajar y otro abajo del todo donde acaba.
 - Con una curva encendida y **Escribir** apagado, el mando la sigue y no se mueve a mano. Para moverlo, apaga la curva.
-- Al quitar o insertar tiempo en toda la canción, las curvas se mueven con ella.
+- Los puntos siguen en su compás si cambias el tempo, y se mueven con la canción al quitar o insertar tiempo.
 ## Congelar una pista
 Si el procesador no da para más, engranaje de la pista → **Congelar**: calcula cómo suena con su instrumento y sus pedales, y desde entonces reproduce ese audio.
 - Volumen, panorama, silencio, solo y envíos siguen funcionando. Las tomas y los pedales no se pueden cambiar hasta **Descongelar**, que lo devuelve todo como estaba.
@@ -221,11 +222,13 @@ Cada pista del estudio tiene su pedalera: una fila de pedales por los que pasa e
 - **Compresor**: iguala el volumen bajando los picos. Umbral (desde dónde actúa), ratio (cuánto baja), ataque, suelta y ganancia de compensación.
 - **Limitador**: no deja pasar nada por encima del techo (por ejemplo -1 dB). Va al final del máster.
 - **Sidechain**: baja esta pista cuando suena otra (ver más abajo).
-- **Utilidad de canal**: ganancia, invertir la fase de cada lado, cambiar los lados, anchura estéreo, graves en mono y retardo de hasta 100 ms para alinear micrófonos.
-- **Overdrive, Distorsión y Fuzz**: saturación de menos a más. Drive o ganancia, tono y nivel.
+- **Utilidad de canal**: ganancia, invertir la fase de cada lado, cambiar los lados, anchura estéreo, graves en mono y retardo de hasta 100 ms para alinear micrófonos. El medidor de **correlación** va de -1 a +1: por debajo de 0, parte del sonido se pierde en mono.
+- **Saturación**: calor y cuerpo sin perder graves ni agudos, para batería, bajo, voces o la mezcla. Tres caracteres (cinta, válvula y transistor), **Respetar hasta** para no ensuciar el grave e **Igualar volumen** para comparar sin engaño.
+- **Recortador**: corta las puntas que pasan del techo, y ninguna muestra sale por encima. Gana volumen sin el bombeo de un limitador. El medidor dice cuántos dB está quitando.
+- **Overdrive, Distorsión y Fuzz**: pedales de guitarra, de menos a más saturación. Drive o ganancia, tono y nivel.
 - **Amplificador**: simula un amplificador de guitarra con su pantalla (graves, medios, agudos y master).
 - **Ecualizador**: graves, medios (con su frecuencia), agudos y salida.
-- **EQ paramétrico**: el ecualizador de estudio. Paso altos y paso bajos (12, 24 o 48 dB/oct), estantes de graves y agudos y tres campanas con frecuencia, ganancia y Q. Su respuesta es la de un ecualizador analógico también en los agudos. **Curva** abre una ventana con la curva sobre el espectro de lo que suena: arrastra los puntos, la rueda cambia la Q y el doble clic deja la banda a cero.
+- **EQ paramétrico**: el ecualizador de estudio. Paso altos y paso bajos (12, 24 o 48 dB/oct), estantes de graves y agudos y cuatro campanas con frecuencia, ganancia y Q. Su respuesta es la de un ecualizador analógico también en los agudos. **Curva** abre una ventana con la curva sobre el espectro de lo que suena: arrastra los puntos, la rueda cambia la Q y el doble clic deja la banda a cero.
 - **Filtro de agudos**: control fino de la parte alta. **Corte** de 6 a 48 dB/oct desde la frecuencia que elijas, con un **Realce** opcional justo antes, y **Brillo** de -12 a +12 dB en décimas. **Oír lo quitado** deja sonar solo lo que el filtro elimina: si oyes música en vez de siseo, estás quitando de más.
 - **Wah**: automático (sigue la fuerza con que tocas) o manual (posición del pedal).
 - **Chorus, Flanger y Phaser**: efectos de modulación que dan amplitud y movimiento.
@@ -591,7 +594,9 @@ Para que suene a instrumentos de verdad, descarga **GeneralUser GS** en **Biblio
 Las voces cantadas aún no se generan: la IA puede dejar la melodía de la voz como guía en una pista y la letra guardada con el proyecto (*cancion.json*), para que la grabes tú.
 ## Herramientas
 - **Audio**: **audio_info** · **analyze_audio** (tempo, compás, tonalidad, afinación, acordes y sonoridad) · **measure_loudness** (LUFS, LRA y pico real) · **list_mastering_presets** · **master_audio** · **convert_audio** (WAV, FLAC o MP3) · **read_tags** · **write_tags**.
-- **Componer**: **list_instruments** · **list_effects** · **list_styles** · **create_project** · **get_project** · **set_project** (tempo, compás, título, tonalidad, notas y letra) · **add_track** · **set_track** · **remove_track** · **write_chords** · **write_bass** · **write_drums** · **write_notes** · **read_notes** · **copy_bars** · **clear_bars** · **set_master** · **import_audio** · **render_mix**.
+- **Componer**: **list_instruments** · **list_effects** · **list_styles** · **create_project** · **get_project** · **set_project** (tempo, compás, título, tonalidad, notas y letra) · **add_track** · **set_track** · **remove_track** · **write_chords** · **write_bass** · **write_drums** · **write_notes** · **read_notes** · **copy_bars** · **clear_bars** · **set_master** · **import_audio** · **write_automation** · **read_automation** · **clear_automation** · **humanize_notes** · **render_mix** · **render_stems** · **render_status** · **render_cancel**.
+- **render_mix** (la mezcla) y **render_stems** (pistas o grupos por separado, todos desde el segundo 0) trabajan en segundo plano: responden con un identificador, **render_status** dice cómo va y **render_cancel** lo para. Mientras, se puede seguir componiendo.
+- **copy_bars** y **clear_bars** no tocan la automatización salvo que se les pida (*automation: true*).
 - Los nombres de las herramientas, sus argumentos y los nombres de instrumentos, estilos y presets son los mismos en los dos idiomas. Los mensajes siguen el idioma del programa (o **--lang**).
 ## Conectarlo a un asistente (MCP)
 Si instalaste el programa con **AudioMasterTool-Setup.exe**, basta con marcar la casilla *Conectar con Claude Desktop* al instalar (se puede repetir instalando otra vez). Si no, en Windows lo más fácil: cierra Claude y ejecuta **conectar-con-claude.ps1** (está junto al programa) con `powershell -ExecutionPolicy Bypass -File conectar-con-claude.ps1`. Añade AudioMasterTool a la configuración de Claude Desktop sin tocar lo demás, con la carpeta **Música\IA** como única carpeta permitida. Si prefieres hacerlo a mano:

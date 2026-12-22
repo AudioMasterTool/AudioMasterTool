@@ -1,5 +1,5 @@
 {
-  "version": "0.30.0",
+  "version": "0.33.0",
   "pedals": [
     {
       "id": "gate",
@@ -139,6 +139,48 @@
       ]
     },
     {
+      "id": "clipper",
+      "name": "Clipper",
+      "category": "Dynamics",
+      "colour": "ff8a4a2a",
+      "help": "Clipper: cuts the tip of the hits that go over the ceiling, without turning down what comes after (that is what a limiter does). On drums and on the master it gains volume without pumping. Be careful beyond 3 dB of clipping: you start to hear it.",
+      "params": [
+        {
+          "id": "input",
+          "name": "Input",
+          "min": -24.0,
+          "max": 24.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Input: pushes the signal against the ceiling. More input = more clipping and more volume."
+        },
+        {
+          "id": "ceiling",
+          "name": "Ceiling",
+          "min": -24.0,
+          "max": 0.0,
+          "default": -1.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Ceiling: no sample comes out above this level."
+        },
+        {
+          "id": "hardness",
+          "name": "Hardness",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.699999988079071,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Hardness: at 0 % the wave bends gradually from well below (warmer); at 100 % it is cut dead on reaching the ceiling (cleaner up to there, harsher when it cuts)."
+        }
+      ]
+    },
+    {
       "id": "sidechain",
       "name": "Sidechain",
       "category": "Dynamics",
@@ -262,7 +304,7 @@
       "name": "Channel utility",
       "category": "Mix",
       "colour": "ff6a6458",
-      "help": "Channel utility: what you find at the top of any console channel. Gain before the pedals, phase inversion for microphones that cancel each other, fine delay to align them, stereo width and mono lows.",
+      "help": "Channel utility: what the top of any mixing desk channel has. Gain before the pedals, phase inversion for microphones that cancel each other out, fine delay to align them, stereo width and mono low end, with a correlation meter between the two sides.",
       "params": [
         {
           "id": "gain",
@@ -340,6 +382,85 @@
           "toggle": true,
           "choices": [],
           "help": "Swap sides: what is on the left plays on the right and vice versa."
+        }
+      ]
+    },
+    {
+      "id": "saturation",
+      "name": "Saturation",
+      "category": "Saturation",
+      "colour": "ff9a5a2a",
+      "help": "Saturation: adds harmonics (warmth, body, presence) without removing lows or highs. It is the one for drums, bass, vocals or the whole mix; Overdrive, Distortion and Fuzz are guitar pedals and cut the lows on purpose.",
+      "params": [
+        {
+          "id": "amount",
+          "name": "Amount",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.300000011920929,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Amount: how much it saturates. At 0 % it changes nothing; 20-40 % adds body without being noticed as an effect; beyond that it sounds distorted."
+        },
+        {
+          "id": "character",
+          "name": "Character",
+          "min": 0.0,
+          "max": 2.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Tape",
+            "Tube",
+            "Transistor"
+          ],
+          "help": "Character: Tape, round and smooth; Tube, warmer and fuller (even harmonics); Transistor, clean until it suddenly breaks up."
+        },
+        {
+          "id": "keepBelow",
+          "name": "Keep below",
+          "min": 20.0,
+          "max": 500.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Keep below: it does not saturate below this frequency. 100-150 Hz keeps the low end of the bass or kick firm while the rest gets dirty. At 20 Hz it saturates everything."
+        },
+        {
+          "id": "mix",
+          "name": "Mix",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mix: balance between the clean and the saturated sound."
+        },
+        {
+          "id": "output",
+          "name": "Output",
+          "min": -24.0,
+          "max": 12.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Output: volume after saturating."
+        },
+        {
+          "id": "autoGain",
+          "name": "Match volume",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Match volume: keeps the same average volume as you raise the amount, so you can compare without the volume fooling you. Turn it off if you want it to get louder."
         }
       ]
     },
@@ -613,7 +734,7 @@
       "name": "Parametric EQ",
       "category": "Filter",
       "colour": "ff3d5a66",
-      "help": "Parametric EQ: the studio equalizer. Cut lows and highs you don't need, adjust shelves and three bells with their frequency, gain and width (Q). Press «Curve» to see it and move it over the spectrum of what is playing.",
+      "help": "Parametric EQ: the studio equalizer. Cuts unwanted lows and highs, adjusts shelves and four bells with their frequency, gain and width (Q). Press \"Curve\" to see it and move it over the spectrum of what is playing.",
       "params": [
         {
           "id": "hpSlope",
@@ -762,6 +883,39 @@
           "toggle": false,
           "choices": [],
           "help": "Q 3: width of the third bell."
+        },
+        {
+          "id": "b4Freq",
+          "name": "Freq. 4",
+          "min": 20.0,
+          "max": 20000.0,
+          "default": 8000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Freq. 4: center of the fourth bell."
+        },
+        {
+          "id": "b4Gain",
+          "name": "Band 4",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Band 4: how much the fourth bell goes up or down."
+        },
+        {
+          "id": "b4Q",
+          "name": "Q 4",
+          "min": 0.100000001490116,
+          "max": 10.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [],
+          "help": "Q 4: width of the fourth bell."
         },
         {
           "id": "highFreq",
@@ -2239,6 +2393,36 @@
         "Auto-tune",
         "Lo-fi",
         "Equalizer"
+      ]
+    },
+    {
+      "name": "Punchy drums",
+      "category": "Mix",
+      "group": "",
+      "description": "Cleans up the sub-bass, adds body with tape and clips the peaks. For the whole drum kit or its bus.",
+      "pedals": [
+        "Parametric EQ",
+        "Saturation",
+        "Clipper"
+      ]
+    },
+    {
+      "name": "Full-bodied bass",
+      "category": "Mix",
+      "group": "",
+      "description": "Tube harmonics so the bass can be heard on small speakers, with the low end intact and centered.",
+      "pedals": [
+        "Saturation",
+        "Channel utility"
+      ]
+    },
+    {
+      "name": "Narrower stereo",
+      "category": "Mix",
+      "group": "",
+      "description": "Narrows a sample that is too wide and gives it back its center. The low end is mono.",
+      "pedals": [
+        "Channel utility"
       ]
     },
     {

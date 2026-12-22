@@ -151,10 +151,11 @@ A **bus** is a track without takes: it sums what other tracks send to it and app
 ## Automation: controls that move by themselves
 Use it to raise the vocal in the chorus, close a filter little by little or finish with a fade-out. You can automate volume, pan, mute, sends, pedal controls (also those of a VST3 plugin) and, on the master, the master volume and its pedals.
 - **Write it by moving the controls**: turn on **Write** (**W** key), play and move the control. Whatever you do is recorded. While stopped, each move places a point at the cursor. Turn **Write** off when you finish.
-- **Draw it**: the track's **A** button (or right-click the control) and choose the curve. Click: new point; drag: move it (with **Shift**, no grid); double-click: remove it; right-click: type its value, turn the curve off or delete it.
+- **Draw it**: the track's **A** button (or right-click the control) and choose the curve. It opens in its own lane below the track, and you can see several at once. Click: new point; drag: move it (with **Shift**, no grid); double-click: remove it; right-click: type its value, turn the curve off or delete it.
+- **Curves and steps**: the line between two points is straight. Hold **Alt** and drag up or down between them to bend it. With the right button you choose **Straight**, **Curve** or **Step** (it holds its value and jumps on reaching the next point).
 - **Final fade-out**: **More... → Master automation**. Put a point where it starts to go down and another at the very bottom where it ends.
 - With a curve on and **Write** off, the control follows it and cannot be moved by hand. To move it, turn the curve off.
-- When you remove or insert time across the whole song, the curves move with it.
+- Points stay in their bar if you change the tempo, and they move with the song when you remove or insert time.
 ## Freezing a track
 If the processor cannot keep up, track gear → **Freeze**: it renders how the track sounds with its instrument and pedals, and from then on plays that audio.
 - Volume, pan, mute, solo and sends keep working. Takes and pedals cannot be changed until you **Unfreeze**, which brings everything back as it was.
@@ -221,11 +222,13 @@ Each studio track has its pedalboard: a row of pedals the sound goes through, fr
 - **Compressor**: evens out the volume by bringing down the peaks. Threshold (where it starts acting), ratio (how much it brings down), attack, release and make-up gain.
 - **Limiter**: lets nothing through above the ceiling (for example -1 dB). It goes at the end of the master.
 - **Sidechain**: turns this track down when another one plays (see below).
-- **Channel utility**: gain, phase inversion for each side, side swap, stereo width, mono lows and a delay of up to 100 ms to align microphones.
-- **Overdrive, Distortion and Fuzz**: saturation from less to more. Drive or gain, tone and level.
+- **Channel utility**: gain, phase inversion for each side, side swap, stereo width, mono lows and a delay of up to 100 ms to align microphones. The **correlation** meter goes from -1 to +1: below 0, part of the sound is lost in mono.
+- **Saturation**: warmth and body without losing lows or highs, for drums, bass, vocals or the mix. Three characters (tape, tube and transistor), **Keep below** so the low end stays clean and **Match volume** to compare fairly.
+- **Clipper**: cuts the peaks that go over the ceiling, and no sample comes out above it. It gains volume without the pumping of a limiter. The meter says how many dB it is taking off.
+- **Overdrive, Distortion and Fuzz**: guitar pedals, from less to more saturation. Drive or gain, tone and level.
 - **Amplifier**: simulates a guitar amp with its cabinet (bass, mids, treble and master).
 - **Equalizer**: bass, mids (with their frequency), treble and output.
-- **Parametric EQ**: the studio equalizer. High-pass and low-pass (12, 24 or 48 dB/oct), low and high shelves and three bells with frequency, gain and Q. Its response is that of an analog equalizer in the highs too. **Curve** opens a window with the curve over the spectrum of what is playing: drag the points, the wheel changes the Q and double-click sets the band back to zero.
+- **Parametric EQ**: the studio equalizer. High-pass and low-pass (12, 24 or 48 dB/oct), low and high shelves and four bells with frequency, gain and Q. Its response is that of an analog equalizer in the highs too. **Curve** opens a window with the curve over the spectrum of what is playing: drag the points, the wheel changes the Q and double-click sets the band back to zero.
 - **Treble filter**: fine control of the top end. **Cut** from 6 to 48 dB/oct at the frequency you choose, with an optional **Peak** just before it, and **Brightness** from -12 to +12 dB in tenths. **Hear removed** plays only what the filter takes away: if you hear music instead of hiss, you are removing too much.
 - **Wah**: automatic (follows how hard you play) or manual (pedal position).
 - **Chorus, Flanger and Phaser**: modulation effects that add width and movement.
@@ -591,7 +594,9 @@ To make it sound like real instruments, download **GeneralUser GS** in **Library
 Sung vocals are not generated yet: the AI can leave the vocal melody as a guide on a track and the lyrics saved with the project (*cancion.json*), for you to record.
 ## Tools
 - **Audio**: **audio_info** · **analyze_audio** (tempo, time signature, key, tuning, chords and loudness) · **measure_loudness** (LUFS, LRA and true peak) · **list_mastering_presets** · **master_audio** · **convert_audio** (WAV, FLAC or MP3) · **read_tags** · **write_tags**.
-- **Compose**: **list_instruments** · **list_effects** · **list_styles** · **create_project** · **get_project** · **set_project** (tempo, time signature, title, key, notes and lyrics) · **add_track** · **set_track** · **remove_track** · **write_chords** · **write_bass** · **write_drums** · **write_notes** · **read_notes** · **copy_bars** · **clear_bars** · **set_master** · **import_audio** · **render_mix**.
+- **Compose**: **list_instruments** · **list_effects** · **list_styles** · **create_project** · **get_project** · **set_project** (tempo, time signature, title, key, notes and lyrics) · **add_track** · **set_track** · **remove_track** · **write_chords** · **write_bass** · **write_drums** · **write_notes** · **read_notes** · **copy_bars** · **clear_bars** · **set_master** · **import_audio** · **write_automation** · **read_automation** · **clear_automation** · **humanize_notes** · **render_mix** · **render_stems** · **render_status** · **render_cancel**.
+- **render_mix** (the mix) and **render_stems** (separate tracks or groups, all starting at second 0) work in the background: they answer with an identifier, **render_status** says how it is going and **render_cancel** stops it. Meanwhile you can go on composing.
+- **copy_bars** and **clear_bars** leave the automation alone unless asked (*automation: true*).
 - The tool names, their arguments and the names of instruments, styles and presets are the same in both languages. Tool messages follow the program language (or **--lang**).
 ## Connecting it to an assistant (MCP)
 If you installed the program with **AudioMasterTool-Setup.exe**, just tick the *Connect with Claude Desktop* box when installing (you can repeat it by installing again). Otherwise, on Windows the easiest way: close Claude and run **conectar-con-claude.ps1** (it is next to the program) with `powershell -ExecutionPolicy Bypass -File conectar-con-claude.ps1`. It adds AudioMasterTool to the Claude Desktop configuration without touching anything else, with the **Music\IA** folder as the only allowed folder. If you prefer to do it by hand:
