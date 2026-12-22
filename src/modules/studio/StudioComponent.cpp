@@ -169,7 +169,7 @@ namespace amt::modules
                 owner.studio.getControls (index).solo.store (solo.getToggleState());
                 owner.studio.markDirty();
             };
-            automation.setTooltip (u ("Automatización: que los mandos se muevan solos. Elige qué curva ver y dibujar en la pista"));
+            automation.setTooltip (u ("Automatización: que los mandos se muevan solos. Elige qué curvas ver y dibujar debajo de la pista"));
             automation.setWantsKeyboardFocus (false);
             automation.onClick = [this] { owner.showCurveMenu (index, &automation); };
             route.setTooltip (u ("Por dónde sale la pista y qué manda a los buses (una reverb para varias pistas, grupos...)"));
@@ -291,7 +291,6 @@ namespace amt::modules
             automation.setToggleState (std::any_of (track.automation.begin(), track.automation.end(), [] (const auto& l) { return l.active(); }), juce::dontSendNotification);
             route.setToggleState (track.outputBus != 0 || ! track.sends.empty(), juce::dontSendNotification);
             syncMixer();
-            syncCurve();
             fx.setToggleState (owner.selectedTrack == index, juce::dontSendNotification);
             repaint();
         }
@@ -304,31 +303,6 @@ namespace amt::modules
             auto& c = owner.studio.getControls (index);
             mute.setToggleState (c.mute.load(), juce::dontSendNotification);
             solo.setToggleState (c.solo.load(), juce::dontSendNotification);
-        }
-
-        /** Muestra u oculta la curva elegida encima del carril. */
-        void syncCurve()
-        {
-            const auto it = owner.shownCurves.find (owner.studio.getTrack (index).id);
-            if (it == owner.shownCurves.end())
-            {
-                curve.reset();
-                return;
-            }
-            if (curve == nullptr)
-            {
-                curve = std::make_unique<AutomationEditor> (owner.studio, owner.automationView());
-                curve->onHide = [this] { owner.hideCurve (index); };
-                curve->onSelect = [this]
-                {
-                    owner.grabKeyboardFocus();
-                    if (owner.selectedTrack != index)
-                        owner.selectTrack (index);
-                };
-                addAndMakeVisible (*curve);
-                resized();
-            }
-            curve->setTarget (index, it->second);
         }
 
         void updateMeter()
@@ -662,8 +636,6 @@ namespace amt::modules
             auto line3 = area;
             pan.setBounds (line3.removeFromRight (30));
             volume.setBounds (line3.reduced (0, 2));
-            if (curve != nullptr)
-                curve->setBounds (getLocalBounds().withTrimmedLeft (headerWidth).withTrimmedBottom (1));
         }
 
         // --- Ratón -----------------------------------------------------------------------------
@@ -1104,7 +1076,6 @@ namespace amt::modules
         ui::IconTextButton arm { {}, ui::Icon::record };
         ui::IconTextButton monitor { {}, ui::Icon::headphones };
         juce::TextButton mute { "M" }, solo { "S" }, fx { "FX" }, automation { "A" }, route { "BUS" };
-        std::unique_ptr<AutomationEditor> curve;
         ui::IconTextButton menuButton { {}, ui::Icon::gear };
         MixSlider volume { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
         MixSlider pan { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
@@ -1120,56 +1091,109 @@ namespace amt::modules
     };
 
     // =====================================================================================
-    /** Curva de automatización del máster, debajo de las pistas (solo mientras se mira alguna). */
-    class StudioComponent::MasterRow final : public juce::Component
+    /** Carril de una curva de automatización: va debajo de su pista (los del máster, al final). */
+    class StudioComponent::CurveRow final : public juce::Component
     {
     public:
-        explicit MasterRow (StudioComponent& o) : owner (o), curve (o.studio, o.automationView())
+        CurveRow (StudioComponent& o, int trackKey, const studio::AutomationId& target)
+            : key (trackKey), id (target), owner (o), curve (o.studio, o.automationView())
         {
-            choose.setButtonText (u ("Elegir curva..."));
-            choose.setTooltip (u ("Qué mando del máster ver y automatizar"));
+            name.setJustificationType (juce::Justification::centredLeft);
+            name.setFont (ui::makeFont (13.0f, true));
+            name.setMinimumHorizontalScale (0.8f);
+            name.setInterceptsMouseClicks (false, false);
+            value.setJustificationType (juce::Justification::centredLeft);
+            value.setFont (ui::makeFont (12.0f));
+            value.setColour (juce::Label::textColourId, ui::Colours::textDim);
+            value.setInterceptsMouseClicks (false, false);
+            addAndMakeVisible (name);
+            addAndMakeVisible (value);
+            on.setButtonText (u ("Activa"));
+            on.setTooltip (u ("Encender o apagar la curva: apagada, el mando vuelve a ser manual"));
+            on.setClickingTogglesState (true);
+            on.onClick = [this] { owner.studio.setAutomationEnabled (index(), id, on.getToggleState()); };
+            choose.setButtonText (u ("Curvas..."));
+            choose.setTooltip (u ("Ver más curvas de esta pista o quitar alguna de la vista"));
+            choose.onClick = [this] { owner.showCurveMenu (index(), &choose); };
             hide.setButtonText (u ("Ocultar"));
-            choose.onClick = [this] { owner.showCurveMenu (studio::StudioEngine::masterIndex, &choose); };
-            hide.onClick = [this] { owner.hideCurve (studio::StudioEngine::masterIndex); };
-            curve.onHide = [this] { owner.hideCurve (studio::StudioEngine::masterIndex); };
-            for (auto* b : { &choose, &hide })
+            hide.setTooltip (u ("Dejar de ver este carril (la curva sigue sonando)"));
+            hide.onClick = [this] { owner.hideCurve (index(), id); };
+            curve.onHide = [this] { owner.hideCurve (index(), id); };
+            curve.onSelect = [this]
+            {
+                owner.grabKeyboardFocus();
+                if (const int track = index(); track >= 0 && owner.selectedTrack != track)
+                    owner.selectTrack (track);
+            };
+            for (auto* b : { &on, &choose, &hide })
             {
                 b->setWantsKeyboardFocus (false);
                 addAndMakeVisible (*b);
             }
             addAndMakeVisible (curve);
+            sync();
         }
 
-        void setCurve (const studio::AutomationId& id) { curve.setTarget (studio::StudioEngine::masterIndex, id); }
+        const int key;                          // Track::id, o 0 en el máster
+        const studio::AutomationId id;
+
+        int index() const { return key == 0 ? studio::StudioEngine::masterIndex : owner.studio.trackIndexForId (key); }
+
+        void sync()
+        {
+            const auto info = owner.studio.describeAutomation (index(), id);
+            if (! info)
+                return;
+            curve.setTarget (index(), id);
+            name.setText (key == 0 ? u ("Máster") + juce::String::fromUTF8 (" · ") + info->name : info->name, juce::dontSendNotification);
+            const auto* lane = owner.studio.findAutomation (index(), id);
+            on.setEnabled (lane != nullptr);
+            on.setToggleState (lane != nullptr && lane->enabled, juce::dontSendNotification);
+            syncValue();
+            curve.repaint();
+        }
+
+        /** Lo que vale el mando ahora (cambia mientras suena). */
+        void syncValue()
+        {
+            if (const auto info = owner.studio.describeAutomation (index(), id))
+                value.setText (studio::StudioEngine::formatAutomation (*info, owner.studio.getControlValue (index(), id)), juce::dontSendNotification);
+        }
 
         void paint (juce::Graphics& g) override
         {
-            const auto header = getLocalBounds().removeFromLeft (headerWidth).toFloat().reduced (2.0f);
-            g.setColour (ui::Colours::panelRaised);
-            g.fillRoundedRectangle (header, 6.0f);
-            g.setColour (ui::Colours::brass);
-            g.fillRoundedRectangle (header.withWidth (6.0f), 3.0f);
-            g.setColour (ui::Colours::text);
-            g.setFont (ui::makeFont (15.0f, true));
-            g.drawText (u ("Máster"), header.withTrimmedLeft (16.0f).removeFromTop (34.0f), juce::Justification::centredLeft);
+            auto header = getLocalBounds().removeFromLeft (headerWidth).toFloat().reduced (2.0f, 1.0f).withTrimmedLeft (18.0f);
+            g.setColour (ui::Colours::panelRaised.withMultipliedBrightness (0.92f));
+            g.fillRoundedRectangle (header, 5.0f);
+            g.setColour (key == 0 ? ui::Colours::brass : ui::Colours::amber.withAlpha (0.7f));
+            g.fillRoundedRectangle (header.withWidth (4.0f), 2.0f);
+            auto lane = getLocalBounds().withTrimmedLeft (headerWidth).toFloat();
             g.setColour (ui::Colours::recess);
-            g.fillRect (getLocalBounds().withTrimmedLeft (headerWidth));
+            g.fillRect (lane);
             owner.paintGrid (g, getWidth(), getHeight());
+            g.setColour (ui::Colours::outline.withAlpha (0.5f));
+            g.fillRect (lane.removeFromBottom (1.0f));
         }
 
         void resized() override
         {
             auto area = getLocalBounds();
-            auto buttons = area.removeFromLeft (headerWidth).reduced (16, 10).removeFromBottom (28);
-            hide.setBounds (buttons.removeFromRight (90).reduced (2, 0));
-            choose.setBounds (buttons.reduced (2, 0));
+            auto header = area.removeFromLeft (headerWidth).withTrimmedLeft (30).withTrimmedRight (10).reduced (0, 6);
+            auto top = header.removeFromTop (22);
+            value.setBounds (top.removeFromRight (84));
+            name.setBounds (top);
+            auto buttons = header.removeFromBottom (24);
+            on.setBounds (buttons.removeFromLeft (buttons.getWidth() / 3).reduced (1, 0));
+            choose.setBounds (buttons.removeFromLeft (buttons.getWidth() / 2).reduced (1, 0));
+            hide.setBounds (buttons.reduced (1, 0));
             curve.setBounds (area.withTrimmedBottom (1));
         }
 
     private:
         StudioComponent& owner;
         AutomationEditor curve;
-        juce::TextButton choose, hide;
+        juce::Label name, value;
+        juce::TextButton on, choose, hide;
     };
 
     void StudioComponent::paintGrid (juce::Graphics& g, int width, int height) const
@@ -1214,21 +1238,61 @@ namespace amt::modules
         void layout()
         {
             int y = 0;
-            for (auto& r : rows)
+            const auto placeCurves = [this, &y] (int key)
             {
-                r->setBounds (0, y, getWidth(), rowHeight);
+                for (auto& c : curves)
+                    if (c->key == key)
+                    {
+                        c->setBounds (0, y, getWidth(), curveHeight);
+                        y += curveHeight;
+                    }
+            };
+            for (size_t i = 0; i < rows.size(); ++i)
+            {
+                rows[i]->setBounds (0, y, getWidth(), rowHeight);
                 y += rowHeight;
+                if (static_cast<int> (i) < owner.studio.getNumTracks())
+                    placeCurves (owner.studio.getTrack (static_cast<int> (i)).id);
             }
-            if (master != nullptr)
-                master->setBounds (0, y, getWidth(), rowHeight);
+            placeCurves (0);
         }
 
-        int contentHeight() const { return (static_cast<int> (rows.size()) + (master != nullptr ? 1 : 0)) * rowHeight; }
+        int contentHeight() const { return static_cast<int> (rows.size()) * rowHeight + static_cast<int> (curves.size()) * curveHeight; }
+
+        /** Los carriles de las curvas elegidas, en su orden. Devuelve true si han cambiado. */
+        bool syncCurves()
+        {
+            size_t wanted = 0;
+            bool same = true;
+            for (const auto& [key, ids] : owner.shownCurves)
+                for (const auto& id : ids)
+                {
+                    same = same && wanted < curves.size() && curves[wanted]->key == key && curves[wanted]->id == id;
+                    ++wanted;
+                }
+            same = same && wanted == curves.size();
+            if (! same)
+            {
+                curves.clear();
+                for (const auto& [key, ids] : owner.shownCurves)
+                    for (const auto& id : ids)
+                        addAndMakeVisible (*curves.emplace_back (std::make_unique<CurveRow> (owner, key, id)));
+            }
+            for (auto& c : curves)
+                c->sync();
+            return ! same;
+        }
+
+        void clear()
+        {
+            rows.clear();
+            curves.clear();
+        }
 
         void resized() override { layout(); }
 
         std::vector<std::unique_ptr<TrackRow>> rows;
-        std::unique_ptr<MasterRow> master;
+        std::vector<std::unique_ptr<CurveRow>> curves;
 
     private:
         StudioComponent& owner;
@@ -1601,7 +1665,9 @@ namespace amt::modules
                 {
                     if (! owner.studio.getControls (i).armed.load() || owner.studio.getTrack (i).source == studio::TrackSource::none)
                         continue;
-                    const float y = static_cast<float> (rulerHeight + i * rowHeight - viewY + 5);
+                    if (i >= static_cast<int> (owner.trackList->rows.size()))
+                        break;
+                    const float y = static_cast<float> (rulerHeight + owner.trackList->rows[static_cast<size_t> (i)]->getY() - viewY + 5);
                     if (x1 > x0)
                     {
                         g.setColour (ui::Colours::bad.withAlpha (0.28f));
@@ -1917,7 +1983,7 @@ namespace amt::modules
             if (auto* dw = pianoRoll->findParentComponentOfClass<juce::DialogWindow>())
                 dw->exitModalState (0);     // se borra sola (solo usa el motor, que sigue vivo)
         pedalboard.detach();
-        trackList->rows.clear();
+        trackList->clear();
     }
 
     void StudioComponent::saveOnExit()
@@ -1950,9 +2016,7 @@ namespace amt::modules
     {
         if (std::exchange (curvesProject, studio.getProjectFolder()) != studio.getProjectFolder())
             shownCurves.clear();            // otro proyecto: sus pistas son otras aunque se numeren igual
-        trackList->rows.clear();
-        trackList->master.reset();
-        trackList->removeAllChildren();
+        trackList->clear();
 
         for (int i = 0; i < studio.getNumTracks(); ++i)
         {
@@ -1972,25 +2036,24 @@ namespace amt::modules
         if (pedalboard.getTrack() != selectedTrack && ! pedalboard.isShowingMaster())
             pedalboard.setTrack (selectedTrack);
 
-        syncMasterRow();
+        syncCurveRows();
         resized();
         for (auto& r : trackList->rows)
             r->syncFromModel();
     }
 
-    void StudioComponent::syncMasterRow()
+    void StudioComponent::syncCurveRows()
     {
-        const auto it = shownCurves.find (0);
-        const bool wanted = it != shownCurves.end() && studio.hasProject();
-        if (wanted != (trackList->master != nullptr))
+        // Curvas de pistas, pedales o envíos que ya no están: se deja de mostrarlas
+        for (auto it = shownCurves.begin(); it != shownCurves.end();)
         {
-            trackList->master = wanted ? std::make_unique<MasterRow> (*this) : nullptr;
-            if (wanted)
-                trackList->addAndMakeVisible (*trackList->master);
-            resized();
+            const int index = it->first == 0 ? studio::StudioEngine::masterIndex : studio.trackIndexForId (it->first);
+            const bool exists = studio.hasProject() && (it->first == 0 || index >= 0);
+            std::erase_if (it->second, [&] (const auto& id) { return ! exists || ! studio.describeAutomation (index, id); });
+            it = it->second.empty() ? shownCurves.erase (it) : std::next (it);
         }
-        if (wanted)
-            trackList->master->setCurve (it->second);
+        if (trackList->syncCurves())
+            resized();
     }
 
     // =====================================================================================
@@ -2001,29 +2064,35 @@ namespace amt::modules
         const bool master = trackIndex == studio::StudioEngine::masterIndex;
         if (! master && ! juce::isPositiveAndBelow (trackIndex, studio.getNumTracks()))
             return;
-        shownCurves[master ? 0 : studio.getTrack (trackIndex).id] = id;
-        if (master)
-        {
-            syncMasterRow();
-            viewport.setViewPosition (0, trackList->getHeight());
-        }
-        else
-            trackList->rows[static_cast<size_t> (trackIndex)]->syncFromModel();
+        const int key = master ? 0 : studio.getTrack (trackIndex).id;
+        auto& ids = shownCurves[key];
+        if (std::find (ids.begin(), ids.end(), id) == ids.end())
+            ids.push_back (id);
+        syncCurveRows();
+        // Que se vea: si queda fuera, se desplaza la lista lo justo
+        for (const auto& c : trackList->curves)
+            if (c->key == key && c->id == id)
+            {
+                const int top = viewport.getViewPositionY(), height = viewport.getMaximumVisibleHeight();
+                if (c->getBottom() > top + height)
+                    viewport.setViewPosition (0, c->getBottom() - height);
+                else if (c->getY() < top)
+                    viewport.setViewPosition (0, c->getY());
+            }
     }
 
-    void StudioComponent::hideCurve (int trackIndex)
+    void StudioComponent::hideCurve (int trackIndex, const std::optional<studio::AutomationId>& id)
     {
-        // Lo pide la propia curva desde uno de sus menús: se borra cuando haya terminado
+        // Lo pide el propio carril desde uno de sus menús: se borra cuando haya terminado
         const int key = trackIndex == studio::StudioEngine::masterIndex ? 0
                       : juce::isPositiveAndBelow (trackIndex, studio.getNumTracks()) ? studio.getTrack (trackIndex).id : -1;
-        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<StudioComponent> (this), key]
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<StudioComponent> (this), key, id]
         {
             if (safe == nullptr)
                 return;
-            safe->shownCurves.erase (key);
-            safe->syncMasterRow();
-            for (auto& r : safe->trackList->rows)
-                r->syncFromModel();
+            if (const auto it = safe->shownCurves.find (key); it != safe->shownCurves.end())
+                std::erase_if (it->second, [&id] (const auto& shown) { return ! id || shown == *id; });
+            safe->syncCurveRows();
         });
     }
 
@@ -2031,8 +2100,9 @@ namespace amt::modules
     {
         const bool master = trackIndex == studio::StudioEngine::masterIndex;
         const auto list = studio.getAutomatable (trackIndex);
-        const auto shown = shownCurves.find (master ? 0 : studio.getTrack (trackIndex).id);
-        const bool showing = shown != shownCurves.end();
+        const auto found = shownCurves.find (master ? 0 : studio.getTrack (trackIndex).id);
+        const auto shown = found != shownCurves.end() ? found->second : std::vector<studio::AutomationId> {};
+        const auto isShown = [&shown] (const studio::AutomationId& id) { return std::find (shown.begin(), shown.end(), id) != shown.end(); };
         juce::PopupMenu m, pedal;
         m.addSectionHeader (u ("Ver y dibujar la curva de..."));
         juce::String pedalName;
@@ -2049,7 +2119,7 @@ namespace amt::modules
         {
             const auto& info = list[i];
             const auto* lane = studio.findAutomation (trackIndex, info.id);
-            const bool current = showing && shown->second == info.id;
+            const bool current = isShown (info.id);
             const auto mark = lane != nullptr ? juce::String::fromUTF8 (lane->enabled ? "  \u25cf" : "  \u25cb") : juce::String();    // tiene curva (apagada)
             if (info.id.target != studio::AutomationTarget::pedal)
             {
@@ -2069,7 +2139,9 @@ namespace amt::modules
         }
         closePedal();
         m.addSeparator();
-        m.addItem (1, u ("Volver a ver las tomas"), showing && ! master);
+        const auto& written = studio.getAutomation (trackIndex);
+        m.addItem (3, u ("Ver todas las que tienen curva"), std::any_of (written.begin(), written.end(), [&] (const auto& l) { return ! isShown (l.id); }));
+        m.addItem (1, u ("Ocultar todos sus carriles"), ! shown.empty());
         m.addItem (2, u ("Escribir al mover los mandos (W)"), true, studio.isAutomationWrite());
         auto options = juce::PopupMenu::Options();
         if (target != nullptr)
@@ -2084,11 +2156,24 @@ namespace amt::modules
             if (trackId != 0 && index < 0)
                 return;
             if (r == 1)
-                hideCurve (index);
+                hideCurve (index, std::nullopt);
             else if (r == 2)
                 studio.setAutomationWrite (! studio.isAutomationWrite());
+            else if (r == 3)
+            {
+                for (const auto& lane : studio.getAutomation (index))
+                    showCurve (index, lane.id);
+            }
             else if (r >= 100 && r - 100 < static_cast<int> (list.size()))
-                showCurve (index, list[static_cast<size_t> (r - 100)].id);
+            {
+                // Elegir una que ya se ve la quita de la vista
+                const auto& id = list[static_cast<size_t> (r - 100)].id;
+                const auto& now = shownCurves[trackId];
+                if (std::find (now.begin(), now.end(), id) != now.end())
+                    hideCurve (index, id);
+                else
+                    showCurve (index, id);
+            }
         });
     }
 
@@ -2191,14 +2276,7 @@ namespace amt::modules
         }
         else
         {
-            // Curvas de pedales o envíos que ya no están: se deja de mostrarlas
-            for (auto it = shownCurves.begin(); it != shownCurves.end();)
-            {
-                const int index = it->first == 0 ? studio::StudioEngine::masterIndex : studio.trackIndexForId (it->first);
-                const bool gone = (it->first != 0 && index < 0) || ! studio.describeAutomation (index, it->second);
-                it = gone ? shownCurves.erase (it) : std::next (it);
-            }
-            syncMasterRow();
+            syncCurveRows();
             for (auto& r : trackList->rows)
                 r->syncFromModel();
         }
@@ -2327,8 +2405,7 @@ namespace amt::modules
         if (studio.needsSampleRateReload())
         {
             pedalboard.detach();
-            trackList->rows.clear();
-            trackList->removeAllChildren();
+            trackList->clear();
             const auto error = studio.reloadForSampleRate();
             rebuildRows();
             if (error.isNotEmpty())
@@ -2347,6 +2424,8 @@ namespace amt::modules
 
         for (auto& r : trackList->rows)
             r->updateMeter();
+        for (auto& c : trackList->curves)
+            c->syncValue();
         syncSlider (masterVolume, studio, studio::StudioEngine::masterIndex, volumeId);
         // Con un mando recién movido ya hay algo que deshacer (moverlo no avisa a toda la interfaz)
         if (undoButton.isEnabled() != studio.canUndo() || undoShown != studio.getUndoDescription())
@@ -2592,6 +2671,9 @@ namespace amt::modules
         for (size_t i = 0; i < trackList->rows.size(); ++i)
             if (trackList->rows[i]->getScreenBounds().contains (screenPoint))
                 return static_cast<int> (i);
+        for (const auto& c : trackList->curves)             // sus carriles de automatización también son la pista
+            if (c->index() >= 0 && c->getScreenBounds().contains (screenPoint))
+                return c->index();
         return -1;
     }
 
@@ -3309,8 +3391,7 @@ namespace amt::modules
                         if (weak.lock() == nullptr || ok == 0 || ! juce::isPositiveAndBelow (index, studio.getNumTracks()))
                             return;
                         pedalboard.detach();        // suelta los pedales antes de destruir la cadena
-                        trackList->rows.clear();
-                        trackList->removeAllChildren();
+                        trackList->clear();
                         studio.removeTrack (index);
                         rebuildRows();
                     }));
@@ -3375,8 +3456,7 @@ namespace amt::modules
                 return;
 
             pedalboard.detach();
-            trackList->rows.clear();
-            trackList->removeAllChildren();
+            trackList->clear();
             const auto error = studio.newProject (folder);
             if (error.isNotEmpty())
                 showWarnings ({ error });
@@ -3413,8 +3493,7 @@ namespace amt::modules
             return;
 
         pedalboard.detach();
-        trackList->rows.clear();
-        trackList->removeAllChildren();
+        trackList->clear();
         const auto error = studio.openProject (folder);
         if (studio.hasProject())
         {
@@ -3470,8 +3549,7 @@ namespace amt::modules
         if (studio.isPlaying())
             studio.stop();
         pedalboard.detach();
-        trackList->rows.clear();
-        trackList->removeAllChildren();
+        trackList->clear();
         const auto error = studio.openProject (folder);
         viewStart = keepView;
         selectedTrack = keepTrack < 0 ? -1 : std::min (keepTrack, studio.getNumTracks() - 1);
@@ -3501,8 +3579,7 @@ namespace amt::modules
                     return;
                 }
                 pedalboard.detach();
-                trackList->rows.clear();
-                trackList->removeAllChildren();
+                trackList->clear();
                 const auto error = studio.restoreAutosave();
                 rebuildRows();
                 updateControls();

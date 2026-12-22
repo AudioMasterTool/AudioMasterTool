@@ -9,9 +9,9 @@
 namespace amt::modules
 {
     /**
-        Curva de automatización de un mando, dibujada encima del carril de su pista.
-        Clic: punto nuevo. Arrastrar: moverlo (Mayús: sin rejilla). Doble clic o botón derecho: quitarlo,
-        escribir su valor, apagar la curva...
+        Curva de automatización de un mando, en su carril debajo de la pista.
+        Clic: punto nuevo. Arrastrar: moverlo (Mayús: sin rejilla). Alt y arrastrar entre dos puntos: doblar el
+        tramo. Doble clic: quitar el punto. Botón derecho: escribir su valor, forma del tramo, apagar la curva...
     */
     class AutomationEditor final : public juce::Component
     {
@@ -51,7 +51,10 @@ namespace amt::modules
         int pointAt (juce::Point<float> p) const;
         std::int64_t positionAt (float x, bool free) const;
         bool locked() const { return studio.isRecording() || studio.isExporting(); }
-        void showMenu (int point);
+        void showMenu (int point, int segment);
+        /** El tramo que hay en esa columna (la posición del punto donde empieza), o -1. */
+        int segmentAt (float x) const;
+        static bool canShape (const studio::StudioEngine::AutomationInfo& info) noexcept;
         void askValue (int point);
         void commit (std::vector<studio::AutomationPoint> points, const juce::String& description);
 
@@ -63,6 +66,8 @@ namespace amt::modules
         std::vector<studio::AutomationPoint> editing;    // mientras se arrastra
         int dragged = -1;
         bool added = false, moved = false;
+        int bending = -1;                                // tramo que se dobla con Alt
+        float bendStart = 0.0f;
         int hovered = -1;
     };
 }
