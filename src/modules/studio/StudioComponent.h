@@ -2,11 +2,13 @@
 
 #include "core/AudioEngine.h"
 #include "library/LibraryManager.h"
+#include "modules/studio/AutomationEditor.h"
 #include "modules/studio/PedalboardComponent.h"
 #include "ui/Widgets.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -39,6 +41,7 @@ namespace amt::modules
         class Ruler;
         class Playhead;
         class TrackList;
+        class MasterRow;
 
         // Vista de tiempo compartida
         double pxPerSecond = 40.0;
@@ -84,6 +87,24 @@ namespace amt::modules
         void toggleLoop();
         void renameMarker (int index);
         void repaintOverlay();
+        void paintGrid (juce::Graphics& g, int width, int height) const;
+
+        // --- Automatización, buses, congelar y tempo ---------------------------------------------
+        /** Curva que se ve en cada pista, por Track::id (0 = máster). */
+        std::map<int, studio::AutomationId> shownCurves;
+        juce::File curvesProject;
+        AutomationEditor::View automationView();
+        void syncMasterRow();
+        void showCurve (int trackIndex, const studio::AutomationId& id);
+        void hideCurve (int trackIndex);
+        void showCurveMenu (int trackIndex, juce::Component* target);
+        void showKnobMenu (int trackIndex, const studio::AutomationId& id);
+        void showRoutePanel (int trackIndex, juce::Component& target);
+        void freezeTrack (int trackIndex);
+        void applyTempoMap (const studio::TempoMap& map, const juce::String& description);
+        /** Pide tempo y compás para ese compás (1 = el principio). */
+        void editTempoChange (int bar);
+        juce::String undoShown;
         void splitAtPlayhead();
 
         // --- Edición: selección de tramos, portapapeles y rejilla ------------------------------
@@ -103,8 +124,8 @@ namespace amt::modules
         void selectAll (bool onlySelectedTrack);
         void showEditMenu (std::int64_t clickPosition);
         void updateEditButtons();
-        /** Segundos de la rejilla (0 = libre). */
-        double gridSeconds() const;
+        /** Pulsos de la rejilla: 0 = compases enteros, -1 = libre. */
+        double gridBeats() const;
         /** Ajusta a la rejilla (salvo 'free', con Mayús). */
         std::int64_t snapSamples (double seconds, bool free) const;
         /** Pista bajo un punto de la pantalla (-1 si ninguna). */
@@ -152,7 +173,7 @@ namespace amt::modules
         ui::IconTextButton masterButton { "Master", ui::Icon::master };
         juce::TextButton cutButton, copyButton, pasteButton, duplicateButton, deleteButton, editMenuButton;
         juce::ComboBox gridBox, recordModeBox;
-        juce::TextButton monoButton, dimButton;
+        juce::TextButton monoButton, dimButton, writeButton;
         juce::Label editCaption, gridCaption;
         Selection selection;
 

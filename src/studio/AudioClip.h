@@ -34,8 +34,8 @@ namespace amt::studio
     std::shared_ptr<ClipData> makeMidiClip (MidiSequence sequence, double sampleRate);
     /** Lee una toma MIDI de un archivo .mid. */
     std::shared_ptr<ClipData> loadMidiClip (const juce::File& file, double sampleRate, juce::String& error);
-    /** Escribe las notas como .mid (con el tempo y el compás del proyecto). */
-    juce::String writeMidiClip (const juce::File& file, const MidiSequence& sequence, double bpm, int beatsPerBar, int channel);
+    /** Escribe las notas como .mid (con los tempos y compases del proyecto desde 'originSeconds', donde empieza la toma). */
+    juce::String writeMidiClip (const juce::File& file, const MidiSequence& sequence, const TempoMap& tempoMap, double originSeconds, int channel);
 
     /** Límite de duración de una toma en memoria (minutos). */
     constexpr double maxClipMinutes = 30.0;

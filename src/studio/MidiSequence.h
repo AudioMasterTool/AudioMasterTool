@@ -1,7 +1,10 @@
 #pragma once
 
+#include "studio/TempoMap.h"
+
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -59,6 +62,11 @@ namespace amt::studio
     */
     void quantize (MidiSequence& seq, const std::vector<std::size_t>& indices, double grid, double gridOrigin,
                    double strength, bool ends);
+    /** Lo mismo con una rejilla que cambia por el camino: 'snap' da el punto más cercano y 'cell', lo que dura la casilla ahí. */
+    void quantize (MidiSequence& seq, const std::vector<std::size_t>& indices, const std::function<double (double)>& snap,
+                   const std::function<double (double)>& cell, double strength, bool ends);
+    /** Pasa unas notas escritas a un tempo fijo a los tempos de la canción, empezando en 'startBeat'. */
+    MidiSequence atSongTempo (const MidiSequence& seq, double bpm, const TempoMap& tempoMap, double startBeat);
     /** Sube o baja semitonos (las notas que se saldrían de 0..127 se quedan en el borde). */
     void transpose (MidiSequence& seq, const std::vector<std::size_t>& indices, int semitones);
     /** Fuerza (velocity): multiplica y suma, y limita a 1..127. */
@@ -87,6 +95,8 @@ namespace amt::studio
     // --- Archivos ---------------------------------------------------------------------------------
     /** SMF tipo 0, 960 PPQ, con el tempo y el compás del proyecto (para que cuadre en otros programas). */
     std::vector<std::uint8_t> writeSequenceMidi (const MidiSequence& seq, double bpm, int beatsPerBar, int channel);
+    /** Lo mismo con todos los tempos y compases de la canción a partir de 'originSeconds' (donde empieza la toma). */
+    std::vector<std::uint8_t> writeSequenceMidi (const MidiSequence& seq, const TempoMap& tempoMap, double originSeconds, int channel);
     /**
         Lee un archivo MIDI (tipo 0 o 1, todas las pistas y canales juntos) con su mapa de tempos.
         Si 'channel10' no es nulo, dice si la mayoría de las notas van por el canal 10 (batería).

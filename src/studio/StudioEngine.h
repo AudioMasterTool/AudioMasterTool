@@ -1,11 +1,14 @@
 #pragma once
 
 #include "core/RtPublisher.h"
+#include "dsp/DelayLine.h"
 #include "dsp/Loudness.h"
 #include "fx/EffectChain.h"
 #include "instruments/InstrumentHost.h"
 #include "midi/MidiEventQueue.h"
 #include "studio/AudioClip.h"
+#include "studio/Automation.h"
+#include "studio/TempoMap.h"
 #include "studio/Timeline.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -18,6 +21,7 @@
 #include <map>
 #include <set>
 #include <memory>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -29,7 +33,8 @@ namespace amt::studio
         input,        // entrada de audio (micrófono, guitarra, línea...)
         instrument,   // el instrumento virtual (teclado MIDI o en pantalla), grabado como audio
         drums,        // la caja de ritmos
-        midi          // notas MIDI con su propio instrumento (se editan en el piano roll)
+        midi,         // notas MIDI con su propio instrumento (se editan en el piano roll)
+        bus           // no tiene tomas: suma las pistas que salen por él o le mandan un envío
     };
 
     /** Qué instrumento suena en una pista MIDI (para guardarlo y volver a cargarlo). */
@@ -94,6 +99,9 @@ namespace amt::studio
         std::atomic<float> peakLeft { 0.0f }, peakRight { 0.0f };
         std::atomic<float> inputPeak { 0.0f };   // lo que entra (lo que se graba), con la pista armada
 
+        /** Retardo de la salida para que llegue a la vez que lo que pasa por otros buses (lo crea rebuildArrangement). */
+        std::unique_ptr<dsp::DelayLine> outputDelay;
+
         // Solo hilo de audio
         float gainLeft = 0.0f, gainRight = 0.0f;
         // Fundidos para que arrancar, parar, saltar o dar la vuelta al bucle no chasquee
@@ -101,6 +109,27 @@ namespace amt::studio
         std::int64_t tailRead = 0;       // cola: lo que seguía sonando, mientras se apaga
         int tailLeft = 0;
         int fadeInDone = 1 << 30;        // muestras de fundido de entrada ya hechas
+    };
+
+    /** Máximo que se puede compensar entre dos caminos de la mezcla (muestras). */
+    constexpr int maxPathDelay = 1 << 16;
+
+    /** Mandos de un envío a un bus (atómicos). */
+    struct SendControls
+    {
+        std::atomic<float> level { 0.5f };         // 0..1,5 lineal
+        std::atomic<bool>  preFader { false };     // antes del volumen y el panorama de la pista
+
+        // Solo hilo de audio
+        float gainLeft = 0.0f, gainRight = 0.0f;
+        dsp::DelayLine delay { maxPathDelay };
+    };
+
+    /** Copia de una pista que se manda a un bus, además de su salida. */
+    struct Send
+    {
+        int busId = 0;                             // Track::id del bus
+        std::shared_ptr<SendControls> controls = std::make_shared<SendControls>();
     };
 
     /** Toma en una pista (muestras a la frecuencia del dispositivo): qué parte suena, fundidos y ganancia. */
@@ -119,7 +148,13 @@ namespace amt::studio
         std::vector<TrackClip> clips;   // en orden de grabación (las últimas tapan a las anteriores)
         std::shared_ptr<MidiInstrument> instrument;   // solo las pistas MIDI
         std::vector<std::shared_ptr<const juce::XmlElement>> missingClips;   // tomas cuyo archivo no está: se vuelven a guardar tal cual
+        int outputBus = 0;                       // Track::id del bus por el que sale (0 = máster)
+        std::vector<Send> sends;
+        std::vector<AutomationLane> automation;
+        std::vector<TrackClip> frozenClips;      // congelada: suena este audio en vez de tomas, instrumento y pedales
 
+        bool isBus() const noexcept { return source == TrackSource::bus; }
+        bool isFrozen() const noexcept { return ! frozenClips.empty(); }
         bool isMidi() const noexcept { return source == TrackSource::midi; }
     };
 
@@ -159,15 +194,19 @@ namespace amt::studio
         /** Fundido para que arrancar, parar, saltar o dar la vuelta al bucle no chasquee. */
         static constexpr double declickSeconds = 0.005;
 
+        /** Con automatización, la mezcla se calcula en trozos así de cortos para que los mandos sigan la curva. */
+        static constexpr int automationChunk = 256;
+
         struct Transport
         {
             bool playing = false;
             std::int64_t position = 0;
-            double tempo = 120.0;
+            TempoMap::Span beats;          // pulsos de este trozo
+            double beatEnd = 0.0;          // pulso con el que empezará el siguiente
         };
 
         /** Hilo de audio, al principio de cada trozo: aplica las órdenes pendientes y dice dónde está el transporte. */
-        Transport beginBlock() noexcept;
+        Transport beginBlock (int numSamples = maxChunk) noexcept;
 
         /** Fuentes en directo de este trozo (pueden ser nullptr). */
         struct LiveSources
@@ -177,6 +216,7 @@ namespace amt::studio
             const float* drumsLeft = nullptr;
             const float* drumsRight = nullptr;
             const juce::MidiBuffer* midi = nullptr;    // lo tocado en los teclados en este bloque
+            int midiFrom = 0, midiTo = std::numeric_limits<int>::max();   // qué parte de 'midi' toca en este trozo
         };
 
         static constexpr int usedInstrument = 1;
@@ -239,10 +279,23 @@ namespace amt::studio
         juce::String reloadForSampleRate();
 
         // --- Tempo y metrónomo --------------------------------------------------------------
+        /** Tempo y compás del principio de la canción (los cambios de dentro, si los hay, se quedan en su compás). */
         void   setTempo (double bpm);
-        double getTempo() const noexcept { return tempo.load(); }
+        double getTempo() const noexcept { return tempoMap.getInitialBpm(); }
         void   setBeatsPerBar (int beats);
-        int    getBeatsPerBar() const noexcept { return beatsPerBar.load(); }
+        int    getBeatsPerBar() const noexcept { return tempoMap.getInitialBeatsPerBar(); }
+
+        /** Tempo y compás de toda la canción. */
+        const TempoMap& getTempoMap() const noexcept { return tempoMap; }
+        /**
+            Cambia el mapa entero (se puede deshacer). Si las notas siguen al tempo, las tomas MIDI, los
+            marcadores, el bucle y la automatización se quedan en su compás; las pistas con audio no se
+            mueven ni se estiran. Devuelve por qué no se ha podido, o vacío.
+        */
+        juce::String setTempoMap (const TempoMap& map, const juce::String& undoDescription);
+        /** Las notas MIDI siguen al tempo al cambiarlo (se guarda en el proyecto; los nuevos nacen con ello puesto). */
+        void   setMidiFollowsTempo (bool f) noexcept { if (midiFollowsTempo != f) { midiFollowsTempo = f; dirty = true; } }
+        bool   getMidiFollowsTempo() const noexcept  { return midiFollowsTempo; }
         /** Tomas en WAV de 32 bits en coma flotante en vez de 24 bits. */
         void   setRecordFloat (bool f) noexcept { recordFloat.store (f); }
         bool   isRecordFloat() const noexcept   { return recordFloat.load(); }
@@ -311,6 +364,88 @@ namespace amt::studio
                                       const juce::String& undoDescription, int* newClipId = nullptr);
         /** Guarda en un .mid lo que suena de una toma MIDI (su tramo, desde 0). */
         juce::String exportClipMidi (int trackIndex, int clipIndex, const juce::File& file) const;
+
+        // --- Buses y envíos -------------------------------------------------------------------
+        /** Un bus lleva pedales, volumen, panorama, salida y envíos como cualquier pista. Devuelve su posición o -1. */
+        int addBus (const juce::String& name) { return addTrack (name, TrackSource::bus, 0, true); }
+        /** true si mandar esa pista a ese bus cerraría un círculo (el bus ya depende de ella). */
+        bool routeWouldLoop (int trackIndex, int busId) const;
+        /** Por dónde sale la pista: el identificador de un bus, o 0 para el máster. false si no se puede. */
+        bool setTrackOutput (int trackIndex, int busId);
+        /** Añade un envío (o devuelve el que ya hay). -1 si no se puede. */
+        int  addSend (int trackIndex, int busId);
+        void removeSend (int trackIndex, int busId);
+        void setSendPreFader (int trackIndex, int busId, bool preFader);
+        const Send* findSend (int trackIndex, int busId) const;
+        static constexpr int maxSends = 8;
+
+        // --- Mandos y automatización ----------------------------------------------------------
+        /** En vez de una pista, el máster (volumen general y sus pedales). */
+        static constexpr int masterIndex = -1;
+
+        struct AutomationInfo
+        {
+            AutomationId id;
+            juce::String name;          // «Volumen», «Envío a Reverb», «Reverb · Mezcla»
+            float min = 0.0f, max = 1.0f;
+            AutomationShape shape = AutomationShape::linear;
+            juce::String unit;          // "dB", "Hz"... Volumen y envíos: "gain" (lineal, se enseña en dB)
+            juce::StringArray choices;  // listas: el valor es la posición
+        };
+        /** Un valor escrito como lo lee una persona: «-3,5 dB», «2,50 kHz», «Izq. 30 %». */
+        static juce::String formatAutomation (const AutomationInfo& info, float value);
+        /** Todo lo que se puede automatizar en una pista (o en el máster), tal como está ahora. */
+        std::vector<AutomationInfo> getAutomatable (int trackIndex) const;
+        std::optional<AutomationInfo> describeAutomation (int trackIndex, const AutomationId& id) const;
+
+        const std::vector<AutomationLane>& getAutomation (int trackIndex) const;
+        const AutomationLane* findAutomation (int trackIndex, const AutomationId& id) const;
+        /** La curva mueve ese mando ahora (existe y está encendida). */
+        bool isAutomated (int trackIndex, const AutomationId& id) const;
+        /** Sustituye los puntos de una curva (vacío = la quita). Se puede deshacer. */
+        bool setAutomationPoints (int trackIndex, const AutomationId& id, std::vector<AutomationPoint> points, const juce::String& undoDescription);
+        void setAutomationEnabled (int trackIndex, const AutomationId& id, bool enabled);
+
+        /** Escribir: mover un mando deja su recorrido (sonando) o un punto en el cursor (parado). */
+        void setAutomationWrite (bool w);
+        bool isAutomationWrite() const noexcept { return automationWrite; }
+
+        float getControlValue (int trackIndex, const AutomationId& id) const;
+        /**
+            El usuario ha movido un mando: lo cambia y, según el caso, guarda un paso de deshacer (uno por
+            gesto) o escribe automatización. Con la curva encendida y sin «Escribir» no hace nada: manda la curva.
+        */
+        void moveControl (int trackIndex, const AutomationId& id, float value, const juce::String& undoKey = {});
+        /** Principio y final de un arrastre: mientras dura, la curva no mueve ese mando. */
+        void beginControlGesture (int trackIndex, const AutomationId& id);
+        void endControlGesture (int trackIndex, const AutomationId& id);
+
+        /**
+            Guarda cómo está la mezcla (volúmenes, envíos, pedales y sus mandos) antes de cambiar algo que no
+            pasa por moveControl(). Cambios seguidos con la misma clave son un solo paso de deshacer.
+        */
+        void beginMixerChange (const juce::String& key, const juce::String& description);
+        /** Se han añadido, quitado o movido pedales de esa cadena (o la del máster): ajusta sus curvas. */
+        void chainStructureChanged (int trackIndex);
+
+        // --- Congelar -------------------------------------------------------------------------
+        /**
+            Congelar: la pista suena ya calculada (instrumento, pedales y su automatización) y deja de gastar
+            procesador. Volumen, panorama, silencio y envíos siguen vivos; las tomas y los pedales no se tocan
+            hasta descongelarla. renderFrozen() bloquea (hilo de trabajo; el estudio calla mientras dura);
+            applyFrozen() coloca el resultado (hilo de interfaz) y se puede deshacer.
+        */
+        juce::String canFreeze (int trackIndex) const;
+        struct FrozenRender
+        {
+            int trackId = 0;
+            std::shared_ptr<ClipData> clip;
+        };
+        juce::String renderFrozen (int trackIndex, const std::function<bool (double progress)>& keepGoing, FrozenRender& result);
+        juce::String applyFrozen (const FrozenRender& render);
+        bool unfreeze (int trackIndex);
+        /** Por qué no se pueden cambiar las tomas de esa pista (es un bus, está congelada), o vacío. */
+        juce::String clipsLocked (int trackIndex) const;
 
         /** Sustituye la cadena de efectos de una pista por la de un preset (los plugins se cargan aparte). */
         void loadChainPreset (int trackIndex, const juce::XmlElement& chainXml);
@@ -386,8 +521,8 @@ namespace amt::studio
         std::shared_ptr<const ClipData> loadProjectAudio (const juce::File& file, juce::String& error);
 
         // --- Deshacer ---------------------------------------------------------------------------
-        // Cubre pistas (añadir, quitar, mover, nombre, entrada) y tomas (grabar, importar, mover,
-        // borrar, dividir, recortar, fundidos, ganancia, comping). No los mandos de volumen ni los pedales.
+        // Cubre pistas, tomas, marcadores, tempo, automatización y la mezcla: volúmenes, panoramas, silencios,
+        // envíos y los pedales con sus mandos. No los mandos que se tocan en la ventana de un plugin.
         bool canUndo() const noexcept { return ! undoStack.empty() && ! structureLocked(); }
         bool canRedo() const noexcept { return ! redoStack.empty() && ! structureLocked(); }
         juce::String getUndoDescription() const { return undoStack.empty() ? juce::String() : undoStack.back().description; }
@@ -481,7 +616,7 @@ namespace amt::studio
 
         // --- Máster ---------------------------------------------------------------------------
         /** Pedalera de la mezcla (después de todas las pistas y antes del volumen general). */
-        fx::EffectChain& getMasterChain() noexcept { return *masterChain; }
+        fx::EffectChain& getMasterChain() const noexcept { return *masterChain; }
         void loadMasterPreset (const juce::XmlElement& chainXml);
 
         /** Medidas de sonoridad de la salida del estudio (se reinician al empezar a reproducir). */
@@ -551,17 +686,43 @@ namespace amt::studio
             std::int64_t xfadeIn = 0, xfadeOut = 0;   // fundidos cruzados donde una toma tapa a otra
         };
 
+        struct RtSend
+        {
+            int bus;                                   // posición del bus
+            SendControls* controls;
+        };
+
+        struct RtLane
+        {
+            AutomationTarget target;
+            int item;                                  // envío: identificador del bus; pedal: su uid
+            int param;                                 // pedal: posición del mando
+            AutomationShape shape;
+            std::vector<AutomationPoint> points;
+            std::shared_ptr<std::atomic<bool>> touched;
+            std::atomic<float>* level;                 // envío: su mando
+        };
+        static std::vector<RtLane> realtimeLanes (const std::vector<AutomationLane>& lanes, const fx::EffectChain& chain,
+                                                  const std::vector<Send>* sends);
+
         struct RtTrack
         {
-            int trackId;
-            TrackSource source;
-            int inputChannel;
-            bool stereoInput;
-            TrackControls* controls;
-            fx::EffectChain* chain;
+            int trackId = 0;
+            TrackSource source = TrackSource::none;
+            int inputChannel = 0;
+            bool stereoInput = false;
+            TrackControls* controls = nullptr;
+            fx::EffectChain* chain = nullptr;
             std::vector<RtSegment> segments;
             MidiInstrument* midi = nullptr;            // pistas MIDI
             std::vector<ScheduledMidi> midiEvents;     // notas de sus tomas, en muestras del proyecto
+            bool frozen = false;                       // sus trozos son ya el resultado de los pedales
+            int output = -1;                           // posición del bus por el que sale (-1 = máster)
+            std::vector<RtSend> sends;
+            std::vector<RtLane> lanes;
+
+            bool isBus() const noexcept { return source == TrackSource::bus; }
+            int latency() const noexcept { return frozen ? 0 : chain->latencySamples(); }
         };
 
         struct Arrangement
@@ -571,6 +732,11 @@ namespace amt::studio
             std::vector<std::shared_ptr<TrackControls>> controls;
             std::vector<std::shared_ptr<fx::EffectChain>> chains;
             std::vector<std::shared_ptr<MidiInstrument>> instruments;
+            std::vector<std::shared_ptr<SendControls>> sends;
+            std::vector<RtLane> masterLanes;
+            bool hasBuses = false;
+            bool hasAutomation = false;
+            int chunkSize() const noexcept { return hasAutomation ? automationChunk : maxChunk; }
         };
 
         struct Take
@@ -634,24 +800,41 @@ namespace amt::studio
             std::array<int, maxTracks> index {};
             int count = 0;
             std::uint32_t keys = 0;      // pistas a las que sigue alguien
+            std::uint32_t wanted = 0;    // las que se procesan
         };
-        /** Retardo de la pista cuyos pedales más retrasan (muestras). */
+        /**
+            Retardo entre la salida de los pedales de cada pista y el máster, por el camino más lento (los pedales
+            de los buses). Las pistas leen adelantadas eso además de lo suyo, y cada conexión más corta se retrasa
+            la diferencia: todo llega a la vez.
+        */
+        using PathDelays = std::array<int, maxTracks>;
+        static PathDelays pathDelays (const Arrangement& arrangement) noexcept;
+        /** Lo más que lee adelantada una pista (muestras). */
         static std::int64_t longestTrackLatency (const Arrangement* arrangement) noexcept;
         static ProcessOrder processOrder (const Arrangement& arrangement, int onlyTrack) noexcept;
+        /** Con alguna pista en solo: qué pistas llevan algo en solo desde arriba y cuáles van a un bus en solo. */
+        struct SoloFlow { std::uint32_t fromAbove = 0, below = 0; };
+        static SoloFlow soloFlow (const Arrangement& arrangement) noexcept;
+        void applyAutomation (const RtTrack& track, std::int64_t pos, int numSamples) noexcept;
+        /** Pedales y volumen general, con su automatización. */
+        void processMaster (const Arrangement* arrangement, float* left, float* right, int n, std::int64_t pos, bool isPlaying) noexcept;
+        /** Pone a cero la mezcla antes y después de calcularla sin tiempo real (audio en pausa). */
+        void resetForRender() noexcept;
+        bool pauseForRender();
+        void resumeAfterRender();
 
         void rebuildArrangement();
         void pushUndo (const juce::String& description);
-        void restoreSnapshot (std::vector<Track> snapshot);
         Track* trackForEdit (int trackIndex, int clipIndex);
         void processChunk (const Arrangement* arrangement, RecordSession* session,
                            const float* const* inputs, int numInputs, int inputOffset, const LiveSources& live,
                            float* left, float* right, int n, std::int64_t pos, bool isPlaying,
-                           bool forExport, int& used, int onlyTrack = -1) noexcept;
+                           bool forExport, int& used, int onlyTrack = -1, bool beforeFader = false) noexcept;
         void readSegments (const RtTrack& t, float* left, float* right, int destOffset, std::int64_t readPos, int n) noexcept;
         /** Lee las tomas de una pista con fundidos donde la lectura arranca, se para o salta. */
-        void readTrackDeclicked (const RtTrack& t, float* left, float* right, int n, std::int64_t pos, bool reading) noexcept;
+        void readTrackDeclicked (const RtTrack& t, float* left, float* right, int n, std::int64_t pos, int ahead, bool reading) noexcept;
         void processMidiTrack (const RtTrack& t, Take* take, const LiveSources& live, float* left, float* right, int n,
-                               std::int64_t pos, std::int64_t recordTime, bool playClips, bool forExport) noexcept;
+                               std::int64_t pos, int ahead, std::int64_t recordTime, bool playClips, bool forExport) noexcept;
         void addScheduledMidi (const RtTrack& t, juce::MidiBuffer& buffer, int destOffset, std::int64_t readPos, int n) noexcept;
         std::shared_ptr<MidiInstrument> createMidiInstrument() const;
         void loadTrackInstrument (int trackId, const InstrumentRef& ref, juce::MemoryBlock state);
@@ -697,13 +880,62 @@ namespace amt::studio
         double clipsSampleRate = 0.0;
         juce::StringArray warnings;
 
+        /** Valores de los mandos de una pista: Track los comparte entre fotos, así que se guardan aparte. */
+        struct MixState
+        {
+            struct SendState { float level; bool preFader; };
+            float volume = 0.8f, pan = 0.0f;
+            bool mute = false, solo = false;
+            std::vector<SendState> sends;             // en el orden de Track::sends
+            fx::EffectChain::State chain;
+        };
         struct Snapshot
         {
             juce::String description;
             std::vector<Track> tracks;
+            std::vector<MixState> mix;                // una por pista
             std::vector<Marker> markers;
+            std::vector<AutomationLane> masterAutomation;
+            fx::EffectChain::State masterChain;
+            float masterVolume = 1.0f;
+            TempoMap tempoMap;
+            std::int64_t loopStart = 0, loopEnd = 0;
         };
+        Snapshot captureSnapshot (const juce::String& description) const;
+        void restoreSnapshot (Snapshot snapshot);
+        /** Corrige un mando en una foto que se hizo después de moverlo. */
+        void setInSnapshot (Snapshot& snapshot, int trackIndex, const AutomationId& id, float value) const;
+        juce::String lastMixerKey;
+        juce::uint32 lastMixerTime = 0;
+
         std::vector<Marker> markers;
+        std::vector<AutomationLane> masterAutomation;
+        TempoMap tempoMap;                            // hilo de interfaz (el audio usa tempoMapRt)
+        bool midiFollowsTempo = false;
+        void publishTempoMap();
+
+        std::vector<AutomationLane>* automationOf (int trackIndex) noexcept;
+        /** Volumen, panorama, silencio y envíos (sin los pedales). */
+        std::vector<AutomationInfo> getMixerControls (int trackIndex) const;
+        fx::EffectChain* chainOf (int trackIndex) const noexcept;
+        bool automationWrite = false;
+        /** Mando que se está escribiendo. */
+        struct Gesture
+        {
+            int trackId = 0;                          // 0 = máster
+            AutomationId id;
+            float before = 0.0f;                      // dónde estaba el mando, para deshacer
+            bool moved = false;
+            std::int64_t from = 0;
+            std::vector<AutomationPoint> recorded;
+        };
+        std::vector<Gesture> gestures;
+        std::int64_t audiblePosition() const noexcept;
+        void setControlValue (int trackIndex, const AutomationId& id, float value);
+        void writeGesturePoint (Gesture& gesture, float value);
+        void commitGesture (Gesture& gesture);
+        void dropBusReferences (int busId);
+        bool dependsOn (int trackId, int otherId) const;
         RecordMode recordMode = RecordMode::normal;
         void sortMarkers();
         std::vector<Snapshot> undoStack, redoStack;
@@ -718,6 +950,7 @@ namespace amt::studio
         // Compartido con el hilo de audio
         RtPublisher<Arrangement> arrangement;
         RtPublisher<RecordSession> recordSession;
+        RtPublisher<TempoMap> tempoMapRt;
         juce::CriticalSection prepareLock;
 
         std::atomic<double> sampleRate { 0.0 };
@@ -726,8 +959,6 @@ namespace amt::studio
         std::atomic<int> inputLatency { 0 }, outputLatency { 0 };
         std::atomic<double> latencyOffsetMs { 0.0 };
 
-        std::atomic<double> tempo { 100.0 };
-        std::atomic<int> beatsPerBar { 4 };
         std::atomic<bool> clickEnabled { true };
         std::atomic<bool> recordFloat { true };          // tomas en coma flotante de 32 bits (no se recortan por encima de 0 dB)
         std::atomic<bool> deviceInterrupted { false };   // el dispositivo se paró (se mira al grabar)
@@ -784,6 +1015,8 @@ namespace amt::studio
         std::atomic<int> declickLength { 240 };
         juce::AudioBuffer<float> mixBuffer { 2, maxChunk };
         juce::AudioBuffer<float> keyBuffer { 2 * maxTracks, maxChunk };   // señal de cada pista que manda en un sidechain
+        juce::AudioBuffer<float> busBuffer { 2 * maxTracks, maxChunk };   // lo que va llegando a cada bus
+        juce::AudioBuffer<float> sendBuffer { 2, maxChunk };
         std::vector<float> zeroBlock = std::vector<float> (static_cast<size_t> (maxChunk), 0.0f);
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioEngine)

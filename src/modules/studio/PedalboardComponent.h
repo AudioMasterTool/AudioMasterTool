@@ -19,7 +19,8 @@ namespace amt::modules
         reproducir y al escuchar la entrada; la grabación siempre es en seco.
     */
     class PedalboardComponent final : public juce::Component,
-                                      private juce::ChangeListener
+                                      private juce::ChangeListener,
+                                      private juce::Timer
     {
     public:
         PedalboardComponent (studio::StudioEngine& studio, library::LibraryManager& library);
@@ -55,6 +56,8 @@ namespace amt::modules
         void setCollapsed (bool collapsed);
         bool isCollapsed() const noexcept { return collapsed; }
         std::function<void (bool)> onCollapseChanged;
+        /** Ver la curva de un mando (posición de la pista o StudioEngine::masterIndex). */
+        std::function<void (int trackIndex, const studio::AutomationId&)> onShowAutomation;
         static constexpr int collapsedHeight = 46;
 
         /** Presets de usuario: Documentos/AudioMasterTool/Presets. */
@@ -81,6 +84,21 @@ namespace amt::modules
         void applyPreset (const juce::XmlElement& chainXml);
         void saveUserPreset();
         void chainChanged();
+        void timerCallback() override;
+        /** La pista para el motor del estudio (el máster es StudioEngine::masterIndex). */
+        int engineTrack() const noexcept { return trackIndex == masterTrack ? studio::StudioEngine::masterIndex : trackIndex; }
+        /** La pista está congelada: su pedalera se ve pero no se toca. */
+        bool isLocked() const;
+        /** Antes de un cambio que no es un mando (añadir, quitar, encender...): paso de deshacer. */
+        void beforeChange (const juce::String& description);
+        /** Después de añadir, quitar o mover pedales. */
+        void structureChanged();
+        /** El usuario mueve un mando de un pedal. */
+        void moveParam (fx::ChainSlot& slot, int param, float value, const juce::String& undoKey = {});
+        void beginGesture (fx::ChainSlot& slot, int param);
+        void endGesture (fx::ChainSlot& slot, int param);
+        void showKnobMenu (fx::ChainSlot& slot, int param, std::function<void()> typeValue);
+        studio::AutomationId automationId (const fx::ChainSlot& slot, int param) const;
 
         studio::StudioEngine& studio;
         library::LibraryManager& libraryManager;
@@ -89,6 +107,7 @@ namespace amt::modules
         External external;
 
         bool collapsed = false;
+        bool shownLocked = false;
         ui::IconTextButton collapseButton { {}, ui::Icon::chevronLeft };
         juce::Label title;
         ui::IconTextButton addButton { "Pedal", ui::Icon::plus };

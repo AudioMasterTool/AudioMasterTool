@@ -161,9 +161,9 @@ namespace amt::drums
 
             if (synced)
             {
-                spq = sr * 60.0 / std::max (1.0, sync.studioTempo);
-                q0 = static_cast<double> (sync.studioPosition) / spq;
-                q1 = static_cast<double> (sync.studioPosition + n) / spq;
+                spq = std::max (1.0, sync.samplesPerBeat);
+                q0 = sync.beatStart;
+                q1 = sync.beatEnd;
                 if (! wasSynced)
                 {
                     loopOrigin = 0.0;
@@ -186,7 +186,20 @@ namespace amt::drums
 
             const bool isRunning = synced || own;
             if (isRunning && q1 > 0.0)
-                scheduleHits (*snap, q0, std::max (0.0, q0), q1, spq, n, false);
+            {
+                const double from = std::max (0.0, q0);
+                if (synced && sync.changeOffset >= 0 && sync.changeBeat > from && sync.changeBeat < q1)
+                {
+                    // El estudio cambia de tempo a mitad del trozo: cada parte, con el suyo
+                    const double after = std::max (1.0, sync.samplesPerBeatAfter);
+                    scheduleHits (*snap, q0, from, sync.changeBeat, spq, n, false);
+                    scheduleHits (*snap, sync.changeBeat - sync.changeOffset / after, sync.changeBeat, q1, after, n, false);
+                }
+                else
+                {
+                    scheduleHits (*snap, q0, from, q1, spq, n, false);
+                }
+            }
 
             running.store (isRunning);
             wasSynced = synced;

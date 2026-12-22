@@ -25,6 +25,10 @@ namespace amt::ui
 
         /** Se llama tras cambiar un parámetro desde la curva (para actualizar los mandos del pedal). */
         std::function<void (int param)> onParamChanged;
+        /** Si está puesto, los parámetros se cambian por aquí (deshacer, automatización) y no directamente. */
+        std::function<void (int param, float value)> setValue;
+        /** Al soltar el punto que se arrastraba. */
+        std::function<void()> onGestureEnd;
 
         void paint (juce::Graphics&) override;
         void mouseDown (const juce::MouseEvent&) override;

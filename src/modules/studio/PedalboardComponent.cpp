@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <map>
+#include <utility>
 
 #include <optional>
 
@@ -156,12 +157,15 @@ namespace amt::modules
     class CurveWindow final : public juce::DocumentWindow
     {
     public:
-        CurveWindow (dsp::fx::ParametricEq& eq, const juce::String& name, std::function<void (int)> onParam, std::function<void()> onCloseRequest)
+        CurveWindow (dsp::fx::ParametricEq& eq, const juce::String& name, std::function<void (int, float)> setValue,
+                     std::function<void()> onGestureEnd, std::function<void (int)> onParam, std::function<void()> onCloseRequest)
             : juce::DocumentWindow (name, ui::Colours::background, juce::DocumentWindow::closeButton | juce::DocumentWindow::minimiseButton),
               onClose (std::move (onCloseRequest))
         {
             setUsingNativeTitleBar (true);
             auto* view = new ui::EqCurveView (eq);
+            view->setValue = std::move (setValue);
+            view->onGestureEnd = std::move (onGestureEnd);
             view->onParamChanged = std::move (onParam);
             view->setSize (760, 360);
             setContentOwned (view, true);
@@ -229,7 +233,7 @@ namespace amt::modules
     class PedalboardComponent::Pedal final : public juce::Component
     {
     public:
-        Pedal (PedalboardComponent& o, fx::ChainSlot& s, int i) : owner (o), slot (s), index (i)
+        Pedal (PedalboardComponent& o, std::shared_ptr<fx::ChainSlot> s, int i) : owner (o), keep (std::move (s)), slot (*keep), index (i)
         {
             if (auto* builtin = dynamic_cast<fx::BuiltinSlot*> (&slot))
             {
@@ -264,11 +268,7 @@ namespace amt::modules
                         box.setSelectedId (static_cast<int> (std::lround (effect.getParam (p))) + 1, juce::dontSendNotification);
                         box.setTooltip (fxText (info.name));
                         ui::setHelp (box, controlHelp);
-                        box.onChange = [this, &effect, p, &box]
-                        {
-                            effect.setParam (p, static_cast<float> (box.getSelectedId() - 1));
-                            owner.chainChanged();
-                        };
+                        box.onChange = [this, p, &box] { owner.moveParam (slot, p, static_cast<float> (box.getSelectedId() - 1)); };
                         addAndMakeVisible (box);
                     }
                     else if (info.toggle)
@@ -276,17 +276,20 @@ namespace amt::modules
                         control->toggle = std::make_unique<juce::ToggleButton>();
                         control->toggle->setToggleState (effect.getParam (p) >= 0.5f, juce::dontSendNotification);
                         ui::setHelp (*control->toggle, controlHelp);
-                        control->toggle->onClick = [this, &effect, p, t = control->toggle.get()]
-                        {
-                            effect.setParam (p, t->getToggleState() ? 1.0f : 0.0f);
-                            owner.chainChanged();
-                        };
+                        control->toggle->onClick = [this, p, t = control->toggle.get()] { owner.moveParam (slot, p, t->getToggleState() ? 1.0f : 0.0f); };
                         addAndMakeVisible (*control->toggle);
                     }
                     else
                     {
                         auto knob = std::make_unique<Knob>();
-                        knob->onType = [info, kp = knob.get(), name = fxText (info.name)] { askForValue (*kp, info, name); };
+                        knob->onType = [this, p, info, kp = knob.get(), name = fxText (info.name)]
+                        {
+                            owner.showKnobMenu (slot, p, [info, safe = juce::Component::SafePointer<Knob> (kp), name]
+                            {
+                                if (safe != nullptr)
+                                    askForValue (*safe, info, name);
+                            });
+                        };
                         control->knob = std::move (knob);
                         auto& k = *control->knob;
                         k.setRotaryParameters (juce::degreesToRadians (225.0f), juce::degreesToRadians (495.0f), true);
@@ -302,17 +305,16 @@ namespace amt::modules
                         k.setDoubleClickReturnValue (true, info.defaultValue);
                         k.textFromValueFunction = [info] (double v) { return formatValue (info, v); };
                         k.setPopupDisplayEnabled (true, true, this);
-                        k.setTooltip (fxText (info.name) + u (" (doble clic: valor inicial; botón derecho: escribirlo)"));
-                        ui::setHelp (k, controlHelp + u ("\nArrastra arriba o abajo para girarlo (con Ctrl, muy despacio); doble clic lo devuelve a su valor inicial; botón derecho, para escribir el valor exacto."));
-                        k.onValueChange = [this, &effect, p, &k]
-                        {
-                            effect.setParam (p, static_cast<float> (k.getValue()));
-                            owner.chainChanged();
-                        };
+                        k.setTooltip (fxText (info.name) + u (" (doble clic: valor inicial; botón derecho: escribirlo o automatizarlo)"));
+                        ui::setHelp (k, controlHelp + u ("\nArrastra arriba o abajo para girarlo (con Ctrl, muy despacio); doble clic lo devuelve a su valor inicial; botón derecho, para escribir el valor exacto o automatizarlo."));
+                        k.onDragStart = [this, p] { owner.beginGesture (slot, p); };
+                        k.onDragEnd = [this, p] { owner.endGesture (slot, p); };
+                        k.onValueChange = [this, p, &k] { owner.moveParam (slot, p, static_cast<float> (k.getValue())); };
                         addAndMakeVisible (k);
                     }
                     if (control->choice != nullptr)
                         column = 92;   // los desplegables necesitan más sitio que una rueda
+                    control->param = p;
                     controls.push_back (std::move (control));
                 }
 
@@ -459,10 +461,47 @@ namespace amt::modules
         {
             if (switchArea().expanded (4.0f).contains (e.position) && ! e.mouseWasDraggedSinceMouseDown())
             {
+                if (owner.isLocked())
+                    return;
+                owner.beforeChange (u ("Encender o apagar un pedal"));
                 slot.setBypassed (! slot.isBypassed());
                 owner.chainChanged();
                 repaint();
             }
+        }
+
+        /** Pone los mandos donde están de verdad: los mueven la automatización, deshacer o la ventana de la curva. */
+        void sync()
+        {
+            auto* builtin = dynamic_cast<fx::BuiltinSlot*> (&slot);
+            if (shownBypass != slot.isBypassed())
+            {
+                shownBypass = slot.isBypassed();
+                repaint();
+            }
+            if (builtin == nullptr)
+                return;
+            auto& effect = builtin->getEffect();
+            for (auto& control : controls)
+            {
+                if (control->param < 0)
+                    continue;
+                const float v = effect.getParam (control->param);
+                if (control->knob != nullptr && ! control->knob->isMouseButtonDown())
+                    control->knob->setValue (v, juce::dontSendNotification);
+                else if (control->choice != nullptr && ! control->choice->isPopupActive())
+                    control->choice->setSelectedId (static_cast<int> (std::lround (v)) + 1, juce::dontSendNotification);
+                else if (control->toggle != nullptr)
+                    control->toggle->setToggleState (v >= 0.5f, juce::dontSendNotification);
+
+                const bool automated = ! owner.isExternal() && owner.studio.isAutomated (owner.engineTrack(), owner.automationId (slot, control->param));
+                if (automated != control->automated)
+                {
+                    control->automated = automated;       // con una curva detrás, su nombre va en ámbar
+                    control->label.setColour (juce::Label::textColourId, automated ? ui::Colours::amber : ui::Colours::text);
+                }
+            }
+            refreshKeySelection();
         }
 
         void setIndex (int i, int count)
@@ -500,8 +539,16 @@ namespace amt::modules
             box.addSeparator();
             box.addItem (u ("Esta misma pista"), ownKeyItem);
 
+            refreshKeySelection();
+        }
+
+        void refreshKeySelection()
+        {
+            if (keyBox == nullptr || owner.isExternal() || owner.isShowingMaster() || keyBox->isPopupActive())
+                return;
+            const auto& studio = owner.studio;
             const int key = slot.getKeyTrack();
-            box.setSelectedId (key == fx::ChainSlot::ownKeyTrack ? ownKeyItem
+            keyBox->setSelectedId (key == fx::ChainSlot::ownKeyTrack ? ownKeyItem
                                : key > 0 && studio.trackIndexForId (key) >= 0 ? firstTrackItem + key : noKeyItem,
                                juce::dontSendNotification);
         }
@@ -510,6 +557,7 @@ namespace amt::modules
 
     private:
         int column = knobColumn;
+        bool shownBypass = false;
         int firstColumnExtra = 0;       // la primera columna es más ancha si lleva nombres de pistas
 
         struct Control
@@ -519,6 +567,8 @@ namespace amt::modules
             std::unique_ptr<juce::ToggleButton> toggle;
             std::unique_ptr<juce::Component> meter;
             juce::Label label;
+            int param = -1;
+            bool automated = false;
         };
 
         /** Los dos primeros huecos del sidechain: qué pista manda y cuánto está bajando. */
@@ -548,6 +598,7 @@ namespace amt::modules
                 const int id = keyBox->getSelectedId();
                 if (id == 0)
                     return;
+                owner.beforeChange (u ("Cambiar la pista que manda"));
                 slot.setKeyTrack (id == noKeyItem ? fx::ChainSlot::noKeyTrack : id == ownKeyItem ? fx::ChainSlot::ownKeyTrack : id - firstTrackItem);
                 owner.chainChanged();
             };
@@ -611,6 +662,26 @@ namespace amt::modules
                 return;
             }
             curveWindow = std::make_unique<CurveWindow> (eq, slot.getName(),
+                [safe = juce::Component::SafePointer<Pedal> (this)] (int param, float value)
+                {
+                    if (safe == nullptr)
+                        return;
+                    auto& p = *safe;
+                    if (p.owner.studio.isAutomationWrite() && std::find (p.curveParams.begin(), p.curveParams.end(), param) == p.curveParams.end())
+                    {
+                        p.curveParams.push_back (param);
+                        p.owner.beginGesture (p.slot, param);
+                    }
+                    // Un arrastre mueve frecuencia y ganancia a la vez: un solo paso de deshacer
+                    p.owner.moveParam (p.slot, param, value, "curve:" + juce::String (p.slot.getUid()) + ":");
+                },
+                [safe = juce::Component::SafePointer<Pedal> (this)]
+                {
+                    if (safe == nullptr)
+                        return;
+                    for (const int param : std::exchange (safe->curveParams, {}))
+                        safe->owner.endGesture (safe->slot, param);
+                },
                 [safe = juce::Component::SafePointer<Pedal> (this)] (int param)
                 {
                     // La curva cambió un parámetro: se refleja en su mando del pedal
@@ -638,7 +709,9 @@ namespace amt::modules
         }
 
         PedalboardComponent& owner;
+        std::shared_ptr<fx::ChainSlot> keep;         // vivo mientras se dibuje, aunque deshacer lo saque de la cadena
         fx::ChainSlot& slot;
+        std::vector<int> curveParams;                // mandos que se están moviendo desde la curva
         int index;
         juce::Colour colour;
         std::vector<std::unique_ptr<Control>> controls;
@@ -689,6 +762,7 @@ namespace amt::modules
 
         studio.addChangeListener (this);
         setTrack (-1);
+        startTimerHz (20);
     }
 
     PedalboardComponent::~PedalboardComponent()
@@ -734,6 +808,88 @@ namespace amt::modules
         }
     }
 
+    bool PedalboardComponent::isLocked() const
+    {
+        return ! isExternal() && juce::isPositiveAndBelow (trackIndex, studio.getNumTracks()) && studio.getTrack (trackIndex).isFrozen();
+    }
+
+    void PedalboardComponent::timerCallback()
+    {
+        if (! isShowing() || chain == nullptr)
+            return;
+        for (auto& p : pedals)
+            p->sync();
+    }
+
+    void PedalboardComponent::beforeChange (const juce::String& description)
+    {
+        if (! isExternal())
+            studio.beginMixerChange ({}, description);
+    }
+
+    void PedalboardComponent::structureChanged()
+    {
+        if (! isExternal())
+            studio.chainStructureChanged (engineTrack());
+        chainChanged();
+    }
+
+    studio::AutomationId PedalboardComponent::automationId (const fx::ChainSlot& slot, int param) const
+    {
+        const auto* builtin = dynamic_cast<const fx::BuiltinSlot*> (&slot);
+        const auto id = builtin != nullptr ? const_cast<fx::BuiltinSlot*> (builtin)->getEffect().descriptor().params[static_cast<size_t> (param)].id : "";
+        return { studio::AutomationTarget::pedal, slot.getUid(), id };
+    }
+
+    void PedalboardComponent::moveParam (fx::ChainSlot& slot, int param, float value, const juce::String& undoKey)
+    {
+        if (isExternal())
+            slot.setAutomatable (param, value);
+        else
+            studio.moveControl (engineTrack(), automationId (slot, param), value, undoKey);
+        chainChanged();
+    }
+
+    void PedalboardComponent::beginGesture (fx::ChainSlot& slot, int param)
+    {
+        if (! isExternal())
+            studio.beginControlGesture (engineTrack(), automationId (slot, param));
+    }
+
+    void PedalboardComponent::endGesture (fx::ChainSlot& slot, int param)
+    {
+        if (! isExternal())
+            studio.endControlGesture (engineTrack(), automationId (slot, param));
+    }
+
+    void PedalboardComponent::showKnobMenu (fx::ChainSlot& slot, int param, std::function<void()> typeValue)
+    {
+        if (isExternal())
+        {
+            typeValue();                    // en el editor de audio no hay automatización
+            return;
+        }
+        const auto id = automationId (slot, param);
+        const int track = engineTrack();
+        juce::PopupMenu m;
+        const bool curve = studio.findAutomation (track, id) != nullptr;
+        m.addItem (1, u ("Escribir el valor..."), ! studio.isAutomated (track, id) || studio.isAutomationWrite());
+        m.addItem (2, u ("Automatizar: ver y dibujar su curva"), onShowAutomation != nullptr);
+        m.addItem (3, u ("Borrar su automatización"), curve);
+        std::weak_ptr<bool> weak = alive;
+        m.showMenuAsync (juce::PopupMenu::Options(), [this, weak, id, track, typeValue] (int r)
+        {
+            if (weak.lock() == nullptr)
+                return;
+            if (r == 1)
+                typeValue();
+            else if (r == 2 && onShowAutomation)
+                onShowAutomation (track, id);
+            else if (r == 3)
+                studio.setAutomationPoints (track, id, {}, u ("Borrar la curva de automatización"));
+        });
+    }
+
     void PedalboardComponent::setExternal (External e)
     {
         detach();
@@ -765,10 +921,6 @@ namespace amt::modules
             chain = &studio.getChain (index);
         }
 
-        const bool hasTrack = chain != nullptr;
-        addButton.setEnabled (hasTrack);
-        presetButton.setEnabled (hasTrack);
-        voiceButton.setEnabled (hasTrack && trackIndex != masterTrack);
         if (voiceAssistant != nullptr && chain != previousChain)   // era de otra pista (o la pista ya no existe)
             if (auto* dw = voiceAssistant->findParentComponentOfClass<juce::DialogWindow>())
                 dw->exitModalState (0);
@@ -777,6 +929,8 @@ namespace amt::modules
 
     bool PedalboardComponent::displayedMatchesChain() const
     {
+        if (shownLocked != isLocked())
+            return false;
         if (chain == nullptr)
             return displayed.empty();
         if (static_cast<int> (displayed.size()) != chain->size())
@@ -793,7 +947,10 @@ namespace amt::modules
             return external.description;
         if (trackIndex == masterTrack)
             return u ("Máster: toda la mezcla");
-        return juce::isPositiveAndBelow (trackIndex, studio.getNumTracks()) ? u ("Pista: ") + studio.getTrack (trackIndex).name : juce::String();
+        return juce::isPositiveAndBelow (trackIndex, studio.getNumTracks()) 
+                 ? (studio.getTrack (trackIndex).isBus() ? u ("Bus: ") : u ("Pista: ")) + studio.getTrack (trackIndex).name
+                       + (isLocked() ? u ("  ·  congelada: descongélala (menú de la pista) para tocar sus pedales") : juce::String())
+                 : juce::String();
     }
 
     void PedalboardComponent::changeListenerCallback (juce::ChangeBroadcaster*)
@@ -834,6 +991,16 @@ namespace amt::modules
     {
         pedals.clear();
         displayed.clear();
+        shownLocked = isLocked();
+        strip.setEnabled (! shownLocked);
+        strip.setAlpha (shownLocked ? 0.45f : 1.0f);
+        if (! isExternal())
+        {
+            const bool open = chain != nullptr && ! shownLocked;
+            addButton.setEnabled (open);
+            presetButton.setEnabled (open);
+            voiceButton.setEnabled (open && trackIndex != masterTrack);
+        }
 
         if (chain == nullptr)
         {
@@ -852,7 +1019,7 @@ namespace amt::modules
         for (int i = 0; i < chain->size(); ++i)
         {
             auto* slot = chain->getSlot (i);
-            auto pedal = std::make_unique<Pedal> (*this, *slot, i);
+            auto pedal = std::make_unique<Pedal> (*this, chain->getSharedSlot (i), i);
             pedal->setIndex (i, chain->size());
             strip.addAndMakeVisible (*pedal);
             displayed.push_back (slot);
@@ -964,8 +1131,9 @@ namespace amt::modules
             return;
         if (auto slot = fx::createBuiltinSlot (id))
         {
+            beforeChange (u ("Añadir pedal: ") + slot->getName());
             chain->insert (chain->size(), std::move (slot));
-            chainChanged();
+            structureChanged();
             rebuild();
         }
     }
@@ -1000,7 +1168,8 @@ namespace amt::modules
                     exists = &studio.getChain (i) == target;
                 if (! exists)
                     return;
-                target->insert (target->size(), std::make_unique<fx::PluginSlot> (std::move (plugin), identifier));
+                beforeChange (u ("Añadir pedal: ") + name);
+                target->insert (target->size(), std::make_shared<fx::PluginSlot> (std::move (plugin), identifier));
                 chainChanged();
                 if (target == chain)
                     rebuild();
@@ -1018,8 +1187,9 @@ namespace amt::modules
                 return;
             safe->pedals.clear();
             safe->displayed.clear();
+            safe->beforeChange (u ("Quitar pedal"));
             target->remove (index);
-            safe->chainChanged();
+            safe->structureChanged();
             safe->rebuild();
         });
     }
@@ -1032,8 +1202,9 @@ namespace amt::modules
         {
             if (safe == nullptr || safe->chain != target)
                 return;
+            safe->beforeChange (u ("Mover pedal"));
             target->move (from, to);
-            safe->chainChanged();
+            safe->structureChanged();
             safe->rebuild();
         });
     }

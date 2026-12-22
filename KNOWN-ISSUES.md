@@ -5,7 +5,7 @@
 What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
 release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
 
-Last reviewed: 21 Dec 2026 (v0.29.0).
+Last reviewed: 22 Dec 2026 (v0.30.0).
 
 ## Not yet tested on real hardware
 
@@ -68,19 +68,20 @@ set of annotated real recordings. With real music the figures will be lower.
 
 ## Studio
 
-- There is no **automation** (volume or knobs that change by themselves over the song). Work around it by splitting
-  the take and changing its volume (lessons 6.1 and 6.9 of the course).
-- There are no **sends to buses** (one reverb for several tracks) or group tracks. Work around it with the same settings
-  on each track or by exporting groups (lesson 6.10).
-- **Separate tracks (stems)** export gives one file per track: it does not group several tracks into one stem.
+- **Automation** uses straight lines between points (in octaves for frequencies and times), with no other curve shapes. The controls
+  update every 256 samples (about 5 ms). No automation is written while takes are being recorded.
+- When you **freeze** a track, its takes and its instrument stay in memory: it saves processor time, not RAM. Buses cannot be frozen.
+- With the master pedals, the **separate tracks** do not add up exactly to the mix: a limiter or a compressor reacts differently to each
+  part. Without the master, they do.
+- A project with buses, automation, frozen tracks or tempo changes does not open in versions earlier than 0.30.0.
 - All of a project's audio is held in memory (each stereo minute takes about 23 MB): projects with many long tracks need a lot of RAM.
 - **Loop takes** stack in the same track for comping: there are no take folders or playlists. On a MIDI track, a note held across the
   loop point is cut there.
 - A take from a recording that was cut short is recovered with what was recorded up to one second before the crash.
-- One tempo and one time signature per project (no changes mid-song).
+- **Tempo changes** happen at the start of a bar and at once (no ramps), and they do not stretch recorded audio. The beat that is counted is the quarter note.
 - The **sidechain** is only for the built-in pedals: VST3 plugins do not receive another track's signal. If pedals that
   delay the sound come after it (auto-tune, about 38 ms), it acts late by that same amount: put it last.
-- Undo covers takes and tracks, not knobs or pedals.
+- Undo does not cover what is changed in a VST3 plugin's own window, nor the sound chosen for a MIDI track.
 - The automatic fades (10 ms when recording over, 5 ms when starting, stopping or jumping) have a fixed length.
 - Automatic latency measurement needs an input that receives the signal (cable or microphone) and adjusts microphone
   and guitar tracks, not virtual-instrument tracks.

@@ -702,7 +702,7 @@ Sin orden, se pasan horas moviendo mandos en círculo.
 - **Espacio**: reverb y delay.
 - **Revisa** con referencias, en varios sistemas y con el oído fresco.
 ## Una limitación del programa
-- El Estudio aún no tiene automatización (mover mandos solos a lo largo de la canción) ni envíos a un bus de efectos. Para cambiar el volumen de un tramo, **divide la toma** y usa **Volumen de la toma**; para la reverb, ponla en la pedalera de cada pista con la misma configuración. La lección 6.9 explica más técnicas.
+- Para mover mandos a lo largo de la canción está la **automatización** (lección 6.9), y para compartir una reverb o un compresor entre varias pistas, los **buses** (lección 6.10).
 ## Trabaja por partes
 - Empieza por la sección más densa (normalmente el último estribillo): si ahí cabe todo, el resto será fácil.
 - Escucha las pistas solas lo justo: las decisiones se toman con toda la mezcla sonando.
@@ -775,7 +775,7 @@ El compresor baja el volumen de lo que pasa de un umbral. Iguala las diferencias
 - La ratio dice cuánto entra por cada decibelio que sale por encima del umbral: con 4:1, si la señal pasa 8 dB del umbral, a la salida pasa solo 2 dB (6 dB de reducción).
 - Ataques muy cortos (menos de 1-2 ms) recortan el principio de cada nota y pueden sonar planos o distorsionados en graves; suelta muy corta hace que el volumen «bombee».
 - Dos compresores suaves seguidos (cada uno reduciendo 2-3 dB) suenan más naturales que uno solo reduciendo 6 dB.
-- **Compresión en paralelo** (mezclar la señal sin comprimir con una muy comprimida) da cuerpo sin perder los golpes. El Estudio aún no tiene envíos, pero puedes hacerla duplicando la toma en otra pista, comprimiendo mucho la copia y mezclándola por debajo de la original.
+- **Compresión en paralelo** (mezclar la señal sin comprimir con una muy comprimida) da cuerpo sin perder los golpes. En el Estudio: crea un bus con un compresor fuerte, manda ahí la pista con un envío y mézclalo por debajo de la original.
 - El limitador es un compresor muy rápido y de ratio infinita: no deja pasar nada por encima del techo. Se usa al final de la cadena del máster, no para dar carácter.
 ## Practica
 > studio | Pon un Compresor en la voz y ajústalo para que las frases fuertes y las suaves queden más parejas sin perder vida.
@@ -795,7 +795,7 @@ La reverb y el delay colocan los sonidos en un espacio: delante o al fondo, en u
 - Una reverb con poco **brillo** se aleja más que una brillante: los agudos se pierden con la distancia en una sala real.
 - En la voz, una reverb que empieza un poco tarde respecto a la voz (predelay) la mantiene delante. Sin control de predelay, un truco es combinar un delay corto (20-40 ms) con poca reverb.
 - Para que el delay no emborrone la voz, reduce su Tono (más oscuro) y baja la Mezcla: se siente más que se oye.
-- Al no haber envíos, pon la misma reverb (mismo preset) en las pistas que quieras situar en el mismo espacio y varía solo la Mezcla: así suena coherente.
+- Para situar varias pistas en el mismo espacio, pon una sola reverb en un bus (con la Mezcla al 100 %) y manda cada pista con un envío: así suena coherente.
 - Las reverbs largas en graves embarran: pon la reverb en pistas sin graves o quítale graves a la pista antes.
 ## Practica
 > studio | Pon una Reverb en la voz y en la guitarra con el mismo tamaño de sala y distinta mezcla, para que la voz quede delante.
@@ -810,7 +810,7 @@ La letra tiene que entenderse sin esfuerzo. Es el objetivo número uno de la mez
 - Los coros, más bajos que la voz principal y abiertos a los lados. El **Doblador** simula una segunda toma; una segunda toma real suena aún mejor.
 ## Para saber más
 - La inteligibilidad vive sobre todo en las consonantes (2-5 kHz). Una voz con muchos graves y poca presencia suena «grande» pero no se entiende.
-- Si la voz sube y baja de volumen dentro de una frase, el compresor solo no basta: divide la toma y ajusta el **Volumen de la toma** en las palabras que se pierden. Es lo que los técnicos hacen con la automatización.
+- Si la voz sube y baja de volumen dentro de una frase, el compresor solo no basta: automatiza el volumen (o divide la toma y ajusta el **Volumen de la toma**) en las palabras que se pierden.
 - El **De-esser** se ajusta con **Solo eses** encendido: escucha qué está quitando y bájalo hasta que las eses dejen de molestar sin sonar a ceceo.
 - Coros: si están en la misma nota que la principal, bájalos más y quítales graves para que no compitan; si son armonías, pueden ir algo más altos.
 ## Practica
@@ -850,37 +850,38 @@ Los graves son lo más difícil de mezclar en casa: las habitaciones engañan y 
 > studio | Escucha solo el bombo y el bajo, decide quién manda en los subgraves y quita un poco de esa zona al otro con un Ecualizador.
 
 # 6.9 · Movimiento en la mezcla
-Una mezcla estática suena plana. En los programas grandes se usa la automatización; en AudioMasterTool se consigue con otras herramientas.
+Una mezcla estática suena plana. La automatización hace que los mandos se muevan solos a lo largo de la canción.
 ## Técnicas
-- **Volumen por tramos**: divide la toma en el punto donde quieres que suba o baje y cambia el **Volumen de la toma** de ese trozo (de +6 a -12 dB). Con **fundidos** cortos en los cortes no se nota el paso.
-- **Fundidos largos**: un fundido de entrada de varios compases hace que un instrumento «aparezca» poco a poco; uno de salida al final de una sección lo retira.
-- **Cambiar de pedalera por sección**: duplica la pista, pon en la copia otra pedalera (más reverb, más distorsión) y reparte los trozos: las estrofas en una pista y los estribillos en la otra.
+- **Cabalgar la voz**: sube o baja frases sueltas 1-3 dB para que todas se entiendan. Es lo primero que automatiza un técnico, y se nota más que cualquier compresor.
+- **Barridos de filtro**: cierra el **Filtro de agudos** en la estrofa y ábrelo hacia el estribillo.
+- **Más reverb al final de una frase**: automatiza el **envío** a la reverb, que solo suba en la última palabra.
 - **Arreglo**: añadir o quitar instrumentos es la forma más clara de mover la energía (lección 3.2).
 ## En AudioMasterTool
-- En el **Estudio**: **S** para dividir, botón derecho → **Volumen de la toma** y **Fundidos**, y las asas ámbar para ajustar los fundidos a mano.
+- En el **Estudio**, enciende **Escribir** (W), reproduce y mueve el mando. O dibújalo: botón **A** de la pista, elige la curva y pon puntos con el ratón.
+- Para algo puntual también sirve lo de siempre: **S** para dividir la toma y botón derecho → **Volumen de la toma** y **Fundidos**.
 ## Para saber más
-- Los técnicos «cabalgan» la voz: suben o bajan palabras sueltas unos pocos dB para que todas se entiendan. Dividir la toma en las palabras que se pierden y subirlas 1-3 dB tiene el mismo efecto.
+- Automatiza al final, con el equilibrio general ya hecho: con una curva encendida el mando deja de moverse a mano.
 - Subir un par de decibelios el último estribillo (o sumarle un instrumento) da sensación de final sin tocar el máster.
-- Para un efecto en un solo tramo (por ejemplo más eco en la última palabra de una frase), exporta la pista en solo, ábrela en el Editor de audio, aplica el efecto solo a esa selección y vuelve a importarla desde el principio de la canción, en lugar de la original.
+- El fundido de final de canción va en el volumen del máster: **Más... → Automatización del máster**.
 ## Practica
-> studio | Divide la voz en el estribillo y súbela 2 dB solo ahí, con fundidos cortos en los cortes. Compara con la versión sin cambios.
+> studio | Automatiza el volumen de la voz para que suba 2 dB solo en el estribillo. Apaga y enciende la curva para comparar.
 
 # 6.10 · Grupos y pistas combinadas (stems)
-Procesar varias pistas juntas (todas las voces, toda la batería) da cohesión. El Estudio todavía no tiene buses, pero se puede conseguir con exportaciones parciales.
+Procesar varias pistas juntas (todas las voces, toda la batería) da cohesión. Para eso están los buses.
 ## Lo que tienes que saber
-- Un **stem** es la suma de un grupo de pistas en un solo archivo: batería, voces, instrumentos...
-- Procesar un grupo con un compresor suave lo «pega»; ponerle una reverb común lo sitúa en el mismo espacio.
-- Los stems también sirven para entregar tu canción a otra persona (para mezclar, masterizar o hacer un remix) o para tocar en directo con pistas.
+- Un **bus** suma varias pistas y las trata como una sola: un volumen, una pedalera.
+- Procesar un grupo con un compresor suave lo «pega»; mandarlo a una reverb común lo sitúa en el mismo espacio.
+- Un **stem** es la suma de un grupo de pistas en un solo archivo. Sirve para entregar tu canción a otra persona (para mezclar, masterizar o hacer un remix) o para tocar en directo con pistas.
 ## Cómo hacerlo en AudioMasterTool
-- Pon en **solo** (S) las pistas del grupo y **exporta**: el archivo contiene solo lo que suena. Repite con cada grupo.
-- Para sacar **cada pista en su archivo** de una vez: *Exportar → Pistas por separado*. Todas empiezan en el 0 y duran lo mismo.
-- En un proyecto nuevo (o en el mismo, silenciando las originales), **importa** cada stem a una pista arrastrando el archivo y pon en ella la pedalera del grupo.
+- **Pista → Bus**, y en cada pista del grupo, **BUS → Sale por** ese bus. La pedalera del bus actúa sobre todo el grupo.
+- Para compartir una reverb, crea otro bus con la reverb al 100 % de mezcla y añade un **envío** en cada pista.
+- *Exportar → Pistas por separado* saca un archivo por grupo y uno por cada pista suelta. Todos empiezan en el 0 y duran lo mismo.
 ## Para saber más
-- Exporta los stems sin normalizar y sin limitador en el máster, todos desde el principio de la canción: así, al importarlos, quedan alineados.
-- Si sumas todos los stems, deberías obtener la mezcla completa. Si suena distinta, algún efecto del máster o alguna pista se quedó fuera.
+- Exporta los stems sin el máster: quien los reciba tendrá margen para trabajar.
+- Si sumas todos los stems, deberías obtener la mezcla completa. Con los pedales del máster no es exacto: un limitador no reacciona igual a cada parte que al conjunto.
 - Comprimir el grupo de batería con un ataque lento y poca reducción (2-3 dB) es de las técnicas más usadas para dar pegada sin perder naturalidad.
 ## Practica
-> studio | Exporta tu batería como stem (solo en sus pistas), impórtala en una pista nueva y ponle un compresor suave. Compara con las pistas sueltas.
+> studio | Crea un bus para la batería, manda ahí sus pistas y ponle un compresor suave. Enciéndelo y apágalo para comparar.
 
 # Bloque 7 · Masterizar
 La masterización es el último paso técnico: ajustar volumen, tono y dinámica de la mezcla terminada para que suene bien en cualquier sitio y al nivel de su destino.

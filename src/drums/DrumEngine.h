@@ -41,8 +41,11 @@ namespace amt::drums
         struct Sync
         {
             bool studioPlaying = false;
-            std::int64_t studioPosition = 0;   // muestras
-            double studioTempo = 120.0;
+            double beatStart = 0.0, beatEnd = 0.0;      // pulsos al principio y al final del trozo
+            double samplesPerBeat = 24000.0;
+            // Cambio de tempo dentro del trozo (changeOffset < 0: no hay)
+            int changeOffset = -1;
+            double changeBeat = 0.0, samplesPerBeatAfter = 0.0;
         };
 
         /** Hilo de audio: escribe (no suma) el sonido de la caja en left/right. n ≤ maxChunk. */

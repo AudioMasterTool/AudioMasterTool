@@ -241,30 +241,6 @@ namespace amt::studio
         return out;
     }
 
-    double samplesPerBeat (double sampleRate, double bpm) noexcept
-    {
-        return bpm > 0.0 ? sampleRate * 60.0 / bpm : 0.0;
-    }
-
-    BarBeat positionToBarBeat (std::int64_t samples, double sampleRate, double bpm, int beatsPerBar) noexcept
-    {
-        const double spb = samplesPerBeat (sampleRate, bpm);
-        if (spb <= 0.0 || beatsPerBar <= 0)
-            return {};
-
-        const auto beatIndex = static_cast<std::int64_t> (std::floor (static_cast<double> (samples) / spb));
-        const auto barIndex = beatIndex >= 0 ? beatIndex / beatsPerBar : -((-beatIndex + beatsPerBar - 1) / beatsPerBar);
-        const auto beatInBar = static_cast<int> (beatIndex - barIndex * beatsPerBar);
-        return { barIndex + 1, beatInBar + 1 };
-    }
-
-    std::int64_t barStart (std::int64_t samples, double sampleRate, double bpm, int beatsPerBar) noexcept
-    {
-        const auto bb = positionToBarBeat (samples, sampleRate, bpm, beatsPerBar);
-        const double spb = samplesPerBeat (sampleRate, bpm);
-        return static_cast<std::int64_t> (std::floor (static_cast<double> ((bb.bar - 1) * beatsPerBar) * spb + 0.5));
-    }
-
     std::string formatTime (std::int64_t samples, double sampleRate)
     {
         if (sampleRate <= 0.0)

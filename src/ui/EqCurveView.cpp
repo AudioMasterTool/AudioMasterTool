@@ -95,7 +95,11 @@ namespace amt::ui
     void EqCurveView::setParam (int index, float value)
     {
         const auto& info = eq.descriptor().params[static_cast<size_t> (index)];
-        eq.setParam (index, std::clamp (value, info.min, info.max));
+        value = std::clamp (value, info.min, info.max);
+        if (setValue)
+            setValue (index, value);
+        else
+            eq.setParam (index, value);
         if (onParamChanged)
             onParamChanged (index);
         repaint();
@@ -118,6 +122,8 @@ namespace amt::ui
 
     void EqCurveView::mouseUp (const juce::MouseEvent&)
     {
+        if (dragging >= 0 && onGestureEnd)
+            onGestureEnd();
         dragging = -1;
     }
 

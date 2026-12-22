@@ -587,6 +587,24 @@ namespace amt::modules
     };
 
     // =====================================================================================
+    /**
+        Botón que dice con qué se ha pulsado. onClick no sirve para distinguir el botón derecho: se llama
+        al soltar, cuando ModifierKeys::currentModifiers ya no lo lleva.
+    */
+    class PadButton final : public juce::TextButton
+    {
+    public:
+        std::function<void (const juce::ModifierKeys&)> onPress;
+
+    private:
+        using juce::TextButton::clicked;
+        void clicked (const juce::ModifierKeys& mods) override
+        {
+            if (onPress)
+                onPress (mods);
+        }
+    };
+
     /** Un plato: formas de onda, transporte, tempo, puntos de memoria y bucles. */
     class DjComponent::DeckView final : public juce::Component, public juce::DragAndDropTarget
     {
@@ -648,10 +666,7 @@ namespace amt::modules
                 b.setButtonText (juce::String (i + 1));
                 b.setTooltip (u ("Punto de memoria ") + juce::String (i + 1) + u (": vacío lo guarda, lleno salta a él. Clic derecho: borrarlo."));
                 b.setWantsKeyboardFocus (false);
-                b.onClick = [this, i]
-                {
-                    owner.hotCue (deck, i, juce::ModifierKeys::currentModifiers.isPopupMenu() || juce::ModifierKeys::currentModifiers.isShiftDown());
-                };
+                b.onPress = [this, i] (const juce::ModifierKeys& mods) { owner.hotCue (deck, i, mods.isPopupMenu() || mods.isShiftDown()); };
                 addAndMakeVisible (b);
             }
             const int loopSizes[4] = { 1, 2, 4, 8 };
@@ -1180,7 +1195,7 @@ namespace amt::modules
         juce::Slider fxAmount;
         bool cueHeld = false, narrowLoop = false;
         ui::IconTextButton playButton { {}, ui::Icon::play };
-        std::array<juce::TextButton, numHotCues> hotButtons;
+        std::array<PadButton, numHotCues> hotButtons;
         std::array<juce::TextButton, 4> loopButtons;
         juce::Slider pitch;
         juce::ComboBox rangeBox;
