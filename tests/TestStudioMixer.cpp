@@ -821,3 +821,123 @@ TEST_CASE ("Automatización: al cambiar los pedales, las curvas siguen a su peda
     CHECK (d.st.undo());
     CHECK (d.st.getAutomation (a).size() == 4);
 }
+
+namespace
+{
+    std::vector<float> readFile (const juce::File& file, int channel = 0)
+    {
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+        const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+        if (reader == nullptr)
+            return {};
+        juce::AudioBuffer<float> b (static_cast<int> (reader->numChannels), static_cast<int> (reader->lengthInSamples));
+        reader->read (&b, 0, b.getNumSamples(), 0, true, true);
+        return { b.getReadPointer (channel), b.getReadPointer (channel) + b.getNumSamples() };
+    }
+
+    /** Mesa con de todo: pistas MIDI y de audio, pedales con retardo, bus, envío, sidechain y automatización. */
+    struct FullDesk : Desk
+    {
+        int synth, drums, tone, bass, group, room;
+        FullDesk()
+        {
+            studio::MidiSequence notes;
+            for (int i = 0; i < 16; ++i)
+                notes.notes.push_back ({ i * 0.25, 0.2, 48 + (i * 5) % 24, 60 + i * 4 });
+            notes.length = 4.0;
+            CHECK (st.addMidiSequence ("sinte", notes, 0).isEmpty());
+            CHECK (st.addMidiSequence ("otro", notes, 4800).isEmpty());
+            synth = 0;
+            drums = 1;
+            const auto sine = [] (double hz, float level) { return [=] (int i) { return level * static_cast<float> (std::sin (6.283185307 * hz * i / rate)); }; };
+            tone = add ("tono", 180000, sine (330.0, 0.3f));
+            bass = add ("bajo", 180000, sine (55.0, 0.4f));
+            group = st.addBus ("grupo");
+            room = st.addBus ("sala");
+            pedal (st.getChain (synth), "saturation");
+            pedal (st.getChain (drums), "reverb");
+            pedal (st.getChain (room), "reverb");
+            pedal (st.getChain (group), "utility");
+            auto* side = pedal (st.getChain (bass), "sidechain");
+            side->setKeyTrack (id (drums));
+            for (int t = 0; t < 6; ++t)
+                st.chainStructureChanged (t);
+            CHECK (st.setTrackOutput (synth, id (group)));
+            CHECK (st.setTrackOutput (drums, id (group)));
+            CHECK (st.addSend (tone, id (room)) >= 0);
+            CHECK (st.setAutomationPoints (tone, volumeId, { { 0, 0.2f }, { 100000, 1.0f } }, "a"));
+        }
+    };
+}
+
+TEST_CASE ("Exportar: calcular varias pistas a la vez da exactamente las mismas muestras")
+{
+    FullDesk d;
+    d.st.setRenderThreads (1);
+    const auto one = d.mixdown (0);
+    d.st.setRenderThreads (4);
+    for (int i = 0; i < 3; ++i)
+        CHECK (d.mixdown (0) == one);
+    CHECK (one.size() > 180000);
+}
+
+TEST_CASE ("Exportar por separado: todo desde el 0, con la misma duración, y la suma es la mezcla")
+{
+    FullDesk d;
+    d.st.getControls (d.tone).solo.store (true);            // los solos no cuentan
+    const auto folder = d.folder.getChildFile ("Pistas");
+    juce::Array<juce::File> files;
+    REQUIRE (d.st.exportStems (folder, {}, false, &files).isEmpty());
+    REQUIRE (files.size() == 4);                            // tono, bajo y los dos buses
+    d.st.getControls (d.tone).solo.store (false);
+    const auto mix = d.mixdown (0);
+    std::vector<float> sum;
+    size_t length = 0;
+    for (const auto& f : files)
+    {
+        const auto part = readFile (f);
+        CHECK (length == 0 || part.size() == length);
+        length = part.size();
+        sum.resize (length);
+        for (size_t i = 0; i < length; ++i)
+            sum[i] += part[i];
+    }
+    float worst = 0.0f;
+    for (size_t i = 0; i < std::min (sum.size(), mix.size()); ++i)
+        worst = std::max (worst, std::abs (sum[i] - mix[i] / d.st.getMasterVolume()));
+    CHECK (worst < 2.0e-4f);
+}
+
+TEST_CASE ("Exportar por grupos: suena lo mismo que dejando esas pistas en solo")
+{
+    FullDesk d;
+    d.st.setMasterVolume (1.0f);
+    const auto folder = d.folder.getChildFile ("Grupos");
+    juce::Array<juce::File> files;
+    const std::vector<studio::StudioEngine::StemGroup> groups { { "Uno del bus", { d.synth } }, { "Tono y bajo", { d.tone, d.bass } }, { "El bus", { d.group } } };
+    REQUIRE (d.st.exportStems (folder, {}, false, &files, groups).isEmpty());
+    REQUIRE (files.size() == 3);
+    CHECK (files[0].getFileName() == "01 - Uno del bus.wav");
+    size_t length = readFile (files[0]).size();
+    for (size_t g = 0; g < groups.size(); ++g)
+    {
+        for (const int t : groups[g].tracks)
+            d.st.getControls (t).solo.store (true);
+        const auto solo = d.mixdown (0);
+        for (const int t : groups[g].tracks)
+            d.st.getControls (t).solo.store (false);
+        const auto part = readFile (files[static_cast<int> (g)]);
+        CHECK (part.size() == length);
+        float worst = 0.0f, peak = 0.0f;
+        for (size_t i = 0; i < std::min (part.size(), solo.size()); ++i)
+        {
+            worst = std::max (worst, std::abs (part[i] - solo[i]));
+            peak = std::max (peak, std::abs (part[i]));
+        }
+        CHECK (worst < 2.0e-4f);
+        CHECK (peak > 0.02f);
+    }
+    d.st.getControls (d.synth).mute.store (true);
+    CHECK (d.st.exportStems (folder, {}, false, nullptr, { { "Nada", { d.synth } } }).isNotEmpty());
+}

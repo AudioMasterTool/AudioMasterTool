@@ -5,6 +5,7 @@
 #include "i18n/I18n.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <utility>
 
@@ -79,7 +80,7 @@ namespace amt::studio
         return longest;
     }
 
-    StudioEngine::SoloFlow StudioEngine::soloFlow (const Arrangement& arr) noexcept
+    StudioEngine::SoloFlow StudioEngine::soloFlow (const Arrangement& arr, std::uint32_t soloMask) noexcept
     {
         SoloFlow flow;
         const auto order = processOrder (arr, -1);
@@ -88,7 +89,7 @@ namespace amt::studio
         {
             const int i = order.index[static_cast<size_t> (k)];
             const auto& t = arr.tracks[static_cast<size_t> (i)];
-            if (t.controls->solo.load())
+            if ((soloMask & bit (i)) != 0)
                 flow.fromAbove |= bit (i);
             if ((flow.fromAbove & bit (i)) == 0)
                 continue;
@@ -101,7 +102,7 @@ namespace amt::studio
         {
             const int i = order.index[static_cast<size_t> (k)];
             const auto& t = arr.tracks[static_cast<size_t> (i)];
-            bool below = t.controls->solo.load() || (t.output >= 0 && (flow.below & bit (t.output)) != 0);
+            bool below = (soloMask & bit (i)) != 0 || (t.output >= 0 && (flow.below & bit (t.output)) != 0);
             for (const auto& send : t.sends)
                 below = below || (t.isBus() && (flow.below & bit (send.bus)) != 0);
             if (below && t.isBus())
@@ -172,7 +173,103 @@ namespace amt::studio
         suspended.store (true, std::memory_order_seq_cst);
         while (processing.load (std::memory_order_seq_cst))
             juce::Thread::yield();
+
+        // Las pistas que no dependen de otra se calculan a la vez, una en cada hilo. Los plugins se quedan en
+        // este: hay algunos que no llevan bien cambiar de hilo.
+        independentTracks = 0;
+        if (auto* a = arrangement.get())
+        {
+            for (size_t i = 0; i < std::min (a->tracks.size(), static_cast<size_t> (maxTracks)); ++i)
+            {
+                const auto& t = a->tracks[i];
+                bool alone = ! t.isBus();
+                if (t.midi != nullptr)
+                    if (auto* instrument = t.midi->host.getInstrument())
+                    {
+                        instrument->setOffline (true);
+                        alone = alone && instrument->kind() != instruments::Instrument::Kind::plugin;
+                    }
+                t.chain->visitKeyTracks ([&alone] (int) { alone = false; });
+                t.chain->forEachSlot ([&alone] (fx::ChainSlot& slot, int) { alone = alone && ! slot.isPlugin(); });
+                if (alone)
+                    independentTracks |= 1u << i;
+            }
+            const int count = std::popcount (independentTracks);
+            const int threads = std::min (count, renderThreads > 0 ? renderThreads : static_cast<int> (std::max (1u, std::thread::hardware_concurrency())));
+            if (threads > 1)
+            {
+                renderPool = std::make_unique<WorkerPool> (threads - 1);
+                aheadBuffer.setSize (2 * maxTracks, maxChunk);
+            }
+        }
         return true;
+    }
+
+    void StudioEngine::renderTrackSource (const RtTrack& t, const fx::KeySource& keys, float* left, float* right, int n,
+                                          std::int64_t pos, int ahead) noexcept
+    {
+        const juce::ScopedNoDenormals noDenormals;
+        juce::FloatVectorOperations::clear (left, n);
+        juce::FloatVectorOperations::clear (right, n);
+        if (! t.lanes.empty())
+            applyAutomation (t, pos + ahead, n);
+        if (t.midi != nullptr)
+            processMidiTrack (t, nullptr, {}, left, right, n, pos, ahead, pos, true, true);
+        else
+            readSegments (t, left, right, 0, pos + t.latency() + ahead, n);
+        if (! t.frozen)
+            t.chain->process (left, right, n, &keys);
+    }
+
+    std::uint32_t StudioEngine::renderAhead (const Arrangement& arr, const ProcessOrder& order, const PathDelays& ahead,
+                                             const fx::KeySource& keys, int n, std::int64_t pos) noexcept
+    {
+        std::array<int, maxTracks> list {};
+        int count = 0;
+        std::uint32_t done = 0;
+        for (int k = 0; k < order.count; ++k)
+        {
+            const int i = order.index[static_cast<size_t> (k)];
+            if ((independentTracks & (1u << i)) != 0)
+            {
+                list[static_cast<size_t> (count++)] = i;
+                done |= 1u << i;
+            }
+        }
+        if (renderPool == nullptr || count < 2)
+            return 0;
+        renderPool->run (count, [&] (int k)
+        {
+            const int i = list[static_cast<size_t> (k)];
+            renderTrackSource (arr.tracks[static_cast<size_t> (i)], keys, aheadBuffer.getWritePointer (2 * i), aheadBuffer.getWritePointer (2 * i + 1),
+                               n, pos, ahead[static_cast<size_t> (i)]);
+        });
+        return done;
+    }
+
+    StudioEngine::OfflineScope StudioEngine::scopeFor (const Arrangement& arr, std::uint32_t soloMask) const noexcept
+    {
+        OfflineScope scope;
+        scope.soloMask = soloMask;
+        const auto flow = soloFlow (arr, soloMask);
+        // Lo que se oye: lo que lleva algo del grupo y lo que entra en un bus del grupo
+        std::uint32_t heard = flow.fromAbove | flow.below;
+        for (size_t i = 0; i < arr.tracks.size(); ++i)
+        {
+            const auto& t = arr.tracks[i];
+            bool into = t.output >= 0 && (flow.below & (1u << t.output)) != 0;
+            for (const auto& send : t.sends)
+                into = into || (flow.below & (1u << send.bus)) != 0;
+            if (into)
+                heard |= 1u << i;
+        }
+        // Y lo que hace falta aunque no se oiga: las pistas que mandan en un sidechain y lo que llega a ellas
+        const auto order = processOrder (arr, -1, heard);
+        scope.wanted = order.wanted;
+        for (size_t i = 0; i < arr.tracks.size(); ++i)
+            if (arr.tracks[i].isBus() && (scope.wanted & ~heard & (1u << i)) != 0)
+                scope.keyBuses |= 1u << i;
+        return scope;
     }
 
     void StudioEngine::resetForRender() noexcept
@@ -207,6 +304,13 @@ namespace amt::studio
     void StudioEngine::resumeAfterRender()
     {
         resetForRender();
+        renderPool.reset();
+        aheadBuffer.setSize (0, 0);
+        if (auto* a = arrangement.get())
+            for (const auto& t : a->tracks)
+                if (t.midi != nullptr)
+                    if (auto* instrument = t.midi->host.getInstrument())
+                        instrument->setOffline (false);
         suspended.store (false, std::memory_order_seq_cst);
         exporting.store (false);
     }
@@ -953,6 +1057,7 @@ namespace amt::studio
         {
             // Como al exportar: se empieza antes del 0 lo que retrasan los pedales y se quita del principio (de
             // los suyos ya sale adelantada lo que retrasan los buses por los que pasa), y al final se sigue hasta que la cola (reverb, delay) queda en silencio
+            const juce::ScopedNoDenormals noDenormals;
             resetForRender();
             const auto preroll = longestTrackLatency (arr);
             const auto lead = preroll - pathDelays (*arr)[static_cast<size_t> (trackIndex)];

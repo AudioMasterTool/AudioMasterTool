@@ -299,7 +299,7 @@ namespace amt::studio
         left = right = silence.data();
     }
 
-    StudioEngine::ProcessOrder StudioEngine::processOrder (const Arrangement& arr, int onlyTrack) noexcept
+    StudioEngine::ProcessOrder StudioEngine::processOrder (const Arrangement& arr, int onlyTrack, std::uint32_t onlyMask) noexcept
     {
         ProcessOrder order;
         const auto count = std::min (arr.tracks.size(), static_cast<size_t> (maxTracks));
@@ -325,7 +325,25 @@ namespace amt::studio
 
         // Qué hay que procesar: todas, o una sola y las que necesita (también las de las que necesita)
         std::uint32_t wanted = 0;
-        if (onlyTrack < 0)
+        if (onlyMask != 0)
+        {
+            // Estas, más las que mandan en sus sidechain (y todo lo que necesitan esas)
+            wanted = onlyMask;
+            std::uint32_t extra = 0;
+            for (std::uint32_t before = ~0u; before != (wanted | extra);)
+            {
+                before = wanted | extra;
+                for (size_t i = 0; i < count; ++i)
+                {
+                    if ((wanted & (1u << i)) != 0)
+                        extra |= keysOf[i] & ~wanted;
+                    if ((extra & (1u << i)) != 0)
+                        extra |= needs[i] & ~wanted;
+                }
+            }
+            wanted |= extra;
+        }
+        else if (onlyTrack < 0)
         {
             for (size_t i = 0; i < count; ++i)
                 wanted |= 1u << i;
@@ -363,16 +381,21 @@ namespace amt::studio
     void StudioEngine::processChunk (const Arrangement* arr, RecordSession* session,
                                      const float* const* inputs, int numInputs, int inputOffset, const LiveSources& live,
                                      float* mixLeft, float* mixRight, int n, std::int64_t pos, bool isPlaying,
-                                     bool forExport, int& used, int onlyTrack, bool beforeFader) noexcept
+                                     bool forExport, int& used, int onlyTrack, bool beforeFader,
+                                     const OfflineScope* scope) noexcept
     {
         if (arr == nullptr)
             return;
 
         // Una sola pista (exportar pistas por separado): los solos no cuentan
-        bool anySolo = false;
-        if (onlyTrack < 0)
-            for (const auto& t : arr->tracks)
-                anySolo = anySolo || t.controls->solo.load();
+        std::uint32_t soloMask = 0;
+        if (scope != nullptr && (scope->ignoreSolo || scope->soloMask != 0))
+            soloMask = scope->ignoreSolo ? 0 : scope->soloMask;
+        else if (onlyTrack < 0)
+            for (size_t i = 0; i < std::min (arr->tracks.size(), static_cast<size_t> (maxTracks)); ++i)
+                soloMask |= arr->tracks[i].controls->solo.load() ? 1u << i : 0u;
+        const bool anySolo = soloMask != 0;
+        const std::uint32_t keyBuses = scope != nullptr ? scope->keyBuses : 0;
         const auto law = static_cast<PanLaw> (panLaw.load());
 
         float* left = trackBuffer.getWritePointer (0);
@@ -385,9 +408,9 @@ namespace amt::studio
             return inputs[channel] + inputOffset;
         };
 
-        const auto order = processOrder (*arr, onlyTrack);
+        const auto order = processOrder (*arr, onlyTrack, scope != nullptr ? scope->wanted : 0);
         const auto ahead = pathDelays (*arr);
-        const auto solo = anySolo ? soloFlow (*arr) : SoloFlow {};
+        const auto solo = anySolo ? soloFlow (*arr, soloMask) : SoloFlow {};
         TrackKeys keys (*arr, keyBuffer, zeroBlock);
 
         if (arr->hasBuses)
@@ -398,13 +421,23 @@ namespace amt::studio
                     busBuffer.clear (static_cast<int> (2 * i + 1), 0, n);
                 }
 
+        // Al exportar, las pistas independientes se calculan a la vez; luego se mezclan aquí en el orden de siempre
+        // (así la suma da exactamente lo mismo)
+        const auto already = forExport && isPlaying && renderPool != nullptr ? renderAhead (*arr, order, ahead, keys, n, pos) : 0u;
+
         for (int step = 0; step < order.count; ++step)
         {
             const auto i = static_cast<size_t> (order.index[static_cast<size_t> (step)]);
             const auto& t = arr->tracks[i];
             auto& c = *t.controls;
             const int down = ahead[i];
-            if (t.isBus())
+            const bool calculated = (already & (1u << i)) != 0;
+            if (calculated)
+            {
+                juce::FloatVectorOperations::copy (left, aheadBuffer.getReadPointer (static_cast<int> (2 * i)), n);
+                juce::FloatVectorOperations::copy (right, aheadBuffer.getReadPointer (static_cast<int> (2 * i + 1)), n);
+            }
+            else if (t.isBus())
             {
                 juce::FloatVectorOperations::copy (left, busBuffer.getReadPointer (static_cast<int> (2 * i)), n);
                 juce::FloatVectorOperations::copy (right, busBuffer.getReadPointer (static_cast<int> (2 * i + 1)), n);
@@ -414,7 +447,7 @@ namespace amt::studio
                 juce::FloatVectorOperations::clear (left, n);
                 juce::FloatVectorOperations::clear (right, n);
             }
-            if (! t.lanes.empty())
+            if (! t.lanes.empty() && ! calculated)
                 applyAutomation (t, pos + down, isPlaying ? n : 0);
 
             Take* take = (! forExport && session != nullptr && i < session->takes.size()) ? session->takes[i].get() : nullptr;
@@ -422,7 +455,7 @@ namespace amt::studio
             // Lo que ya había en la pista suena hasta donde se empieza a grabar (y después del tramo, si es solo un tramo)
             const bool replacing = recordingThis && session->capturing (n);
 
-            if (t.midi != nullptr)
+            if (t.midi != nullptr && ! calculated)
             {
                 // Pista MIDI: sus notas y lo que se toca pasan por su propio instrumento
                 processMidiTrack (t, recordingThis ? take : nullptr, live, left, right, n, pos, down,
@@ -438,7 +471,7 @@ namespace amt::studio
             {
                 readTrackDeclicked (t, left, right, n, pos, down, isPlaying && ! replacing);
             }
-            else if (isPlaying && t.midi == nullptr && ! t.isBus())
+            else if (isPlaying && t.midi == nullptr && ! t.isBus() && ! calculated)
             {
                 const auto readPos = pos + t.latency() + down;
                 // Con bucle, lo que se lee por delante del final del bucle es el principio del bucle
@@ -544,7 +577,7 @@ namespace amt::studio
                 }
             }
 
-            if (! t.frozen)
+            if (! t.frozen && ! calculated)
                 t.chain->process (left, right, n, &keys);
 
             // La sigue algún sidechain: su señal, antes de volumen y silencio
@@ -568,7 +601,7 @@ namespace amt::studio
             // Con algo en solo pasa lo que lleva algo en solo, y lo que va a un bus en solo
             auto passes = [&] (int destination)
             {
-                return ! anySolo || (solo.fromAbove & bit) != 0 || (destination >= 0 && (solo.below & (1u << destination)) != 0);
+                return ! anySolo || (solo.fromAbove & bit) != 0 || (destination >= 0 && ((solo.below | keyBuses) & (1u << destination)) != 0);
             };
             auto applyRamp = [n] (float* data, float& from, float to)
             {
@@ -632,6 +665,11 @@ namespace amt::studio
             {
                 juce::FloatVectorOperations::add (mixLeft, left, n);
                 juce::FloatVectorOperations::add (mixRight, right, n);
+                if (scope != nullptr && scope->split != nullptr)
+                {
+                    scope->split->copyFrom (static_cast<int> (2 * i), 0, left, n);
+                    scope->split->copyFrom (static_cast<int> (2 * i + 1), 0, right, n);
+                }
             }
         }
     }
@@ -2865,6 +2903,18 @@ namespace amt::studio
         return error;
     }
 
+    juce::String StudioEngine::openSnapshot (const juce::File& folder, const juce::String& projectXml)
+    {
+        auto xml = juce::XmlDocument::parse (projectXml);
+        if (xml == nullptr || ! xml->hasTagName ("AMTPROJECT") || xml->getIntAttribute ("version", 0) > projectVersion)
+            return u ("No es un proyecto de AudioMasterTool: ") + folder.getFullPathName();
+        closeProject();
+        projectFolder = folder;
+        auto problems = restoreFromXml (*xml);
+        dirty = false;
+        return problems;
+    }
+
     bool StudioEngine::needsSampleRateReload() const noexcept
     {
         const double sr = sampleRate.load();
@@ -3243,6 +3293,7 @@ namespace amt::studio
         // Una pasada de mezcla: entrega cada trozo (con el máster y el volumen general) a 'sink'
         auto renderPass = [&] (int pass, const std::function<bool (float*, float*, int)>& sink) -> juce::String
         {
+            const juce::ScopedNoDenormals noDenormals;
             resetForRender();
             int unused = 0;
             std::int64_t silentRun = 0;
@@ -3464,7 +3515,7 @@ namespace amt::studio
     }
 
     juce::String StudioEngine::exportStems (const juce::File& folder, const std::function<bool (double)>& keepGoing,
-                                            bool throughMaster, juce::Array<juce::File>* files)
+                                            bool throughMaster, juce::Array<juce::File>* files, const std::vector<StemGroup>& groups)
     {
         const double sr = clipsSampleRate > 0.0 ? clipsSampleRate : sampleRate.load();
         if (sr <= 0.0)
@@ -3499,8 +3550,32 @@ namespace amt::studio
         // Un archivo por cada salida al máster: lo que va por un bus sale en el del bus (con las demás de su
         // grupo). Así la suma de los archivos es la mezcla.
         std::int64_t end = 0;
-        std::vector<int> stems;
-        if (arr != nullptr)
+        std::vector<int> stems;                     // pista o bus; con grupos, el número de grupo
+        std::vector<OfflineScope> scopes;           // uno por grupo
+        juce::String error;
+        if (arr != nullptr && ! groups.empty())
+        {
+            for (size_t g = 0; g < groups.size() && error.isEmpty(); ++g)
+            {
+                std::uint32_t mask = 0;
+                std::int64_t groupEnd = 0;
+                for (const int index : groups[g].tracks)
+                    if (juce::isPositiveAndBelow (index, static_cast<int> (std::min (arr->tracks.size(), static_cast<size_t> (maxTracks)))))
+                    {
+                        mask |= 1u << index;
+                        groupEnd = std::max (groupEnd, ends[static_cast<size_t> (index)]);
+                    }
+                if (mask == 0 || groupEnd <= 0)
+                    error = u ("No suena nada en «") + groups[g].name + u ("»: sus pistas no tienen tomas o están en silencio.");
+                stems.push_back (static_cast<int> (g));
+                scopes.push_back (scopeFor (*arr, mask));
+                end = std::max (end, groupEnd);
+            }
+            // Todos duran lo que la canción, para que encajen con los que se exporten otro día
+            for (const auto e : ends)
+                end = std::max (end, e);
+        }
+        else if (arr != nullptr)
             for (size_t i = 0; i < arr->tracks.size(); ++i)
                 if (ends[i] > 0 && arr->tracks[i].output < 0)
                 {
@@ -3508,8 +3583,7 @@ namespace amt::studio
                     end = std::max (end, ends[i]);
                 }
 
-        juce::String error;
-        if (stems.empty())
+        if (stems.empty() && error.isEmpty())
             error = u ("No hay ninguna pista con tomas que exportar (las silenciadas no se exportan).");
 
         // Un archivo por pista; se quedan abiertos para igualar al final la duración de todos
@@ -3527,9 +3601,12 @@ namespace amt::studio
             {
                 ++number;
                 juce::String trackName;
-                for (const auto& t : tracks)
-                    if (t.id == arr->tracks[static_cast<size_t> (index)].trackId)
-                        trackName = t.name;
+                if (! groups.empty())
+                    trackName = groups[static_cast<size_t> (index)].name;
+                else
+                    for (const auto& t : tracks)
+                        if (t.id == arr->tracks[static_cast<size_t> (index)].trackId)
+                            trackName = t.name;
                 auto name = juce::File::createLegalFileName (trackName.trim());
                 if (name.isEmpty())
                     name = u ("Pista");
@@ -3545,7 +3622,6 @@ namespace amt::studio
             }
         }
 
-        // Cada pista en su pasada (así los pedales del máster, si se usan, no mezclan el estado de varias)
         const auto maxTail = static_cast<std::int64_t> (sr * 20.0);
         const auto silenceNeeded = static_cast<std::int64_t> (sr * 0.5);
         constexpr float silenceLevel = 3.1623e-5f;     // -90 dBFS
@@ -3554,10 +3630,24 @@ namespace amt::studio
         const auto preroll = longestTrackLatency (arr);
         const auto masterLatency = throughMaster ? static_cast<std::int64_t> (masterChain->latencySamples()) : 0;
         const auto total = end + masterLatency + maxTail;
-        for (size_t k = 0; k < outputs.size() && error.isEmpty(); ++k)
+
+        // Sin el máster ni grupos basta una pasada: se aparta lo que cada una manda a la mezcla. Con el máster,
+        // cada una en la suya (así sus pedales no mezclan el estado de varias); con grupos, también.
+        const bool together = groups.empty() && ! throughMaster;
+        juce::AudioBuffer<float> split;
+        if (together && error.isEmpty())
+            split.setSize (2 * maxTracks, maxChunk);
+        const size_t passes = together ? std::min<size_t> (1, outputs.size()) : outputs.size();
+        for (size_t k = 0; k < passes && error.isEmpty(); ++k)
         {
+            const juce::ScopedNoDenormals noDenormals;
             resetForRender();
-            auto& stem = outputs[k];
+            OfflineScope scope = groups.empty() ? OfflineScope {} : scopes[k];
+            if (together)
+            {
+                scope.ignoreSolo = true;
+                scope.split = &split;
+            }
             int unused = 0;
             std::int64_t silentRun = 0;
             std::int64_t skip = preroll + masterLatency;
@@ -3568,32 +3658,43 @@ namespace amt::studio
                 float* right = mixBuffer.getWritePointer (1);
                 juce::FloatVectorOperations::clear (left, n);
                 juce::FloatVectorOperations::clear (right, n);
-                processChunk (arr, nullptr, nullptr, 0, 0, none, left, right, n, pos, true, true, unused, stems[k]);
+                if (together)
+                    split.clear();
+                processChunk (arr, nullptr, nullptr, 0, 0, none, left, right, n, pos, true, true, unused,
+                              groups.empty() && ! together ? stems[k] : -1, false, &scope);
                 if (throughMaster)
                     processMaster (arr, left, right, n, pos, true);
                 const int drop = static_cast<int> (std::min<std::int64_t> (skip, n));
                 skip -= drop;
-                const float* data[2] = { left + drop, right + drop };
-                if (drop < n && ! stem.writer->writeFromFloatArrays (data, 2, n - drop))
+
+                float peak = 0.0f;
+                for (size_t o = together ? 0 : k; o < (together ? outputs.size() : k + 1) && error.isEmpty(); ++o)
                 {
-                    error = u ("Error al escribir el archivo exportado (¿disco lleno?).");
-                    break;
+                    const auto& source = together ? split : mixBuffer;
+                    const int channel = together ? 2 * stems[o] : 0;
+                    const float* data[2] = { source.getReadPointer (channel) + drop, source.getReadPointer (channel + 1) + drop };
+                    if (drop < n && ! outputs[o].writer->writeFromFloatArrays (data, 2, n - drop))
+                        error = u ("Error al escribir el archivo exportado (¿disco lleno?).");
+                    outputs[o].written += n - drop;
+                    for (int c = channel; c < channel + 2; ++c)
+                    {
+                        const auto range = source.findMinMax (c, 0, n);
+                        peak = std::max ({ peak, std::abs (range.getStart()), std::abs (range.getEnd()) });
+                    }
                 }
-                stem.written += n - drop;
+                if (error.isNotEmpty())
+                    break;
 
                 // Tras la última toma, la cola (reverb, delay) hasta que se queda en silencio
                 if (pos + n > end + masterLatency)
                 {
-                    const auto range = mixBuffer.findMinMax (0, 0, n), rangeR = mixBuffer.findMinMax (1, 0, n);
-                    const float peak = std::max ({ std::abs (range.getStart()), std::abs (range.getEnd()),
-                                                   std::abs (rangeR.getStart()), std::abs (rangeR.getEnd()) });
                     silentRun = peak < silenceLevel ? silentRun + n : 0;
                     if (silentRun >= silenceNeeded)
                         break;
                 }
 
                 const double done = (static_cast<double> (k) + std::min (1.0, static_cast<double> (std::max<std::int64_t> (0, pos + n)) / static_cast<double> (end + silenceNeeded)))
-                                  / static_cast<double> (outputs.size());
+                                  / static_cast<double> (passes);
                 if (keepGoing && ! keepGoing (done))
                 {
                     error = u ("Exportación cancelada.");
