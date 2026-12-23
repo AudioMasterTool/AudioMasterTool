@@ -22,6 +22,7 @@ namespace amt::dsp
         void noteOff (int midiNote) noexcept;
         void setSustain (bool on) noexcept;
         void setPitchBend (float semitones) noexcept;          // típicamente ±2
+        void setNoteBend (int midiNote, float semitones) noexcept;   // solo esa nota (se queda puesto)
         void allNotesOff() noexcept;                           // con relajación
         void allSoundOff() noexcept;                           // corte inmediato
 
@@ -58,6 +59,7 @@ namespace amt::dsp
         float  modDecayPerSample = 0.0f;
         float  attackSamples = 1.0f;
         float  pitchBendRatio = 1.0f;
+        std::array<float, 128> noteBendRatio = [] { std::array<float, 128> a {}; a.fill (1.0f); return a; }();
         bool   sustainPedal = false;
         std::uint64_t noteCounter = 0;
     };

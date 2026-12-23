@@ -68,13 +68,15 @@ namespace amt::studio
             case AutomationTarget::mute:   return "mute";
             case AutomationTarget::send:   return "send";
             case AutomationTarget::pedal:  return "pedal";
+            case AutomationTarget::instrument: return "instrument";
         }
         return "volume";
     }
 
     bool automationFromKey (std::string_view key, AutomationTarget& target) noexcept
     {
-        for (const auto t : { AutomationTarget::volume, AutomationTarget::pan, AutomationTarget::mute, AutomationTarget::send, AutomationTarget::pedal })
+        for (const auto t : { AutomationTarget::volume, AutomationTarget::pan, AutomationTarget::mute, AutomationTarget::send, AutomationTarget::pedal,
+                               AutomationTarget::instrument })
             if (key == automationKey (t))
             {
                 target = t;

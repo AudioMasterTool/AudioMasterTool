@@ -1,5 +1,5 @@
 {
-  "version": "0.33.0",
+  "version": "0.35.0",
   "pedals": [
     {
       "id": "gate",
@@ -93,6 +93,213 @@
           "toggle": false,
           "choices": [],
           "help": "Ganancia: sube el volumen de salida para compensar lo que el compresor ha bajado."
+        },
+        {
+          "id": "knee",
+          "name": "Codo",
+          "min": 0.0,
+          "max": 24.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Codo: a 0 empieza a comprimir de golpe en el umbral; más alto, poco a poco desde antes. 6-12 dB suena más natural en voces y en la mezcla."
+        },
+        {
+          "id": "keyLowCut",
+          "name": "Escuchar desde",
+          "min": 20.0,
+          "max": 500.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Escuchar desde: el compresor no hace caso a lo que hay por debajo. 100-150 Hz evita que el bombo baje toda la mezcla. No quita graves del sonido."
+        },
+        {
+          "id": "mix",
+          "name": "Mezcla",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mezcla: menos de 100 % suma el sonido sin comprimir (compresión en paralelo): cuerpo sin perder los golpes."
+        }
+      ]
+    },
+    {
+      "id": "multiband",
+      "name": "Compresor multibanda",
+      "category": "Dinámica",
+      "colour": "ff2a4f6e",
+      "help": "Compresor multibanda: parte el sonido en graves, medios y agudos y comprime cada zona por su cuenta. Sirve para sujetar un bajo que retumba o unos platos ásperos sin tocar el resto.",
+      "params": [
+        {
+          "id": "lowFreq",
+          "name": "Cruce grave",
+          "min": 40.0,
+          "max": 1000.0,
+          "default": 150.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Cruce grave: hasta dónde llegan los graves."
+        },
+        {
+          "id": "highFreq",
+          "name": "Cruce agudo",
+          "min": 1000.0,
+          "max": 12000.0,
+          "default": 3000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Cruce agudo: desde dónde empiezan los agudos."
+        },
+        {
+          "id": "lowThreshold",
+          "name": "Umbral graves",
+          "min": -60.0,
+          "max": 0.0,
+          "default": -24.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Umbral graves: a partir de este nivel se comprimen los graves."
+        },
+        {
+          "id": "lowRatio",
+          "name": "Ratio graves",
+          "min": 1.0,
+          "max": 20.0,
+          "default": 2.5,
+          "unit": ":1",
+          "toggle": false,
+          "choices": [],
+          "help": "Ratio graves: cuánto bajan al pasar del umbral. 1:1 no los comprime."
+        },
+        {
+          "id": "lowGain",
+          "name": "Graves",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Graves: volumen de la zona grave después de comprimir."
+        },
+        {
+          "id": "midThreshold",
+          "name": "Umbral medios",
+          "min": -60.0,
+          "max": 0.0,
+          "default": -24.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Umbral medios: a partir de este nivel se comprimen los medios."
+        },
+        {
+          "id": "midRatio",
+          "name": "Ratio medios",
+          "min": 1.0,
+          "max": 20.0,
+          "default": 2.0,
+          "unit": ":1",
+          "toggle": false,
+          "choices": [],
+          "help": "Ratio medios: cuánto bajan al pasar del umbral. 1:1 no los comprime."
+        },
+        {
+          "id": "midGain",
+          "name": "Medios",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Medios: volumen de la zona media después de comprimir."
+        },
+        {
+          "id": "highThreshold",
+          "name": "Umbral agudos",
+          "min": -60.0,
+          "max": 0.0,
+          "default": -28.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Umbral agudos: a partir de este nivel se comprimen los agudos."
+        },
+        {
+          "id": "highRatio",
+          "name": "Ratio agudos",
+          "min": 1.0,
+          "max": 20.0,
+          "default": 2.0,
+          "unit": ":1",
+          "toggle": false,
+          "choices": [],
+          "help": "Ratio agudos: cuánto bajan al pasar del umbral. 1:1 no los comprime."
+        },
+        {
+          "id": "highGain",
+          "name": "Agudos",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Agudos: volumen de la zona aguda después de comprimir."
+        },
+        {
+          "id": "attack",
+          "name": "Ataque",
+          "min": 0.100000001490116,
+          "max": 200.0,
+          "default": 12.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Ataque: lo que tarda en reaccionar en las tres zonas."
+        },
+        {
+          "id": "release",
+          "name": "Suelta",
+          "min": 10.0,
+          "max": 1000.0,
+          "default": 140.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Suelta: lo que tarda en volver al volumen normal."
+        },
+        {
+          "id": "mix",
+          "name": "Mezcla",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mezcla: menos de 100 % suma el sonido sin comprimir."
+        },
+        {
+          "id": "output",
+          "name": "Salida",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Salida: volumen final."
         }
       ]
     },
@@ -958,7 +1165,7 @@
         {
           "id": "lpFreq",
           "name": "Frec. P. bajos",
-          "min": 1000.0,
+          "min": 20.0,
           "max": 20000.0,
           "default": 18000.0,
           "unit": "Hz",
@@ -976,6 +1183,310 @@
           "toggle": false,
           "choices": [],
           "help": "Salida: volumen después de ecualizar."
+        }
+      ]
+    },
+    {
+      "id": "dyneq",
+      "name": "EQ dinámico",
+      "category": "Filtro",
+      "colour": "ff35606a",
+      "help": "Ecualizador dinámico: dos bandas que solo actúan cuando su zona suena fuerte. Quita una resonancia que molesta en algunas notas, o el choque de una voz, sin apagar el resto del tiempo.",
+      "params": [
+        {
+          "id": "aFreq",
+          "name": "Frec. A",
+          "min": 20.0,
+          "max": 20000.0,
+          "default": 300.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Frec. A: centro de la primera banda."
+        },
+        {
+          "id": "aQ",
+          "name": "Q A",
+          "min": 0.100000001490116,
+          "max": 10.0,
+          "default": 1.200000047683716,
+          "unit": "",
+          "toggle": false,
+          "choices": [],
+          "help": "Q A: ancho de la banda; más alto, más estrecha."
+        },
+        {
+          "id": "aThreshold",
+          "name": "Umbral A",
+          "min": -80.0,
+          "max": 0.0,
+          "default": -30.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Umbral A: a partir de qué nivel de esa zona empieza a actuar. Llega a todo el cambio 12 dB más arriba."
+        },
+        {
+          "id": "aRange",
+          "name": "Cambio A",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Cambio A: lo más que baja (o sube) cuando actúa. A 0 no hace nada."
+        },
+        {
+          "id": "bFreq",
+          "name": "Frec. B",
+          "min": 20.0,
+          "max": 20000.0,
+          "default": 3500.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Frec. B: centro de la segunda banda."
+        },
+        {
+          "id": "bQ",
+          "name": "Q B",
+          "min": 0.100000001490116,
+          "max": 10.0,
+          "default": 1.200000047683716,
+          "unit": "",
+          "toggle": false,
+          "choices": [],
+          "help": "Q B: ancho de la banda; más alto, más estrecha."
+        },
+        {
+          "id": "bThreshold",
+          "name": "Umbral B",
+          "min": -80.0,
+          "max": 0.0,
+          "default": -30.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Umbral B: a partir de qué nivel de esa zona empieza a actuar."
+        },
+        {
+          "id": "bRange",
+          "name": "Cambio B",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Cambio B: lo más que baja (o sube) cuando actúa. A 0 no hace nada."
+        },
+        {
+          "id": "attack",
+          "name": "Ataque",
+          "min": 0.100000001490116,
+          "max": 200.0,
+          "default": 5.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Ataque: lo que tarda en actuar."
+        },
+        {
+          "id": "release",
+          "name": "Suelta",
+          "min": 10.0,
+          "max": 1000.0,
+          "default": 120.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Suelta: lo que tarda en dejarlo como estaba."
+        },
+        {
+          "id": "output",
+          "name": "Salida",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Salida: volumen final."
+        }
+      ]
+    },
+    {
+      "id": "mseq",
+      "name": "EQ centro y lados",
+      "category": "Filtro",
+      "colour": "ff50586e",
+      "help": "Ecualizador centro/lados: el centro (voz, bajo, bombo, caja) y los lados (coros, guitarras abiertas, reverb) se ecualizan por separado. Para limpiar los graves de los lados o abrir la mezcla sin tocar la voz.",
+      "params": [
+        {
+          "id": "midLowFreq",
+          "name": "Centro: frec. graves",
+          "min": 20.0,
+          "max": 1000.0,
+          "default": 100.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Centro: frec. graves. Hasta dónde llega el ajuste de graves del centro."
+        },
+        {
+          "id": "midLowGain",
+          "name": "Centro: graves",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Centro: graves. Sube o baja los graves del centro."
+        },
+        {
+          "id": "midFreq",
+          "name": "Centro: frec.",
+          "min": 20.0,
+          "max": 20000.0,
+          "default": 1000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Centro: frec. Dónde actúa la campana del centro."
+        },
+        {
+          "id": "midGain",
+          "name": "Centro: campana",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Centro: campana. Cuánto sube o baja esa zona del centro."
+        },
+        {
+          "id": "midQ",
+          "name": "Centro: Q",
+          "min": 0.100000001490116,
+          "max": 10.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [],
+          "help": "Centro: Q. Ancho de la campana; más alto, más estrecha."
+        },
+        {
+          "id": "midHighFreq",
+          "name": "Centro: frec. agudos",
+          "min": 1000.0,
+          "max": 20000.0,
+          "default": 10000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Centro: frec. agudos. Desde dónde actúa el ajuste de agudos del centro."
+        },
+        {
+          "id": "midHighGain",
+          "name": "Centro: agudos",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Centro: agudos. Sube o baja el brillo del centro."
+        },
+        {
+          "id": "sideLowCut",
+          "name": "Lados: desde",
+          "min": 20.0,
+          "max": 1000.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Lados: desde. Quita los graves de los lados: 100-150 Hz deja el grave firme en el centro. A 20 Hz no quita nada."
+        },
+        {
+          "id": "sideFreq",
+          "name": "Lados: frec.",
+          "min": 20.0,
+          "max": 20000.0,
+          "default": 1000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Lados: frec. Dónde actúa la campana de los lados."
+        },
+        {
+          "id": "sideGain",
+          "name": "Lados: campana",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Lados: campana. Cuánto sube o baja esa zona de los lados."
+        },
+        {
+          "id": "sideQ",
+          "name": "Lados: Q",
+          "min": 0.100000001490116,
+          "max": 10.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [],
+          "help": "Lados: Q. Ancho de la campana; más alto, más estrecha."
+        },
+        {
+          "id": "sideHighFreq",
+          "name": "Lados: frec. agudos",
+          "min": 1000.0,
+          "max": 20000.0,
+          "default": 10000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Lados: frec. agudos. Desde dónde actúa el ajuste de agudos de los lados."
+        },
+        {
+          "id": "sideHighGain",
+          "name": "Lados: agudos",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Lados: agudos. Más brillo a los lados abre la mezcla sin que la voz se vuelva áspera."
+        },
+        {
+          "id": "sideLevel",
+          "name": "Lados: nivel",
+          "min": -24.0,
+          "max": 12.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Lados: nivel. Más = más ancho; menos = más cerrado. Compruébalo en mono."
+        },
+        {
+          "id": "output",
+          "name": "Salida",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Salida: volumen final."
         }
       ]
     },
@@ -1165,6 +1676,33 @@
           "toggle": false,
           "choices": [],
           "help": "Mezcla: proporción de sonido con efecto."
+        },
+        {
+          "id": "sync",
+          "name": "Al tempo",
+          "min": 0.0,
+          "max": 14.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Libre",
+            "4/1",
+            "2/1",
+            "1/1",
+            "1/2.",
+            "1/2",
+            "1/4.",
+            "1/4",
+            "1/4T",
+            "1/8.",
+            "1/8",
+            "1/8T",
+            "1/16.",
+            "1/16",
+            "1/16T"
+          ],
+          "help": "Al tempo: una vuelta dura una figura de la canción (1/4 negra, 1/1 un compás de 4/4) y sigue los cambios de tempo. En Libre manda la velocidad."
         }
       ]
     },
@@ -1218,6 +1756,33 @@
           "toggle": false,
           "choices": [],
           "help": "Mezcla: proporción de sonido con efecto."
+        },
+        {
+          "id": "sync",
+          "name": "Al tempo",
+          "min": 0.0,
+          "max": 14.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Libre",
+            "4/1",
+            "2/1",
+            "1/1",
+            "1/2.",
+            "1/2",
+            "1/4.",
+            "1/4",
+            "1/4T",
+            "1/8.",
+            "1/8",
+            "1/8T",
+            "1/16.",
+            "1/16",
+            "1/16T"
+          ],
+          "help": "Al tempo: una vuelta dura una figura de la canción (1/4 negra, 1/1 un compás de 4/4) y sigue los cambios de tempo. En Libre manda la velocidad."
         }
       ]
     },
@@ -1271,6 +1836,33 @@
           "toggle": false,
           "choices": [],
           "help": "Mezcla: proporción de sonido con efecto."
+        },
+        {
+          "id": "sync",
+          "name": "Al tempo",
+          "min": 0.0,
+          "max": 14.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Libre",
+            "4/1",
+            "2/1",
+            "1/1",
+            "1/2.",
+            "1/2",
+            "1/4.",
+            "1/4",
+            "1/4T",
+            "1/8.",
+            "1/8",
+            "1/8T",
+            "1/16.",
+            "1/16",
+            "1/16T"
+          ],
+          "help": "Al tempo: una vuelta dura una figura de la canción (1/4 negra, 1/1 un compás de 4/4) y sigue los cambios de tempo. En Libre manda la velocidad."
         }
       ]
     },
@@ -1313,6 +1905,33 @@
           "toggle": false,
           "choices": [],
           "help": "Forma: a la izquierda ondulado suave, a la derecha cortes secos."
+        },
+        {
+          "id": "sync",
+          "name": "Al tempo",
+          "min": 0.0,
+          "max": 14.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Libre",
+            "4/1",
+            "2/1",
+            "1/1",
+            "1/2.",
+            "1/2",
+            "1/4.",
+            "1/4",
+            "1/4T",
+            "1/8.",
+            "1/8",
+            "1/8T",
+            "1/16.",
+            "1/16",
+            "1/16T"
+          ],
+          "help": "Al tempo: una vuelta dura una figura de la canción (1/4 negra, 1/1 un compás de 4/4) y sigue los cambios de tempo. En Libre manda la velocidad."
         }
       ]
     },
@@ -1377,6 +1996,55 @@
           "toggle": true,
           "choices": [],
           "help": "Ping-pong: las repeticiones saltan de un altavoz al otro."
+        },
+        {
+          "id": "sync",
+          "name": "Al tempo",
+          "min": 0.0,
+          "max": 14.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Libre",
+            "4/1",
+            "2/1",
+            "1/1",
+            "1/2.",
+            "1/2",
+            "1/4.",
+            "1/4",
+            "1/4T",
+            "1/8.",
+            "1/8",
+            "1/8T",
+            "1/16.",
+            "1/16",
+            "1/16T"
+          ],
+          "help": "Al tempo: el eco dura una figura (1/8 corchea, 1/8. con puntillo, 1/8T tresillo) y sigue los cambios de tempo. En Libre manda Tiempo."
+        },
+        {
+          "id": "lowCut",
+          "name": "Quitar graves",
+          "min": 20.0,
+          "max": 1000.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Quitar graves: limpia los graves de las repeticiones para que no embarren. A 20 Hz no quita nada."
+        },
+        {
+          "id": "wetOnly",
+          "name": "Solo el efecto",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Solo el efecto: sin el sonido original. Para ponerlo en un bus y mandarle varias pistas."
         }
       ]
     },
@@ -1430,6 +2098,50 @@
           "toggle": false,
           "choices": [],
           "help": "Mezcla: cantidad de reverb."
+        },
+        {
+          "id": "predelay",
+          "name": "Retardo previo",
+          "min": 0.0,
+          "max": 250.0,
+          "default": 0.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Retardo previo: lo que tarda en empezar la reverb. 20-60 ms separa la voz de su ambiente y se entiende mejor."
+        },
+        {
+          "id": "decay",
+          "name": "Duración",
+          "min": 0.0,
+          "max": 20.0,
+          "default": 0.0,
+          "unit": "s",
+          "toggle": false,
+          "choices": [],
+          "help": "Duración: segundos que tarda en apagarse la cola (60 dB). A 0 la decide Sala."
+        },
+        {
+          "id": "lowCut",
+          "name": "Quitar graves",
+          "min": 20.0,
+          "max": 1000.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Quitar graves: limpia los graves de la reverb. 200-400 Hz evita que embarre la mezcla. A 20 Hz no quita nada."
+        },
+        {
+          "id": "wetOnly",
+          "name": "Solo el efecto",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Solo el efecto: sin el sonido original. Para ponerla en un bus y mandarle varias pistas."
         }
       ]
     },

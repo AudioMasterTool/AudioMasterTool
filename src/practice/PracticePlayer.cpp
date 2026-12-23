@@ -539,4 +539,56 @@ namespace amt::practice
         }
         return {};
     }
+
+    juce::AudioBuffer<float> warpAudio (const juce::AudioBuffer<float>& input, double sampleRate, std::int64_t outLength,
+                                        const std::function<double (std::int64_t)>& sourceAt, double semitones)
+    {
+        const int channels = input.getNumChannels();
+        const auto length = static_cast<std::int64_t> (input.getNumSamples());
+        juce::AudioBuffer<float> out (channels, static_cast<int> (outLength));
+        out.clear();
+        if (channels == 0 || outLength <= 0)
+            return out;
+
+        Stretch stretch;
+        stretch.presetDefault (channels, static_cast<float> (sampleRate));
+        stretch.setTransposeFactor (static_cast<float> (std::pow (2.0, semitones / 12.0)));
+
+        std::vector<std::vector<float>> block (static_cast<size_t> (channels));
+        std::vector<float*> in (static_cast<size_t> (channels)), dest (static_cast<size_t> (channels));
+        const auto readInput = [&] (std::int64_t from, int count)
+        {
+            for (int c = 0; c < channels; ++c)
+            {
+                auto& b = block[static_cast<size_t> (c)];
+                b.assign (static_cast<size_t> (count), 0.0f);
+                const auto first = std::clamp<std::int64_t> (from, 0, length), last = std::clamp<std::int64_t> (from + count, 0, length);
+                if (last > first)
+                    std::copy_n (input.getReadPointer (c) + first, last - first, b.begin() + (first - from));
+                in[static_cast<size_t> (c)] = b.data();
+            }
+        };
+
+        constexpr int chunk = 1024;
+        const double start = sourceAt (0);
+        const double firstRate = std::max (0.01, (sourceAt (std::min<std::int64_t> (chunk, outLength)) - start) / static_cast<double> (std::min<std::int64_t> (chunk, outLength)));
+        const int ahead = stretch.outputSeekLength (static_cast<float> (firstRate));
+        auto pos = static_cast<std::int64_t> (std::llround (start));
+        readInput (pos, ahead);
+        stretch.outputSeek (in, ahead);
+        pos += ahead;
+        for (std::int64_t written = 0; written < outLength;)
+        {
+            const int n = static_cast<int> (std::min<std::int64_t> (chunk, outLength - written));
+            const auto target = static_cast<std::int64_t> (std::llround (sourceAt (written + n))) + ahead;
+            const int count = static_cast<int> (std::max<std::int64_t> (0, target - pos));
+            readInput (pos, count);
+            for (int c = 0; c < channels; ++c)
+                dest[static_cast<size_t> (c)] = out.getWritePointer (c, static_cast<int> (written));
+            stretch.process (in, count, dest, n);
+            pos += count;
+            written += n;
+        }
+        return out;
+    }
 }

@@ -180,10 +180,101 @@ namespace amt::dsp
         return result;
     }
 
+    std::vector<TempoEstimate> tempoCandidates (const std::vector<double>& env, double fps, int count, const TempoOptions& options)
+    {
+        std::vector<TempoEstimate> list;
+        const int n = static_cast<int> (env.size());
+        if (fps <= 0.0 || options.minBpm <= 0.0 || options.maxBpm <= options.minBpm)
+            return list;
+        const int minLag = std::max (2, static_cast<int> (std::floor (60.0 * fps / options.maxBpm)));
+        const int maxLag = static_cast<int> (std::ceil (60.0 * fps / options.minBpm));
+        if (maxLag + 2 >= n)
+            return list;
+        double energy = 0.0;
+        for (const double v : env)
+            energy += v * v;
+        if (energy <= 0.0)
+            return list;
+        std::vector<double> ac (static_cast<size_t> (maxLag + 2), 0.0);
+        for (int lag = minLag - 1; lag <= maxLag + 1; ++lag)
+        {
+            double sum = 0.0;
+            for (int t = 0; t + lag < n; ++t)
+                sum += env[static_cast<size_t> (t)] * env[static_cast<size_t> (t + lag)];
+            ac[static_cast<size_t> (lag)] = sum / static_cast<double> (n - lag) / (energy / n);
+        }
+        struct Peak { TempoEstimate tempo; double score; };
+        std::vector<Peak> peaks;
+        for (int lag = minLag; lag <= maxLag; ++lag)
+        {
+            const double a = ac[static_cast<size_t> (lag - 1)], b = ac[static_cast<size_t> (lag)], c = ac[static_cast<size_t> (lag + 1)];
+            if (b < a || b < c || b <= 0.0)
+                continue;
+            const double bend = a - 2.0 * b + c;
+            const double exact = lag + (bend < 0.0 ? std::clamp (0.5 * (a - c) / bend, -0.5, 0.5) : 0.0);
+            TempoEstimate t;
+            t.bpm = 60.0 * fps / exact;
+            t.confidence = std::clamp (b, 0.0, 1.0);
+            const double octaves = std::log2 (t.bpm / options.centreBpm) / options.octaveDeviation;
+            peaks.push_back ({ t, b * std::exp (-0.5 * octaves * octaves) });
+        }
+        std::sort (peaks.begin(), peaks.end(), [] (const Peak& x, const Peak& y) { return x.score > y.score; });
+        for (const auto& peak : peaks)
+        {
+            if (static_cast<int> (list.size()) >= count)
+                break;
+            if (std::none_of (list.begin(), list.end(), [&peak] (const TempoEstimate& t) { return std::abs (std::log2 (t.bpm / peak.tempo.bpm)) < 0.06; }))
+                list.push_back (peak.tempo);
+        }
+        return list;
+    }
+
     TempoEstimate estimateTempo (const float* mono, std::size_t length, double sampleRate, const TempoOptions& options)
     {
         double fps = 0.0;
         const auto env = onsetEnvelope (mono, length, sampleRate, fps);
         return estimateTempoFromEnvelope (env, fps, options);
+    }
+
+    double refineTempo (const std::vector<double>& envelope, double fps, double bpm)
+    {
+        const auto n = envelope.size();
+        if (bpm <= 0.0 || fps <= 0.0 || n < 16)
+            return bpm;
+        double mean = 0.0;
+        for (const double x : envelope)
+            mean += x;
+        mean /= static_cast<double> (n);
+        const auto correlation = [&] (std::size_t lag)
+        {
+            double sum = 0.0;
+            for (std::size_t i = 0; i + lag < n; ++i)
+                sum += (envelope[i] - mean) * (envelope[i + lag] - mean);
+            return sum / static_cast<double> (n - lag);
+        };
+        const double energy = correlation (0);
+        double period = 60.0 * fps / bpm;
+        for (int beats = 2; beats <= 64; beats *= 2)
+        {
+            // Lo que puede fallar todavía: una trama repartida entre los pulsos de la vuelta anterior
+            const double centre = period * beats;
+            const auto from = static_cast<std::size_t> (std::max (1.0, std::floor (centre - 3.0))), to = static_cast<std::size_t> (std::ceil (centre + 3.0));
+            if (to + 1 >= n / 2)
+                break;
+            std::size_t best = from;
+            double top = -1.0e30;
+            for (std::size_t lag = from; lag <= to; ++lag)
+                if (const double c = correlation (lag); c > top)
+                {
+                    top = c;
+                    best = lag;
+                }
+            if (top < 0.1 * energy || best == from || best == to)
+                break;
+            const double a = correlation (best - 1), b = correlation (best + 1), curve = a - 2.0 * top + b;
+            period = (static_cast<double> (best) + (curve < 0.0 ? 0.5 * (a - b) / curve : 0.0)) / beats;
+        }
+        const double refined = 60.0 * fps / period;
+        return std::abs (refined / bpm - 1.0) < 0.03 ? refined : bpm;
     }
 }

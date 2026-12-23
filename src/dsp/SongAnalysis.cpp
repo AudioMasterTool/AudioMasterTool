@@ -80,7 +80,7 @@ namespace amt::dsp
         }
 
         /** Tonalidad, acordes y compás a partir de los segmentos. */
-        void harmonize (SongAnalysis& a)
+        void harmonize (SongAnalysis& a, const std::optional<Key>& expected = {})
         {
             a.meanChroma = {};
             double total = 0.0;
@@ -100,9 +100,15 @@ namespace amt::dsp
             options.silenceDb = silenceThreshold (a);
 
             const auto firstGuess = estimateKey (a.meanChroma);
-            a.chords = recognizeChords (a.segments, &firstGuess.key, options);
+            a.chords = recognizeChords (a.segments, expected ? &*expected : &firstGuess.key, options);
             a.key = estimateKey (a.meanChroma, a.chords);
-            if (! sameScale (a.key.key, firstGuess.key))
+            a.heardKey = a.key;
+            if (expected)
+            {
+                if (! (a.key.key == *expected))
+                    a.key = { *expected, a.key.key, 0.0 };       // la oída queda como alternativa
+            }
+            else if (! sameScale (a.key.key, firstGuess.key))
                 a.chords = recognizeChords (a.segments, &a.key.key, options);
 
             if (a.beats.size() >= 8)
@@ -173,7 +179,16 @@ namespace amt::dsp
 
         // 4. Tempo y pulsos
         a.onset = onsetEnvelope (signal.data(), signal.size(), rate, a.onsetFps);
-        const auto tempo = estimateTempoFromEnvelope (a.onset, a.onsetFps);
+        a.tempoCandidates = tempoCandidates (a.onset, a.onsetFps, 3);
+        TempoOptions tempoOptions;
+        if (options.expectedBpm > 0.0)
+        {
+            tempoOptions.minBpm = options.expectedBpm * 0.92;
+            tempoOptions.maxBpm = options.expectedBpm * 1.08;
+            tempoOptions.centreBpm = options.expectedBpm;
+            tempoOptions.octaveDeviation = 0.05;
+        }
+        const auto tempo = estimateTempoFromEnvelope (a.onset, a.onsetFps, tempoOptions);
         if (! report (0.75, 0.85) (1.0))
             return {};
         if (tempo.bpm > 0.0)
@@ -183,6 +198,9 @@ namespace amt::dsp
             {
                 a.beats = extendBeatGrid (tracked, a.duration);
                 a.bpm = beatsTempo (tracked);
+                // Con el tempo esperado se afina con el ritmo entero: en música sincopada los pulsos bailan
+                if (options.expectedBpm > 0.0)
+                    a.bpm = refineTempo (a.onset, a.onsetFps, tempo.bpm);
                 a.tempoConfidence = tempo.confidence;
             }
         }
@@ -191,7 +209,7 @@ namespace amt::dsp
 
         // 5. Armonía y compás
         buildSegments (a);
-        harmonize (a);
+        harmonize (a, options.expectedKey);
         if (! report (0.92, 1.0) (1.0))
             return {};
         a.valid = true;

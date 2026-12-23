@@ -24,7 +24,8 @@ namespace amt::dsp::mastering
         5. Pegamento: compresor de bus lento (ataque 30 ms) con umbral en el percentil 90.
         6. Calidez: saturación tipo cinta (tanh) con sobremuestreo x4, mezclada en paralelo.
         7. Estéreo (medio/lados): anchura y graves en mono (paso alto de 4.º orden en los lados).
-        8. Volumen final: ganancia para llegar a la sonoridad pedida (EBU R128, en varias
+        8. Recorte (opcional): lo que pasa del límite se redondea con sobremuestreo x4.
+        9. Volumen final: ganancia para llegar a la sonoridad pedida (EBU R128, en varias
            pasadas porque el limitador la reduce) y limitador de pico real con anticipación de
            1,5 ms, detección x4 entre muestras y desvanecimiento que depende del programa. Se
            comprueba el pico real del resultado y, si hiciera falta, se repite con un techo más
@@ -77,6 +78,7 @@ namespace amt::dsp::mastering
         double monoBassHz = 0.0;
         double lookaheadMs = 1.5;       // 0,5..10
         double releaseMs = 0.0;         // 0 = automático (40-250 ms según lo que trabaje)
+        double clipDb = 0.0;            // recorte antes del limitador (como Settings::clipDb)
     };
 
     struct Settings
@@ -96,6 +98,14 @@ namespace amt::dsp::mastering
         double targetLufs = -14.0;
         double ceilingDbTp = -1.0;
         Advanced advanced;             // si advanced.enabled, manda sobre los mandos sencillos
+        /**
+            Recorte antes del limitador (dB, 0 = no): corta la punta de los golpes, hasta tanto como esto, con la curva
+            redondeada y sobremuestreo x4. Un recorte dura unas muestras y no se oye donde el limitador bajaría
+            toda la mezcla: así se llega a másteres fuertes sin bombeo.
+        */
+        double clipDb = 0.0;
+        /** Lo más que puede bajar el limitador (dB, 0 = sin tope): si hiciera falta más, el máster se queda más flojo y avisa. */
+        double maxReductionDb = 0.0;
     };
 
     /** Parámetros que corresponden a los mandos sencillos (umbrales automáticos = NaN). */
@@ -120,6 +130,9 @@ namespace amt::dsp::mastering
         double limiterMaxDb = 0.0;         // reducción máxima del limitador (positiva)
         double limiterAverageDb = 0.0;     // media mientras actúa
         double glueMaxDb = 0.0;
+        double clipMaxDb = 0.0;            // lo que ha quitado el recorte en el golpe más fuerte
+        double clippedPercent = 0.0;       // tiempo que pasa recortando
+        bool reductionCapped = false;      // no ha llegado a la sonoridad pedida por no pasar de maxReductionDb
         std::array<double, 3> bandMaxDb {};   // reducción máxima de cada banda del multibanda
         Advanced effective;                   // lo que se ha usado de verdad (con los umbrales automáticos ya calculados)
         std::vector<std::string> warnings;

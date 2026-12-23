@@ -63,7 +63,14 @@ namespace amt::instruments
                         midiCopy.addEvent (m.data, m.numBytes, 0);
                     heldMidi.clear();
                 }
-                midiCopy.addEvents (midi, 0, numSamples, 0);
+                for (const auto m : midi)
+                {
+                    // Un plugin no entiende la inflexión de una sola nota: va a la rueda, que casi siempre recorre ±2 semitonos
+                    if (int note = 0, cents = 0; readNoteBend (m.data, m.numBytes, note, cents))
+                        midiCopy.addEvent (juce::MidiMessage::pitchWheel (m.data[2] + 1, juce::jlimit (0, 16383, 8192 + juce::roundToInt (cents * 8191.0 / 200.0))), m.samplePosition);
+                    else
+                        midiCopy.addEvent (m.data, m.numBytes, m.samplePosition);
+                }
                 {
                     // Como el reproductor de JUCE: no procesa mientras la interfaz le cambia el estado ni si está
                     // suspendido (sin esperar: el hilo de audio no se bloquea nunca)

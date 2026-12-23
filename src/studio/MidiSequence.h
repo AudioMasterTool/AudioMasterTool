@@ -15,17 +15,43 @@ namespace amt::studio
         desde el principio de la toma, como el audio: cambiar el tempo no mueve lo grabado
         (igual que pasa con las tomas de audio) y la frecuencia de muestreo da igual.
     */
+    /** Punto de la inflexión de una nota. */
+    struct PitchPoint
+    {
+        double seconds = 0.0;    // desde el principio de la nota
+        double semitones = 0.0;
+        bool operator== (const PitchPoint&) const = default;
+    };
+
     struct MidiNote
     {
         double start = 0.0;      // segundos desde el principio de la toma
         double length = 0.1;     // segundos
         int pitch = 60;          // 0..127
         int velocity = 100;      // 1..127
+        /** Inflexión de tono (estirados, caídas, vibrato): recta entre puntos. Vacía: sin inflexión. */
+        std::vector<PitchPoint> bend {};
     };
+
+    /** Un controlador MIDI (modulación, expresión, pedal...) en un momento de la toma. */
+    struct ControlPoint
+    {
+        double seconds = 0.0;    // desde el principio de la toma
+        int number = 1;          // 0..119
+        double value = 0.0;      // 0..127
+        bool ramp = false;       // va en recta hasta el siguiente punto de ese controlador; si no, se queda
+        bool operator== (const ControlPoint&) const = default;
+    };
+
+    /** Lo más que se puede inflexionar una nota (semitonos). */
+    constexpr double maxBend = 24.0;
+    /** Inflexión en ese momento de la nota: 0 al empezar si no se dice otra cosa, y plana después del último punto. */
+    double bendAt (const std::vector<PitchPoint>& bend, double seconds) noexcept;
 
     struct MidiSequence
     {
         std::vector<MidiNote> notes;    // ordenadas por inicio (y por nota)
+        std::vector<ControlPoint> controls {};   // ordenados por tiempo
         double length = 0.0;            // largo de la toma (segundos), al menos hasta el final de la última nota
 
         void sort();
@@ -78,7 +104,12 @@ namespace amt::studio
     {
         std::int64_t position = 0;
         std::uint8_t status = 0, data1 = 0, data2 = 0;
+        std::int16_t cents = 0;          // solo en 'noteBend': cuánto se aparta del tono la nota data1
     };
+    /** Estado de los eventos que cambian el tono de una sola nota (no es un mensaje MIDI: cada instrumento lo aplica a su manera). */
+    constexpr std::uint8_t noteBendStatus = 0xf4;
+    /** Valor de un controlador que ninguna toma ha movido todavía (expresión y volumen, a tope; el resto, 0). */
+    std::uint8_t defaultControlValue (int number) noexcept;
 
     /**
         Añade los eventos de un trozo de la toma que suena en el proyecto: el trozo empieza en

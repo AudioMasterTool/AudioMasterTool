@@ -20,6 +20,10 @@ namespace amt::singing
         double tension = 0.0;           // -100..100: suave o con fuerza
         double gender = 0.0;            // -100..100: más aguda (aniñada) o más grave (formantes)
         bool draft = false;             // borrador: menos pasos, peor timbre
+        /** Aire y tensión que cambian por el camino, además de los de arriba: recta entre puntos y plano en los extremos. */
+        struct Point { double seconds = 0.0, value = 0.0; };         // desde el principio de la melodía; -100..100
+        std::vector<Point> breathCurve {}, tensionCurve {};
+        static double curveAt (const std::vector<Point>& curve, double seconds) noexcept;
     };
 
     struct SungAudio

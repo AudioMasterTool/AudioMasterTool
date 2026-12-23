@@ -5,7 +5,7 @@
 What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
 release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
 
-Last reviewed: 22 Dec 2026 (v0.34.0).
+Last reviewed: 23 Dec 2026 (v0.35.0).
 
 ## Not yet tested on real hardware
 
@@ -74,12 +74,13 @@ set of annotated real recordings. With real music the figures will be lower.
 - With the master pedals, the **separate tracks** do not add up exactly to the mix: a limiter or a compressor reacts differently to each
   part. Without the master, they do.
 - A project with buses, automation, frozen tracks or tempo changes does not open in versions earlier than 0.30.0. Versions 0.30 to
-  0.32 open curved and stepped segments as straight lines, and do not know the Saturation and Clipper pedals.
+  0.32 open curved and stepped segments as straight lines, and do not know the Saturation and Clipper pedals. One that uses the synthesizer with controls, note
+  bends, controllers or a chosen SoundFont drum kit needs 0.35.0.
 - All of a project's audio is held in memory (each stereo minute takes about 23 MB): projects with many long tracks need a lot of RAM.
 - **Loop takes** stack in the same track for comping: there are no take folders or playlists. On a MIDI track, a note held across the
   loop point is cut there.
 - A take from a recording that was cut short is recovered with what was recorded up to one second before the crash.
-- **Tempo changes** happen at the start of a bar and at once (no ramps), and they do not stretch recorded audio. The beat that is counted is the quarter note.
+- **Tempo changes** happen at the start of a bar and at once (no ramps). From the program they do not stretch recorded audio (the AI can ask for it). The beat that is counted is the quarter note.
 - The **sidechain** is only for the built-in pedals: VST3 plugins do not receive another track's signal. If pedals that
   delay the sound come after it (auto-tune, about 38 ms), it acts late by that same amount: put it last.
 - Undo does not cover what is changed in a VST3 plugin's own window, nor the sound chosen for a MIDI track.
@@ -94,7 +95,9 @@ set of annotated real recordings. With real music the figures will be lower.
 - It sings in **Spanish and English**. Its author warns that it may mispronounce some Spanish. Syllable layout and tuning have been checked with
   voice 1.8, the one before the version it installs (about 9 cents of average error); **nobody has listened yet** to full songs to judge the pronunciation.
 - It uses **the processor only**. On a two-core machine it takes somewhat longer than the length of the vocals, and between 0.8 and 1.4 GB of memory while singing (more the longer the phrases without a pause).
-- Every time it sings it comes out slightly different (the models start from noise), so an identical take can't be repeated.
+- Every time it sings it comes out slightly different (the models start from noise), so an identical take can't be repeated or requested by seed. The AI can
+  ask for several takes (`takes`) to choose from.
+- There is no male voice: one with a clear licence is still missing. **Character** towards deep gives a boy's voice, not a man's.
 - Cancelling may take a few seconds. When the MCP server closes, whatever is being sung is lost.
 - English words that aren't in the dictionary have to be spelled differently or written as phonemes.
 - MIDI **note velocity** doesn't change the volume of the voice.
@@ -117,7 +120,12 @@ set of annotated real recordings. With real music the figures will be lower.
 
 ## Writing songs with an AI
 
-- Only built-in instruments and the Library's SoundFonts/SFZ; VST3 plugins only from within the program.
+- Only built-in instruments and the SoundFonts/SFZ in the Library or the allowed folders; VST3 plugins only from within the program.
+- **Exporting just a part** computes 8 seconds before it so that echoes and compressors arrive already running. A reverb with a longer tail may come in slightly shorter, and an SFZ
+  that picks samples at random or in turns may play different ones.
+- **undo** only reverts what was done in the server session, and not if the project has changed elsewhere. Audio files nobody uses any more stay in the *Audio* folder.
+- **check_song** looks at the written notes, not at the audio, and can't tell whether a clash is on purpose.
+- A note's **bend** is heard in the synthesizer, SFZ and SoundFonts. In the piano roll it sounds and is kept, but it is neither drawn nor edited.
 - The export's reverb tail can leave up to 20 s of near silence at the end.
 
 - **Background exports** run one at a time and are forgotten when the MCP server closes; the one under way is cancelled. While one runs, its

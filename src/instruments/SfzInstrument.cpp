@@ -64,8 +64,13 @@ namespace amt::instruments
 
                 for (const auto metadata : midi)
                 {
-                    const auto& m = metadata.getMessage();
                     const int delay = juce::jlimit (0, juce::jmax (0, numSamples - 1), metadata.samplePosition);
+                    if (int note = 0, cents = 0; readNoteBend (metadata.data, metadata.numBytes, note, cents))
+                    {
+                        synth.noteTuning (delay, note, static_cast<float> (cents));
+                        continue;
+                    }
+                    const auto& m = metadata.getMessage();
 
                     if (m.isNoteOn())
                         synth.noteOn (delay, m.getNoteNumber(), m.getVelocity());

@@ -20,7 +20,7 @@ Este manual es para quien graba, mezcla o masteriza con AudioMasterTool y quiere
 | Tomas | WAV de 32 bits en coma flotante (inicial) o 24 bits |
 | Pistas por proyecto | 32, buses incluidos |
 | Envíos por pista | 8, antes o después del volumen |
-| Pedales incluidos | 27, más plugins VST3 de efecto |
+| Pedales incluidos | 30, más plugins VST3 de efecto |
 | Duración máxima de una toma | 30 minutos |
 | Tempo | 30 a 300 BPM; hasta 200 cambios por canción |
 | Deshacer en el estudio | 100 pasos |
@@ -179,6 +179,10 @@ Conocer este orden evita la mayoría de las sorpresas al mezclar. Vale igual al 
 
 ## Pistas MIDI y piano roll
 @ayuda Estudio > Pistas MIDI y piano roll
+### Sintetizador con mandos
+@captura tec-sinte | Los mandos del sintetizador, con el sonido «Bajo Reese»
+@ayuda Estudio > Sintetizador con mandos
+!> Osciladores sin aliasing (PolyBLEP) y filtro de estado variable de 12 o 24 dB por octava. Hasta 16 voces de 7 osciladores al unísono. Cada nota arranca con la misma fase: el grave pega igual en todos los golpes.
 ### El piano roll
 @captura tec-piano | Piano roll: teclado, notas y, abajo, la fuerza de cada nota
 @ayuda Estudio > El piano roll
@@ -289,10 +293,12 @@ A 120 BPM hay 500 ms entre bombos de negra. Resta a ese tiempo el ataque y la re
 @cubre Pedalera y efectos > Los efectos incluidos
 ## Dinámica
 @pedal compressor
-!> Detector de pico enlazado en estéreo (manda el lado más fuerte), codo duro, sin anticipación. No añade retardo.
+!> Detector de pico enlazado en estéreo (manda el lado más fuerte), codo de 0 a 24 dB (0, duro), sin anticipación. **Escuchar desde** es un paso alto solo en la detección. No añade retardo.
 - **Voz**: 3:1, ataque 5-10 ms, suelta 100-150 ms, 3 a 6 dB de reducción.
 - **Bajo**: 4:1, ataque 15-30 ms para conservar la pulsación, suelta 150 ms.
 - **Bus de mezcla**: 2:1, ataque 30 ms, suelta 150-300 ms, 1 a 2 dB de reducción.
+@pedal multiband
+!> Cruces Linkwitz-Riley de 4.º orden con la fase igualada: sin comprimir, las tres bandas suman plano. Detector de pico enlazado en estéreo por banda y codo de 6 dB. No añade retardo.
 @pedal limiter
 !> Limitador de pico de muestra, enlazado en estéreo, con 1,5 ms de anticipación. Ninguna muestra supera el techo, pero **no mide el pico real** entre muestras. Para una entrega con límite en dBTP usa **Masterizar** o la exportación ajustada a LUFS, que sí lo comprueban.
 @pedal clipper
@@ -308,6 +314,10 @@ A 120 BPM hay 500 ms entre bombos de negra. Resta a ese tiempo el ataque y la re
 @captura tec-eq | Ventana «Curva» del EQ paramétrico, con sus ocho bandas. Al reproducir se ve detrás el espectro de salida
 @pedal eq
 !> Estante de graves en 110 Hz, campana de medios con Q de 0,9 y estante de agudos en 7 kHz.
+@pedal dyneq
+!> Dos campanas de fase mínima. Cada una escucha solo su zona (paso banda en su frecuencia) y llega a todo su cambio 12 dB por encima del umbral. Los coeficientes se calculan cada 16 muestras. No añade retardo.
+@pedal mseq
+!> Centro = (I + D) / 2; lados = (I − D) / 2. **Lados: desde** es un paso alto de 24 dB por octava. Fase mínima y sin retardo; en una pista mono, los lados no existen y sus mandos no hacen nada.
 @pedal treble
 !> Corte de orden 1 a 8 (6 a 48 dB por octava) con realce opcional y estante de brillo. **Oír lo quitado** reproduce la diferencia exacta entre entrada y salida.
 @pedal wah
@@ -334,7 +344,7 @@ A 120 BPM hay 500 ms entre bombos de negra. Resta a ese tiempo el ataque y la re
 !> **Forma** va de senoidal a casi cuadrada. Mueve los dos lados a la vez.
 ## Tiempo y espacio
 @pedal delay
-!> El tiempo se pone en milisegundos; no se engancha al tempo. **Tono** es un paso bajo de 1 a 12 kHz dentro de la realimentación: cada repetición es más oscura. En ping-pong la entrada se suma a mono. La señal directa sale siempre a 0 dB.
+!> El tiempo se pone en milisegundos o, con **Al tempo**, en una figura que sigue los cambios de tempo de la canción. **Tono** es un paso bajo de 1 a 12 kHz dentro de la realimentación: cada repetición es más oscura. En ping-pong la entrada se suma a mono. La señal directa sale siempre a 0 dB.
 ### Tiempos de delay por tempo
 Milisegundos = 60.000 / BPM para la negra.
 
@@ -350,7 +360,7 @@ Milisegundos = 60.000 / BPM para la negra.
 | 140 | 429 | 321 | 214 | 107 |
 
 @pedal reverb
-!> Reverb algorítmica de tipo Schroeder-Moorer: 8 filtros peine y 4 paso todo por canal. No tiene retardo previo. La señal directa pasa de 0 dB a -6 dB al llevar la **Mezcla** de 0 a 100 %.
+!> Reverb algorítmica de tipo Schroeder-Moorer: 8 filtros peine y 4 paso todo por canal. **Retardo previo** de 0 a 250 ms. Con **Duración** distinta de 0, la cola tarda esos segundos en caer 60 dB y **Sala** deja de decidirla. La señal directa pasa de 0 dB a -6 dB al llevar la **Mezcla** de 0 a 100 %.
 ## Canal e imagen
 @pedal utility
 !> El **Retardo** es del sonido y no se compensa, para que sirva para alinear. **Mono hasta** quita graves solo de la señal lateral. Con todo en su valor inicial no toca la señal.
@@ -441,7 +451,7 @@ Milisegundos = 60.000 / BPM para la negra.
 | Voz / pódcast | -16 LUFS | 80 Hz | No | 100 % |
 
 Todos parten de un techo de -1 dBTP.
-!> **Cadena.** Paso alto Butterworth; igualación a la referencia por tercios de octava con un filtro de fase lineal de 4097 coeficientes; ecualización; multibanda con cruces Linkwitz-Riley de 4.º orden (150 Hz y 3 kHz en el modo sencillo); compresor de bus; saturación con sobremuestreo ×4; medio/lados; y limitador de pico real con 1,5 ms de anticipación. La ganancia se ajusta en varias pasadas hasta llegar a la sonoridad pedida.
+!> **Cadena.** Paso alto Butterworth; igualación a la referencia por tercios de octava con un filtro de fase lineal de 4097 coeficientes; ecualización; multibanda con cruces Linkwitz-Riley de 4.º orden (150 Hz y 3 kHz en el modo sencillo); compresor de bus; saturación con sobremuestreo ×4; medio/lados; **Recorte** opcional con sobremuestreo ×4; y limitador de pico real con 1,5 ms de anticipación. La ganancia se ajusta en varias pasadas hasta llegar a la sonoridad pedida.
 !> **Umbrales automáticos.** El del multibanda sale del percentil 95 del nivel de cada banda, y el del compresor de bus, del percentil 90. Por eso el mismo estilo se adapta a cada canción.
 ### Rangos del modo avanzado
 | Bloque | Mandos |

@@ -16,7 +16,8 @@ namespace amt::studio
         pan,        // -1..1
         mute,       // 0 o 1
         send,       // 0..1,5 lineal; 'item' es el Track::id del bus
-        pedal       // valor real del mando (o 0..1 en un plugin); 'item' es el ChainSlot::getUid() y 'param' el mando
+        pedal,      // valor real del mando (o 0..1 en un plugin); 'item' es el ChainSlot::getUid() y 'param' el mando
+        instrument  // valor real de un mando del instrumento de la pista (sintetizador incluido); 'param' es el mando
     };
 
     /** Cómo se pasa de un punto al siguiente. */
@@ -67,7 +68,7 @@ namespace amt::studio
         bool active() const noexcept { return enabled && ! points.empty(); }
     };
 
-    /** Nombre con el que se guarda en el proyecto («volume», «pan», «mute», «send», «pedal»). */
+    /** Nombre con el que se guarda en el proyecto («volume», «pan», «mute», «send», «pedal», «instrument»). */
     const char* automationKey (AutomationTarget target) noexcept;
     bool automationFromKey (std::string_view key, AutomationTarget& target) noexcept;
 

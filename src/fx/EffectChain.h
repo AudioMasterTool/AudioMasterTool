@@ -47,6 +47,10 @@ namespace amt::fx
 
         /** Retardo que añade el pedal (muestras). */
         virtual int latencySamples() const noexcept { return 0; }
+        /** Hilo lector: tempo y pulso de la canción en el que empieza el siguiente run() (negativo: parada). */
+        virtual void setTransport (double /*bpm*/, double /*beat*/) noexcept {}
+        /** Hilo lector: como si ya llevara sonando estos segundos. */
+        virtual void advance (double /*seconds*/) noexcept {}
 
         // --- Sidechain ----------------------------------------------------------------------
         /** El pedal puede seguir la señal de otra pista. */
@@ -133,6 +137,8 @@ namespace amt::fx
         void process (float* l, float* r, int n) noexcept override { effect->process (l, r, n); }
         std::unique_ptr<juce::XmlElement> saveState() const override;
         int latencySamples() const noexcept override { return effect->latencySamples(); }
+        void setTransport (double bpm, double beat) noexcept override { effect->setTransport (bpm, beat); }
+        void advance (double seconds) noexcept override { effect->advance (seconds); }
         bool acceptsKey() const noexcept override { return effect->hasKeyInput(); }
         void setKeyInput (const float* l, const float* r) noexcept override { effect->setKeyInput (l, r); }
         std::vector<AutomatableParam> getAutomatableParams() const override;
@@ -285,6 +291,10 @@ namespace amt::fx
         // --- Hilo lector --------------------------------------------------------------------
         /** 'keys' da la señal de las otras pistas; sin él (máster, editor) los sidechain siguen su propia entrada. */
         void process (float* left, float* right, int numSamples, const KeySource* keys = nullptr) noexcept;
+        /** Tempo y pulso de la canción para el siguiente process() (vale solo para ese). Sin llamarlo, no hay canción. */
+        void setTransport (double bpm, double beat) noexcept { transportBpm = bpm; transportBeat = beat; }
+        /** Coloca los LFO como si la cadena llevara sonando estos segundos. */
+        void advance (double seconds) noexcept;
 
         /** Hilo lector: llama a visit (trackId) por cada pista a la que sigue algún pedal. */
         template <typename Visitor>
@@ -338,6 +348,7 @@ namespace amt::fx
         int lastUid = 0;                                   // no se repiten aunque el pedal se quite
         RtPublisher<Snapshot> published;
         juce::CriticalSection prepareLock;
+        double transportBpm = 120.0, transportBeat = -1.0;     // hilo lector
         double sampleRate = 0.0;
         int blockSize = 0;
         mutable std::atomic<int> reportedLatency { 0 };

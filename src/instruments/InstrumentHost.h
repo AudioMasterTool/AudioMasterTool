@@ -44,6 +44,11 @@ namespace amt::instruments
         /** Hilo de audio: suma el instrumento a las salidas. */
         void process (float* const* outputs, int numOutputs, int numSamples, const juce::MidiBuffer& midi) noexcept;
 
+        /** Hilo de audio, antes de process(): tempo y pulso de la canción (negativo: parada). */
+        void setTransport (double bpm, double beat) noexcept { transportBpm = bpm; transportBeat = beat; }
+        /** Hilo de audio: mueve un mando del instrumento (automatización). */
+        void setParameter (int index, float value) noexcept;
+
         void  setGain (float linearGain) noexcept { gain.store (linearGain); }
         float getGain() const noexcept            { return gain.load(); }
 
@@ -86,5 +91,6 @@ namespace amt::instruments
         std::array<bool, 16> sustain {};                // pedal pisado por canal
         int heldCount = 0;
         Instrument* lastInstrument = nullptr;
+        double transportBpm = 120.0, transportBeat = -1.0;
     };
 }

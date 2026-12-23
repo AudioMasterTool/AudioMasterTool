@@ -620,8 +620,18 @@ namespace amt::fx
             if (keys != nullptr && slot->acceptsKey())
                 if (const int id = slot->getKeyTrack(); id != ChainSlot::ownKeyTrack)
                     keys->getKey (id, numSamples, keyLeft, keyRight);
+            slot->setTransport (transportBpm, transportBeat);
             slot->run (left, right, numSamples, keyLeft, keyRight);
         }
+        transportBeat = -1.0;
+    }
+
+    void EffectChain::advance (double seconds) noexcept
+    {
+        const typename RtPublisher<Snapshot>::Reader reader (published);
+        if (reader)
+            for (auto* slot : reader->slots)
+                slot->advance (seconds);
     }
 
     int EffectChain::latencySamples() const noexcept

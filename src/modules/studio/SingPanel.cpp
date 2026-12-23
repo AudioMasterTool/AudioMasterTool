@@ -289,6 +289,8 @@ namespace amt::modules
                    : languageBox.getSelectedId() == 2 ? singing::Language::spanishAmerican : singing::Language::spanish;
         s.transpose = (octaveBox.getSelectedId() - 3) * 12;
         s.sound = { expression.slider.getValue(), breath.slider.getValue(), tension.slider.getValue(), gender.slider.getValue(), draftToggle.getToggleState() };
+        s.sound.breathCurve = breathCurve;          // no se ven aquí, pero volver a cantar no las pierde
+        s.sound.tensionCurve = tensionCurve;
         return s;
     }
 
@@ -302,6 +304,8 @@ namespace amt::modules
         tension.slider.setValue (s.sound.tension, juce::dontSendNotification);
         gender.slider.setValue (s.sound.gender, juce::dontSendNotification);
         draftToggle.setToggleState (s.sound.draft, juce::dontSendNotification);
+        breathCurve = s.sound.breathCurve;
+        tensionCurve = s.sound.tensionCurve;
         replan();
     }
 

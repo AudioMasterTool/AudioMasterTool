@@ -2,6 +2,7 @@
 #include "i18n/I18n.h"
 #include "instruments/Instrument.h"
 
+#include <array>
 #include <atomic>
 #include <vector>
 
@@ -73,6 +74,9 @@ namespace amt::instruments
                         if (ch != drumChannel)
                             tsf_channel_set_presetindex (soundFont, ch, requested);
 
+                if (const int kit = pendingKit.exchange (-1); kit >= 0)
+                    tsf_channel_set_presetnumber (soundFont, drumChannel, kit, 1);
+
                 out.clear();
                 const int numSamples = out.getNumSamples();
                 int position = 0;
@@ -82,7 +86,10 @@ namespace amt::instruments
                     const int eventPos = juce::jlimit (0, numSamples, metadata.samplePosition);
                     render (out, position, eventPos - position);
                     position = eventPos;
-                    handle (metadata.getMessage());
+                    if (int note = 0, cents = 0; readNoteBend (metadata.data, metadata.numBytes, note, cents))
+                        bendNote (metadata.data[2], note, static_cast<float> (cents) * 0.01f);
+                    else
+                        handle (metadata.getMessage());
                 }
 
                 render (out, position, numSamples - position);
@@ -100,6 +107,23 @@ namespace amt::instruments
 
             juce::StringArray programNames() const override { return names; }
             int  currentProgram() const override             { return selected.load(); }
+
+            std::vector<std::pair<int, juce::String>> drumKits() const override
+            {
+                std::vector<std::pair<int, juce::String>> kits;
+                for (int i = 0; i < presetCount; ++i)
+                    if (const auto& preset = soundFont->presets[i]; preset.bank == 128)
+                        kits.emplace_back (preset.preset, juce::String::fromUTF8 (preset.presetName).trim());
+                return kits;
+            }
+
+            bool selectDrumKit (int program) override
+            {
+                if (tsf_get_presetindex (soundFont, 128, program) < 0)
+                    return false;
+                pendingKit.store (program);
+                return true;
+            }
 
             bool selectGeneralMidiProgram (int program) override
             {
@@ -136,12 +160,27 @@ namespace amt::instruments
                 }
             }
 
+            /** Aparta del tono las voces de una nota (TinySoundFont solo sabe mover el canal entero). */
+            void bendNote (int channel, int note, float semitones) noexcept
+            {
+                bends[static_cast<size_t> (note & 0x7f)] = semitones;
+                const auto& c = soundFont->channels->channels[channel];
+                const float wheel = c.pitchWheel == 8192 ? 0.0f : c.pitchWheel / 16383.0f * c.pitchRange * 2.0f - c.pitchRange;
+                for (int i = 0; i < soundFont->voiceNum; ++i)
+                    if (auto& v = soundFont->voices[i]; v.playingPreset != -1 && v.playingChannel == channel && v.playingKey == note)
+                        tsf_voice_calcpitchratio (&v, wheel + c.tuning + semitones, soundFont->outSampleRate);
+            }
+
             void handle (const juce::MidiMessage& m) noexcept
             {
                 const int ch = juce::jlimit (0, midiChannels - 1, m.getChannel() - 1);
 
                 if (m.isNoteOn())
+                {
                     tsf_channel_note_on (soundFont, ch, m.getNoteNumber(), m.getFloatVelocity());
+                    if (const float bend = bends[static_cast<size_t> (m.getNoteNumber())]; bend < 0.0f || bend > 0.0f)
+                        bendNote (ch, m.getNoteNumber(), bend);
+                }
                 else if (m.isNoteOff())
                     tsf_channel_note_off (soundFont, ch, m.getNoteNumber());
                 else if (m.isController())
@@ -157,7 +196,9 @@ namespace amt::instruments
             int presetCount = 0;
             juce::StringArray names;
             std::vector<float> scratch;
+            std::array<float, 128> bends {};         // inflexión de cada tecla (semitonos; hilo de audio)
             std::atomic<int> pendingProgram { -1 };
+            std::atomic<int> pendingKit { -1 };
             std::atomic<int> selected { 0 };
         };
     }

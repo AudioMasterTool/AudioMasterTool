@@ -73,14 +73,14 @@ r = recv(); check("create_project" in r["result"]["instructions"], "las instrucc
 send({"jsonrpc": "2.0", "method": "notifications/initialized"})
 send({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
 r = recv(); names = [t["name"] for t in r["result"]["tools"]]
-check(len(names) == 36 and "write_chords" in names and "render_mix" in names, "tools/list: %d herramientas" % len(names))
+check(len(names) == 47 and "write_chords" in names and "render_mix" in names, "tools/list: %d herramientas" % len(names))
 for t in r["result"]["tools"]:
     s = t["inputSchema"]
     assert s["type"] == "object" and s["additionalProperties"] is False, t["name"]
 
 # --- Catálogos
 err, sc, txt = call("list_instruments", {})
-check(not err and len(sc["builtin"]) == 2, "list_instruments: " + txt)
+check(not err and len(sc["builtin"]) == 3, "list_instruments: " + txt)
 err, sc, txt = call("list_effects", {})
 check(not err and len(sc["pedals"]) >= 20 and len(sc["presets"]) >= 40, "list_effects: " + txt)
 master_presets = [x["name"] for x in sc["presets"] if x["category"] in ("Máster", "Master")]
@@ -541,6 +541,102 @@ else:
     check(not err and sc["state"] in ("cancelled", "running"), "cancelar")
     err, sc, txt = render("render_mix", {"project": PV, "output": os.path.join(allowed, "cantada.wav")}) if sc["state"] == "cancelled" else (False, {"integrated_lufs": -20}, "")
     check(not err and sc["integrated_lufs"] > -40, "mezcla con voz")
+
+# --- Diagnóstico del 23-12-2026: lo que se corrigió en la v0.35.0
+PD = os.path.join(allowed, "Diagnóstico")
+def ok(tool, /, **a):
+    err, sc, txt = call(tool, a)
+    if err:
+        check(False, tool + ": " + txt)
+    return sc
+def between(x, a, b):
+    part = x[int(a * 48000):int(b * 48000)]
+    return 10 * math.log10(sum(v * v for v in part) / max(1, len(part)) + 1e-20)
+def pitch_of(x, a, b):
+    """Frecuencia por cruces de cero hacia arriba (para un sonido grave y limpio)."""
+    at = [i for i in range(int(a * 48000) + 1, int(b * 48000)) if x[i - 1] < 0 <= x[i]]
+    return (len(at) - 1) * 48000 / (at[-1] - at[0]) if len(at) > 2 else 0.0
+
+ok("create_project", project=PD, tempo=120, key="Am")
+ok("add_track", project=PD, name="Bajo")
+check(ok("get_project", project=PD)["tracks"][0]["volume_db"] == -10, "las pistas nuevas empiezan a -10 dB")
+lost = 0
+for seed in range(100):
+    ok("write_notes", project=PD, track="Bajo", bar=11, notes=[{"pitch": 40, "start": 0, "length": 4}])
+    ok("write_notes", project=PD, track="Bajo", bar=9, notes=[{"pitch": 45, "start": i / 2, "length": 0.5} for i in range(16)], humanize=1, seed=seed)
+    lost += [n["pitch"] for n in ok("read_notes", project=PD, track="Bajo", from_bar=11, bars=1)["notes"]] != [40]
+check(lost == 0, "humanizar no borra la nota del compás siguiente (100 semillas)")
+sc = ok("write_notes", project=PD, track="Bajo", bar=9, notes=[{"pitch": 45, "start": 0, "length": 1}])
+check(sc["notes_removed"] == 8, "notes_removed dice lo que se ha sustituido")
+
+# 808 que baja de Si a Mi en medio pulso
+ok("add_track", project=PD, name="808", instrument={"source": "synth", "preset": "Inicial", "params": {"osc1Wave": "Seno", "attack": 1}}, volume_db=0)
+ok("write_notes", project=PD, track=2, notes=[{"pitch": "B2", "start": 0, "length": 4, "bend": [{"at": 1, "semitones": 0}, {"at": 1.5, "semitones": -7}]}])
+check(ok("set_track", project=PD, track="808", mute=False)["track"] == 2, "una pista puede llamarse 808")
+ok("clear_bars", project=PD, from_bar=9, bars=8)
+err, sc, txt = render("render_mix", {"project": PD, "output": os.path.join(allowed, "808.wav")})
+x = wav(sc["output"])[0][0]
+check(abs(pitch_of(x, 0.1, 0.48) - 123.47) < 0.3 and abs(pitch_of(x, 0.8, 1.8) - 82.41) < 0.3, "bend: el 808 va de Si a Mi (%.2f → %.2f Hz)" % (pitch_of(x, 0.1, 0.48), pitch_of(x, 0.8, 1.8)))
+
+# Un tramo suena igual que en la canción entera
+ok("write_bass", project=PD, track=1, progression="Am F C G", repeat=3)
+ok("add_track", project=PD, name="Batería", type="drums"); ok("write_drums", project=PD, track=3, bars=12, rhythm="Pop")
+ok("set_track", project=PD, track=1, effects=[{"id": "chorus"}, {"id": "delay", "params": {"sync": "1/8."}}, {"id": "reverb", "params": {"decay": 1.5}}])
+ok("set_sections", project=PD, sections=[{"name": "Estrofa", "bar": 1, "energy": 4}, {"name": "Estribillo", "bar": 5, "energy": 8}, {"name": "Estribillo", "bar": 9, "bars": 4}])
+err, whole, txt = render("render_mix", {"project": PD, "output": os.path.join(allowed, "entera.wav")})
+err, part, txt = render("render_mix", {"project": PD, "output": os.path.join(allowed, "tramo.wav"), "from_bar": "Estribillo 2"})
+a, b = wav(whole["output"])[0][0], wav(part["output"])[0][0]
+a = a[16 * 48000:16 * 48000 + len(b)]
+check(abs(len(b) / 48000 - 8) < 0.01, "from_bar con el nombre de una sección (%.2f s)" % (len(b) / 48000))
+check(between([u - v for u, v in zip(a, b)], 0, 8) < between(a, 0, 8) - 60, "el tramo suena igual que en la canción entera")
+
+# Editar, deshacer, simular y agrupar
+before = ok("read_notes", project=PD, track=3)["notes"]
+sc = ok("clear_bars", project=PD, from_bar=1, bars=2, tracks=[3], simulate=True)
+check(sc["simulated"] and sc["notes_removed"] > 0 and ok("read_notes", project=PD, track=3)["notes"] == before, "simulate no cambia nada")
+sc = ok("edit_notes", project=PD, track=3, pitch="kick", steps=[1], delete=True)
+after = ok("read_notes", project=PD, track=3)["notes"]
+check(sc["notes_removed"] == 12 and len(after) == len(before) - 12, "edit_notes borra solo lo que cumple el filtro")
+ok("undo", project=PD)
+check(ok("read_notes", project=PD, track=3)["notes"] == before, "undo")
+err, sc, txt = call("batch", {"project": PD, "steps": [{"tool": "set_track", "args": {"track": 1, "volume_db": -3}}, {"tool": "remove_track", "args": {"track": "Nadie"}}]})
+check(err and ok("get_project", project=PD)["tracks"][0]["volume_db"] == -10, "batch: si un paso falla no se hace ninguno")
+sc = ok("batch", project=PD, steps=[{"tool": "set_track", "args": {"track": 1, "volume_db": -3}}, {"tool": "write_controls", "args": {"track": 1, "controller": "expression", "points": [{"start": 0, "value": 20}, {"start": 8, "value": 127}]}}])
+notes = ok("read_notes", project=PD, track=1)
+check(sc["steps_done"] == 2 and len(notes["notes"]) > 40 and [c["value"] for c in notes["controls"]] == [20, 127], "batch y write_controls")
+ok("duplicate_project", project=PD, to=os.path.join(allowed, "Diagnóstico copia"))
+check(ok("get_project", project=os.path.join(allowed, "Diagnóstico copia"))["tracks"][0]["volume_db"] == -3, "duplicate_project")
+
+# El audio sigue al tempo, y se puede editar
+ok("import_audio", project=PD, path=part["output"], name="Audio")
+err, sc, txt = call("set_project", {"project": PD, "tempo": 90})
+check(err and "stretch" in txt, "cambiar el tempo con audio pide decidir")
+ok("set_project", project=PD, tempo=90, audio="stretch")
+clip = ok("get_project", project=PD)["tracks"][3]["clips"][0]
+check(abs(clip["bars"] - 4) < 0.01 and abs(clip["seconds"] - 8 * 120 / 90) < 0.01, "el audio se estira con el tempo: " + str(clip))
+sc = ok("edit_clip", project=PD, track="Audio", trim_start_s=1, fade_in_s=0.5, gain_db=-6, transpose=2, stretch=0.5)
+check(abs(sc["clip"]["seconds"] - (clip["seconds"] - 1) / 2) < 0.01 and sc["clip"]["gain_db"] == -6, "edit_clip")
+sc = ok("measure_mix", project=PD, lead="Bajo")
+check([x["section"] for x in sc["sections"]] == ["Estrofa", "Estribillo", "Estribillo"] and sc["lead"] == "Bajo" and all(x["mix"]["lufs"] > -60 for x in sc["sections"]), "measure_mix por secciones")
+sc = ok("compare_audio", path=whole["output"], reference=whole["output"])
+check(max(abs(x["difference_db"]) for x in sc["bands"]) == 0, "compare_audio: consigo misma no hay diferencia")
+sc = ok("check_song", project=PD)
+check(any(f["kind"] == "repetition" for f in sc["findings"]), "check_song: " + str(len(sc["findings"])) + " avisos")
+
+# Un instrumento por su ruta, y buscar en una carpeta
+sfz = os.path.join(allowed, "instrumento"); os.makedirs(sfz)
+with open(os.path.join(sfz, "tono.wav"), "wb") as f:
+    pcm = struct.pack("<48000h", *[int(8000 * math.sin(2 * math.pi * 440 * i / 48000)) for i in range(48000)])
+    f.write(b"RIFF" + struct.pack("<I", 36 + len(pcm)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 48000, 96000, 2, 16) + b"data" + struct.pack("<I", len(pcm)) + pcm)
+open(os.path.join(sfz, "cc131.sfz"), "w").write("<region> sample=tono.wav pitch_keycenter=69 amp_veltrack=0 volume_oncc131=-24\n")
+PI = os.path.join(allowed, "Por ruta")
+ok("create_project", project=PI, tempo=120)
+ok("add_track", project=PI, name="SFZ", instrument={"source": "library", "path": os.path.join(sfz, "cc131.sfz")})
+ok("write_notes", project=PI, track=1, notes=[{"pitch": 69, "start": 0, "length": 1, "velocity": 1}, {"pitch": 69, "start": 4, "length": 1, "velocity": 127}])
+err, sc, txt = render("render_mix", {"project": PI, "output": os.path.join(allowed, "cc131.wav")})
+x = wav(sc["output"])[0][0]
+check(abs(between(x, 0.1, 0.4) - between(x, 2.1, 2.4) - 24) < 1.0, "cc131: a fuerza 127, 24 dB menos (%.1f)" % (between(x, 0.1, 0.4) - between(x, 2.1, 2.4)))
+check(ok("scan_library", folder=sfz)["new"] == 1 and len(ok("list_instruments", search="cc131")["library"]) == 1, "scan_library")
 
 # Se cierra con una exportación a medias: sale enseguida y no deja restos
 err, sc, txt = call("render_mix", {"project": PS, "output": os.path.join(allowed, "restos.wav")})

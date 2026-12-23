@@ -122,6 +122,9 @@ namespace amt::ai
                             "write_drums y write_notes (tiempos en pulsos desde el compás indicado) → copy_bars para montar la estructura → "
                             "set_track y set_master para mezclar (list_effects), write_automation para fundidos y barridos, humanize_notes para que no suene a máquina, sing_lyrics para que una voz cante la letra (list_voices dice si está instalada) → "
                             "render_mix (o render_stems), que trabaja en segundo plano: pregunta con render_status hasta que termine → analyze_audio para comprobar y master_audio para el máster. "
+                            "edit_notes y write_controls retocan lo escrito, edit_clip las tomas de audio, y batch hace varias órdenes de una vez (todas o ninguna). "
+                            "set_sections pone nombre a las partes: después vale \"Estribillo 2\" donde se piden compases. measure_mix dice qué tapa a la voz, compare_audio la compara con una referencia y "
+                            "check_song revisa las notas. Antes de algo arriesgado: simulate true en la propia orden, duplicate_project, o undo después. "
                             "get_project, read_notes y read_automation enseñan lo que hay. El proyecto se puede abrir en el programa (Estudio → Abrir) para escucharlo y seguir a mano. ");
         if (context.allowedFolders.isEmpty())
             s << u ("Este servidor es de solo lectura: las herramientas que escriben (master_audio, convert_audio, write_tags y las de composición) están desactivadas.");

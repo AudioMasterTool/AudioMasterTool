@@ -64,7 +64,7 @@ namespace amt::modules
         juce::ComboBox highPassOrder;
         Knob *crossLow = nullptr, *crossHigh = nullptr, *sidechain = nullptr;
         Knob *drive = nullptr, *mix = nullptr, *width = nullptr, *monoBass = nullptr;
-        Knob *lookahead = nullptr, *release = nullptr, *target = nullptr, *ceiling = nullptr;
+        Knob *clip = nullptr, *lookahead = nullptr, *release = nullptr, *target = nullptr, *ceiling = nullptr;
         juce::ToggleButton normalizeToggle;
         juce::TextButton copyButton, saveButton, loadButton;
         juce::Label glueReduction;

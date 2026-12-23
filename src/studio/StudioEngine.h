@@ -45,6 +45,8 @@ namespace amt::studio
         juce::String location;           // ruta o identificador del plugin
         juce::String name;
         int program = -1;
+        int drumKit = -1;                // programa del banco 128 de un SoundFont, en una pista de batería (-1: el que traiga puesto)
+        float gainDb = 0.0f;             // para que todos los instrumentos suenen a un volumen parecido
     };
 
     /**
@@ -64,6 +66,8 @@ namespace amt::studio
         // Solo hilo de audio
         juce::MidiBuffer buffer;
         std::array<bool, 128> sounding {};             // notas de las tomas encendidas
+        std::array<bool, 128> bent {};                 // teclas a las que una toma ha cambiado el tono
+        std::array<bool, 128> controlsUsed {};         // controladores que ha movido alguna toma
         std::int64_t expectedPosition = -1;
         // Notas del teclado (pista armada) que han llegado al instrumento y aún no se han soltado:
         // su apagado pasa aunque la pista ya no esté armada, escuchando o grabando.
@@ -345,6 +349,8 @@ namespace amt::studio
         void setTrackInstrumentChannel (int index, bool drumChannel);
         /** Programa o preset del instrumento de una pista MIDI (SoundFont, plugins). */
         void setTrackInstrumentProgram (int index, int program);
+        /** Batería de un SoundFont (programa del banco 128), en una pista que toca por el canal 10. */
+        void setTrackDrumKit (int index, int program);
         InstrumentRef getTrackInstrumentRef (int index) const;
         bool isDrumTrack (int index) const;
         /** Hace sonar (velocidad > 0) o apaga una nota en una pista MIDI (piano roll, teclado en pantalla). */
@@ -522,6 +528,13 @@ namespace amt::studio
         /** Fundido corto de los cortes (2 ms). */
         std::int64_t edgeFadeSamples() const noexcept;
 
+        /**
+            Pone otro audio (del largo que sea) en una colocación concreta, con el recorte y los fundidos de
+            'placement'. WAV nuevo en la carpeta Audio; se puede deshacer. No guarda el proyecto.
+        */
+        juce::String setClipAudio (int trackIndex, int clipIndex, juce::AudioBuffer<float> audio, const TrackClip& placement,
+                                   const juce::String& nameSuffix, const juce::String& undoDescription);
+
         /** Audio de un archivo del proyecto (el ya cargado si alguna toma lo usa). */
         std::shared_ptr<const ClipData> loadProjectAudio (const juce::File& file, juce::String& error);
 
@@ -642,6 +655,18 @@ namespace amt::studio
         LoudnessReading getLoudness() const noexcept;
 
         // --- Exportación ----------------------------------------------------------------------
+        /**
+            Solo un trozo de la canción (muestras). Se empieza a calcular bastante antes y se tira lo de antes, para que
+            reverbs, ecos, compresores y notas largas lleguen como en la canción entera. Vacío: todo.
+        */
+        struct RenderRange
+        {
+            // Con constructores: es un argumento por defecto dentro de la propia clase
+            RenderRange() noexcept : from (0), to (0) {}
+            RenderRange (std::int64_t f, std::int64_t t) noexcept : from (f), to (t) {}
+            std::int64_t from, to;
+            bool active() const noexcept { return to > from; }
+        };
         struct ExportOptions
         {
             bool normalize = false;        // ajustar el volumen a una sonoridad
@@ -649,6 +674,7 @@ namespace amt::studio
             double ceilingDb = -1.0;       // techo del limitador final
             int bitDepth = 24;             // 16 (con tramado TPDF), 24 o 32 (coma flotante)
             double outputRate = 0.0;       // frecuencia del archivo (0: la del proyecto)
+            RenderRange range;             // solo ese tramo, sin la cola de después
         };
 
         struct ExportReport
@@ -682,6 +708,14 @@ namespace amt::studio
             std::vector<int> tracks;
         };
 
+        /** Recibe el audio de cada pista (por su posición) según se calcula. Devuelve false para parar. */
+        using TrackSink = std::function<bool (int track, const float* left, const float* right, int numSamples)>;
+        /**
+            Calcula lo que cada pista (y cada bus) aporta a la mezcla, con sus pedales, volumen y panorama, sin
+            escribir nada en el disco: para medir. Los silencios y los solos se respetan. Bloquea.
+        */
+        juce::String renderTracks (const RenderRange& range, const TrackSink& sink, const std::function<bool (double progress)>& keepGoing);
+
         /**
             Exporta cada pista que suena (no silenciada y con tomas) a su propio WAV de 32 bits en coma
             flotante dentro de 'folder': «01 - Nombre.wav»... Todas empiezan en el 0 del proyecto y
@@ -695,7 +729,7 @@ namespace amt::studio
         */
         juce::String exportStems (const juce::File& folder, const std::function<bool (double progress)>& keepGoing,
                                   bool throughMaster, juce::Array<juce::File>* files = nullptr,
-                                  const std::vector<StemGroup>& groups = {});
+                                  const std::vector<StemGroup>& groups = {}, const RenderRange& range = {});
 
         /** Hilos para calcular pistas a la vez al exportar (0: los que tenga el equipo; 1: de una en una). */
         void setRenderThreads (int n) noexcept { renderThreads = std::max (0, n); }
@@ -735,7 +769,7 @@ namespace amt::studio
             std::atomic<float>* level;                 // envío: su mando
         };
         static std::vector<RtLane> realtimeLanes (const std::vector<AutomationLane>& lanes, const fx::EffectChain& chain,
-                                                  const std::vector<Send>* sends);
+                                                  const std::vector<Send>* sends, const instruments::Instrument* instrument = nullptr);
 
         struct RtTrack
         {
@@ -766,6 +800,7 @@ namespace amt::studio
             std::vector<std::shared_ptr<MidiInstrument>> instruments;
             std::vector<std::shared_ptr<SendControls>> sends;
             std::vector<RtLane> masterLanes;
+            TempoMap tempo;
             bool hasBuses = false;
             bool hasAutomation = false;
             int chunkSize() const noexcept { return hasAutomation ? automationChunk : maxChunk; }
@@ -857,11 +892,19 @@ namespace amt::studio
             std::uint32_t wanted = 0;                       // pistas que hacen falta (0: todas)
             std::uint32_t keyBuses = 0;                     // buses que solo hacen falta para un sidechain
             juce::AudioBuffer<float>* split = nullptr;      // lo que cada pista o bus manda al máster, aparte
+            bool splitAll = false;                          // también lo que va a un bus
         };
         OfflineScope scopeFor (const Arrangement& arrangement, std::uint32_t soloMask) const noexcept;
 
         // Calcular pistas a la vez (solo al exportar): su instrumento, sus tomas y sus pedales
-        void renderTrackSource (const RtTrack& track, const fx::KeySource& keys, float* left, float* right, int n,
+        struct SongPlace { double bpm, beat; };
+        SongPlace transportAt (const TempoMap& map, std::int64_t pos) const noexcept;
+        /** Dónde empezar a calcular para que en 'from' todo suene como en la canción entera. */
+        std::int64_t renderStart (const Arrangement& arrangement, std::int64_t from, std::int64_t preroll, int chunk) const noexcept;
+        /** Coloca los LFO donde estarían después de tantas muestras (audio en pausa). */
+        void advanceForRender (std::int64_t samples) noexcept;
+        std::atomic<double> clipsSampleRateRt { 48000.0 };
+        void renderTrackSource (const RtTrack& track, const TempoMap& tempo, const fx::KeySource& keys, float* left, float* right, int n,
                                 std::int64_t pos, int ahead) noexcept;
         std::uint32_t renderAhead (const Arrangement& arrangement, const ProcessOrder& order, const PathDelays& ahead,
                                    const fx::KeySource& keys, int n, std::int64_t pos) noexcept;
@@ -891,6 +934,8 @@ namespace amt::studio
         void readTrackDeclicked (const RtTrack& t, float* left, float* right, int n, std::int64_t pos, int ahead, bool reading) noexcept;
         void processMidiTrack (const RtTrack& t, Take* take, const LiveSources& live, float* left, float* right, int n,
                                std::int64_t pos, int ahead, std::int64_t recordTime, bool playClips, bool forExport) noexcept;
+        /** Al empezar a leer en otro sitio: el valor que tendrían ahí los controladores y las notas en su tono. */
+        void chaseExpression (const RtTrack& t, juce::MidiBuffer& buffer, std::int64_t readPos) noexcept;
         void addScheduledMidi (const RtTrack& t, juce::MidiBuffer& buffer, int destOffset, std::int64_t readPos, int n) noexcept;
         std::shared_ptr<MidiInstrument> createMidiInstrument() const;
         void loadTrackInstrument (int trackId, const InstrumentRef& ref, juce::MemoryBlock state);
@@ -944,6 +989,7 @@ namespace amt::studio
             bool mute = false, solo = false;
             std::vector<SendState> sends;             // en el orden de Track::sends
             fx::EffectChain::State chain;
+            std::vector<float> instrument;            // mandos del sintetizador incluido
         };
         struct Snapshot
         {

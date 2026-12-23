@@ -35,6 +35,18 @@ namespace amt::dsp
 
     TempoEstimate estimateTempo (const float* mono, std::size_t length, double sampleRate, const TempoOptions& options = {});
 
+    /**
+        Los tempos que mejor encajan, de más a menos probable (la octava es ambigua: 71 y 142 pueden ser los dos).
+        'confidence' es cuánto se repite el ritmo a ese intervalo (0..1); firstBeat no se calcula.
+    */
+    std::vector<TempoEstimate> tempoCandidates (const std::vector<double>& envelope, double framesPerSecond, int count, const TempoOptions& options = {});
+
+    /**
+        Afina un tempo conocido con centésimas: busca la repetición a 2, 4, 8... 64 pulsos, donde un error de una
+        trama pesa cada vez menos. Si el ritmo no se repite tan lejos, se queda con lo afinado hasta ahí.
+    */
+    double refineTempo (const std::vector<double>& envelope, double framesPerSecond, double bpm);
+
     /** Lo mismo a partir de una envolvente ya calculada. */
     TempoEstimate estimateTempoFromEnvelope (const std::vector<double>& envelope, double framesPerSecond, const TempoOptions& options = {});
 }

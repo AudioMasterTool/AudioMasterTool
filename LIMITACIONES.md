@@ -5,7 +5,7 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 22-12-2026 (v0.34.0).
+Última revisión: 23-12-2026 (v0.35.0).
 
 ## Sin probar en un equipo real
 
@@ -74,12 +74,13 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - Con los pedales del máster, la suma de las **pistas por separado** no es exactamente la mezcla: un limitador o un compresor reaccionan
   distinto a cada parte. Sin el máster, sí lo es.
 - Un proyecto con buses, automatización, pistas congeladas o cambios de tempo no se abre en versiones anteriores a la 0.30.0. Las
-  versiones 0.30 a 0.32 abren los tramos curvos y en escalón como rectas, y no conocen los pedales Saturación y Recortador.
+  versiones 0.30 a 0.32 abren los tramos curvos y en escalón como rectas, y no conocen los pedales Saturación y Recortador. Uno con el sintetizador con mandos, inflexiones,
+  controladores o una batería de SoundFont elegida necesita la 0.35.0.
 - Todo el audio de un proyecto está en memoria (cada minuto estéreo ocupa unos 23 MB): proyectos con muchas pistas largas necesitan mucha RAM.
 - **Grabar por tomas** usa las tomas incluidas del comping: no hay carpetas de tomas ni varias pistas de alternativas. En una pista MIDI, una nota que cruza la
   vuelta del bucle se corta ahí.
 - Una toma de una grabación cortada se recupera con lo grabado hasta un segundo antes del cierre.
-- Los **cambios de tempo** son a principio de compás y de golpe (sin rampas), y no estiran el audio grabado. La duración que se cuenta por compás es la negra.
+- Los **cambios de tempo** son a principio de compás y de golpe (sin rampas). Desde el programa no estiran el audio grabado (la IA sí puede pedirlo). La duración que se cuenta por compás es la negra.
 - El **sidechain** es solo para los pedales incluidos: los VST3 no reciben la señal de otra pista. Si después de él hay
   pedales que retrasan el sonido (el afinador automático, unos 38 ms), actúa tarde esa misma cantidad: ponlo al final.
 - Deshacer no cubre lo que se cambia en la ventana de un plugin VST3, ni el sonido elegido en una pista MIDI.
@@ -94,7 +95,9 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - Canta en **español e inglés**. Su autora avisa de que en español puede pronunciar algo mal. El reparto en sílabas y la afinación están
   comprobados con la voz 1.8, la anterior a la que se instala (unos 9 cents de error medio); **falta que alguien la escuche** con canciones completas y opine de la pronunciación.
 - Usa **solo el procesador**. En un equipo de dos núcleos tarda algo más de lo que dura lo cantado, y ocupa entre 0,8 y 1,4 GB de memoria mientras canta (más cuanto más largas son las frases sin pausa).
-- Cada vez que canta sale un poco distinto (los modelos parten de ruido) y no se puede repetir una toma idéntica.
+- Cada vez que canta sale un poco distinto (los modelos parten de ruido) y no se puede repetir una toma idéntica ni pedirla por una semilla. La IA puede
+  pedir varias tomas (`takes`) para elegir.
+- No hay voz masculina: falta una con una licencia clara. **Carácter** hacia grave da una voz de chico, no de hombre.
 - Al cancelar, puede tardar unos segundos en parar. Al cerrar el servidor MCP, lo que se esté cantando se pierde.
 - Las palabras inglesas que no están en el diccionario hay que escribirlas de otra forma o con sus fonemas.
 - La **fuerza de las notas** MIDI no cambia el volumen de la voz.
@@ -116,7 +119,12 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 
 ## Componer con una IA
 
-- Solo instrumentos incluidos y los SoundFont/SFZ de la Biblioteca; los VST3 solo desde el programa.
+- Solo instrumentos incluidos y los SoundFont/SFZ de la Biblioteca o de las carpetas permitidas; los VST3 solo desde el programa.
+- **Exportar solo un tramo** calcula 8 segundos antes para que ecos y compresores lleguen llenos. Una reverb de cola más larga puede entrar algo más corta, y un SFZ que
+  elige muestras al azar o por turnos puede tocar otras.
+- **undo** solo deshace lo hecho en la sesión del servidor, y no si el proyecto ha cambiado por otro lado. Los archivos de audio que ya no usa nadie se quedan en la carpeta *Audio*.
+- **check_song** mira las notas escritas, no el audio, y no sabe si un choque es a propósito.
+- La **inflexión** de una nota se nota en el sintetizador, los SFZ y los SoundFont. En el piano roll suena y se conserva, pero no se dibuja ni se edita.
 - La cola de reverb de la exportación puede dejar hasta 20 s casi en silencio al final.
 
 - Las **exportaciones en segundo plano** se hacen de una en una y se olvidan al cerrar el servidor MCP; la que esté a medias se cancela.

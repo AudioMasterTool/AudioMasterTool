@@ -530,6 +530,54 @@ namespace amt::dsp::mastering
             return true;
         }
 
+        /** Recorte redondeado a 'limitDb' de 'in' con ganancia. Escribe en 'out' (la ganancia ya aplicada). */
+        bool clip (const Buffers& in, double gainDb, double limitDb, Buffers& out, double& maxDb, double& percent, Stages& st)
+        {
+            const auto gain = static_cast<float> (dbToGain (gainDb));
+            const auto limit = static_cast<float> (dbToGain (limitDb));
+            const float knee = 0.75f * limit, room = limit - knee;          // de ahí para abajo no se toca nada
+            constexpr size_t latency = 2 * Upsampler4::delay;
+            out.resize (in.size());
+            float highest = 0.0f;
+            size_t clipped = 0, total = 0;
+            for (size_t ch = 0; ch < in.size(); ++ch)
+            {
+                Upsampler4 up;
+                Downsampler4 down (up.coefficients());
+                const auto& x = in[ch];
+                const size_t length = x.size();
+                auto& y = out[ch];
+                y.resize (length);
+                float four[4];
+                // El sobremuestreo solo se usa donde se recorta (con unas muestras alrededor): lo demás sale intacto
+                std::vector<bool> touched (length, false);
+                for (size_t i = 0; i < length; ++i)
+                    if (std::abs (x[i] * gain) > 0.9f * knee)
+                    {
+                        highest = std::max (highest, std::abs (x[i] * gain));
+                        clipped += std::abs (x[i] * gain) > limit ? 1 : 0;
+                        for (size_t k = i >= latency ? i - latency : 0; k < std::min (length, i + latency + 1); ++k)
+                            touched[k] = true;
+                    }
+                total += length;
+                for (size_t i = 0; i < length + latency; ++i)
+                {
+                    up.push (i < length ? x[i] * gain : 0.0f, four);
+                    for (auto& v : four)
+                        if (const float level = std::abs (v); level > knee)
+                            v = std::copysign (knee + room * std::tanh ((level - knee) / room), v);
+                    const float wet = down.push (four);
+                    if (i >= latency)
+                        y[i - latency] = touched[i - latency] ? wet : x[i - latency] * gain;
+                }
+                if (! st.report (static_cast<double> (ch + 1) / static_cast<double> (in.size())))
+                    return false;
+            }
+            maxDb = std::max (0.0, gainToDb (static_cast<double> (highest)) - limitDb);
+            percent = total > 0 ? 100.0 * static_cast<double> (clipped) / static_cast<double> (total) : 0.0;
+            return true;
+        }
+
         void stereo (Buffers& b, double sr, double width, double monoBassHz)
         {
             if (b.size() != 2)
@@ -888,6 +936,7 @@ namespace amt::dsp::mastering
         a.width = s.width;
         a.monoBassHz = s.monoBassHz;
         a.lookaheadMs = 1.5;
+        a.clipDb = s.clipDb;
         a.releaseMs = 0.0;
         return a;
     }
@@ -1007,11 +1056,24 @@ namespace amt::dsp::mastering
             gainDb = std::clamp (s.targetLufs - preLufs, -30.0, 24.0);
         double ceiling = s.ceilingDbTp;
         const auto peaks = truePeaks (work);
-        const int passes = s.normalize ? 6 : 2;
+        s.clipDb = std::clamp (s.advanced.enabled ? s.advanced.clipDb : s.clipDb, 0.0, 12.0);
+        s.maxReductionDb = std::clamp (s.maxReductionDb, 0.0, 24.0);
+        const double highestDb = gainToDb (static_cast<double> (*std::max_element (peaks.begin(), peaks.end())));
+        const bool clipping = s.clipDb > 0.0;
+        Buffers clippedAudio;
+        const int passes = s.normalize ? (clipping || s.maxReductionDb > 0.0 ? 10 : 6) : 2;
         for (int pass = 0; pass < passes; ++pass)
         {
             st.begin (0.6 + 0.35 * pass / passes, 0.6 + 0.35 * (pass + 1) / passes);
-            if (! limiter (work, peaks, gainDb, ceiling, sr, a.lookaheadMs, a.releaseMs, out, r.limiterMaxDb, r.limiterAverageDb, st))
+            // El recorte se lleva hasta clipDb del golpe más fuerte y el limitador, lo que quede por encima del techo
+            const bool clipNow = clipping && highestDb + gainDb > ceiling;
+            bool going = true;
+            if (clipNow)
+                going = clip (work, gainDb, std::max (ceiling, highestDb + gainDb - s.clipDb), clippedAudio, r.clipMaxDb, r.clippedPercent, st);
+            else
+                r.clipMaxDb = r.clippedPercent = 0.0;
+            if (! going || ! limiter (clipNow ? clippedAudio : work, clipNow ? truePeaks (clippedAudio) : peaks, clipNow ? 0.0 : gainDb, ceiling,
+                                      sr, a.lookaheadMs, a.releaseMs, out, r.limiterMaxDb, r.limiterAverageDb, st))
             {
                 out.clear();
                 return false;
@@ -1025,7 +1087,13 @@ namespace amt::dsp::mastering
                 ceiling -= peakDb - s.ceilingDbTp + 0.02;
                 done = false;
             }
-            if (s.normalize)
+            if (s.maxReductionDb > 0.0 && r.limiterMaxDb > s.maxReductionDb + 0.05)
+            {
+                gainDb -= r.limiterMaxDb - s.maxReductionDb;
+                r.reductionCapped = true;
+                done = false;
+            }
+            else if (s.normalize && ! r.reductionCapped)
             {
                 if (std::abs (s.targetLufs - lufs) > 0.05 && gainDb < 24.0)
                 {
@@ -1040,7 +1108,10 @@ namespace amt::dsp::mastering
         measureBuffers (out, sr, r.outLufs, r.outTruePeak, &r.outRange);
         r.gainDb = gainDb;
 
-        if (s.normalize && std::abs (s.targetLufs - r.outLufs) > 0.5)
+        if (r.reductionCapped)
+            r.warnings.push_back (clipping ? "El limitador ha llegado a su tope: el máster se queda por debajo de la sonoridad pedida. Para acercarse, más recorte o una mezcla con menos picos."
+                                           : "El limitador ha llegado a su tope: el máster se queda por debajo de la sonoridad pedida. Para acercarse, prueba a recortar antes los picos.");
+        else if (s.normalize && std::abs (s.targetLufs - r.outLufs) > 0.5)
             r.warnings.push_back ("No se ha podido llegar a la sonoridad pedida sin pasar el techo.");
         if (r.limiterAverageDb > 4.0)
             r.warnings.push_back ("El limitador trabaja mucho (más de 4 dB de media): puede sonar aplastado. Prueba un objetivo más bajo.");

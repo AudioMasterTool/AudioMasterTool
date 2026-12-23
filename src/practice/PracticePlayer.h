@@ -139,4 +139,11 @@ namespace amt::practice
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PracticePlayer)
     };
+
+    /**
+        Estira un audio (1 o 2 canales) siguiendo una curva: 'sourceAt' dice qué muestra de la entrada toca en cada
+        muestra de la salida (nunca hacia atrás). El tono no cambia con ello; 'semitones' lo sube o lo baja. Bloquea.
+    */
+    juce::AudioBuffer<float> warpAudio (const juce::AudioBuffer<float>& input, double sampleRate, std::int64_t outLength,
+                                        const std::function<double (std::int64_t)>& sourceAt, double semitones);
 }

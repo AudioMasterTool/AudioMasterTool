@@ -302,10 +302,12 @@ namespace amt::singing
                 breath = read (result[0], frames);
                 tension = read (result[1], frames);
             }
-            for (auto& b : breath)
-                b = juce::jlimit (-96.0f, 0.0f, b + static_cast<float> (juce::jlimit (-100.0, 100.0, options.breath) * 0.12));
-            for (auto& t : tension)
-                t = juce::jlimit (-10.0f, 10.0f, t + static_cast<float> (juce::jlimit (-100.0, 100.0, options.tension) / 20.0));
+            for (std::size_t f = 0; f < frames; ++f)
+            {
+                const double at = (startMs + static_cast<double> (f) * frameMs) / 1000.0;
+                breath[f] = juce::jlimit (-96.0f, 0.0f, breath[f] + static_cast<float> (juce::jlimit (-100.0, 100.0, options.breath + SingOptions::curveAt (options.breathCurve, at)) * 0.12));
+                tension[f] = juce::jlimit (-10.0f, 10.0f, tension[f] + static_cast<float> (juce::jlimit (-100.0, 100.0, options.tension + SingOptions::curveAt (options.tensionCurve, at)) / 20.0));
+            }
             if (! step (0.35))
                 return false;
 

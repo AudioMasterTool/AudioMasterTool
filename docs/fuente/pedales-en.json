@@ -1,5 +1,5 @@
 {
-  "version": "0.33.0",
+  "version": "0.35.0",
   "pedals": [
     {
       "id": "gate",
@@ -93,6 +93,213 @@
           "toggle": false,
           "choices": [],
           "help": "Gain: raises the output volume to make up for what the compressor took away."
+        },
+        {
+          "id": "knee",
+          "name": "Knee",
+          "min": 0.0,
+          "max": 24.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Knee: at 0 it starts compressing abruptly at the threshold; higher, gradually from before. 6-12 dB sounds more natural on vocals and on the mix."
+        },
+        {
+          "id": "keyLowCut",
+          "name": "Listen from",
+          "min": 20.0,
+          "max": 500.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Listen from: the compressor ignores what is below. 100-150 Hz keeps the kick from pulling the whole mix down. It doesn't remove lows from the sound."
+        },
+        {
+          "id": "mix",
+          "name": "Mix",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mix: below 100 % the uncompressed sound is added (parallel compression): body without losing the hits."
+        }
+      ]
+    },
+    {
+      "id": "multiband",
+      "name": "Multiband compressor",
+      "category": "Dynamics",
+      "colour": "ff2a4f6e",
+      "help": "Multiband compressor: splits the sound into lows, mids and highs and compresses each zone on its own. Useful to hold down a boomy bass or harsh cymbals without touching the rest.",
+      "params": [
+        {
+          "id": "lowFreq",
+          "name": "Low crossover",
+          "min": 40.0,
+          "max": 1000.0,
+          "default": 150.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Low crossover: how far up the lows go."
+        },
+        {
+          "id": "highFreq",
+          "name": "High crossover",
+          "min": 1000.0,
+          "max": 12000.0,
+          "default": 3000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "High crossover: where the highs start."
+        },
+        {
+          "id": "lowThreshold",
+          "name": "Low threshold",
+          "min": -60.0,
+          "max": 0.0,
+          "default": -24.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Low threshold: lows are compressed above this level."
+        },
+        {
+          "id": "lowRatio",
+          "name": "Low ratio",
+          "min": 1.0,
+          "max": 20.0,
+          "default": 2.5,
+          "unit": ":1",
+          "toggle": false,
+          "choices": [],
+          "help": "Low ratio: how much they drop past the threshold. 1:1 doesn't compress them."
+        },
+        {
+          "id": "lowGain",
+          "name": "Low",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Lows: volume of the low zone after compression."
+        },
+        {
+          "id": "midThreshold",
+          "name": "Mid threshold",
+          "min": -60.0,
+          "max": 0.0,
+          "default": -24.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Mid threshold: mids are compressed above this level."
+        },
+        {
+          "id": "midRatio",
+          "name": "Mid ratio",
+          "min": 1.0,
+          "max": 20.0,
+          "default": 2.0,
+          "unit": ":1",
+          "toggle": false,
+          "choices": [],
+          "help": "Mid ratio: how much they drop past the threshold. 1:1 doesn't compress them."
+        },
+        {
+          "id": "midGain",
+          "name": "Mid",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Mids: volume of the mid zone after compression."
+        },
+        {
+          "id": "highThreshold",
+          "name": "High threshold",
+          "min": -60.0,
+          "max": 0.0,
+          "default": -28.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "High threshold: highs are compressed above this level."
+        },
+        {
+          "id": "highRatio",
+          "name": "High ratio",
+          "min": 1.0,
+          "max": 20.0,
+          "default": 2.0,
+          "unit": ":1",
+          "toggle": false,
+          "choices": [],
+          "help": "High ratio: how much they drop past the threshold. 1:1 doesn't compress them."
+        },
+        {
+          "id": "highGain",
+          "name": "High",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Highs: volume of the high zone after compression."
+        },
+        {
+          "id": "attack",
+          "name": "Attack",
+          "min": 0.100000001490116,
+          "max": 200.0,
+          "default": 12.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Attack: how long it takes to react in all three zones."
+        },
+        {
+          "id": "release",
+          "name": "Release",
+          "min": 10.0,
+          "max": 1000.0,
+          "default": 140.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Release: how long it takes to return to normal volume."
+        },
+        {
+          "id": "mix",
+          "name": "Mix",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mix: below 100 % the uncompressed sound is added."
+        },
+        {
+          "id": "output",
+          "name": "Output",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Output: final volume."
         }
       ]
     },
@@ -958,7 +1165,7 @@
         {
           "id": "lpFreq",
           "name": "LP freq.",
-          "min": 1000.0,
+          "min": 20.0,
           "max": 20000.0,
           "default": 18000.0,
           "unit": "Hz",
@@ -976,6 +1183,310 @@
           "toggle": false,
           "choices": [],
           "help": "Output: volume after equalizing."
+        }
+      ]
+    },
+    {
+      "id": "dyneq",
+      "name": "Dynamic EQ",
+      "category": "Filter",
+      "colour": "ff35606a",
+      "help": "Dynamic equalizer: two bands that only act when their zone is loud. Removes a resonance that bothers on some notes, or the harshness of a voice, without dulling it the rest of the time.",
+      "params": [
+        {
+          "id": "aFreq",
+          "name": "Freq. A",
+          "min": 20.0,
+          "max": 20000.0,
+          "default": 300.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Freq. A: centre of the first band."
+        },
+        {
+          "id": "aQ",
+          "name": "Q A",
+          "min": 0.100000001490116,
+          "max": 10.0,
+          "default": 1.200000047683716,
+          "unit": "",
+          "toggle": false,
+          "choices": [],
+          "help": "Q A: band width; higher is narrower."
+        },
+        {
+          "id": "aThreshold",
+          "name": "Threshold A",
+          "min": -80.0,
+          "max": 0.0,
+          "default": -30.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Threshold A: the level of that zone at which it starts acting. It reaches the full change 12 dB higher."
+        },
+        {
+          "id": "aRange",
+          "name": "Change A",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Change A: the most it lowers (or raises) when acting. At 0 it does nothing."
+        },
+        {
+          "id": "bFreq",
+          "name": "Freq. B",
+          "min": 20.0,
+          "max": 20000.0,
+          "default": 3500.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Freq. B: centre of the second band."
+        },
+        {
+          "id": "bQ",
+          "name": "Q B",
+          "min": 0.100000001490116,
+          "max": 10.0,
+          "default": 1.200000047683716,
+          "unit": "",
+          "toggle": false,
+          "choices": [],
+          "help": "Q B: band width; higher is narrower."
+        },
+        {
+          "id": "bThreshold",
+          "name": "Threshold B",
+          "min": -80.0,
+          "max": 0.0,
+          "default": -30.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Threshold B: the level of that zone at which it starts acting."
+        },
+        {
+          "id": "bRange",
+          "name": "Change B",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Change B: the most it lowers (or raises) when acting. At 0 it does nothing."
+        },
+        {
+          "id": "attack",
+          "name": "Attack",
+          "min": 0.100000001490116,
+          "max": 200.0,
+          "default": 5.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Attack: how long it takes to act."
+        },
+        {
+          "id": "release",
+          "name": "Release",
+          "min": 10.0,
+          "max": 1000.0,
+          "default": 120.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Release: how long it takes to leave it as it was."
+        },
+        {
+          "id": "output",
+          "name": "Output",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Output: final volume."
+        }
+      ]
+    },
+    {
+      "id": "mseq",
+      "name": "EQ centro y lados",
+      "category": "Filter",
+      "colour": "ff50586e",
+      "help": "Mid/side equalizer: the centre (vocal, bass, kick, snare) and the sides (backing vocals, wide guitars, reverb) are equalized separately. To clean the lows from the sides or open up the mix without touching the vocal.",
+      "params": [
+        {
+          "id": "midLowFreq",
+          "name": "Mid: low freq.",
+          "min": 20.0,
+          "max": 1000.0,
+          "default": 100.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Mid: low freq. How far up the centre's low adjustment goes."
+        },
+        {
+          "id": "midLowGain",
+          "name": "Mid: lows",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Mid: lows. Raises or lowers the centre's lows."
+        },
+        {
+          "id": "midFreq",
+          "name": "Mid: freq.",
+          "min": 20.0,
+          "max": 20000.0,
+          "default": 1000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Mid: freq. Where the centre's bell acts."
+        },
+        {
+          "id": "midGain",
+          "name": "Mid: bell",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Mid: bell. How much that zone of the centre goes up or down."
+        },
+        {
+          "id": "midQ",
+          "name": "Mid: Q",
+          "min": 0.100000001490116,
+          "max": 10.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [],
+          "help": "Mid: Q. Bell width; higher is narrower."
+        },
+        {
+          "id": "midHighFreq",
+          "name": "Mid: high freq.",
+          "min": 1000.0,
+          "max": 20000.0,
+          "default": 10000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Mid: high freq. Where the centre's high adjustment starts."
+        },
+        {
+          "id": "midHighGain",
+          "name": "Mid: highs",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Mid: highs. Raises or lowers the centre's brightness."
+        },
+        {
+          "id": "sideLowCut",
+          "name": "Sides: from",
+          "min": 20.0,
+          "max": 1000.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Sides: from. Removes the lows from the sides: 100-150 Hz keeps the low end firm in the centre. At 20 Hz it removes nothing."
+        },
+        {
+          "id": "sideFreq",
+          "name": "Sides: freq.",
+          "min": 20.0,
+          "max": 20000.0,
+          "default": 1000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Sides: freq. Where the sides' bell acts."
+        },
+        {
+          "id": "sideGain",
+          "name": "Sides: bell",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Sides: bell. How much that zone of the sides goes up or down."
+        },
+        {
+          "id": "sideQ",
+          "name": "Sides: Q",
+          "min": 0.100000001490116,
+          "max": 10.0,
+          "default": 1.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [],
+          "help": "Sides: Q. Bell width; higher is narrower."
+        },
+        {
+          "id": "sideHighFreq",
+          "name": "Sides: high freq.",
+          "min": 1000.0,
+          "max": 20000.0,
+          "default": 10000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Sides: high freq. Where the sides' high adjustment starts."
+        },
+        {
+          "id": "sideHighGain",
+          "name": "Sides: highs",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Sides: highs. More brightness on the sides opens up the mix without making the vocal harsh."
+        },
+        {
+          "id": "sideLevel",
+          "name": "Sides: level",
+          "min": -24.0,
+          "max": 12.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Sides: level. More = wider; less = narrower. Check it in mono."
+        },
+        {
+          "id": "output",
+          "name": "Output",
+          "min": -18.0,
+          "max": 18.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Output: final volume."
         }
       ]
     },
@@ -1165,6 +1676,33 @@
           "toggle": false,
           "choices": [],
           "help": "Mix: proportion of effected sound."
+        },
+        {
+          "id": "sync",
+          "name": "Tempo sync",
+          "min": 0.0,
+          "max": 14.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Free",
+            "4/1",
+            "2/1",
+            "1/1",
+            "1/2.",
+            "1/2",
+            "1/4.",
+            "1/4",
+            "1/4T",
+            "1/8.",
+            "1/8",
+            "1/8T",
+            "1/16.",
+            "1/16",
+            "1/16T"
+          ],
+          "help": "Tempo sync: one cycle lasts a note value of the song (1/4 quarter note, 1/1 a 4/4 bar) and follows tempo changes. In Free, the speed knob rules."
         }
       ]
     },
@@ -1218,6 +1756,33 @@
           "toggle": false,
           "choices": [],
           "help": "Mix: proportion of effected sound."
+        },
+        {
+          "id": "sync",
+          "name": "Tempo sync",
+          "min": 0.0,
+          "max": 14.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Free",
+            "4/1",
+            "2/1",
+            "1/1",
+            "1/2.",
+            "1/2",
+            "1/4.",
+            "1/4",
+            "1/4T",
+            "1/8.",
+            "1/8",
+            "1/8T",
+            "1/16.",
+            "1/16",
+            "1/16T"
+          ],
+          "help": "Tempo sync: one cycle lasts a note value of the song (1/4 quarter note, 1/1 a 4/4 bar) and follows tempo changes. In Free, the speed knob rules."
         }
       ]
     },
@@ -1271,6 +1836,33 @@
           "toggle": false,
           "choices": [],
           "help": "Mix: proportion of effected sound."
+        },
+        {
+          "id": "sync",
+          "name": "Tempo sync",
+          "min": 0.0,
+          "max": 14.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Free",
+            "4/1",
+            "2/1",
+            "1/1",
+            "1/2.",
+            "1/2",
+            "1/4.",
+            "1/4",
+            "1/4T",
+            "1/8.",
+            "1/8",
+            "1/8T",
+            "1/16.",
+            "1/16",
+            "1/16T"
+          ],
+          "help": "Tempo sync: one cycle lasts a note value of the song (1/4 quarter note, 1/1 a 4/4 bar) and follows tempo changes. In Free, the speed knob rules."
         }
       ]
     },
@@ -1313,6 +1905,33 @@
           "toggle": false,
           "choices": [],
           "help": "Shape: to the left a smooth wave, to the right sharp cuts."
+        },
+        {
+          "id": "sync",
+          "name": "Tempo sync",
+          "min": 0.0,
+          "max": 14.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Free",
+            "4/1",
+            "2/1",
+            "1/1",
+            "1/2.",
+            "1/2",
+            "1/4.",
+            "1/4",
+            "1/4T",
+            "1/8.",
+            "1/8",
+            "1/8T",
+            "1/16.",
+            "1/16",
+            "1/16T"
+          ],
+          "help": "Tempo sync: one cycle lasts a note value of the song (1/4 quarter note, 1/1 a 4/4 bar) and follows tempo changes. In Free, the speed knob rules."
         }
       ]
     },
@@ -1377,6 +1996,55 @@
           "toggle": true,
           "choices": [],
           "help": "Ping-pong: the repeats jump from one speaker to the other."
+        },
+        {
+          "id": "sync",
+          "name": "Tempo sync",
+          "min": 0.0,
+          "max": 14.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Free",
+            "4/1",
+            "2/1",
+            "1/1",
+            "1/2.",
+            "1/2",
+            "1/4.",
+            "1/4",
+            "1/4T",
+            "1/8.",
+            "1/8",
+            "1/8T",
+            "1/16.",
+            "1/16",
+            "1/16T"
+          ],
+          "help": "Tempo sync: the echo lasts a note value (1/8 eighth, 1/8. dotted, 1/8T triplet) and follows tempo changes. In Free, Time rules."
+        },
+        {
+          "id": "lowCut",
+          "name": "Low cut",
+          "min": 20.0,
+          "max": 1000.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Low cut: cleans the lows from the repeats so they don't get muddy. At 20 Hz it removes nothing."
+        },
+        {
+          "id": "wetOnly",
+          "name": "Effect only",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Effect only: without the original sound. To place it on a bus and send several tracks to it."
         }
       ]
     },
@@ -1430,6 +2098,50 @@
           "toggle": false,
           "choices": [],
           "help": "Mix: amount of reverb."
+        },
+        {
+          "id": "predelay",
+          "name": "Pre-delay",
+          "min": 0.0,
+          "max": 250.0,
+          "default": 0.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Pre-delay: how long the reverb takes to start. 20-60 ms separates the voice from its room and makes it clearer."
+        },
+        {
+          "id": "decay",
+          "name": "Decay time",
+          "min": 0.0,
+          "max": 20.0,
+          "default": 0.0,
+          "unit": "s",
+          "toggle": false,
+          "choices": [],
+          "help": "Decay time: seconds the tail takes to fade out (60 dB). At 0, Room decides."
+        },
+        {
+          "id": "lowCut",
+          "name": "Low cut",
+          "min": 20.0,
+          "max": 1000.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Low cut: cleans the lows from the reverb. 200-400 Hz keeps it from muddying the mix. At 20 Hz it removes nothing."
+        },
+        {
+          "id": "wetOnly",
+          "name": "Effect only",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Effect only: without the original sound. To place it on a bus and send several tracks to it."
         }
       ]
     },

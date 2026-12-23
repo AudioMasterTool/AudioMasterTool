@@ -22,12 +22,31 @@ namespace amt::compose
     /** Barras de compás alrededor de un pulso: {principio de su compás, principio del siguiente}. Vacía: sin barras. */
     using BarGrid = std::function<std::pair<double, double> (double beat)>;
 
+    /** Punto de la inflexión de una nota: pulsos desde que empieza y semitonos. */
+    struct Bend
+    {
+        double beat = 0.0;
+        double semitones = 0.0;
+        bool operator== (const Bend&) const = default;
+    };
+
+    /** Un controlador MIDI: 1 modulación, 11 expresión, 64 pedal... */
+    struct Control
+    {
+        double beat = 0.0;       // pulsos
+        int number = 1;
+        double value = 0.0;      // 0..127
+        bool ramp = false;       // en recta hasta el siguiente punto; si no, se queda
+        bool operator== (const Control&) const = default;
+    };
+
     struct Note
     {
         double start = 0.0;      // pulsos
         double length = 1.0;     // pulsos
         int pitch = 60;          // 0..127 (Do central = C4 = 60)
         int velocity = 100;      // 1..127
+        std::vector<Bend> bend {};       // recta entre puntos; empieza en su tono si no se dice otra cosa
         bool operator== (const Note&) const = default;
     };
 

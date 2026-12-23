@@ -181,6 +181,13 @@ A **MIDI** track records the **notes** you play on the MIDI keyboard, not the so
 - **Importing a .mid**: drag it onto the track or gear → *Import MIDI*. If it is drums (channel 10) and the track is empty, it switches to the built-in drums by itself.
 - MIDI takes are moved, trimmed, split, copied and pasted like audio ones (only between MIDI tracks). *Note velocity* raises or lowers the velocity of the whole take. *Export to MIDI* saves it as a .mid for other programs.
 - **Play on channel 10**: for General MIDI drums (a SoundFont with a drum kit).
+- **SoundFont drum kit**: on a channel 10 track, the *Sound* menu lets you choose the kit (TR-808, for example), if the SoundFont has several.
+- SFZ and SoundFont instruments chosen from *Sound* are level-matched automatically, so none gets buried.
+## Synthesizer with controls
+MIDI track gear → *Sound* → **Synthesizer with controls**. It is for basses, 808s, leads, pads and risers, and it opens with its controls in view (also from the gear → *Synthesizer controls*).
+- Start from a **sound** in the list and change it: three oscillators, sub and noise, unison, filter with its own envelope, an LFO that can follow the tempo, and glide.
+- Every control can be **automated** and undone like those of the pedals.
+- *Single note, legato* with some **Glide** slides from one note to the next when they overlap.
 ## The piano roll
 Double-click a MIDI take (or right-click → *Edit notes*). On the left, the keyboard (click to hear the note) or, for drums, the name of each sound.
 - **Add**: double-click an empty spot, or turn on the **Pencil** (**P** key) and click; dragging lengthens it.
@@ -219,7 +226,8 @@ Each studio track has its pedalboard: a row of pedals the sound goes through, fr
 - You can also add VST3 effect plugins from the library; **Interface** opens their window.
 ## The built-in effects
 - **Noise gate**: silences what is below the threshold (background noise between phrases).
-- **Compressor**: evens out the volume by bringing down the peaks. Threshold (where it starts acting), ratio (how much it brings down), attack, release and make-up gain.
+- **Compressor**: evens out the volume by lowering the peaks. Threshold (where it starts acting), ratio (how much it lowers), attack, release and make-up gain. **Knee** brings it in gradually, **Listen from** keeps the kick from ruling and **Mix** adds the uncompressed sound (parallel compression).
+- **Multiband compressor**: splits the sound into lows, mids and highs and compresses each zone on its own.
 - **Limiter**: lets nothing through above the ceiling (for example -1 dB). It goes at the end of the master.
 - **Sidechain**: turns this track down when another one plays (see below).
 - **Channel utility**: gain, phase inversion for each side, side swap, stereo width, mono lows and a delay of up to 100 ms to align microphones. The **correlation** meter goes from -1 to +1: below 0, part of the sound is lost in mono.
@@ -230,11 +238,15 @@ Each studio track has its pedalboard: a row of pedals the sound goes through, fr
 - **Equalizer**: bass, mids (with their frequency), treble and output.
 - **Parametric EQ**: the studio equalizer. High-pass and low-pass (12, 24 or 48 dB/oct), low and high shelves and four bells with frequency, gain and Q. Its response is that of an analog equalizer in the highs too. **Curve** opens a window with the curve over the spectrum of what is playing: drag the points, the wheel changes the Q and double-click sets the band back to zero.
 - **Treble filter**: fine control of the top end. **Cut** from 6 to 48 dB/oct at the frequency you choose, with an optional **Peak** just before it, and **Brightness** from -12 to +12 dB in tenths. **Hear removed** plays only what the filter takes away: if you hear music instead of hiss, you are removing too much.
-- **Wah**: automatic (follows how hard you play) or manual (pedal position).
+- **Dynamic EQ**: two bands that only act when their zone is loud. Removes a resonance or harshness that comes and goes, without dulling the rest.
+- **Mid/side EQ**: equalizes the centre (vocal, bass, kick) and the sides (backing vocals, wide guitars, reverb) separately.
+- **Wah**: automatic (it follows how hard you play) or manual (pedal position).
 - **Chorus, Flanger and Phaser**: modulation effects that add width and movement.
 - **Tremolo**: raises and lowers the volume rhythmically.
 - **Delay**: repeats (time, amount, tone, mix and ping-pong between speakers).
 - **Reverb**: room ambience (size, brightness, width and mix).
+- **Tempo sync**: the delay, tremolo, chorus, flanger and phaser can follow the song. Choose a note value (1/8, dotted 1/8, 1/4...) and they follow tempo changes.
+- The reverb has **Pre-delay**, **Decay time** in seconds and **Low cut**. **Effect only** (also in the delay) is for placing it on a bus and sending several tracks to it.
 - **Auto-tune**, **Harmonizer**, **De-esser** and **Doubler**: for vocals, explained in the next topic.
 - **Ring modulator**: multiplies the sound by a tone; with low frequencies it gives the robot voice, and with high ones metallic or otherworldly sounds. **Movement** makes the frequency rise and fall slowly.
 - **Lo-fi**: lowers the quality on purpose (**Bits** and **Sample rate**): telephone, walkie-talkie or old video game.
@@ -390,7 +402,8 @@ Gets a mix ready to release: final loudness, tone, dynamics and stereo image, al
 - **Match a reference**: choose a song that sounds the way you want; the average spectrum of both is compared and the tone of yours is corrected (up to ±6 dB, without changing the volume). **Match** says how much.
 - **Multiband**: one compressor for the lows, another for the mids and another for the highs. They only act on what sticks out in each range.
 - **Glue**: slow compressor on the whole mix; it binds it together and gives it punch.
-- **Warmth**: gentle tape-style saturation.
+- **Warmth**: soft tape-style saturation.
+- **Clipping**: trims the tip of the hits before the limiter. For a loud master, 3 to 6 dB of clipping keep the limiter from squashing the whole mix.
 - **Width** and **Mono bass**: stereo image, and lows to the centre below the chosen frequency.
 - **Limiter** (always last): raises the volume to the requested loudness without going over the ceiling, also watching the peaks between samples.
 ## Advanced mode
@@ -399,7 +412,7 @@ For those who know about mastering. The **Advanced** button replaces the simple 
 - **Multiband**: the two crossovers (4th-order Linkwitz-Riley) and, per band, threshold (fixed or automatic), ratio, attack, release, knee, gain and **stereo width**.
 - **Bus compressor**: the same parameters plus a **sidechain filter** so the kick drum does not make it pump.
 - **Saturation** (drive and mix), **width** and **mono bass**.
-- **Limiter**: lookahead, release (0 = automatic), exact loudness and ceiling.
+- **Limiter**: clipping before it, lookahead, release (0 = automatic), exact loudness and ceiling.
 - **Start from simple mode** copies what simple mode does, with the thresholds it worked out for this song. Below each compressor you can see how much it has reduced and the automatic threshold.
 - **Save / Load preset**: your settings in *.amtmaster* files (in *Documents\AudioMasterTool\Presets de máster*), also for batches.
 
@@ -606,10 +619,15 @@ To make it sound like real instruments, download **GeneralUser GS** in **Library
 It can also **sing**: if you have installed the CHiAKi voice (topic *Vocals: tuning and effects*, section *Sing with lyrics*), the AI writes the melody and the lyrics, and the vocals land on their own track. Installing it is up to you, because its terms must be accepted. Without it, the AI leaves the melody as a guide for you to record.
 ## Tools
 - **Audio**: **audio_info** · **analyze_audio** (tempo, time signature, key, tuning, chords and loudness) · **measure_loudness** (LUFS, LRA and true peak) · **list_mastering_presets** · **master_audio** · **convert_audio** (WAV, FLAC or MP3) · **read_tags** · **write_tags**.
-- **Compose**: **list_instruments** · **list_effects** · **list_styles** · **create_project** · **get_project** · **set_project** (tempo, time signature, title, key, notes and lyrics) · **add_track** · **set_track** · **remove_track** · **write_chords** · **write_bass** · **write_drums** · **write_notes** · **read_notes** · **copy_bars** · **clear_bars** · **set_master** · **import_audio** · **write_automation** · **read_automation** · **clear_automation** · **humanize_notes** · **list_voices** · **sing_lyrics** · **render_mix** · **render_stems** · **render_status** · **render_cancel**.
+- **Compose**: **list_instruments** · **list_effects** · **list_styles** · **create_project** · **get_project** · **set_project** (tempo, time signature, title, key, notes and lyrics) · **add_track** · **set_track** · **remove_track** · **write_chords** · **write_bass** · **write_drums** · **write_notes** · **read_notes** · **copy_bars** · **clear_bars** · **set_master** · **import_audio** · **write_automation** · **read_automation** · **clear_automation** · **humanize_notes** · **list_voices** · **sing_lyrics** · **edit_notes** (delete, move, transpose or change velocity by filter) · **write_controls** (expression, modulation, pedal) · **edit_clip** (trim, fade, stretch, transpose, reverse or split audio) · **set_sections** · **batch** · **undo** · **duplicate_project** · **scan_library** · **measure_mix** · **compare_audio** · **check_song** · **render_mix** · **render_stems** · **render_status** · **render_cancel**.
 - **render_mix** (the mix) and **render_stems** (separate tracks or groups, all starting at second 0) work in the background: they answer with an identifier, **render_status** says how it is going and **render_cancel** stops it. Meanwhile you can go on composing.
 - **sing_lyrics** also works in the background. With *preview: true* it doesn't sing: it shows which syllable goes on each note. While vocals are being sung, that project can't be exported.
 - **copy_bars** and **clear_bars** leave the automation alone unless asked (*automation: true*).
+- **set_sections** names the parts of the song. After that "Chorus 2" works wherever bars are asked for, also to export just that part (**from_bar**), which sounds the same as in the whole song.
+- **Before deleting**: with *simulate: true* a command says what would happen without changing anything; **undo** reverts what was done in the session; **duplicate_project** makes a copy to experiment; **batch** runs several commands, all or none.
+- **Expression**: notes accept *bend* (sliding the pitch, like an 808), *vibrato* and *articulation* (in SFZ that have several).
+- **Listening with numbers**: **measure_mix** tells how far below the vocal each track sits and what covers it; **compare_audio** compares with a reference song at the same loudness; **check_song** points out clashes, gaps and parts repeated unchanged.
+- When changing the tempo with audio in the project, the AI chooses whether it is **stretched** or **stays** where it is.
 - The tool names, their arguments and the names of instruments, styles and presets are the same in both languages. Tool messages follow the program language (or **--lang**).
 ## Connecting it to an assistant (MCP)
 If you installed the program with **AudioMasterTool-Setup.exe**, just tick the *Connect with Claude Desktop* box when installing (you can repeat it by installing again). Otherwise, on Windows the easiest way: close Claude and run **conectar-con-claude.ps1** (it is next to the program) with `powershell -ExecutionPolicy Bypass -File conectar-con-claude.ps1`. It adds AudioMasterTool to the Claude Desktop configuration without touching anything else, with the **Music\IA** folder as the only allowed folder. If you prefer to do it by hand:
@@ -622,7 +640,7 @@ The program speaks the **MCP** protocol (Model Context Protocol) over standard i
 ## Safety
 - With **--allow** (it can be repeated) the assistant only reads and writes inside those folders. **Without --allow** it can read anywhere, but it writes nothing: mastering, converting, changing tags and composing are disabled.
 - A file is never overwritten and the original is never touched: if the destination exists, it is saved with another name (*song (2).wav*) and the answer says which. The only tool that changes an audio file is **write_tags** (only its tags, and on a copy that is checked before replacing the original). New projects are only created in folders that do not exist.
-- It only uses the SoundFont and SFZ instruments you have in the program's **Library**.
+- It only uses the SoundFont and SFZ instruments you have in the program's **Library** or in the allowed folders.
 - It does not connect to the Internet. Between requests it only remembers the project it is composing (and reads it again if it changes on disk).
 ## From the command line
 - `AudioMasterToolCLI analyze "C:\Music\song.mp3"` (also **info**, **loudness**, **tags** and **presets**).

@@ -1,9 +1,11 @@
 #pragma once
 
 #include "dsp/Harmony.h"
+#include "dsp/TempoEstimator.h"
 
 #include <cstddef>
 #include <functional>
+#include <optional>
 #include <vector>
 
 namespace amt::dsp
@@ -23,13 +25,15 @@ namespace amt::dsp
         // Ritmo
         double bpm = 0.0;                      // 0 = sin pulso claro
         double tempoConfidence = 0.0;          // 0..1
+        std::vector<TempoEstimate> tempoCandidates;   // los que mejor encajan, de más a menos probable
         std::vector<double> beats;             // segundos; cubren toda la canción
         std::vector<double> beatAccent;        // fuerza de los inicios en cada pulso
         MeterEstimate meter;
 
         // Armonía
         double tuningCents = 0.0;              // La4 = 440 · 2^(cents/1200)
-        KeyEstimate key;
+        KeyEstimate key;                       // con expectedKey, la que se pidió
+        KeyEstimate heardKey;                  // la que sale de escuchar, sin tener en cuenta la pedida
         std::vector<ChordSpan> chords;
         ChordDetail detail = ChordDetail::full;
         std::vector<ChromaSegment> segments;   // uno por pulso (para rehacer los acordes)
@@ -51,6 +55,8 @@ namespace amt::dsp
     struct SongAnalysisOptions
     {
         ChordDetail detail = ChordDetail::full;
+        double expectedBpm = 0.0;              // el tempo se busca solo cerca de este (±8 %); 0 = sin pista
+        std::optional<Key> expectedKey;        // los acordes se buscan en esta tonalidad
     };
 
     SongAnalysis analyseSong (const float* const* channels, int numChannels, std::size_t length, double sampleRate,
