@@ -54,6 +54,8 @@ namespace amt::library
             de otros SFZ, y todas las carpetas están accesibles para volver a buscar sin perder nada.
         */
         bool needsRescan() const;
+        /** Vuelve a leer el catálogo si otro programa (el servidor MCP) lo ha cambiado. */
+        void refreshFromDisk();
         ScanStatus getScanStatus() const;
 
         /** Plugins que fallaron al escanear (no se vuelven a probar hasta que se borre la lista). */
@@ -71,7 +73,10 @@ namespace amt::library
             trabajo; los plugins se crean en el hilo de interfaz. El callback se llama
             siempre en el hilo de interfaz (y no se llama si el gestor se destruye antes).
         */
-        void loadInstrument (const LibraryEntry& entry, double sampleRate, int blockSize, LoadCallback callback);
+        void loadInstrument (const LibraryEntry& entry, double sampleRate, int blockSize, LoadCallback callback,
+                             std::function<void (instruments::Instrument&)> prepare = {});
+        /** Carpeta de library.xml. */
+        const juce::File& getDataFolder() const noexcept { return dataFolder; }
 
         using EffectLoadCallback = std::function<void (std::unique_ptr<juce::AudioPluginInstance>, const juce::String& error)>;
 
@@ -86,9 +91,6 @@ namespace amt::library
 
     private:
         void run() override;
-        std::vector<LibraryEntry> scanSampleFolders();
-        /** Quita de la lista los SFZ que solo son piezas de otros (nunca se borran del disco). */
-        void removeInnerParts (std::vector<LibraryEntry>& found);
         void scanPluginFolders();
         std::vector<LibraryEntry> pluginEntries() const;
         void finishScan (std::vector<LibraryEntry> samples, bool includedPlugins, const juce::String& summary);
@@ -97,6 +99,7 @@ namespace amt::library
         void save() const;
 
         juce::File dataFolder, libraryFile, pluginListFile, deadMansPedal;
+        mutable juce::Time libraryFileTime;     // tal como lo dejó este programa
 
         LibraryIndex catalog;
         juce::Array<juce::File> folders;

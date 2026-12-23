@@ -30,13 +30,13 @@ a built-in self-production course and a studio interface inspired by audio hardw
 
 | Area | Tools |
 |---|---|
-| **Making music** | Multitrack **Studio** with audio and MIDI tracks, piano roll, comping, a pedalboard per track and on the master (27 effects, including a parametric EQ and sidechain between tracks, and 56 presets), automatic and note-by-note vocal tuning. **Drum machine** with any time signature and swing. **Scores** and tablature. **Compose** (progressions, circle of fifths, chords and scales). SFZ, SoundFont and VST3 **Instruments**, and a **Library** of 43 free instruments and plugins with their license in plain sight. |
+| **Making music** | Multitrack **Studio** with audio and MIDI tracks, piano roll, comping, a pedalboard per track and on the master (30 effects, including a parametric EQ and sidechain between tracks, and 56 presets), automatic and note-by-note vocal tuning. **Drum machine** with any time signature and swing. **Scores** and tablature. **Compose** (progressions, circle of fifths, chords and scales). SFZ, SoundFont and VST3 **Instruments**, and a **Library** of 43 free instruments and plugins with their license in plain sight. |
 | **Practise and analyse** | **Practice** (tempo and pitch separately, A-B loop), **Analyze** (tempo, time signature, key, chords and loudness), AI **Stem separator** (vocals, drums, bass and the rest), AI audio to score (separated stems too, drums included), **Tuner** and **Metronome**. |
 | **Edit and release** | **Audio editor** (cut, fades, effects, noise removal), **Mastering** (styles, LUFS loudness, matching a reference, multiband, true-peak limiter, A/B at equal volume), batch **Converter**, **Tags** and cover art, **Downloads**. |
 | **DJing** | **DJ decks** with spinning turntables and scratch, SYNC, loops, tempo-synced effects and tricks, automatic mixing on the bar, Auto DJ, session recording and MIDI controllers. |
 | **Learning** | A 53-lesson **self-production course**, from sound basics to release, with practice tasks that open each tool. **Help** with search and an explanation of whatever is under the mouse (Alt). |
 | **Composing with AI** | An AI assistant (Claude, for example) can **make a song from start to finish** with the **MCP server**: it creates the project, chooses instruments, writes chords, bass, drums and melody, builds the structure, mixes with the pedals, exports, checks the result with the analysis and masters it. The project opens in the Studio and you can watch it change live while the AI works. |
-| **The program** | In **English and Spanish**. It **updates itself** from the versions published here (checked with SHA-256), protects your speakers from clipping, and comes with a command-line tool (`AudioMasterToolCLI`) with 36 JSON tools. |
+| **The program** | In **English and Spanish**. It **updates itself** from the versions published here (checked with SHA-256), protects your speakers from clipping, and comes with a command-line tool (`AudioMasterToolCLI`) with 47 JSON tools. |
 
 ## Download and install
 
@@ -67,7 +67,7 @@ It uses the work of many people and free projects: JUCE, sfizz, TinySoundFont, S
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, the Chakra Petch, Cinzel Decorative, Share Tech Mono and Bravura fonts,
 and the authors of the library instruments. The full list, with authors and licenses, is in [`CREDITS.md`](CREDITS.md).
 
-## Current status — v0.34.0
+## Current status — v0.35.0
 
 | Module | Status |
 |---|---|
@@ -80,7 +80,7 @@ and the authors of the library instruments. The full list, with authors and lice
 | Compose: progression generator (functional harmony rules or 14 well-known styles, with sevenths, editable chord by chord, transposed when the key changes), loop playback (chords, pulse or arpeggio, with bass), to the studio as a MIDI track, to a score with chord symbols or to .mid; interactive circle of fifths; dictionary of 23 chord types with guitar shapes worked out for 10 tunings and a chord identifier; 16 scales on piano and neck | ✅ |
 | DJ decks: two decks with a spinning turntable (scratch with the mouse or the controller jog, searching while stopped, nudging on the edge, a progress ring that warns of the end), zoomed waveform and beat grid, tempo ±8/16/50 % with key lock, SYNC (tempo and phase), club CUE (hold to listen), 4 hot cues snapped to the beat, loops from 1/16 to 64 beats with ½ and ×2, nudge, pitch ±6 semitones and matching the key with the other deck, tempo and grid correction; per-deck effects (tempo-synced echo and ping-pong echo, reverb, flanger, phaser, lo-fi; echo and reverb with a tail when closing); mixer with gain (and LUFS-based auto gain), 3-band EQ with full kill, filter, fader, crossfader (smooth or cut), limiter, headphones on outputs 3-4 (aligned with the master) or split; session recording to 24-bit WAV with a track list (.txt and .cue) and "polishing" to -14 or -9 LUFS with no length limit; browser with BPM, key and Camelot wheel (compatible ones in green), sorting by BPM or key, analysis of the whole folder and saved data (analysis, CUE and hot cues); one-button tempo-synced tricks (brake, rewind, echo out, roll that comes back in place, sweep and build-up); MIX: automatic transition in phase and on the bar (bass swap over 8/16/32 beats, filter, echo out or cut; crossfade if the tempos are far apart) and Auto DJ for the whole list; MIDI controllers (learn, invert, importing Mixxx mappings, jog and tricks) | ✅ |
 | Tags (TagLib): title, artist, album, year, track and disc with totals, genre, composer, BPM, comment, lyrics and cover art for MP3, FLAC, Ogg, Opus, M4A, WAV, AIFF and more; several files at once, numbering tracks, filling in from the name, renaming from the tags; verified saving with no risk to the original. Converter: keeps tags and cover art, or sets another image | ✅ |
-| Audio editor: selection with zoom down to the sample, cut, copy, paste (also between files, with sample-rate conversion), delete, trim, silence, fades (3 curves), normalize to peak or loudness (LUFS with a true-peak limiter), reverse, polarity, DC offset, mono/stereo, noise removal with a learned profile; Process panel with volume, pan, tempo, pitch, fine tune and speed, and an effects pedalboard (the 27 pedals, presets and VST3) with preview and applying to the selection; monitor volume; undo and redo; saving to WAV 24/16, FLAC or MP3 with no risk to the original; batches | ✅ |
+| Audio editor: selection with zoom down to the sample, cut, copy, paste (also between files, with sample-rate conversion), delete, trim, silence, fades (3 curves), normalize to peak or loudness (LUFS with a true-peak limiter), reverse, polarity, DC offset, mono/stereo, noise removal with a learned profile; Process panel with volume, pan, tempo, pitch, fine tune and speed, and an effects pedalboard (the 30 pedals, presets and VST3) with preview and applying to the selection; monitor volume; undo and redo; saving to WAV 24/16, FLAC or MP3 with no risk to the original; batches | ✅ |
 | Practice: opens a song (WAV, MP3, FLAC, OGG, M4A, video...), changes the tempo (25–200 %) without changing the pitch and the pitch (±12 semitones and cents) without changing the tempo, A-B loop with the tempo rising on each pass, saving to WAV or to the studio | ✅ |
 | Scores: staff, tablature (guitar, bass, ukulele...), drums and chord symbols; writing with the mouse, the computer keyboard or a MIDI keyboard, recording by playing; playback with the instrument you choose for each part; opening and saving MusicXML and MIDI; exporting to PDF, WAV or the studio | ✅ |
 | Transcribing a recording to a score or MIDI with AI (Spotify's Basic Pitch, included): detected tempo and first beat, likely key, two-handed piano, guitar, bass or melody; removes ghost harmonics and joins split notes; the separated stems at once, each into its own part with the same tempo, drums included (bass drum, snare, closed and open hi-hat and cymbals) | ✅ |
@@ -93,10 +93,10 @@ and the authors of the library instruments. The full list, with authors and lice
 | Studio: MIDI tracks with their own instrument (built-in, SFZ, SoundFont or VST3), recording notes from the MIDI keyboard (with sustain pedal and latency compensation), piano roll (add, move, lengthen, velocity, quantize at 100/50 %, transpose, copy and duplicate), importing and exporting .mid, drums on channel 10 with General MIDI names | ✅ |
 | Multitrack studio: layered recording from any input or the virtual instrument, a metronome that is never recorded (also only on outputs 3-4, 5-6 or 7-8), count-in, punch in/out or loop takes, markers, buses and sends with every path aligned, automation of volume, pan, sends, pedals and master (written by moving the controls or drawn), track freezing, tempo and time signature changes, mono monitoring and phase correlation, latency compensation (with automatic measurement), takes in 32-bit floating-point WAV (or 24-bit) that are recovered by themselves if the program closes while recording, crossfades when recording over and no clicks when starting, stopping, jumping or looping, audio import with alias-free sample-rate conversion, trim, split, fades, comping, loop, undo, selectable pan law, master with LUFS meter, export to 16-bit (dithered), 24-bit or 32-bit WAV / FLAC / MP3, at another sample rate and normalized, and of each track or group separately (stems); project autosave and backups | ✅ |
 | Editing in the studio: selecting ranges on one or several tracks, copy, cut, paste (chained), duplicate, delete, remove time, insert silence, move takes between tracks, normalize and reverse a take, grid (bar, beat, 1/2, 1/4 or free), edit bar, context menu and shortcuts (Ctrl+C/X/V/D/A, Del, Esc) | ✅ |
-| Pedalboard per track and on the master: 27 effects (gate, compressor, limiter, sidechain that follows another track, channel utility with phase, width and delay, tape, tube or transistor saturation, clipper, overdrive, distortion, fuzz, amplifier with cabinet, equalizer, studio parametric EQ with curve and spectrum, precision treble filter, wah, chorus, flanger, phaser, tremolo, delay, reverb, auto-tune, harmonizer, de-esser, doubler, ring modulator and lo-fi), VST3 effect plugins, presets | ✅ |
+| Pedalboard per track and on the master: 30 effects (gate, compressor, multiband, limiter, sidechain that follows another track, channel utility with phase, width and delay, tape, tube or transistor saturation, clipper, overdrive, distortion, fuzz, amplifier with cabinet, equalizer, studio parametric EQ with curve and spectrum, dynamic EQ, mid/side EQ, precision treble filter, wah, chorus, flanger, phaser, tremolo, delay, reverb, auto-tune, harmonizer, de-esser, doubler, ring modulator and lo-fi), VST3 effect plugins, presets | ✅ |
 | Vocals: auto-tune (from natural to the Cher / robot effect) and manual note-by-note tuning, harmonizer, de-esser and doubler; 35 vocal presets in five sections and the three-step "Easy voice" assistant with key detection from the take | ✅ |
 | Mini player in the status bar: says which tool is still playing when you change page, with pause / resume, stop and go to it | ✅ |
-| Using it with AI: AudioMasterToolCLI with 36 JSON tools and an MCP server over stdio (older versions and 2026-07-28), with allowed folders and never overwriting: 8 audio tools (analyse, measure, master, convert, tags) and 28 to compose a whole song in a Studio project (tracks and instruments, chords with voice leading in 8 styles, bass in 7 styles, drums with 42 beats or patterns of its own, melodies note by note, copying and clearing bars, changing the tempo without displacing the notes, mixing with pedals, presets, buses, sends and automation, tempo and time signature changes, normalized export, importing audio, and singing lyrics) | ✅ |
+| Using it with AI: AudioMasterToolCLI with 47 JSON tools and an MCP server over stdio (older versions and 2026-07-28), with allowed folders and never overwriting: 8 audio tools (analyse, measure, master, convert, tags) and 39 to compose a whole song in a Studio project (tracks and instruments, chords with voice leading in 8 styles, bass in 7 styles, drums with 42 beats or patterns of its own, melodies note by note, copying and clearing bars, changing the tempo without displacing the notes, mixing with pedals, presets, buses, sends and automation, tempo and time signature changes, normalized export, importing audio, and singing lyrics) | ✅ |
 | Live studio: if another program (an AI with the MCP server) changes the open project, the Studio reloads it by itself; if there are unsaved changes, it asks | ✅ |
 | Help: a detailed guide with search and help for what is under the mouse while holding Alt (F1 makes it sticky) | ✅ |
 | Learn: a 53-lesson self-production course in 10 blocks, each lesson with a foldable "Going deeper" section (basics, home studio, writing, recording, editing, mixing, mastering, releasing...), search, saved progress and practice tasks with a button that opens the tool or the help topic | ✅ |
@@ -104,7 +104,7 @@ and the authors of the library instruments. The full list, with authors and lice
 | Updates from the versions published on GitHub, checked with SHA-256 and with an Ed25519 signature (once the repository has a key), downloaded in the background and installed automatically when the program closes, rolling back if they fail | ✅ |
 | Bug reports: a log that survives an unexpected close; on reopening, the program offers to send it by email or as a GitHub issue, with a preview, no personal data and the computer details only if ticked | ✅ |
 | Output protection: nothing goes over 0 dBFS and no broken value (NaN) goes out to the speakers; clipping and audio dropout warnings in the status bar | ✅ |
-| Manual: interactive HTML (every tool in detail, a reference of the 27 pedals with their controls, ranges and values, the 56 presets, usage recipes and the full course) a 12-page PDF brochure and a technical PDF manual with the signal path and the internal values (`docs/`), in English and Spanish, generated from the program's help, course and pedal catalogue | ✅ |
+| Manual: interactive HTML (every tool in detail, a reference of the 30 pedals with their controls, ranges and values, the 56 presets, usage recipes and the full course) a 12-page PDF brochure and a technical PDF manual with the signal path and the internal values (`docs/`), in English and Spanish, generated from the program's help, course and pedal catalogue | ✅ |
 | Drum machine: 16 patterns in any time signature (1–16 / 2, 4, 8, 16), grid note value, 1–8 bars and swing; song mode; 42 factory beats, each with its tempo; synthesized kit (acoustic, 808, 909) or library kits (SFZ, SoundFont, VST3); sync with the studio; export to WAV, MIDI or a studio track | ✅ |
 
 ## Interface
@@ -578,7 +578,7 @@ the converter says so and lets you point to another folder with `ffmpeg.exe` and
 
 ## Using it with AI: AudioMasterToolCLI and MCP server
 
-`AudioMasterToolCLI` (built with the application and copied to its folder) exposes **36 tools** without an interface, with
+`AudioMasterToolCLI` (built with the application and copied to its folder) exposes **47 tools** without an interface, with
 JSON arguments and results, from the command line or as an **MCP server** for an AI assistant.
 
 ### Connecting it to an assistant (Claude Desktop, Claude Code...)
@@ -606,13 +606,16 @@ export the mastered mix"*.
 | Group | Tools |
 |---|---|
 | Audio | `audio_info`, `analyze_audio` (tempo, time signature, key, chords, loudness), `measure_loudness`, `list_mastering_presets`, `master_audio`, `convert_audio`, `read_tags`, `write_tags` |
-| Catalogues | `list_instruments` (built-in, SoundFont/SFZ from the library and the General MIDI list), `list_effects` (27 pedals with their controls and 56 presets), `list_styles` (chord and bass styles, 42 drum beats, drum names) |
+| Catalogues | `list_instruments` (built-in, SoundFont/SFZ from the library and the General MIDI list), `list_effects` (30 pedals with their controls and 56 presets), `list_styles` (chord and bass styles, 42 drum beats, drum names) |
 | Project | `create_project`, `get_project`, `set_project` (tempo, time signature, overall volume, title, key, notes and lyrics) |
 | Export | `render_mix` (the mix) and `render_stems` (separate tracks or groups, aligned from second 0), in the background: they return an identifier; `render_status` (progress and result) and `render_cancel` |
 | Automate | `write_automation`, `read_automation`, `clear_automation` (volume, pan, sends, pedals and master, by bars and beats) |
 | Tracks | `add_track` (midi, drums or audio, with instrument), `set_track` (name, volume, pan, mute, solo, instrument, effects), `remove_track`, `set_master` |
-| Writing | `write_chords` (progression → notes in 8 styles: block, pad, eighths, offbeat, arpeggios, strum, ballad), `write_bass` (7 styles: sustained, quarters, eighths, root-fifth, octaves, walking, syncopated), `write_drums` (factory beat or a pattern of its own `x...x...`, fill and cymbal), `write_notes` (melodies note by note), `humanize_notes` (vary the timing and velocity of what is already written), `read_notes` |
-| Structure | `copy_bars` (repeating verses and choruses), `clear_bars`, `import_audio` (for example a recorded vocal) |
+| Writing | `write_chords` (progression → notes in 8 styles: block, pad, eighths, offbeat, arpeggios, strum, ballad), `write_bass` (7 styles: sustained, quarters, eighths, root-fifth, octaves, walking, syncopated), `write_drums` (factory beat or a pattern of its own `x...x...`, fill and cymbal), `write_notes` (melodies note by note), `humanize_notes` (vary the timing and velocity of what is already written), `edit_notes` (delete, move, transpose or change velocity by filter), `write_controls` (expression, modulation, pedal), `read_notes` |
+| Structure | `copy_bars` (repeating verses and choruses), `clear_bars`, `set_sections` (names and energy), `import_audio` (for example a recorded vocal), `edit_clip` (trim, fade, stretch, transpose, reverse, split) |
+| Review | `measure_mix` (each track by section and what covers the lead), `compare_audio` (with a reference, at equal loudness), `check_song` (clashes, monotony, gaps, registers) |
+| Working safely | `batch` (several commands, all or none), `undo`, `duplicate_project`, and `simulate: true` in those that change the project |
+| Library | `scan_library` (looks for new instruments) |
 
 How it works:
 
@@ -626,7 +629,13 @@ How it works:
   in units. No note leaves its bar and the same `seed` always gives the same result.
 - `copy_bars` and `clear_bars` leave the automation alone unless called with `automation: true` (and they warn if there is any). If `set_track`
   changes the effect chain, the curves of the pedals that remain are kept and the others are removed, with a warning (`removed_automation`).
-- Changing the tempo with `set_project` moves and stretches the notes so they stay in their bars.
+- Changing the tempo with `set_project` moves and stretches the notes so they stay in their bars. If there is audio, `audio` is asked for: `stretch`
+  (stretched without changing the pitch) or `keep` (it stays at the same seconds).
+- Notes accept `bend` (points in semitones), `vibrato` and `articulation` (the key that selects it in an SFZ, by name). The synthesizer
+  (`{"source":"synth"}`) has 45 controls, set with `params` and automated as `synth.cutoff`.
+- `render_mix` and `render_stems` accept `from_bar` and `bars`: they compute only that part, with echoes and compressors already running. Wherever a
+  bar is asked for, a section name also works (`"Chorus 2"`).
+- Library instruments are measured once and level-matched (`gain_db` changes it), and new tracks start at -10 dB.
 - The project is a normal Studio project: it opens in the program (*Studio → Open*) to listen to it and carry on
   by hand. **If it is open while the AI works, the Studio loads each change by itself** (if you have unsaved
   changes, it asks first). The song's details (title, artist, key, notes and lyrics) are kept in
@@ -639,7 +648,7 @@ How it works:
 Sounds: with nothing installed there is a simple synth and synthesized drums. For realistic piano, bass, strings, winds and
 drums, download **GeneralUser GS** in *Library* (inside the program): the AI uses it with
 `{"source":"library","name":"GeneralUser GS","gm_program":N}` (the 128 General MIDI programs). The server only reads
-the SoundFonts and SFZs in the program's library (`library.xml`); VST3 plugins are used from the program.
+the SoundFonts and SFZs in the program's library (`library.xml`) or, by path (`path`), in the allowed folders; VST3 plugins are used from the program.
 **Singing**: `sing_lyrics` sings lyrics to the melody of a MIDI track and `list_voices` tells whether the voice is installed. It uses CHiAKi, which
 the user installs once from the Studio (*Sing with lyrics...*), with the installer or with `AudioMasterToolCLI install-voice --accept-terms`.
 When publishing, give the credit: *Vocal: CHiAKi (DiffSinger)*.

@@ -62,7 +62,7 @@ TEST_CASE ("Efectos: catalogo completo y parametros validos")
         CHECK (fx != nullptr);
         CHECK (&fx->descriptor() == &d);
     }
-    CHECK (effectCatalog().size() == 27);
+    CHECK (effectCatalog().size() == 30);
     CHECK (createEffect ("noexiste") == nullptr);
 
     auto fx = createEffect (EffectType::delay);
@@ -96,7 +96,8 @@ TEST_CASE ("Efectos: todos estables con ruido, silencio y mono")
         run (*fx, l, r, 333);
         // Todas las bandas y la salida del EQ paramétrico a +18 dB suman casi +80 dB en los agudos:
         // ahí la señal es enorme a propósito, pero tiene que seguir siendo estable (finita y acotada).
-        const float limit = d.type == EffectType::parametricEq ? 1.0e5f : 200.0f;
+        // (y el de centro/lados, con sus campanas, el nivel de los lados y la salida a tope, casi +60).
+        const float limit = d.type == EffectType::parametricEq || d.type == EffectType::midSideEq ? 1.0e5f : 200.0f;
         const auto bounded = [limit] (const std::vector<float>& v)
         {
             return std::all_of (v.begin(), v.end(), [limit] (float x) { return std::isfinite (x) && std::abs (x) < limit; });

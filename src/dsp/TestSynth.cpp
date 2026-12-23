@@ -123,6 +123,12 @@ namespace amt::dsp
                     startRelease (v);
     }
 
+    void TestSynth::setNoteBend (int midiNote, float semitones) noexcept
+    {
+        if (midiNote >= 0 && midiNote < 128)
+            noteBendRatio[static_cast<std::size_t> (midiNote)] = static_cast<float> (std::pow (2.0, std::clamp (semitones, -48.0f, 48.0f) / 12.0));
+    }
+
     void TestSynth::setPitchBend (float semitones) noexcept
     {
         pitchBendRatio = static_cast<float> (std::pow (2.0, std::clamp (semitones, -24.0f, 24.0f) / 12.0));
@@ -152,7 +158,7 @@ namespace amt::dsp
             if (v.note < 0)
                 continue;
 
-            const double carrierInc = twoPi * v.baseHz * bend / sampleRate;
+            const double carrierInc = twoPi * v.baseHz * bend * static_cast<double> (noteBendRatio[static_cast<std::size_t> (v.note)]) / sampleRate;
             const double modInc = carrierInc;   // relación 1:1, timbre de piano eléctrico
             const float  decay = v.releasing ? releasePerSample : decayPerSample;
             // Panorama suave según la nota (graves a la izquierda, agudos a la derecha)

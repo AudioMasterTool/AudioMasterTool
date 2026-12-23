@@ -20,7 +20,7 @@ This manual is for people who record, mix or master with AudioMasterTool and wan
 | Takes | 32-bit floating point WAV (default) or 24-bit |
 | Tracks per project | 32, buses included |
 | Sends per track | 8, before or after the volume |
-| Built-in pedals | 27, plus VST3 effect plugins |
+| Built-in pedals | 30, plus VST3 effect plugins |
 | Maximum take length | 30 minutes |
 | Tempo | 30 to 300 BPM; up to 200 changes per song |
 | Undo in the studio | 100 steps |
@@ -179,6 +179,10 @@ Knowing this order avoids most surprises when mixing. It is the same when playin
 
 ## MIDI tracks and piano roll
 @ayuda Studio > MIDI tracks and piano roll
+### Synthesizer with controls
+@captura tec-sinte | The synthesizer controls, with the "Reese bass" sound
+@ayuda Studio > Synthesizer with controls
+!> Alias-free oscillators (PolyBLEP) and a 12 or 24 dB per octave state variable filter. Up to 16 voices of 7 unison oscillators. Every note starts at the same phase: the low end hits the same on every note.
 ### The piano roll
 @captura tec-piano | Piano roll: keyboard, notes and, below, the velocity of each note
 @ayuda Studio > The piano roll
@@ -289,10 +293,12 @@ At 120 BPM there are 500 ms between quarter-note kicks. Subtract the attack and 
 @cubre Pedalboard and effects > The built-in effects
 ## Dynamics
 @pedal compressor
-!> Stereo-linked peak detector (the louder side rules), hard knee, no look-ahead. It adds no delay.
+!> Stereo-linked peak detector (the louder side rules), knee from 0 to 24 dB (0, hard), no look-ahead. **Listen from** is a high-pass in the detector only. It adds no delay.
 - **Vocals**: 3:1, attack 5-10 ms, release 100-150 ms, 3 to 6 dB of reduction.
 - **Bass**: 4:1, attack 15-30 ms to keep the pluck, release 150 ms.
 - **Mix bus**: 2:1, attack 30 ms, release 150-300 ms, 1 to 2 dB of reduction.
+@pedal multiband
+!> Phase-matched 4th-order Linkwitz-Riley crossovers: with no compression the three bands sum flat. Stereo-linked peak detector per band and a 6 dB knee. It adds no delay.
 @pedal limiter
 !> Stereo-linked sample peak limiter with 1.5 ms of look-ahead. No sample exceeds the ceiling, but it **does not measure the true peak** between samples. For a delivery with a dBTP limit use **Mastering** or the export matched to LUFS, which do check it.
 @pedal clipper
@@ -308,6 +314,10 @@ At 120 BPM there are 500 ms between quarter-note kicks. Subtract the attack and 
 @captura tec-eq | The parametric EQ's "Curve" window with its eight bands. During playback the output spectrum is shown behind it
 @pedal eq
 !> Low shelf at 110 Hz, mid bell with a Q of 0.9 and high shelf at 7 kHz.
+@pedal dyneq
+!> Two minimum-phase bells. Each one listens only to its own zone (band-pass at its frequency) and reaches its full change 12 dB above the threshold. Coefficients are computed every 16 samples. It adds no delay.
+@pedal mseq
+!> Mid = (L + R) / 2; sides = (L − R) / 2. **Sides: from** is a 24 dB per octave high-pass. Minimum phase and no delay; on a mono track there are no sides and their controls do nothing.
 @pedal treble
 !> Cut of order 1 to 8 (6 to 48 dB per octave) with an optional peak and a brightness shelf. **Hear removed** plays the exact difference between input and output.
 @pedal wah
@@ -334,7 +344,7 @@ At 120 BPM there are 500 ms between quarter-note kicks. Subtract the attack and 
 !> **Shape** goes from sine to almost square. It moves both sides together.
 ## Time and space
 @pedal delay
-!> The time is set in milliseconds; it does not lock to the tempo. **Tone** is a 1 to 12 kHz low-pass inside the feedback: each repeat is darker. In ping-pong the input is summed to mono. The direct signal always comes out at 0 dB.
+!> The time is set in milliseconds or, with **Tempo sync**, as a note value that follows the song's tempo changes. **Tone** is a 1 to 12 kHz low-pass inside the feedback: each repeat is darker. In ping-pong the input is summed to mono. The direct signal always comes out at 0 dB.
 ### Delay times by tempo
 Milliseconds = 60,000 / BPM for the quarter note.
 
@@ -350,7 +360,7 @@ Milliseconds = 60,000 / BPM for the quarter note.
 | 140 | 429 | 321 | 214 | 107 |
 
 @pedal reverb
-!> Schroeder-Moorer algorithmic reverb: 8 comb filters and 4 all-passes per channel. It has no pre-delay. The direct signal goes from 0 dB to -6 dB as **Mix** goes from 0 to 100 %.
+!> Schroeder-Moorer algorithmic reverb: 8 comb filters and 4 all-passes per channel. **Pre-delay** from 0 to 250 ms. With **Decay time** other than 0, the tail takes that many seconds to drop 60 dB and **Room** no longer decides it. The direct signal goes from 0 dB to -6 dB as **Mix** goes from 0 to 100 %.
 ## Channel and image
 @pedal utility
 !> The **Delay** belongs to the sound and is not compensated, so that it can be used to align. **Mono below** removes lows only from the side signal. With everything at its initial value it does not touch the signal.
@@ -441,7 +451,7 @@ Milliseconds = 60,000 / BPM for the quarter note.
 | Voice / podcast | -16 LUFS | 80 Hz | No | 100 % |
 
 They all start from a ceiling of -1 dBTP.
-!> **Chain.** Butterworth high-pass; third-octave matching to the reference with a 4097-coefficient linear-phase filter; equalization; multiband with 4th-order Linkwitz-Riley crossovers (150 Hz and 3 kHz in simple mode); bus compressor; saturation with ×4 oversampling; mid/side; and true peak limiter with 1.5 ms of look-ahead. The gain is adjusted in several passes until the requested loudness is reached.
+!> **Chain.** Butterworth high-pass; third-octave matching to the reference with a 4097-coefficient linear-phase filter; equalization; multiband with 4th-order Linkwitz-Riley crossovers (150 Hz and 3 kHz in simple mode); bus compressor; saturation with ×4 oversampling; mid/side; optional **Clipping** with ×4 oversampling; and true peak limiter with 1.5 ms of look-ahead. The gain is adjusted in several passes until the requested loudness is reached.
 !> **Automatic thresholds.** The multiband's comes from the 95th percentile of each band's level, and the bus compressor's from the 90th percentile. That is why the same style adapts to each song.
 ### Ranges in advanced mode
 | Block | Controls |

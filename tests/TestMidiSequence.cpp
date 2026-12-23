@@ -92,3 +92,60 @@ TEST_CASE ("MIDI del estudio: archivo .mid de ida y vuelta")
     std::vector<std::uint8_t> garbage (100, 0x42);
     CHECK (! readSequenceMidi (garbage.data(), garbage.size(), back, error));
 }
+
+TEST_CASE ("MIDI del estudio: inflexiones y controladores van y vuelven del .mid")
+{
+    MidiSequence s;
+    MidiNote slide { 0.5, 1.0, 47, 100, { { 0.25, 0.0 }, { 0.75, -7.0 } } };
+    s.notes = { slide, { 0.5, 1.0, 59, 90 } };           // a la vez otra que no se mueve
+    s.controls = { { 0.0, 11, 40.0, true }, { 1.0, 11, 127.0, false }, { 0.2, 64, 127.0, false } };
+    s.length = 2.0;
+    s.normalise();
+    CHECK_NEAR (bendAt (s.notes[0].bend, 0.5), -3.5, 1e-9);
+    CHECK_NEAR (bendAt (s.notes[0].bend, 5.0), -7.0, 1e-9);
+
+    const auto bytes = writeSequenceMidi (s, 100.0, 4, 0);
+    MidiSequence back;
+    std::string error;
+    CHECK (readSequenceMidi (bytes.data(), bytes.size(), back, error));
+    CHECK (back.notes.size() == 2);
+    for (const auto& n : back.notes)
+    {
+        const bool moves = n.pitch == 47;
+        for (const double at : { 0.1, 0.5, 0.9 })
+            CHECK_NEAR (bendAt (n.bend, at), moves ? bendAt (slide.bend, at) : 0.0, 0.1);
+    }
+    double half = 0.0;
+    bool pedal = false;
+    for (const auto& c : back.controls)
+    {
+        if (c.number == 11 && c.seconds <= 0.5) half = c.value;
+        pedal = pedal || (c.number == 64 && c.value > 126.0 && std::abs (c.seconds - 0.2) < 0.01);
+    }
+    CHECK (half > 30.0);
+    CHECK (pedal);
+}
+
+TEST_CASE ("MIDI del estudio: un trozo que empieza a media nota lleva los controladores de su sitio")
+{
+    MidiSequence s;
+    s.notes = { { 0.0, 1.0, 60, 100, { { 0.0, 0.0 }, { 1.0, 2.0 } } } };
+    s.controls = { { 0.0, 11, 0.0, true }, { 1.0, 11, 100.0, false } };
+    s.length = 1.0;
+    s.normalise();
+    std::vector<ScheduledMidi> events;
+    appendSegmentEvents (events, s, 1000.0, 0, 0, 1000, 0);
+    sortScheduled (events);
+    int bends = 0, last = 0, controls = 0;
+    std::int64_t previous = -1;
+    for (const auto& e : events)
+    {
+        CHECK (e.position >= previous);
+        previous = e.position;
+        if (e.status == noteBendStatus) { ++bends; CHECK (e.cents >= last); last = e.cents; }
+        if ((e.status & 0xf0) == 0xb0 && e.data1 == 11) ++controls;
+    }
+    CHECK (bends > 20);
+    CHECK_NEAR (last, 200, 3);
+    CHECK (controls > 20);
+}

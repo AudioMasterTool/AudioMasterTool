@@ -127,6 +127,10 @@ namespace amt::studio
                 case AutomationTarget::mute:   t.controls->mute.store (automationValueAt (lane.points, lane.shape, end) >= 0.5f); break;
                 case AutomationTarget::send:   lane.level->store (automationValueAt (lane.points, lane.shape, end)); break;
                 case AutomationTarget::pedal:  pedals = true; break;
+                case AutomationTarget::instrument:
+                    if (t.midi != nullptr)
+                        t.midi->host.setParameter (lane.param, automationValueAt (lane.points, lane.shape, pos + t.latency()));
+                    break;
             }
         }
         if (pedals)
@@ -152,6 +156,11 @@ namespace amt::studio
                     if (lane.target == AutomationTarget::pedal && lane.item == slot.getUid() && ! lane.touched->load())
                         slot.setAutomatable (lane.param, automationValueAt (lane.points, lane.shape, isPlaying ? out + remaining : pos));
             });
+        }
+        if (arr != nullptr && isPlaying)
+        {
+            const auto place = transportAt (arr->tempo, pos);
+            masterChain->setTransport (place.bpm, place.beat);
         }
         masterChain->process (left, right, n);
 
@@ -205,7 +214,14 @@ namespace amt::studio
         return true;
     }
 
-    void StudioEngine::renderTrackSource (const RtTrack& t, const fx::KeySource& keys, float* left, float* right, int n,
+    StudioEngine::SongPlace StudioEngine::transportAt (const TempoMap& map, std::int64_t pos) const noexcept
+    {
+        const double sr = clipsSampleRateRt.load();
+        const double seconds = static_cast<double> (pos) / sr;
+        return { map.bpmAtSeconds (seconds), std::max (0.0, map.beatAtSeconds (seconds)) };
+    }
+
+    void StudioEngine::renderTrackSource (const RtTrack& t, const TempoMap& tempoMapOf, const fx::KeySource& keys, float* left, float* right, int n,
                                           std::int64_t pos, int ahead) noexcept
     {
         const juce::ScopedNoDenormals noDenormals;
@@ -213,6 +229,10 @@ namespace amt::studio
         juce::FloatVectorOperations::clear (right, n);
         if (! t.lanes.empty())
             applyAutomation (t, pos + ahead, n);
+        const auto place = transportAt (tempoMapOf, pos + ahead);
+        t.chain->setTransport (place.bpm, place.beat);
+        if (t.midi != nullptr)
+            t.midi->host.setTransport (place.bpm, place.beat);
         if (t.midi != nullptr)
             processMidiTrack (t, nullptr, {}, left, right, n, pos, ahead, pos, true, true);
         else
@@ -243,7 +263,7 @@ namespace amt::studio
         renderPool->run (count, [&] (int k)
         {
             const int i = list[static_cast<size_t> (k)];
-            renderTrackSource (arr.tracks[static_cast<size_t> (i)], keys, channels[2 * i], channels[2 * i + 1],
+            renderTrackSource (arr.tracks[static_cast<size_t> (i)], arr.tempo, keys, channels[2 * i], channels[2 * i + 1],
                                n, pos, ahead[static_cast<size_t> (i)]);
         });
         return done;
@@ -301,6 +321,54 @@ namespace amt::studio
         }
         masterChain->reset();
         masterGain = -1.0f;
+    }
+
+    std::int64_t StudioEngine::renderStart (const Arrangement& arr, std::int64_t from, std::int64_t preroll, int chunk) const noexcept
+    {
+        if (from <= 0)
+            return -preroll;
+        const double sr = clipsSampleRate > 0.0 ? clipsSampleRate : sampleRate.load();
+        // Ocho segundos para que reverbs, ecos y compresores lleguen como estarían; y desde el principio de las
+        // notas que ya sonaran entonces, porque una nota no se puede empezar por la mitad
+        auto start = from - static_cast<std::int64_t> (sr * 8.0);
+        for (const auto& t : arr.tracks)
+        {
+            std::array<std::int64_t, 128> on;
+            on.fill (-1);
+            for (const auto& e : t.midiEvents)
+            {
+                const int type = e.status & 0xf0;
+                auto& at = on[e.data1 & 0x7f];
+                if (type == 0x90 && e.position < from - static_cast<std::int64_t> (sr * 8.0))
+                    at = e.position;
+                else if (type == 0x80)
+                {
+                    if (at >= 0 && e.position > from - static_cast<std::int64_t> (sr * 8.0))
+                        start = std::min (start, at);
+                    at = -1;
+                }
+            }
+        }
+        // Los trozos caen donde caerían en la canción entera (la automatización se mira al final de cada uno)
+        const auto steps = std::max<std::int64_t> (0, start + preroll) / chunk;
+        return steps * chunk - preroll;
+    }
+
+    void StudioEngine::advanceForRender (std::int64_t samples) noexcept
+    {
+        const double sr = clipsSampleRate > 0.0 ? clipsSampleRate : sampleRate.load();
+        if (samples <= 0 || sr <= 0.0)
+            return;
+        const double seconds = static_cast<double> (samples) / sr;
+        if (auto* a = arrangement.get())
+            for (const auto& t : a->tracks)
+            {
+                t.chain->advance (seconds);
+                if (t.midi != nullptr)
+                    if (auto* instrument = t.midi->host.getInstrument())
+                        instrument->advance (seconds);
+            }
+        masterChain->advance (seconds);
     }
 
     void StudioEngine::resumeAfterRender()
@@ -440,7 +508,7 @@ namespace amt::studio
     // Automatización
     // =====================================================================================
     std::vector<StudioEngine::RtLane> StudioEngine::realtimeLanes (const std::vector<AutomationLane>& lanes, const fx::EffectChain& chain,
-                                                                   const std::vector<Send>* sends)
+                                                                   const std::vector<Send>* sends, const instruments::Instrument* instrument)
     {
         std::vector<RtLane> out;
         for (const auto& lane : lanes)
@@ -454,6 +522,12 @@ namespace amt::studio
                 rt.param = slot != nullptr ? slot->automatableIndex (lane.id.param) : -1;
                 if (rt.param < 0)
                     continue;                       // el plugin aún se está cargando
+            }
+            else if (lane.id.target == AutomationTarget::instrument)
+            {
+                rt.param = instrument != nullptr ? instrument->parameterIndex (lane.id.param) : -1;
+                if (rt.param < 0)
+                    continue;
             }
             else if (lane.id.target == AutomationTarget::send)
             {
@@ -517,6 +591,22 @@ namespace amt::studio
             const auto& t = tracks[static_cast<size_t> (trackIndex)];
             list.push_back ({ { AutomationTarget::pan, 0, {} }, u ("Panorama"), -1.0f, 1.0f, linear, "pan", {} });
             list.push_back ({ { AutomationTarget::mute, 0, {} }, u ("Silencio"), 0.0f, 1.0f, AutomationShape::stepped, {}, { u ("Suena"), u ("En silencio") } });
+            if (const auto* instrument = getTrackInstrument (trackIndex))
+                for (const auto& p : instrument->parameters())
+                {
+                    AutomationInfo info;
+                    info.id = { AutomationTarget::instrument, 0, p.id };
+                    info.name = instrument->name() + juce::String::fromUTF8 (" · ") + juce::String::fromUTF8 (amt::i18n::trc ("efecto", p.name));
+                    info.min = p.min;
+                    info.max = p.max;
+                    info.unit = juce::String::fromUTF8 (p.unit);
+                    for (const auto* c : p.choices)
+                        info.choices.add (u (c));
+                    const std::string_view unit (p.unit);
+                    info.shape = p.toggle || ! p.choices.empty() ? AutomationShape::stepped
+                               : (unit == "Hz" || unit == "ms") && p.min > 0.0f ? AutomationShape::logarithmic : linear;
+                    list.push_back (std::move (info));
+                }
             for (const auto& send : t.sends)
                 if (const int bus = trackIndexForId (send.busId); bus >= 0)
                     list.push_back ({ { AutomationTarget::send, send.busId, {} }, u ("Envío a ") + tracks[static_cast<size_t> (bus)].name, 0.0f, 1.5f, linear, "gain", {} });
@@ -676,6 +766,11 @@ namespace amt::studio
                 const auto* send = findSend (trackIndex, id.item);
                 return send != nullptr ? send->controls->level.load() : 0.0f;
             }
+            case AutomationTarget::instrument:
+            {
+                const auto* instrument = getTrackInstrument (trackIndex);
+                return instrument != nullptr ? instrument->getParameter (instrument->parameterIndex (id.param)) : 0.0f;
+            }
             case AutomationTarget::volume:
             case AutomationTarget::pedal: break;
         }
@@ -708,6 +803,10 @@ namespace amt::studio
                 if (const auto* send = findSend (trackIndex, id.item))
                     send->controls->level.store (value);
                 break;
+            case AutomationTarget::instrument:
+                if (auto* instrument = getTrackInstrument (trackIndex))
+                    instrument->setParameter (instrument->parameterIndex (id.param), value);
+                break;
             case AutomationTarget::pedal: break;
         }
     }
@@ -724,7 +823,7 @@ namespace amt::studio
         const auto info = describeAutomation (trackIndex, id);
         if (! info || ! std::isfinite (value) || exporting.load())
             return;
-        if (id.target == AutomationTarget::pedal && trackIndex != masterIndex && tracks[static_cast<size_t> (trackIndex)].isFrozen())
+        if ((id.target == AutomationTarget::pedal || id.target == AutomationTarget::instrument) && trackIndex != masterIndex && tracks[static_cast<size_t> (trackIndex)].isFrozen())
             return;
         value = std::clamp (value, info->min, info->max);
         // Grabando tomas no se escribe automatización: la estructura está cerrada
@@ -970,7 +1069,15 @@ namespace amt::studio
                     for (const auto& n : data.midi->notes)
                     {
                         const double start = movedSeconds (origin + n.start) - newOrigin;
-                        seq.notes.push_back ({ start, std::max (minNoteLength, movedSeconds (origin + n.start + n.length) - newOrigin - start), n.pitch, n.velocity });
+                        auto bend = n.bend;
+                        for (auto& p : bend)
+                            p.seconds = movedSeconds (origin + n.start + p.seconds) - newOrigin - start;
+                        seq.notes.push_back ({ start, std::max (minNoteLength, movedSeconds (origin + n.start + n.length) - newOrigin - start), n.pitch, n.velocity, std::move (bend) });
+                    }
+                    for (auto c : data.midi->controls)
+                    {
+                        c.seconds = movedSeconds (origin + c.seconds) - newOrigin;
+                        seq.controls.push_back (c);
                     }
                     seq.normalise();
                     auto clip = makeMidiClip (std::move (seq), data.sampleRate);
@@ -991,8 +1098,8 @@ namespace amt::studio
                 m.position = moved (m.position);
             loopStart.store (moved (loopStart.load()));
             loopEnd.store (moved (loopEnd.load()));
-            rebuildArrangement();
         }
+        rebuildArrangement();           // también lleva el tempo, para los pedales que van con él
         publishTempoMap();
         dirty = true;
         sendChangeMessage();
@@ -1173,6 +1280,9 @@ namespace amt::studio
             for (const auto& send : t.sends)
                 mix.sends.push_back ({ send.controls->level.load(), send.controls->preFader.load() });
             mix.chain = t.chain->captureState();
+            if (const auto* instrument = t.instrument != nullptr ? t.instrument->host.getInstrument() : nullptr)
+                for (int i = 0; i < static_cast<int> (instrument->parameters().size()); ++i)
+                    mix.instrument.push_back (instrument->getParameter (i));
             s.mix.push_back (std::move (mix));
         }
         s.markers = markers;
@@ -1217,6 +1327,11 @@ namespace amt::studio
                         mix.sends[i].level = value;
                 break;
             }
+            case AutomationTarget::instrument:
+                if (const auto* instrument = getTrackInstrument (trackIndex))
+                    if (const int param = instrument->parameterIndex (id.param); param >= 0 && param < static_cast<int> (mix.instrument.size()))
+                        mix.instrument[static_cast<size_t> (param)] = value;
+                break;
             case AutomationTarget::pedal: break;
         }
     }
@@ -1271,6 +1386,11 @@ namespace amt::studio
                 t.sends[k].controls->preFader.store (mix.sends[k].preFader);
             }
             t.chain->applyState (mix.chain);
+            // (si desde entonces ha cambiado de instrumento, sus mandos son otros)
+            if (auto* instrument = t.instrument != nullptr ? t.instrument->host.getInstrument() : nullptr;
+                instrument != nullptr && instrument->parameters().size() == mix.instrument.size())
+                for (size_t k = 0; k < mix.instrument.size(); ++k)
+                    instrument->setParameter (static_cast<int> (k), mix.instrument[k]);
         }
         masterChain->applyState (snapshot.masterChain);
         masterVolume.store (snapshot.masterVolume);

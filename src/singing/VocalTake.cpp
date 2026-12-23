@@ -102,6 +102,18 @@ namespace amt::singing
         return plan;
     }
 
+    double SingOptions::curveAt (const std::vector<Point>& curve, double seconds) noexcept
+    {
+        if (curve.empty())
+            return 0.0;
+        if (seconds <= curve.front().seconds)
+            return curve.front().value;
+        for (std::size_t i = 1; i < curve.size(); ++i)
+            if (seconds < curve[i].seconds)
+                return curve[i - 1].value + (curve[i].value - curve[i - 1].value) * (seconds - curve[i - 1].seconds) / (curve[i].seconds - curve[i - 1].seconds);
+        return curve.back().value;
+    }
+
     juce::String singPlan (Singer& singer, const VocalPlan& plan, SungAudio& out, const std::function<bool (double)>& keepGoing)
     {
         if (! plan.ok())
@@ -152,6 +164,16 @@ namespace amt::singing
             o->setProperty ("tension", plan.settings.sound.tension);
             o->setProperty ("gender", plan.settings.sound.gender);
             o->setProperty ("draft", plan.settings.sound.draft);
+            const auto curve = [&o] (const char* key, const std::vector<SingOptions::Point>& points)
+            {
+                juce::Array<juce::var> list;
+                for (const auto& p : points)
+                    list.add (juce::Array<juce::var> { p.seconds, p.value });
+                if (! list.isEmpty())
+                    o->setProperty (key, list);
+            };
+            curve ("breath_curve", plan.settings.sound.breathCurve);
+            curve ("tension_curve", plan.settings.sound.tensionCurve);
             o->setProperty ("origin", origin);
             juce::Array<juce::var> notes;
             for (const auto& n : plan.melody)
@@ -190,6 +212,15 @@ namespace amt::singing
         r.settings.sound.tension = limited (json, "tension", -100.0, 100.0, 0.0);
         r.settings.sound.gender = limited (json, "gender", -100.0, 100.0, 0.0);
         r.settings.sound.draft = static_cast<bool> (json.getProperty ("draft", false));
+        const auto curve = [&json] (const char* key, std::vector<SingOptions::Point>& points)
+        {
+            if (const auto* list = json.getProperty (key, {}).getArray())
+                for (const auto& item : *list)
+                    if (const auto* pair = item.getArray(); pair != nullptr && pair->size() == 2)
+                        points.push_back ({ static_cast<double> ((*pair)[0]), juce::jlimit (-100.0, 100.0, static_cast<double> ((*pair)[1])) });
+        };
+        curve ("breath_curve", r.settings.sound.breathCurve);
+        curve ("tension_curve", r.settings.sound.tensionCurve);
         r.origin = limited (json, "origin", -3600.0, 3600.0, 0.0);
         return r;
     }

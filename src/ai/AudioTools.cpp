@@ -122,12 +122,17 @@ namespace amt::ai
 
         ToolOutcome analyse (const juce::var& args, const ToolContext& ctx, const Progress& progress)
         {
-            juce::String error = unknownArguments (args, { "path", "chord_detail", "include_chords", "include_beats", "note_names" });
+            juce::String error = unknownArguments (args, { "path", "chord_detail", "include_chords", "include_beats", "note_names", "expected_bpm", "expected_key" });
             const auto path = text (args, "path", error);
             const auto detail = text (args, "chord_detail", error, false);
             const auto withChords = flag (args, "include_chords", error);
             const auto withBeats = flag (args, "include_beats", error);
             const auto naming = text (args, "note_names", error, false);
+            const auto expectedBpm = number (args, "expected_bpm", 30.0, 300.0, error);
+            const auto expectedKey = text (args, "expected_key", error, false);
+            const auto wantedKey = expectedKey ? compose_tools::parseKeyName (*expectedKey) : std::nullopt;
+            if (error.isEmpty() && expectedKey && ! wantedKey)
+                error = u ("No se entiende la tonalidad «") + *expectedKey + "».";
             if (error.isEmpty() && detail && *detail != "basic" && *detail != "full")
                 error = u ("«chord_detail» tiene que ser \"basic\" o \"full\".");
             if (error.isEmpty() && naming && *naming != "english" && *naming != "solfege")
@@ -143,6 +148,9 @@ namespace amt::ai
             const auto ch = channelsOf (*track);
             dsp::SongAnalysisOptions options;
             options.detail = detail && *detail == "basic" ? dsp::ChordDetail::basic : dsp::ChordDetail::full;
+            options.expectedBpm = expectedBpm.value_or (0.0);
+            if (wantedKey)
+                options.expectedKey = dsp::Key { wantedKey->first, wantedKey->second };
             const auto a = dsp::analyseSong (ch.data(), static_cast<int> (ch.size()), static_cast<std::size_t> (track->data().getNumSamples()),
                                              track->sampleRate, options, range (progress, 0.2, 1.0));
             if (! a.valid)
@@ -167,6 +175,15 @@ namespace amt::ai
             tempo->setProperty ("meter_confidence", num (a.meter.confidence, 2));
             tempo->setProperty ("first_downbeat_s", a.beats.empty() ? juce::var()
                                 : num (a.beats[std::min (a.beats.size() - 1, static_cast<size_t> (std::max (0, a.meter.downbeat)))], 3));
+            juce::Array<juce::var> candidates;
+            for (const auto& c : a.tempoCandidates)
+            {
+                auto item = obj();
+                item->setProperty ("bpm", num (c.bpm, 2));
+                item->setProperty ("confidence", num (c.confidence, 2));
+                candidates.add (juce::var (item.get()));
+            }
+            tempo->setProperty ("candidates", candidates);
             o->setProperty ("tempo", juce::var (tempo.get()));
             auto key = obj();
             key->setProperty ("name", keyText (a.key.key));
@@ -174,6 +191,11 @@ namespace amt::ai
             key->setProperty ("mode", a.key.key.minor ? "minor" : "major");
             key->setProperty ("alternative", keyText (a.key.alternative));
             key->setProperty ("confidence", num (a.key.confidence, 2));
+            if (wantedKey)
+            {
+                key->setProperty ("expected", true);
+                key->setProperty ("heard", keyText (a.heardKey.key));
+            }
             o->setProperty ("key", juce::var (key.get()));
             auto tuning = obj();
             tuning->setProperty ("cents", num (a.tuningCents, 1));
@@ -272,12 +294,15 @@ namespace amt::ai
 
         ToolOutcome master (const juce::var& args, const ToolContext& ctx, const Progress& progress)
         {
-            juce::String error = unknownArguments (args, { "input", "output", "preset", "target_lufs", "ceiling_dbtp", "bits" });
+            juce::String error = unknownArguments (args, { "input", "output", "preset", "target_lufs", "ceiling_dbtp", "bits", "clip_db", "max_reduction_db", "compression" });
             const auto in = text (args, "input", error);
             const auto outPath = text (args, "output", error);
             const auto preset = text (args, "preset", error, false);
             const auto target = number (args, "target_lufs", -30.0, -5.0, error);
             const auto ceiling = number (args, "ceiling_dbtp", -6.0, 0.0, error);
+            const auto clip = number (args, "clip_db", 0.0, 12.0, error);
+            const auto maxReduction = number (args, "max_reduction_db", 0.5, 24.0, error);
+            const auto compression = number (args, "compression", 0.0, 1.5, error);
             const auto bits = number (args, "bits", 16.0, 24.0, error);
             if (error.isEmpty() && bits && ((std::abs (*bits - 16.0) > 1e-9 && std::abs (*bits - 24.0) > 1e-9)))
                 error = u ("«bits» tiene que ser 16 o 24.");
@@ -309,6 +334,15 @@ namespace amt::ai
                 settings.targetLufs = *target;
             if (ceiling)
                 settings.ceilingDbTp = *ceiling;
+            if (clip)
+                settings.clipDb = *clip;
+            if (maxReduction)
+                settings.maxReductionDb = *maxReduction;
+            if (compression)
+            {
+                settings.multiband = std::clamp (settings.multiband * *compression, 0.0, 1.0);
+                settings.glue = std::clamp (settings.glue * *compression, 0.0, 1.0);
+            }
             const auto ch = channelsOf (*track);
             std::vector<std::vector<float>> out;
             ms::Report report;
@@ -337,6 +371,14 @@ namespace amt::ai
             o->setProperty ("ceiling_dbtp", num (settings.ceilingDbTp, 1));
             o->setProperty ("gain_db", num (report.gainDb, 1));
             o->setProperty ("limiter_max_reduction_db", num (report.limiterMaxDb, 1));
+            o->setProperty ("limiter_average_reduction_db", num (report.limiterAverageDb, 1));
+            if (settings.clipDb > 0.0)
+            {
+                o->setProperty ("clip_max_db", num (report.clipMaxDb, 1));
+                o->setProperty ("clipped_percent", num (report.clippedPercent, 2));
+            }
+            if (settings.maxReductionDb > 0.0)
+                o->setProperty ("stopped_by_max_reduction", report.reductionCapped);
             juce::Array<juce::var> warnings;
             for (const auto& w : report.warnings)
                 warnings.add (juce::String (w));
@@ -543,6 +585,8 @@ namespace amt::ai
                                   { "chord_detail", enumProp ({ "basic", "full" }, u ("basic: solo mayores y menores; full (por defecto): también séptimas, sus4 y disminuidos.")) },
                                   { "include_chords", prop ("boolean", u ("Incluir la lista de acordes (por defecto true).")) },
                                   { "include_beats", prop ("boolean", u ("Incluir los tiempos de cada pulso (por defecto false).")) },
+                                  { "expected_bpm", prop ("number", u ("Tempo que se espera (30..300): se busca solo cerca de él (±8 %), para que no salga la mitad o el doble. Sin él, candidates da los tempos que mejor encajan.")) },
+                                  { "expected_key", prop ("string", u ("Tonalidad que se espera (\"Am\"): los acordes se buscan en ella; heard dice cuál se oye.")) },
                                   { "note_names", enumProp ({ "english", "solfege" }, u ("Nombres de notas: english (C, D, E...; por defecto) o solfege (Do, Re, Mi...).")) } },
                                 { "path" }), true, false));
         list.add (tool ("measure_loudness", u ("Medir la sonoridad"),
@@ -561,6 +605,9 @@ namespace amt::ai
                                   { "preset", prop ("string", u ("id del estilo (list_mastering_presets). Por defecto el primero (transparente).")) },
                                   { "target_lufs", prop ("number", u ("Sonoridad objetivo, de -30 a -5 LUFS (por defecto la del estilo).")) },
                                   { "ceiling_dbtp", prop ("number", u ("Techo de pico real, de -6 a 0 dBTP (por defecto el del estilo).")) },
+                                  { "clip_db", prop ("number", u ("Recorte suave antes del limitador (0..12 dB): corta la punta de los golpes sin bajar toda la mezcla. Para másteres fuertes, 3 a 6. Por defecto 0.")) },
+                                  { "max_reduction_db", prop ("number", u ("Lo más que puede bajar el limitador (0.5..24 dB). Si para llegar a target_lufs hiciera falta más, se queda más flojo y avisa.")) },
+                                  { "compression", prop ("number", u ("Multiplica la compresión del estilo (0 = ninguna, 1 = la suya, hasta 1.5): menos conserva el contraste entre secciones.")) },
                                   { "bits", prop ("integer", u ("16 o 24 bits para WAV (por defecto 24; 16 lleva tramado).")) } },
                                 { "input", "output" }), false, false));
         list.add (tool ("convert_audio", u ("Convertir audio"),

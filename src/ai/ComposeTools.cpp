@@ -1,17 +1,15 @@
 #include "ai/ComposeTools.h"
+#include "ai/ComposeShared.h"
 #include "i18n/I18n.h"
 
-#include "ai/BackgroundJobs.h"
-#include "ai/ToolSupport.h"
-#include "compose/Composer.h"
 #include "core/Paths.h"
 #include "dsp/fx/Effect.h"
 #include "dsp/fx/Presets.h"
 #include "drums/DrumPattern.h"
+#include "dsp/SubSynth.h"
 #include "instruments/Instrument.h"
-#include "library/LibraryIndex.h"
-#include "singing/VocalTake.h"
-#include "studio/StudioEngine.h"
+#include "instruments/LevelMatch.h"
+#include "sfz/SfzFile.h"
 #include "studio/Timeline.h"
 #include "ui/EffectHelp.h"
 
@@ -19,15 +17,12 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <numbers>
 
 namespace amt::ai
 {
-    using namespace support;
-
-    namespace
+    namespace shared
     {
-        constexpr double engineRate = 48000.0;      // el motor sin tarjeta trabaja a 48 kHz
-        constexpr int maxBar = 9999;
         constexpr int maxNotesPerCall = 20000;
         constexpr std::size_t maxReadNotes = 4000;
 
@@ -117,11 +112,6 @@ namespace amt::ai
         }
 
         // --- Información de la canción (cancion.json, junto al proyecto) --------------------
-        struct SongInfo
-        {
-            juce::String title, artist, key, notes, lyrics;
-        };
-
         juce::File songInfoFile (const juce::File& folder) { return folder.getChildFile ("cancion.json"); }
 
         SongInfo readSongInfo (const juce::File& folder)
@@ -136,7 +126,44 @@ namespace amt::ai
             info.key = json.getProperty ("key", {}).toString();
             info.notes = json.getProperty ("notes", {}).toString();
             info.lyrics = json.getProperty ("lyrics", {}).toString();
+            if (const auto* list = json.getProperty ("sections", {}).getArray())
+                for (const auto& item : *list)
+                {
+                    Section section;
+                    section.name = item.getProperty ("name", {}).toString();
+                    section.bar = juce::jlimit (1, maxBar, static_cast<int> (item.getProperty ("bar", 1)));
+                    section.bars = juce::jlimit (0, maxBar, static_cast<int> (item.getProperty ("bars", 0)));
+                    if (item.hasProperty ("energy"))
+                        section.energy = juce::jlimit (0.0, 10.0, static_cast<double> (item.getProperty ("energy", 0.0)));
+                    if (section.name.isNotEmpty())
+                        info.sections.push_back (std::move (section));
+                }
             return info;
+        }
+
+        int barsOf (const std::vector<Section>& sections, std::size_t index, int lastBar)
+        {
+            const auto& section = sections[index];
+            const int next = index + 1 < sections.size() ? sections[index + 1].bar : std::max (lastBar + 1, section.bar + 1);
+            return section.bars > 0 ? std::min (section.bars, index + 1 < sections.size() ? next - section.bar : section.bars) : next - section.bar;
+        }
+
+        /** 'lastBar' 0: tal como se escribieron; si no, con los compases que dura cada una. */
+        juce::Array<juce::var> sectionsVar (const std::vector<Section>& sections, int lastBar)
+        {
+            juce::Array<juce::var> list;
+            for (std::size_t i = 0; i < sections.size(); ++i)
+            {
+                auto item = obj();
+                item->setProperty ("name", sections[i].name);
+                item->setProperty ("bar", sections[i].bar);
+                if (const int bars = lastBar > 0 ? barsOf (sections, i, lastBar) : sections[i].bars; bars > 0)
+                    item->setProperty ("bars", bars);
+                if (sections[i].energy)
+                    item->setProperty ("energy", num (*sections[i].energy, 1));
+                list.add (juce::var (item.get()));
+            }
+            return list;
         }
 
         juce::String writeSongInfo (const juce::File& folder, const SongInfo& info)
@@ -147,6 +174,8 @@ namespace amt::ai
             o->setProperty ("key", info.key);
             o->setProperty ("notes", info.notes);
             o->setProperty ("lyrics", info.lyrics);
+            if (! info.sections.empty())
+                o->setProperty ("sections", sectionsVar (info.sections, 0));
             const auto file = songInfoFile (folder);
             juce::TemporaryFile temp (file);
             if (! temp.getFile().replaceWithText (juce::JSON::toString (juce::var (o.get())), false, false, "\n")
@@ -239,10 +268,10 @@ namespace amt::ai
         }
 
         /** Un motor sin tarjeta de sonido, que carga los instrumentos de la biblioteca (solo los que el usuario tiene en ella). */
-        void prepareEngine (studio::StudioEngine& engine, std::function<juce::File()> libraryFile)
+        void prepareEngine (studio::StudioEngine& engine, std::function<juce::File()> libraryFile, std::function<juce::Array<juce::File>()> allowedFolders)
         {
             engine.prepare (engineRate, studio::StudioEngine::maxChunk, 0, 0);
-            engine.setInstrumentLoader ([library = std::move (libraryFile)] (const studio::InstrumentRef& ref, double, int,
+            engine.setInstrumentLoader ([library = std::move (libraryFile), allowed = std::move (allowedFolders)] (const studio::InstrumentRef& ref, double, int,
                                                  std::function<void (std::unique_ptr<instruments::Instrument>, const juce::String&)> done)
             {
                 const auto kind = static_cast<library::EntryKind> (ref.kind.getIntValue());
@@ -259,6 +288,18 @@ namespace amt::ai
                         done (std::move (instrument), error);
                         return;
                     }
+                // Uno que se eligió por su ruta: vale si está en las carpetas permitidas
+                if (isFullPath (ref.location) && isInsideFolders (juce::File (ref.location), allowed()))
+                {
+                    library::LibraryEntry entry;
+                    entry.kind = kind;
+                    entry.name = ref.name.toStdString();
+                    entry.location = ref.location.toStdString();
+                    juce::String error;
+                    auto instrument = loadLibraryInstrument (entry, error);
+                    done (std::move (instrument), error);
+                    return;
+                }
                 done (nullptr, u ("no está en la biblioteca del programa"));
             });
         }
@@ -267,125 +308,128 @@ namespace amt::ai
     // =====================================================================================
     // Sesión
     // =====================================================================================
-    struct ComposeSession::Impl
+    std::size_t ComposeSession::Impl::stampOf (const juce::File& projectFolder)
     {
-        std::unique_ptr<studio::StudioEngine> engine;
-        juce::File folder;
-        std::size_t stamp = 0;
-        juce::File libraryFile;
-        /** Voz que se está cantando en segundo plano. El trabajo solo escribe 'audio'; en el proyecto la pone el hilo de las herramientas. */
-        struct PendingVocal
-        {
-            juce::String job;
-            juce::File folder;
-            int trackId = 0;                    // pista de audio elegida (0: una nueva)
-            juce::String trackName;
-            std::int64_t melodyStart = 0;
-            singing::VocalPlan plan;
-            std::shared_ptr<singing::SungAudio> audio;
-        };
-        std::vector<PendingVocal> vocals;
-        std::shared_ptr<singing::Singer> singer = std::make_shared<singing::Singer>();     // modelos cargados: solo lo usa el trabajo en marcha
+        juce::MemoryBlock data;
+        projectFolder.getChildFile ("project.xml").loadFileAsData (data);
+        return std::hash<std::string> {} (std::string (static_cast<const char*> (data.getData()), data.getSize()));
+    }
 
-        juce::StringArray notices;     // avisos al abrir (instrumentos que faltan...) para la siguiente respuesta
-
-        static std::size_t stampOf (const juce::File& projectFolder)
+    studio::StudioEngine& ComposeSession::Impl::ensure()
+    {
+        if (engine == nullptr)
         {
-            juce::MemoryBlock data;
-            projectFolder.getChildFile ("project.xml").loadFileAsData (data);
-            return std::hash<std::string> {} (std::string (static_cast<const char*> (data.getData()), data.getSize()));
+            engine = std::make_unique<studio::StudioEngine>();
+            shared::prepareEngine (*engine, [this] { return libraryFile; }, [this] { return allowedFolders; });
         }
+        return *engine;
+    }
 
-        studio::StudioEngine& ensure()
-        {
-            if (engine == nullptr)
-            {
-                engine = std::make_unique<studio::StudioEngine>();
-                prepareEngine (*engine, [this] { return libraryFile; });
-            }
-            return *engine;
-        }
-
-        juce::String open (const juce::File& projectFolder)
-        {
-            if (engine != nullptr && engine->hasProject() && folder == projectFolder && stamp == stampOf (projectFolder))
-                return {};
-            auto& e = ensure();
-            const auto problems = e.openProject (projectFolder);
-            if (! e.hasProject())
-            {
-                folder = juce::File();
-                return problems.isNotEmpty() ? problems : u ("No se pudo abrir el proyecto.");
-            }
-            folder = projectFolder;
-            stamp = stampOf (projectFolder);
-            if (const int trimmed = trimRoundingOverlaps (e); trimmed > 0)
-            {
-                e.markDirty();
-                notices.add (u ("Se han ajustado ") + juce::String (trimmed)
-                             + u (" tomas MIDI que tapaban por una o dos muestras el primer golpe de la siguiente. Se guarda con el próximo cambio."));
-            }
-            notices.addArray (e.takeWarnings());
-            notices.removeDuplicates (false);
+    juce::String ComposeSession::Impl::open (const juce::File& projectFolder)
+    {
+        using support::u;
+        if (engine != nullptr && engine->hasProject() && folder == projectFolder && stamp == stampOf (projectFolder))
             return {};
-        }
-
-        juce::String create (const juce::File& projectFolder, double tempo, int beatsPerBar)
+        auto& e = ensure();
+        const auto problems = e.openProject (projectFolder);
+        if (! e.hasProject())
         {
-            auto& e = ensure();
-            if (auto error = e.newProject (projectFolder); error.isNotEmpty())
-            {
-                folder = juce::File();
-                return error;
-            }
-            // Sin las pistas de grabación del proyecto nuevo: la IA crea las que necesita
-            while (e.getNumTracks() > 0)
-                e.removeTrack (e.getNumTracks() - 1);
-            e.setTempo (tempo);
-            e.setBeatsPerBar (beatsPerBar);
-            folder = projectFolder;
-            return save();
+            folder = juce::File();
+            return problems.isNotEmpty() ? problems : u ("No se pudo abrir el proyecto.");
         }
-
-        juce::String save()
+        folder = projectFolder;
+        stamp = stampOf (projectFolder);
+        if (const int trimmed = shared::trimRoundingOverlaps (e); trimmed > 0)
         {
-            if (engine == nullptr || ! engine->hasProject())
-                return u ("No hay ningún proyecto abierto.");
-            auto error = engine->saveProject();
-            stamp = stampOf (folder);
-            notices.addArray (engine->takeWarnings());
-            notices.removeDuplicates (false);
+            e.markDirty();
+            notices.add (u ("Se han ajustado ") + juce::String (trimmed)
+                         + u (" tomas MIDI que tapaban por una o dos muestras el primer golpe de la siguiente. Se guarda con el próximo cambio."));
+        }
+        notices.addArray (e.takeWarnings());
+        notices.removeDuplicates (false);
+        return {};
+    }
+
+    juce::String ComposeSession::Impl::create (const juce::File& projectFolder, double tempo, int beatsPerBar)
+    {
+        auto& e = ensure();
+        if (auto error = e.newProject (projectFolder); error.isNotEmpty())
+        {
+            folder = juce::File();
             return error;
         }
-    };
+        // Sin las pistas de grabación del proyecto nuevo: la IA crea las que necesita
+        while (e.getNumTracks() > 0)
+            e.removeTrack (e.getNumTracks() - 1);
+        e.setTempo (tempo);
+        e.setBeatsPerBar (beatsPerBar);
+        folder = projectFolder;
+        return save();
+    }
+
+    juce::String ComposeSession::Impl::save()
+    {
+        using support::u;
+        if (engine == nullptr || ! engine->hasProject())
+            return u ("No hay ningún proyecto abierto.");
+        if (holdSaves)
+        {
+            stamp = stampOf (folder);               // algunas órdenes del motor (importar audio) guardan por su cuenta
+            return {};
+        }
+        auto error = engine->saveProject();
+        stamp = stampOf (folder);
+        notices.addArray (engine->takeWarnings());
+        notices.removeDuplicates (false);
+        return error;
+    }
+
+    ProjectText ComposeSession::Impl::read (const juce::File& projectFolder)
+    {
+        const auto song = shared::songInfoFile (projectFolder);
+        return { projectFolder.getChildFile ("project.xml").loadFileAsString(), song.existsAsFile() ? song.loadFileAsString() : juce::String() };
+    }
+
+    juce::String ComposeSession::Impl::write (const juce::File& projectFolder, const ProjectText& text)
+    {
+        const auto put = [] (const juce::File& file, const juce::String& content) -> bool
+        {
+            if (content.isEmpty())
+                return ! file.existsAsFile() || file.deleteFile();
+            if (file.existsAsFile() && file.loadFileAsString() == content)
+                return true;
+            juce::TemporaryFile temp (file);
+            return temp.getFile().replaceWithText (content, false, false, nullptr) && temp.overwriteTargetFileWithTemporary();
+        };
+        stamp = 0;                                  // el proyecto se vuelve a abrir en la siguiente orden
+        if (! put (projectFolder.getChildFile ("project.xml"), text.project) || ! put (shared::songInfoFile (projectFolder), text.song))
+            return support::u ("No se pudo guardar ") + projectFolder.getFullPathName();
+        return {};
+    }
+
+    void ComposeSession::Impl::remember (const juce::File& projectFolder, const juce::String& description, const ProjectText& before)
+    {
+        auto after = read (projectFolder);
+        if (after == before || before.project.isEmpty())
+            return;
+        auto& h = history[projectFolder.getFullPathName()];
+        h.redo.clear();
+        h.undo.push_back ({ description, before, std::move (after) });
+        if (h.undo.size() > maxHistory)
+            h.undo.erase (h.undo.begin());
+    }
 
     ComposeSession::ComposeSession() : impl (std::make_unique<Impl>()) {}
     ComposeSession::~ComposeSession() = default;
 
-    namespace
+    namespace shared
     {
         // --- Proyecto y posiciones ------------------------------------------------------------
-        struct Project
+        int Project::lastBar() const
         {
-            ComposeSession::Impl& session;
-            studio::StudioEngine& engine;
-            juce::File folder;
-
-            const studio::TempoMap& map() const { return engine.getTempoMap(); }
-            double tempo() const { return engine.getTempo(); }
-            int beatsPerBar() const { return engine.getBeatsPerBar(); }
-            // La canción puede cambiar de tempo y de compás: los pulsos se cuentan desde el principio y se pasan
-            // a muestras y a compases siempre con el mapa
-            std::int64_t toSamples (double beats) const { return map().sampleAtBeat (beats, engineRate); }
-            double toBeats (std::int64_t samples) const { return map().beatAt (samples, engineRate); }
-            double barToBeat (int bar, double beat = 1.0) const { return map().beatOfBar (bar) + (beat - 1.0); }
-            /** Compás con decimales (1 = el principio). */
-            double toBar (double beat) const { return map().fractionalBar (beat); }
-            int beatsPerBarAt (double beat) const { return map().beatsPerBarOfBar (map().positionAtBeat (beat).bar); }
-            double tempoAt (double beat) const { return map().bpmAtSeconds (map().secondsAtBeat (beat)); }
-            /** Un cambio hecho a medias: la próxima llamada vuelve a leer el proyecto del disco. */
-            ToolOutcome discard (const juce::String& error) { session.stamp = 0; return fail (error); }
-        };
+            const auto length = engine.getProjectLength();
+            return length <= 0 ? 0 : static_cast<int> (std::ceil (toBar (toBeats (length)) - 1.0 - 1.0e-4));
+        }
 
         /** Carpeta de un proyecto: ruta completa, dentro de las carpetas permitidas y (si 'write') escritura activada. */
         juce::String checkProjectFolder (const ToolContext& ctx, const juce::String& path, bool write, juce::File& out)
@@ -400,17 +444,12 @@ namespace amt::ai
             return {};
         }
 
-        /** Sesión de la llamada: la del servidor (se mantiene abierta) o una de usar y tirar. */
-        struct SessionHolder
+        SessionHolder::SessionHolder (const ToolContext& ctx)
+            : session (ctx.compose != nullptr ? ctx.compose : std::make_shared<ComposeSession>())
         {
-            std::shared_ptr<ComposeSession> session;
-            explicit SessionHolder (const ToolContext& ctx)
-                : session (ctx.compose != nullptr ? ctx.compose : std::make_shared<ComposeSession>())
-            {
-                session->impl->libraryFile = ctx.libraryFile;
-            }
-            ComposeSession::Impl& impl() { return *session->impl; }
-        };
+            session->impl->libraryFile = ctx.libraryFile;
+            session->impl->allowedFolders = ctx.allowedFolders;
+        }
 
         std::optional<Project> openProject (SessionHolder& holder, const ToolContext& ctx, const juce::var& args, bool write, juce::String& error)
         {
@@ -453,19 +492,34 @@ namespace amt::ai
                 error = u ("Falta el argumento «") + key + u ("» (número de pista desde 1, o su nombre).");
                 return -1;
             }
-            if (v.isString())
+            const auto byName = [&e] (const juce::String& name, int& matches)
             {
-                int found = -1, matches = 0;
+                int found = -1;
+                matches = 0;
                 for (int i = 0; i < e.getNumTracks(); ++i)
-                    if (e.getTrack (i).name.equalsIgnoreCase (v.toString().trim()))
+                    if (e.getTrack (i).name.equalsIgnoreCase (name))
                     {
                         found = i;
                         ++matches;
                     }
-                if (matches == 1)
+                return found;
+            };
+            int matches = 0;
+            if (v.isString())
+            {
+                const auto name = v.toString().trim();
+                if (const int found = byName (name, matches); matches == 1)
                     return found;
-                error = matches == 0 ? u ("No hay ninguna pista llamada «") + v.toString() + u ("».")
-                                     : u ("Hay varias pistas llamadas «") + v.toString() + u ("»: usa su número.");
+                if (matches > 1)
+                {
+                    error = u ("Hay varias pistas llamadas «") + name + u ("»: usa su número.");
+                    return -1;
+                }
+                // Un número escrito como texto, si ninguna pista se llama así
+                if (name.isNotEmpty() && name.length() <= 4 && name.containsOnly ("0123456789"))
+                    if (const int n = name.getIntValue(); n >= 1 && n <= e.getNumTracks())
+                        return n - 1;
+                error = u ("No hay ninguna pista llamada «") + name + u ("».");
                 return -1;
             }
             if (v.isInt() || v.isInt64() || v.isDouble())
@@ -474,6 +528,9 @@ namespace amt::ai
                 const int n = static_cast<int> (std::lround (d));
                 if (std::abs (d - n) < 1.0e-9 && n >= 1 && n <= e.getNumTracks())
                     return n - 1;
+                // «808» puede llegar como número: si se sale de la lista, se busca una pista que se llame así
+                if (const int found = byName (juce::String (n), matches); std::abs (d - n) < 1.0e-9 && matches == 1)
+                    return found;
                 error = u ("No existe la pista ") + juce::String (d) + u (" (el proyecto tiene ") + juce::String (e.getNumTracks()) + u (").");
                 return -1;
             }
@@ -525,6 +582,7 @@ namespace amt::ai
         }
 
         double toDb (float linear) { return linear > 0.0f ? 20.0 * std::log10 (static_cast<double> (linear)) : -std::numeric_limits<double>::infinity(); }
+        juce::var dbVar (float linear) { return num (std::max (-60.0, toDb (linear)), 1); }
         float fromDb (double db) { return db <= -60.0 ? 0.0f : static_cast<float> (std::pow (10.0, db / 20.0)); }
 
         /** Posición de inicio: "bar" (desde 1) y "beat" (desde 1, puede tener decimales). */
@@ -571,26 +629,54 @@ namespace amt::ai
                     if (projectOn < from || projectOn >= to)
                         continue;
                     const double startBeats = p.toBeats (projectOn);
+                    std::vector<compose::Bend> bend;
+                    for (const auto& b : n.bend)
+                        bend.push_back ({ p.toBeats (projectOn + static_cast<std::int64_t> (std::llround (b.seconds * sr))) - startBeats, b.semitones });
                     out.push_back ({ startBeats, p.toBeats (projectOn + (off - on)) - startBeats, n.pitch,
-                                     std::clamp (static_cast<int> (std::lround (n.velocity * gain)), 1, 127) });
+                                     std::clamp (static_cast<int> (std::lround (n.velocity * gain)), 1, 127), std::move (bend) });
                 }
             }
             compose::normalise (out);
             return out;
         }
 
-        struct WriteResult
+        std::vector<compose::Control> soundingControls (const Project& p, int index, double fromBeat, double toBeat)
         {
-            int written = 0, dropped = 0;
-            double startBeat = 0.0, lengthBeats = 0.0;
-        };
+            std::vector<compose::Control> out;
+            std::map<int, compose::Control> entering;       // el último de antes, por número
+            const auto from = p.toSamples (fromBeat), to = p.toSamples (toBeat);
+            std::vector<studio::PlacedClip> valid;
+            for (const auto& tc : p.engine.getTrack (index).clips)
+                if (const auto clip = p.engine.getClip (tc.clipId); clip != nullptr && clip->isMidi())
+                    valid.push_back (tc);
+            auto segments = studio::resolveOverlaps (studio::placementsOf (valid));
+            std::sort (segments.begin(), segments.end(), [] (const auto& a, const auto& b) { return a.start < b.start; });
+            for (const auto& seg : segments)
+            {
+                const auto clip = p.engine.getClip (seg.clipId);
+                for (const auto& c : clip->midi->controls)
+                {
+                    const auto at = seg.start + static_cast<std::int64_t> (std::llround (c.seconds * clip->sampleRate)) - seg.sourceOffset;
+                    if (at >= seg.start + seg.length || at >= to)
+                        continue;
+                    const auto placed = std::max (at, seg.start);
+                    if (placed <= from)
+                        entering[c.number] = { 0.0, c.number, c.value, c.ramp && at >= from };
+                    else
+                        out.push_back ({ p.toBeats (placed) - fromBeat, c.number, c.value, c.ramp });
+                }
+            }
+            for (const auto& [number, c] : entering)
+                out.insert (out.begin(), c);
+            return out;
+        }
 
         /**
             Escribe notas (pulsos relativos a startBeat) en el tramo [startBeat, startBeat + lengthBeats) de una pista MIDI.
             'merge': conserva lo que ya sonaba en el tramo; si no, lo sustituye.
         */
         juce::String writeNotes (Project& p, int index, double start, std::vector<compose::Note> notes, double lengthBeats, bool merge,
-                                 const juce::String& description, WriteResult& result)
+                                 const juce::String& description, WriteResult& result, const ControlChange& controls)
         {
             if (! isMidiTrack (p.engine, index))
                 return u ("La pista ") + juce::String (index + 1) + u (" no es MIDI (crea una con add_track type=midi o drums).");
@@ -616,8 +702,16 @@ namespace amt::ai
                 n.length = std::min (n.length, lengthBeats - n.start);
                 kept.push_back (n);
             }
+            const auto there = soundingNotes (p, index, start, start + lengthBeats);
+            if (! merge)
+                result.removed = static_cast<int> (there.size());
+            // Al sumar, los controladores que hubiera se quedan; al sustituir, solo si se pide
+            auto expression = controls.keep || merge ? soundingControls (p, index, start, start + lengthBeats) : std::vector<compose::Control> {};
+            std::erase_if (expression, [&controls] (const compose::Control& c)
+                           { return std::any_of (controls.add.begin(), controls.add.end(), [&c] (const compose::Control& a) { return a.number == c.number; }); });
+            expression.insert (expression.end(), controls.add.begin(), controls.add.end());
             if (merge)
-                for (auto n : soundingNotes (p, index, start, start + lengthBeats))
+                for (auto n : there)
                 {
                     n.start -= start;
                     n.length = std::min (n.length, lengthBeats - n.start);
@@ -629,7 +723,7 @@ namespace amt::ai
             p.engine.eraseRange (index, index, from, to, description);
             result.startBeat = start;
             result.lengthBeats = lengthBeats;
-            if (kept.empty())
+            if (kept.empty() && expression.empty())
                 return {};
 
             const int clipIndex = p.engine.addMidiClip (index, from, to - from);
@@ -648,8 +742,14 @@ namespace amt::ai
             {
                 const double length = std::max (studio::minNoteLength, secondsAt (n.start + n.length) - secondsAt (n.start));
                 const double noteStart = std::min (secondsAt (n.start), std::max (0.0, clipSeconds - studio::minNoteLength));
-                seq.notes.push_back ({ noteStart, std::max (studio::minNoteLength, std::min (length, clipSeconds - noteStart)), n.pitch, n.velocity });
+                std::vector<studio::PitchPoint> bend;
+                for (const auto& b : n.bend)
+                    bend.push_back ({ secondsAt (n.start + b.beat) - secondsAt (n.start), b.semitones });
+                seq.notes.push_back ({ noteStart, std::max (studio::minNoteLength, std::min (length, clipSeconds - noteStart)), n.pitch, n.velocity, std::move (bend) });
             }
+            for (const auto& c : expression)
+                if (c.beat >= 0.0 && c.beat < lengthBeats)
+                    seq.controls.push_back ({ secondsAt (c.beat), c.number, c.value, c.ramp });
             seq.length = clipSeconds;
             seq.normalise();
             seq.length = std::max (seq.length, clipSeconds);
@@ -668,6 +768,7 @@ namespace amt::ai
             o->setProperty ("from_bar", num (p.toBar (r.startBeat), 3));
             o->setProperty ("bars", num (p.toBar (r.startBeat + r.lengthBeats) - p.toBar (r.startBeat), 3));
             o->setProperty ("notes_written", r.written);
+            o->setProperty ("notes_removed", r.removed);
             if (r.dropped > 0)
                 o->setProperty ("notes_outside_dropped", r.dropped);
             return juce::var (o.get());
@@ -689,6 +790,94 @@ namespace amt::ai
         }
 
         // --- Instrumentos ------------------------------------------------------------------------------
+        /** Mueve mandos del sintetizador de una pista: {"cutoff": 800, "osc1Wave": "Cuadrada"}. */
+        juce::String setSynthParams (Project& p, int index, const juce::var& params)
+        {
+            auto* instrument = p.engine.getTrackInstrument (index);
+            if (instrument == nullptr || instrument->parameters().empty())
+                return u ("Los mandos son del sintetizador: pon antes {\"source\":\"synth\"} en esa pista.");
+            const auto* list = params.getDynamicObject();
+            if (list == nullptr)
+                return u ("«params» tiene que ser un objeto {id: valor}.");
+            const auto& infos = instrument->parameters();
+            std::vector<std::pair<int, float>> values;
+            for (const auto& item : list->getProperties())
+            {
+                const auto id = item.name.toString();
+                const int k = instrument->parameterIndex (id.toStdString());
+                if (k < 0)
+                    return u ("El sintetizador no tiene el mando «") + id + u ("» (list_instruments con presets_of: \"synth\" los lista).");
+                const auto& info = infos[static_cast<size_t> (k)];
+                double value = std::numeric_limits<double>::quiet_NaN();
+                if (item.value.isString())
+                {
+                    for (size_t c = 0; c < info.choices.size(); ++c)
+                        if (item.value.toString().equalsIgnoreCase (str (info.choices[c])))
+                            value = static_cast<double> (c);
+                }
+                else if (item.value.isInt() || item.value.isInt64() || item.value.isDouble() || item.value.isBool())
+                    value = static_cast<double> (item.value);
+                if (! std::isfinite (value) || value < static_cast<double> (info.min) - 1.0e-6 || value > static_cast<double> (info.max) + 1.0e-6)
+                {
+                    juce::StringArray choices;
+                    for (const auto* c : info.choices)
+                        choices.add (str (c));
+                    return u ("«") + id + (choices.isEmpty() ? u ("» va de ") + juce::String (info.min) + " a " + juce::String (info.max) : u ("» admite: ") + choices.joinIntoString (", ")) + ".";
+                }
+                values.emplace_back (k, static_cast<float> (value));
+            }
+            for (const auto& [k, value] : values)
+                instrument->setParameter (k, value);
+            p.engine.markDirty();
+            return {};
+        }
+
+        juce::String applySynth (Project& p, int index, const juce::var& spec, bool drums, std::optional<double> gain, juce::String& chosen)
+        {
+            if (drums)
+                return u ("El sintetizador va en pistas midi, no de batería.");
+            const auto& presets = dsp::SubSynth::presets();
+            int preset = 0;
+            if (const auto v = spec.getProperty ("preset", {}); v.isInt() || v.isInt64() || v.isDouble())
+                preset = static_cast<int> (v);
+            else if (v.isString())
+            {
+                preset = -1;
+                const auto wanted = library::normaliseForSearch (v.toString().toStdString());
+                for (size_t k = 0; k < presets.size(); ++k)
+                    if (library::normaliseForSearch (presets[k].name) == wanted || library::normaliseForSearch (amt::i18n::tr (presets[k].name)) == wanted)
+                        preset = static_cast<int> (k);
+            }
+            if (preset < 0 || preset >= static_cast<int> (presets.size()))
+                return u ("El sintetizador no tiene ese «preset» (list_instruments con presets_of: \"synth\" los lista).");
+            studio::InstrumentRef ref;
+            ref.kind = "synth";
+            ref.name = u ("Sintetizador");
+            ref.program = preset;
+            ref.gainDb = static_cast<float> (gain.value_or (0.0));
+            p.engine.setTrackInstrument (index, nullptr, ref, false);
+            chosen = ref.name + " (" + readable (presets[static_cast<size_t> (preset)].name) + ")";
+            return spec.hasProperty ("params") ? setSynthParams (p, index, spec.getProperty ("params", {})) : juce::String();
+        }
+
+        /** Los mandos del sintetizador que no están en su valor inicial ('all': todos). */
+        juce::var synthParamsVar (const instruments::Instrument& instrument, bool all)
+        {
+            auto o = obj();
+            const auto& infos = instrument.parameters();
+            for (size_t k = 0; k < infos.size(); ++k)
+            {
+                const float value = instrument.getParameter (static_cast<int> (k));
+                if (! all && std::abs (value - infos[k].defaultValue) < 1.0e-4f)
+                    continue;
+                if (infos[k].choices.empty())
+                    o->setProperty (juce::String (infos[k].id), num (value, 3));
+                else
+                    o->setProperty (juce::String (infos[k].id), str (infos[k].choices[static_cast<size_t> (std::lround (value))]));
+            }
+            return juce::var (o.get());
+        }
+
         /**
             Pone el instrumento de "instrument" en una pista MIDI:
             { "source": "builtin" } o { "source": "library", "name" | "location", "gm_program" | "gm_name" | "preset" }.
@@ -697,7 +886,8 @@ namespace amt::ai
         {
             if (! spec.isObject())
                 return u ("«instrument» tiene que ser un objeto, p. ej. {\"source\":\"library\",\"name\":\"GeneralUser GS\",\"gm_program\":0}.");
-            juce::String error = unknownArguments (spec, { "source", "name", "location", "gm_program", "gm_name", "preset" });
+            juce::String error = unknownArguments (spec, { "source", "name", "location", "path", "gm_program", "gm_name", "preset", "kit", "params", "gain_db" });
+            const auto wantedGain = number (spec, "gain_db", -24.0, 24.0, error);
             if (error.isNotEmpty())
                 return error;
             const auto source = spec.getProperty ("source", "builtin").toString();
@@ -710,14 +900,39 @@ namespace amt::ai
                 chosen = ref.name;
                 return {};
             }
+            if (source == "synth")
+                return applySynth (p, index, spec, drums, wantedGain, chosen);
             if (source != "library")
-                return u ("«source» tiene que ser \"builtin\" o \"library\".");
+                return u ("«source» tiene que ser \"builtin\", \"synth\" o \"library\".");
+            if (spec.hasProperty ("params"))
+                return u ("«params» solo vale con {\"source\":\"synth\"}.");
 
-            const auto entries = libraryInstruments (ctx.libraryFile);
+            auto entries = libraryInstruments (ctx.libraryFile);
+            // Un archivo por su ruta: no hace falta que esté en la biblioteca, pero sí en una carpeta permitida
+            const auto pathText = spec.hasProperty ("path") ? spec.getProperty ("path", {}).toString() : spec.getProperty ("location", {}).toString();
+            if (pathText.isNotEmpty() && std::none_of (entries.begin(), entries.end(), [&pathText] (const auto& e) { return str (e.location) == pathText; }))
+            {
+                juce::File file;
+                if (! isFullPath (pathText))
+                    return u ("Usa la ruta completa del instrumento: «") + pathText + u ("».");
+                file = juce::File (pathText);
+                const auto kind = library::sampleKindForExtension (file.getFileExtension().toStdString());
+                if (! kind)
+                    return u ("Un instrumento por su ruta tiene que ser un .sfz o un .sf2.");
+                if (ctx.allowedFolders.isEmpty() || ! isInsideFolders (file, ctx.allowedFolders))
+                    return u ("Ese instrumento no está en la biblioteca ni en las carpetas permitidas.") + allowedFoldersHint (ctx);
+                if (! file.existsAsFile())
+                    return u ("No existe el archivo: ") + file.getFullPathName();
+                library::LibraryEntry direct;
+                direct.kind = *kind;
+                direct.name = library::displayNameFromFileName (file.getFileName().toStdString());
+                direct.location = pathText.toStdString();
+                entries.push_back (std::move (direct));
+            }
             if (entries.empty())
                 return u ("La biblioteca del programa no tiene instrumentos SFZ ni SoundFont. Descarga «GeneralUser GS» en Biblioteca de contenido "
                           "(dentro de AudioMasterTool) o usa {\"source\":\"builtin\"}.");
-            const auto wantedLocation = spec.getProperty ("location", {}).toString();
+            const auto& wantedLocation = pathText;
             const auto wantedName = library::normaliseForSearch (spec.getProperty ("name", {}).toString().toStdString());
             const library::LibraryEntry* entry = nullptr;
             int matches = 0;
@@ -753,8 +968,50 @@ namespace amt::ai
             if (instrument == nullptr)
                 return u ("No se pudo cargar «") + str (entry->name) + "»: " + error;
 
+            // Batería de un SoundFont: el kit, por número, por nombre o con «gm_program»
+            int kit = -1;
+            juce::String kitName;
+            if (drums && (spec.hasProperty ("kit") || spec.hasProperty ("gm_program") || spec.hasProperty ("preset")))
+            {
+                const auto kits = instrument->drumKits();
+                const auto wanted = spec.getProperty (spec.hasProperty ("kit") ? "kit" : spec.hasProperty ("preset") ? "preset" : "gm_program", {});
+                const bool byNumber = wanted.isInt() || wanted.isInt64() || wanted.isDouble();
+                const auto name = library::normaliseForSearch (wanted.toString().toStdString());
+                juce::StringArray have;
+                int partial = 0;
+                for (const auto& [program, title] : kits)
+                {
+                    have.add (juce::String (program) + " " + title);
+                    const auto candidate = library::normaliseForSearch (title.toStdString());
+                    if (byNumber ? program == static_cast<int> (wanted) : candidate == name)
+                    {
+                        kit = program;
+                        partial = 1;
+                        break;
+                    }
+                    if (! byNumber && ! name.empty() && candidate.find (name) != std::string::npos)
+                    {
+                        kit = program;
+                        ++partial;
+                    }
+                }
+                if (kit < 0 || partial != 1)
+                    return kits.empty() ? u ("Ese instrumento no tiene baterías que elegir (solo los SoundFonts con banco 128).")
+                                        : u ("No existe ese kit, o encaja con varios. Hay: ") + have.joinIntoString (", ") + ".";
+                instrument->selectDrumKit (kit);
+                for (const auto& [program, title] : kits)
+                    if (program == kit)
+                        kitName = title;
+            }
+            else if (spec.hasProperty ("kit"))
+                return u ("«kit» es para las pistas de batería (type drums).");
+
             const auto names = instrument->programNames();
-            if (spec.hasProperty ("gm_program") || spec.hasProperty ("gm_name"))
+            if (drums)
+            {
+                // El kit ya está elegido (o el que traiga puesto el SoundFont)
+            }
+            else if (spec.hasProperty ("gm_program") || spec.hasProperty ("gm_name"))
             {
                 if (entry->kind != library::EntryKind::sf2)
                     return u ("«gm_program» solo sirve con SoundFonts (.sf2).");
@@ -770,8 +1027,6 @@ namespace amt::ai
                     program = *byName;
                 else
                     return u ("No se reconoce «gm_name» (usa un nombre General MIDI de list_instruments).");
-                if (drums)
-                    return u ("En una pista de batería el SoundFont usa su kit (canal 10): no indiques programa.");
                 if (! instrument->selectGeneralMidiProgram (program))
                     return u ("Este SoundFont no tiene el programa General MIDI ") + juce::String (program) + ".";
             }
@@ -795,55 +1050,83 @@ namespace amt::ai
             ref.location = str (entry->location);
             ref.name = str (entry->name);
             ref.program = names.isEmpty() || drums ? -1 : instrument->currentProgram();   // la batería usa el kit del canal 10
+            ref.drumKit = kit;
+            // Igualar el volumen con el de los demás instrumentos (salvo que se diga cuánto)
+            if (wantedGain)
+                ref.gainDb = static_cast<float> (*wantedGain);
+            else if (ctx.libraryFile != juce::File())
+                if (const auto gain = instruments::matchGainDb (*instrument, juce::File (ref.location), drums ? kit : ref.program, drums,
+                                                                ctx.libraryFile.getSiblingFile ("niveles-instrumentos.json")))
+                    ref.gainDb = *gain;
             chosen = ref.name;
+            if (kitName.isNotEmpty())
+                chosen << " (" << kitName << ")";
             if (ref.program >= 0 && ref.program < names.size() && ! drums)
                 chosen << " (" << names[ref.program] << ")";
             p.engine.setTrackInstrument (index, std::move (instrument), ref, drums);
             return {};
         }
 
-        juce::var instrumentVar (const studio::StudioEngine& e, int index)
+        juce::var instrumentVar (const studio::StudioEngine& e, int index, bool full = true)
         {
             auto o = obj();
             const auto ref = e.getTrackInstrumentRef (index);
-            const bool builtin = ref.kind == "builtin" || ref.kind == "builtin-drums";
-            o->setProperty ("source", builtin ? "builtin" : "library");
+            const bool synth = ref.kind == "synth";
+            const bool builtin = ref.kind == "builtin" || ref.kind == "builtin-drums" || synth;
+            auto* inst = e.getTrackInstrument (index);
+            o->setProperty ("source", synth ? "synth" : builtin ? "builtin" : "library");
             o->setProperty ("name", ref.name.isNotEmpty() ? ref.name : (ref.kind == "builtin-drums" ? u ("Batería incluida") : u ("Sintetizador incluido")));
-            if (! builtin)
+            if (! builtin && full)
                 o->setProperty ("location", ref.location);
             if (e.isDrumTrack (index) && ! builtin)
-                o->setProperty ("preset_name", u ("Kit de batería del canal 10"));
-            else if (auto* inst = e.getTrackInstrument (index); inst != nullptr && ref.program >= 0)
+            {
+                auto kitName = u ("Kit de batería del canal 10");
+                if (inst != nullptr && ref.drumKit >= 0)
+                    for (const auto& [program, name] : inst->drumKits())
+                        if (program == ref.drumKit)
+                            kitName = name;
+                if (ref.drumKit >= 0)
+                    o->setProperty ("kit", ref.drumKit);
+                o->setProperty ("preset_name", kitName);
+            }
+            else if (inst != nullptr && ref.program >= 0)
             {
                 const auto names = inst->programNames();
-                o->setProperty ("preset", ref.program);
+                if (full)
+                    o->setProperty ("preset", ref.program);
                 if (ref.program < names.size())
                     o->setProperty ("preset_name", names[ref.program]);
             }
-            const bool loaded = e.getTrackInstrument (index) != nullptr
-                                && (builtin || e.getTrackInstrument (index)->kind() != instruments::Instrument::Kind::builtin);
-            o->setProperty ("loaded", loaded);
+            if (synth && inst != nullptr)
+                o->setProperty ("params", synthParamsVar (*inst, false));
+            if (std::abs (ref.gainDb) > 0.01f)
+                o->setProperty ("gain_db", num (ref.gainDb, 1));
+            const bool loaded = inst != nullptr && (builtin || inst->kind() != instruments::Instrument::Kind::builtin);
+            if (full || ! loaded)
+                o->setProperty ("loaded", loaded);
             return juce::var (o.get());
         }
 
         // --- Efectos ------------------------------------------------------------------------------------
         /** 'engine': para decir qué pista manda en los sidechain (nullptr en el máster). */
-        juce::var chainVar (fx::EffectChain& chain, const studio::StudioEngine* engine)
+        juce::var chainVar (fx::EffectChain& chain, const studio::StudioEngine* engine, bool full = true)
         {
             juce::Array<juce::var> list;
             for (int k = 0; k < chain.size(); ++k)
                 if (auto* slot = chain.getSlot (k))
                 {
                     auto o = obj();
-                    o->setProperty ("name", slot->getName());
+                    if (full || slot->isPlugin())
+                        o->setProperty ("name", slot->getName());
                     if (auto* builtin = dynamic_cast<fx::BuiltinSlot*> (slot))
                     {
                         auto& effect = builtin->getEffect();
                         const auto& d = effect.descriptor();
                         o->setProperty ("id", juce::String (d.id));
                         auto params = obj();
-                        for (int i = 0; i < effect.numParams(); ++i)
-                            params->setProperty (juce::String (d.params[static_cast<size_t> (i)].id), num (effect.getParam (i), 3));
+                        for (int i = 0; i < effect.numParams(); ++i)      // en resumen, solo lo que se ha movido
+                            if (const auto& info = d.params[static_cast<size_t> (i)]; full || std::abs (effect.getParam (i) - info.defaultValue) > 1.0e-4f)
+                                params->setProperty (juce::String (info.id), num (effect.getParam (i), 3));
                         o->setProperty ("params", juce::var (params.get()));
                         if (engine != nullptr && slot->acceptsKey())
                         {
@@ -859,7 +1142,8 @@ namespace amt::ai
                         if (dynamic_cast<fx::MissingPluginSlot*> (slot) != nullptr)
                             o->setProperty ("loaded", false);       // no suena desde aquí, pero se conserva en el proyecto
                     }
-                    o->setProperty ("bypassed", slot->isBypassed());
+                    if (full || slot->isBypassed())
+                        o->setProperty ("bypassed", slot->isBypassed());
                     list.add (juce::var (o.get()));
                 }
             return list;
@@ -1035,6 +1319,8 @@ namespace amt::ai
                 const int bus = p.engine.trackIndexForId (id.item);
                 return "send:" + (bus >= 0 ? p.engine.getTrack (bus).name : juce::String());
             }
+            if (id.target == studio::AutomationTarget::instrument)
+                return "synth." + str (id.param);
             if (id.target != studio::AutomationTarget::pedal)
                 return studio::automationKey (id.target);
             auto& chain = chainAt (p, index);
@@ -1100,6 +1386,8 @@ namespace amt::ai
                         o->setProperty ("effect", i + 1);
                 o->setProperty ("param", str (lane.id.param));
             }
+            else if (lane.id.target == studio::AutomationTarget::instrument)
+                o->setProperty ("param", str (lane.id.param));
             if (! lane.enabled)
                 o->setProperty ("enabled", false);
             bool truncated = false;
@@ -1234,7 +1522,7 @@ namespace amt::ai
                     return error;
                 studio::AutomationId id;
                 if (! studio::automationFromKey (control->toStdString(), id.target) || (master && id.target != studio::AutomationTarget::volume && id.target != studio::AutomationTarget::pedal))
-                    return master ? u ("«control» del máster tiene que ser volume o pedal.") : u ("«control» tiene que ser volume, pan, mute, send o pedal.");
+                    return master ? u ("«control» del máster tiene que ser volume o pedal.") : u ("«control» tiene que ser volume, pan, mute, send, pedal o instrument.");
                 if (id.target == studio::AutomationTarget::send)
                 {
                     const int bus = trackIndex (p.engine, item, "bus", error);
@@ -1254,6 +1542,15 @@ namespace amt::ai
                         return u ("«effect» es la posición del pedal en la cadena (1 = el primero); esta tiene ") + juce::String (chain.size()) + ".";
                     id.item = chain.getSlot (*effect - 1)->getUid();
                     id.param = param->toStdString();
+                }
+                else if (id.target == studio::AutomationTarget::instrument)
+                {
+                    const auto param = text (item, "param", error);
+                    if (error.isNotEmpty())
+                        return error;
+                    id.param = param->toStdString();
+                    if (! p.engine.describeAutomation (index, id))
+                        return u ("Esa pista no tiene el sintetizador, o el sintetizador no tiene el mando «") + *param + u ("» (list_instruments con presets_of: \"synth\" los lista).");
                 }
                 const auto info = p.engine.describeAutomation (index, id);
                 if (! info)
@@ -1360,6 +1657,15 @@ namespace amt::ai
                     return id;
                 error = master ? u ("En el máster, «parameter» es volume o un pedal, p. ej. \"peq.lpFreq\".")
                                : u ("«parameter» es volume, pan, mute, \"send:Nombre del bus\" o un pedal, p. ej. \"peq.lpFreq\".");
+                return std::nullopt;
+            }
+            if (! master && name.upToFirstOccurrenceOf (".", false, false).trim().equalsIgnoreCase ("synth"))
+            {
+                id.target = studio::AutomationTarget::instrument;
+                id.param = name.fromFirstOccurrenceOf (".", false, false).trim().toStdString();
+                if (p.engine.describeAutomation (index, id))
+                    return id;
+                error = u ("Esa pista no tiene el sintetizador, o el sintetizador no tiene el mando «") + str (id.param) + u ("» (list_instruments con presets_of: \"synth\" los lista).");
                 return std::nullopt;
             }
             auto& chain = chainAt (p, index);
@@ -1660,7 +1966,7 @@ namespace amt::ai
         }
 
         // --- Descripción del proyecto ---------------------------------------------------------------------
-        juce::var trackVar (const Project& p, int index)
+        juce::var trackVar (const Project& p, int index, bool full = true)
         {
             const auto& t = p.engine.getTrack (index);
             auto o = obj();
@@ -1668,12 +1974,16 @@ namespace amt::ai
             o->setProperty ("name", t.name);
             o->setProperty ("type", trackType (p.engine, index));
             if (isMidiTrack (p.engine, index))
-                o->setProperty ("instrument", instrumentVar (p.engine, index));
-            o->setProperty ("volume_db", num (toDb (t.controls->volume.load()), 1));
-            o->setProperty ("pan", num (t.controls->pan.load(), 2));
-            o->setProperty ("mute", t.controls->mute.load());
-            o->setProperty ("solo", t.controls->solo.load());
-            o->setProperty ("effects", chainVar (*t.chain, &p.engine));
+                o->setProperty ("instrument", instrumentVar (p.engine, index, full));
+            o->setProperty ("volume_db", dbVar (t.controls->volume.load()));
+            if (full || std::abs (t.controls->pan.load()) > 0.005f)
+                o->setProperty ("pan", num (t.controls->pan.load(), 2));
+            if (full || t.controls->mute.load())
+                o->setProperty ("mute", t.controls->mute.load());
+            if (full || t.controls->solo.load())
+                o->setProperty ("solo", t.controls->solo.load());
+            if (full || t.chain->size() > 0)
+                o->setProperty ("effects", chainVar (*t.chain, &p.engine, full));
             if (const int bus = p.engine.trackIndexForId (t.outputBus); t.outputBus != 0 && bus >= 0)
                 o->setProperty ("output", p.engine.getTrack (bus).name);
             juce::Array<juce::var> sends;
@@ -1682,25 +1992,48 @@ namespace amt::ai
                 {
                     auto item = obj();
                     item->setProperty ("bus", p.engine.getTrack (bus).name);
-                    item->setProperty ("level_db", num (toDb (send.controls->level.load()), 1));
+                    item->setProperty ("level_db", dbVar (send.controls->level.load()));
                     item->setProperty ("pre_fader", send.controls->preFader.load());
                     sends.add (juce::var (item.get()));
                 }
             if (! sends.isEmpty())
                 o->setProperty ("sends", sends);
-            if (! t.automation.empty())
+            if (! t.automation.empty() && full)
                 o->setProperty ("automation", automationVar (p, index));
+            else if (! t.automation.empty())
+            {
+                juce::Array<juce::var> curves;
+                for (const auto& lane : t.automation)
+                    curves.add (parameterName (p, index, lane.id));
+                o->setProperty ("automated", curves);
+            }
             if (t.isFrozen())
                 o->setProperty ("frozen", true);
 
             juce::Array<juce::var> clips;
             int notes = 0;
+            const bool listClips = full || ! isMidiTrack (p.engine, index);     // las tomas de audio sí: edit_clip las pide por su número
+            if (! listClips && ! t.clips.empty())
+            {
+                std::int64_t first = std::numeric_limits<std::int64_t>::max(), last = 0;
+                for (const auto& tc : t.clips)
+                {
+                    first = std::min (first, tc.start);
+                    last = std::max (last, tc.end());
+                }
+                o->setProperty ("from_bar", num (p.toBar (p.toBeats (first)), 2));
+                o->setProperty ("to_bar", num (p.toBar (p.toBeats (last)), 2));
+            }
             for (const auto& tc : t.clips)
             {
                 const auto data = p.engine.getClip (tc.clipId);
                 if (data == nullptr)
                     continue;
+                if (! listClips)
+                    continue;
                 auto c = obj();
+                if (! data->isMidi())
+                    c->setProperty ("clip", clips.size() + 1);
                 c->setProperty ("from_bar", num (p.toBar (p.toBeats (tc.start)), 3));
                 c->setProperty ("bars", num (p.toBar (p.toBeats (tc.end())) - p.toBar (p.toBeats (tc.start)), 3));
                 if (data->isMidi())
@@ -1715,12 +2048,20 @@ namespace amt::ai
                 else
                 {
                     c->setProperty ("audio_file", data->file.getFileName());
+                    c->setProperty ("seconds", num (static_cast<double> (tc.length) / engineRate, 3));
+                    if (std::abs (tc.gainDb) > 0.01f)
+                        c->setProperty ("gain_db", num (tc.gainDb, 1));
+                    if (tc.fadeIn > 0)
+                        c->setProperty ("fade_in_s", num (static_cast<double> (tc.fadeIn) / engineRate, 3));
+                    if (tc.fadeOut > 0)
+                        c->setProperty ("fade_out_s", num (static_cast<double> (tc.fadeOut) / engineRate, 3));
                 }
                 clips.add (juce::var (c.get()));
             }
             if (isMidiTrack (p.engine, index))
                 notes = static_cast<int> (soundingNotes (p, index, 0.0, p.barToBeat (maxBar + 1)).size());
-            o->setProperty ("clips", clips);
+            if (listClips)
+                o->setProperty ("clips", clips);
             if (isMidiTrack (p.engine, index))
                 o->setProperty ("notes_sounding", notes);
             return juce::var (o.get());
@@ -1737,7 +2078,7 @@ namespace amt::ai
             return juce::var (o.get());
         }
 
-        juce::var projectVar (const Project& p)
+        juce::var projectVar (const Project& p, bool full)
         {
             auto o = obj();
             o->setProperty ("project", p.folder.getFullPathName());
@@ -1747,32 +2088,55 @@ namespace amt::ai
             o->setProperty ("length_bars", num (p.toBar (p.toBeats (length)) - 1.0, 3));
             addTempoChanges (*o, p);
             o->setProperty ("length_seconds", num (static_cast<double> (length) / engineRate, 2));
-            o->setProperty ("master_volume_db", num (toDb (p.engine.getMasterVolume()), 1));
-            o->setProperty ("master_effects", chainVar (p.engine.getMasterChain(), nullptr));
-            if (! p.engine.getAutomation (studio::StudioEngine::masterIndex).empty())
+            o->setProperty ("master_volume_db", dbVar (p.engine.getMasterVolume()));
+            if (full || p.engine.getMasterChain().size() > 0)
+                o->setProperty ("master_effects", chainVar (p.engine.getMasterChain(), nullptr, full));
+            if (const auto& curves = p.engine.getAutomation (studio::StudioEngine::masterIndex); ! curves.empty() && full)
                 o->setProperty ("master_automation", automationVar (p, studio::StudioEngine::masterIndex));
-            o->setProperty ("song", songInfoVar (readSongInfo (p.folder)));
+            else if (! curves.empty())
+            {
+                juce::Array<juce::var> names;
+                for (const auto& lane : curves)
+                    names.add (parameterName (p, studio::StudioEngine::masterIndex, lane.id));
+                o->setProperty ("master_automated", names);
+            }
+            const auto info = readSongInfo (p.folder);
+            o->setProperty ("song", songInfoVar (info));
+            if (! info.sections.empty())
+                o->setProperty ("sections", sectionsVar (info.sections, std::max (1, p.lastBar())));
             juce::Array<juce::var> tracks;
             for (int i = 0; i < p.engine.getNumTracks(); ++i)
-                tracks.add (trackVar (p, i));
+                tracks.add (trackVar (p, i, full));
             o->setProperty ("tracks", tracks);
             return juce::var (o.get());
         }
 
         /** Cambia el mapa de tempo: las notas, las curvas y el bucle siguen en sus compases. */
-        juce::String changeTempo (Project& p, const studio::TempoMap& map)
+        juce::String changeTempo (Project& p, const studio::TempoMap& map, const juce::String& audio)
         {
             if (map == p.map())
                 return {};
+            const auto before = p.map();
+            std::vector<int> withAudio;
             for (int i = 0; i < p.engine.getNumTracks(); ++i)
                 for (const auto& tc : p.engine.getTrack (i).clips)
-                    if (const auto data = p.engine.getClip (tc.clipId); data != nullptr && ! data->isMidi())
-                        return u ("La pista ") + juce::String (i + 1)
-                               + u (" tiene audio grabado o importado: cambiar el tempo lo descolocaría. Cámbialo antes de importar audio.");
+                    if (const auto data = p.engine.getClip (tc.clipId); data != nullptr && ! data->isMidi() && (withAudio.empty() || withAudio.back() != i))
+                        withAudio.push_back (i);
+            if (! withAudio.empty() && audio.isEmpty())
+                return u ("La pista ") + juce::String (withAudio.front() + 1)
+                       + u (" tiene audio, que no sigue solo al tempo. Repite la orden con «audio»: \"stretch\" (se estira para seguir en sus compases, sin cambiar el tono) "
+                            "o \"keep\" (se queda en los mismos segundos).");
+            for (const int i : withAudio)
+                if (const auto locked = p.engine.clipsLocked (i); locked.isNotEmpty() && audio == "stretch")
+                    return locked;
             const bool follows = p.engine.getMidiFollowsTempo();
             p.engine.setMidiFollowsTempo (true);
             const auto error = p.engine.setTempoMap (map, u ("Cambiar tempo"));
             p.engine.setMidiFollowsTempo (follows);
+            if (error.isEmpty() && audio == "stretch")
+                for (const int i : withAudio)
+                    if (const auto problem = stretchTrackAudio (p, i, before, map); problem.isNotEmpty())
+                        return problem;
             return error;
         }
 
@@ -1810,14 +2174,103 @@ namespace amt::ai
         // =================================================================================================
         // Herramientas
         // =================================================================================================
+        /** Articulaciones que un SFZ elige con teclas (sw_last): nombre y tecla. */
+        std::vector<std::pair<juce::String, int>> articulationsOf (const juce::File& sfz)
+        {
+            std::vector<std::pair<juce::String, int>> out;
+            sfzfile::Document document;
+            sfzfile::FileCache cache;
+            if (! sfz.hasFileExtension ("sfz") || ! sfzfile::read (sfz.getFullPathName().toStdString(), document, cache))
+                return out;
+            // Los opcodes se heredan: <global> → <master> → <group> → <region>
+            std::map<std::string, std::map<std::string, std::string>> level;
+            const auto find = [&level] (std::initializer_list<const char*> names) -> std::string
+            {
+                for (const auto* header : { "region", "group", "master", "global" })
+                    for (const auto* name : names)
+                        if (const auto it = level[header].find (name); it != level[header].end())
+                            return it->second;
+                return {};
+            };
+            for (const auto& block : document.blocks)
+            {
+                const auto& h = block.header;
+                if (h == "global") level = {};
+                if (h == "master") { level.erase ("master"); level.erase ("group"); level.erase ("region"); }
+                if (h == "group")  { level.erase ("group"); level.erase ("region"); }
+                if (h == "region") level.erase ("region");
+                if (h != "global" && h != "master" && h != "group" && h != "region")
+                    continue;
+                for (const auto& [name, value] : block.opcodes)
+                    level[h][name] = value;
+                const int key = sfzfile::noteFromText (find ({ "sw_last", "sw_down" }));
+                if (key < 0 || std::any_of (out.begin(), out.end(), [key] (const auto& a) { return a.second == key; }))
+                    continue;
+                auto name = str (find ({ "sw_label", "group_label", "master_label", "region_label" }));
+                if (name.isEmpty())
+                    name = u ("Articulación ") + juce::String (static_cast<int> (out.size()) + 1);
+                out.emplace_back (name, key);
+            }
+            return out;
+        }
+
         ToolOutcome listInstruments (const juce::var& args, const ToolContext& ctx)
         {
-            juce::String error = unknownArguments (args, { "presets_of" });
+            juce::String error = unknownArguments (args, { "presets_of", "search", "folder", "kind", "limit", "offset" });
             const auto presetsOf = text (args, "presets_of", error, false);
+            const auto search = text (args, "search", error, false);
+            const auto folder = text (args, "folder", error, false);
+            const auto kind = text (args, "kind", error, false);
+            const auto limit = integer (args, "limit", 1, 500, error);
+            const auto offset = integer (args, "offset", 0, 100000, error);
+            if (error.isEmpty() && kind && *kind != "sf2" && *kind != "sfz")
+                error = u ("«kind» tiene que ser sf2 o sfz.");
             if (error.isNotEmpty())
                 return fail (error);
             const auto entries = libraryInstruments (ctx.libraryFile);
             auto o = obj();
+            if (presetsOf && presetsOf->trim().equalsIgnoreCase ("synth"))
+            {
+                juce::Array<juce::var> presets, params;
+                const auto& list = dsp::SubSynth::presets();
+                for (size_t k = 0; k < list.size(); ++k)
+                {
+                    auto item = obj();
+                    item->setProperty ("preset", static_cast<int> (k));
+                    item->setProperty ("name", str (list[k].name));
+                    item->setProperty ("group", readable (list[k].group));
+                    presets.add (juce::var (item.get()));
+                }
+                for (const auto& info : dsp::SubSynth::parameters())
+                {
+                    auto item = obj();
+                    item->setProperty ("id", juce::String (info.id));
+                    item->setProperty ("name", str (info.name));
+                    if (info.choices.empty())
+                    {
+                        item->setProperty ("min", num (info.min, 3));
+                        item->setProperty ("max", num (info.max, 3));
+                        item->setProperty ("default", num (info.defaultValue, 3));
+                        if (std::char_traits<char>::length (info.unit) > 0)
+                            item->setProperty ("unit", str (info.unit));
+                    }
+                    else
+                    {
+                        juce::Array<juce::var> choices;
+                        for (const auto* c : info.choices)
+                            choices.add (str (c));
+                        item->setProperty ("choices", choices);
+                        item->setProperty ("default", str (info.choices[static_cast<size_t> (std::lround (info.defaultValue))]));
+                    }
+                    params.add (juce::var (item.get()));
+                }
+                o->setProperty ("name", u ("Sintetizador"));
+                o->setProperty ("presets", presets);
+                o->setProperty ("params", params);
+                o->setProperty ("note", u ("Se ponen con instrument {\"source\":\"synth\",\"preset\":\"808 largo\",\"params\":{\"cutoff\":900}} o, después, con instrument_params en set_track, "
+                                           "y se automatizan como \"synth.cutoff\". Los mandos en % van de 0 a 1."));
+                return ok (o, juce::String (presets.size()) + " presets y " + juce::String (params.size()) + u (" mandos del sintetizador"));
+            }
             if (presetsOf)
             {
                 const auto wanted = library::normaliseForSearch (presetsOf->toStdString());
@@ -1838,6 +2291,25 @@ namespace amt::ai
                         }
                         o->setProperty ("name", str (e.name));
                         o->setProperty ("presets", presets);
+                        juce::Array<juce::var> kits, articulations;
+                        for (const auto& [program, name] : instrument->drumKits())
+                        {
+                            auto item = obj();
+                            item->setProperty ("kit", program);
+                            item->setProperty ("name", name);
+                            kits.add (juce::var (item.get()));
+                        }
+                        if (! kits.isEmpty())
+                            o->setProperty ("drum_kits", kits);
+                        for (const auto& [name, key] : articulationsOf (juce::File (str (e.location))))
+                        {
+                            auto item = obj();
+                            item->setProperty ("name", name);
+                            item->setProperty ("key", str (compose::pitchName (key)));
+                            articulations.add (juce::var (item.get()));
+                        }
+                        if (! articulations.isEmpty())
+                            o->setProperty ("articulations", articulations);
                         return ok (o, juce::String (names.size()) + " presets en «" + str (e.name) + u ("»"));
                     }
                 return fail (u ("No está «") + *presetsOf + u ("» en la biblioteca (list_instruments sin argumentos la lista)."));
@@ -1847,8 +2319,14 @@ namespace amt::ai
             auto synth = obj();
             synth->setProperty ("source", "builtin");
             synth->setProperty ("name", u ("Sintetizador incluido"));
-            synth->setProperty ("use", u ("Pistas midi: un sonido sencillo de sintetizador, siempre disponible."));
+            synth->setProperty ("use", u ("Pistas midi: un piano eléctrico sencillo, siempre disponible."));
             builtin.add (juce::var (synth.get()));
+            auto sub = obj();
+            sub->setProperty ("source", "synth");
+            sub->setProperty ("name", u ("Sintetizador"));
+            sub->setProperty ("use", u ("Pistas midi: bajos, 808, leads, pads, plucks y subidas, con tres osciladores, filtro, envolventes y LFO que se pueden mover y automatizar. "
+                                        "Sus presets y mandos: presets_of \"synth\"."));
+            builtin.add (juce::var (sub.get()));
             auto kit = obj();
             kit->setProperty ("source", "builtin");
             kit->setProperty ("name", u ("Batería incluida"));
@@ -1856,34 +2334,63 @@ namespace amt::ai
             builtin.add (juce::var (kit.get()));
             o->setProperty ("builtin", builtin);
 
-            juce::Array<juce::var> lib;
+            // Todas las palabras de «search» tienen que estar en el nombre o en la carpeta
+            const auto words = juce::StringArray::fromTokens (str (library::normaliseForSearch (search.value_or (juce::String()).toStdString())), " ", {});
+            const auto folderWanted = library::normaliseForSearch (folder.value_or (juce::String()).toStdString());
+            std::vector<const library::LibraryEntry*> found;
+            std::map<juce::String, int> folders;
             bool hasSf2 = false;
             for (const auto& e : entries)
             {
+                hasSf2 = hasSf2 || e.kind == library::EntryKind::sf2;
+                const auto place = library::normaliseForSearch (e.vendor + " " + e.location);
+                const auto name = str (library::normaliseForSearch (e.name)) + " " + str (place);
+                if ((kind && (e.kind == library::EntryKind::sf2) != (*kind == "sf2")) || (! folderWanted.empty() && place.find (folderWanted) == std::string::npos)
+                    || std::any_of (words.begin(), words.end(), [&name] (const juce::String& w) { return ! name.contains (w); }))
+                    continue;
+                ++folders[str (e.vendor)];
+                found.push_back (&e);
+            }
+            juce::Array<juce::var> lib;
+            const auto first = static_cast<std::size_t> (offset.value_or (0));
+            const auto count = static_cast<std::size_t> (limit.value_or (40));
+            for (std::size_t i = first; i < std::min (found.size(), first + count); ++i)
+            {
+                const auto& e = *found[i];
                 auto item = obj();
-                item->setProperty ("source", "library");
                 item->setProperty ("name", str (e.name));
                 item->setProperty ("kind", e.kind == library::EntryKind::sf2 ? "sf2" : "sfz");
                 item->setProperty ("location", str (e.location));
-                if (! e.vendor.empty())
-                    item->setProperty ("folder", str (e.vendor));
                 lib.add (juce::var (item.get()));
-                hasSf2 = hasSf2 || e.kind == library::EntryKind::sf2;
             }
             o->setProperty ("library", lib);
-            if (hasSf2)
+            o->setProperty ("total", static_cast<int> (entries.size()));
+            o->setProperty ("matching", static_cast<int> (found.size()));
+            if (first + count < found.size())
+            {
+                o->setProperty ("truncated", true);
+                o->setProperty ("next_offset", static_cast<int> (first + count));
+                // Las carpetas, para saber por dónde buscar
+                std::vector<std::pair<juce::String, int>> sorted (folders.begin(), folders.end());
+                std::stable_sort (sorted.begin(), sorted.end(), [] (const auto& a, const auto& b) { return a.second > b.second; });
+                auto counts = obj();
+                for (std::size_t i = 0; i < std::min<std::size_t> (60, sorted.size()); ++i)
+                    counts->setProperty (sorted[i].first.isNotEmpty() ? sorted[i].first : juce::String ("-"), sorted[i].second);
+                o->setProperty ("folders", juce::var (counts.get()));
+            }
+            if (hasSf2 && ! search && ! folder)
             {
                 juce::Array<juce::var> gm;
                 for (int i = 0; i < 128; ++i)
                     gm.add (juce::String (i) + ": " + gmPrograms[i]);
                 o->setProperty ("gm_programs", gm);
             }
-            else
+            if (! hasSf2)
             {
                 o->setProperty ("hint", u ("Para sonidos realistas (piano, bajo, cuerdas, batería...), descarga «GeneralUser GS» en Biblioteca de contenido, "
                                            "dentro de AudioMasterTool. Luego usa {\"source\":\"library\",\"name\":\"GeneralUser GS\",\"gm_program\":N}."));
             }
-            return ok (o, juce::String (entries.size()) + u (" instrumentos en la biblioteca y 2 incluidos"));
+            return ok (o, juce::String (found.size()) + u (" de ") + juce::String (entries.size()) + u (" instrumentos de la biblioteca, y 3 incluidos"));
         }
 
         ToolOutcome listEffects (const juce::var& args)
@@ -2030,14 +2537,17 @@ namespace amt::ai
 
         ToolOutcome getProject (const juce::var& args, const ToolContext& ctx)
         {
-            juce::String error = unknownArguments (args, { "project" });
+            juce::String error = unknownArguments (args, { "project", "detail" });
+            const auto detail = text (args, "detail", error, false);
+            if (error.isEmpty() && detail && *detail != "summary" && *detail != "full")
+                error = u ("«detail» tiene que ser summary o full.");
             if (error.isNotEmpty())
                 return fail (error);
             SessionHolder holder (ctx);
             auto p = openProject (holder, ctx, args, false, error);
             if (! p)
                 return fail (error);
-            auto data = projectVar (*p);
+            auto data = projectVar (*p, detail && *detail == "full");
             auto* o = data.getDynamicObject();
             if (! p->session.notices.isEmpty())
             {
@@ -2052,7 +2562,10 @@ namespace amt::ai
 
         ToolOutcome setProject (const juce::var& args, const ToolContext& ctx)
         {
-            juce::String error = unknownArguments (args, { "project", "tempo", "beats_per_bar", "tempo_changes", "master_volume_db", "title", "artist", "key", "notes", "lyrics" });
+            juce::String error = unknownArguments (args, { "project", "tempo", "beats_per_bar", "tempo_changes", "master_volume_db", "title", "artist", "key", "notes", "lyrics", "audio" });
+            const auto audio = text (args, "audio", error, false);
+            if (error.isEmpty() && audio && *audio != "stretch" && *audio != "keep")
+                error = u ("«audio» tiene que ser stretch o keep.");
             const auto tempo = number (args, "tempo", 30.0, 300.0, error);
             const auto bpb = integer (args, "beats_per_bar", 1, 12, error);
             const auto master = number (args, "master_volume_db", -60.0, 3.5, error);
@@ -2086,8 +2599,8 @@ namespace amt::ai
                         if (c.bpm <= 0.0)
                             c.bpm = firstTempo;
                 }
-                if (error = changeTempo (*p, studio::TempoMap (firstTempo, firstBeats, std::move (changes))); error.isNotEmpty())
-                    return fail (error);
+                if (error = changeTempo (*p, studio::TempoMap (firstTempo, firstBeats, std::move (changes)), audio.value_or (juce::String())); error.isNotEmpty())
+                    return p->discard (error);
                 if (tempo)
                     changed.add (u ("tempo"));
                 if (bpb)
@@ -2119,7 +2632,7 @@ namespace amt::ai
             o->setProperty ("tempo", num (p->tempo(), 3));
             o->setProperty ("beats_per_bar", p->beatsPerBar());
             addTempoChanges (*o, *p);
-            o->setProperty ("master_volume_db", num (toDb (p->engine.getMasterVolume()), 1));
+            o->setProperty ("master_volume_db", dbVar (p->engine.getMasterVolume()));
             juce::Array<juce::var> list;
             for (const auto& c : changed)
                 list.add (c);
@@ -2170,8 +2683,8 @@ namespace amt::ai
                 p->engine.removeTrack (index);
                 return fail (u ("Las pistas de audio y los buses no llevan instrumento."));
             }
-            if (volume)
-                p->engine.getControls (index).volume.store (fromDb (*volume));
+            // -10 dB de entrada: con 8 o 10 pistas a 0 la mezcla satura antes de empezar. Los buses, a 0: suman lo que ya viene bajado
+            p->engine.getControls (index).volume.store (fromDb (volume.value_or (kind == "bus" ? 0.0 : -10.0)));
             if (pan)
                 p->engine.getControls (index).pan.store (static_cast<float> (*pan));
             p->engine.markDirty();
@@ -2179,6 +2692,7 @@ namespace amt::ai
             o->setProperty ("track", index + 1);
             o->setProperty ("name", p->engine.getTrack (index).name);
             o->setProperty ("type", kind);
+            o->setProperty ("volume_db", dbVar (p->engine.getControls (index).volume.load()));
             if (midi)
                 o->setProperty ("instrument", instrumentVar (p->engine, index));
             return finish (*p, o, u ("Pista ") + juce::String (index + 1) + u (" «") + name->trim() + u ("»")
@@ -2187,7 +2701,7 @@ namespace amt::ai
 
         ToolOutcome setTrack (const juce::var& args, const ToolContext& ctx)
         {
-            juce::String error = unknownArguments (args, { "project", "track", "name", "volume_db", "pan", "mute", "solo", "instrument",
+            juce::String error = unknownArguments (args, { "project", "track", "name", "volume_db", "pan", "mute", "solo", "instrument", "instrument_params",
                                                            "effects_preset", "effects", "output", "sends", "automation" });
             const auto name = text (args, "name", error, false);
             const auto volume = number (args, "volume_db", -60.0, 3.5, error);
@@ -2207,7 +2721,7 @@ namespace amt::ai
             auto chain = chainXml (p->engine, index, args, "effects_preset", "effects", error, effectsDescription);
             if (error.isNotEmpty())
                 return fail (error);
-            if ((chain != nullptr || args.hasProperty ("instrument")) && p->engine.getTrack (index).isFrozen())
+            if ((chain != nullptr || args.hasProperty ("instrument") || args.hasProperty ("instrument_params")) && p->engine.getTrack (index).isFrozen())
                 return fail (p->engine.clipsLocked (index));
 
             juce::StringArray changed;
@@ -2224,8 +2738,14 @@ namespace amt::ai
                     return fail (u ("Solo las pistas midi y drums llevan instrumento."));
                 juce::String chosen;
                 if (error = applyInstrument (*p, index, args.getProperty ("instrument", {}), p->engine.isDrumTrack (index), ctx, chosen); error.isNotEmpty())
-                    return fail (error);
+                    return p->discard (error);
                 changed.add (u ("instrumento: ") + chosen);
+            }
+            if (args.hasProperty ("instrument_params"))
+            {
+                if (error = setSynthParams (*p, index, args.getProperty ("instrument_params", {})); error.isNotEmpty())
+                    return p->discard (error);
+                changed.add (u ("mandos del sintetizador"));
             }
             auto& controls = p->engine.getControls (index);
             if (volume) { controls.volume.store (fromDb (*volume)); changed.add (u ("volumen")); }
@@ -2277,8 +2797,68 @@ namespace amt::ai
             return finish (*p, o, u ("Pista «") + name + u ("» quitada (las siguientes bajan un número)"));
         }
 
-        /** Notas escritas por la IA: [{pitch, start, length, velocity}] (pulsos relativos). */
-        bool parseNotes (const juce::var& value, std::vector<compose::Note>& out, juce::String& error)
+        /** "bend": [{"at": pulsos desde la nota, "semitones": -5}]. */
+        bool parseBend (const juce::var& value, compose::Note& n, juce::String& error)
+        {
+            const auto* list = value.getArray();
+            if (list == nullptr || list->size() > 200)
+            {
+                error = u ("«bend» es una lista de {\"at\": pulsos desde que empieza la nota, \"semitones\": de -24 a 24}");
+                return false;
+            }
+            for (const auto& item : *list)
+            {
+                if (error = item.isObject() ? unknownArguments (item, { "at", "semitones" }) : u ("«bend» es una lista de {\"at\": 0.5, \"semitones\": -2}"); error.isNotEmpty())
+                    return false;
+                const auto at = number (item, "at", 0.0, 256.0, error);
+                const auto semitones = number (item, "semitones", -studio::maxBend, studio::maxBend, error);
+                if (error.isNotEmpty() || ! at || ! semitones)
+                {
+                    if (error.isEmpty())
+                        error = u ("Cada punto de «bend» necesita «at» y «semitones»");
+                    return false;
+                }
+                n.bend.push_back ({ *at, *semitones });
+            }
+            std::stable_sort (n.bend.begin(), n.bend.end(), [] (const auto& a, const auto& b) { return a.beat < b.beat; });
+            return true;
+        }
+
+        /** "vibrato": {depth, rate, delay}: se convierte en puntos de la inflexión. */
+        bool parseVibrato (const juce::var& value, compose::Note& n, double bpm, juce::String& error)
+        {
+            if (error = value.isObject() ? unknownArguments (value, { "depth", "rate", "delay" }) : u ("«vibrato» es {\"depth\": semitonos, \"rate\": Hz, \"delay\": pulsos}"); error.isNotEmpty())
+                return false;
+            const double depth = number (value, "depth", 0.0, 2.0, error).value_or (0.25), rate = number (value, "rate", 1.0, 12.0, error).value_or (5.5);
+            const double delay = number (value, "delay", 0.0, 64.0, error).value_or (0.25);
+            if (error.isNotEmpty())
+                return false;
+            const double beatsPerSecond = bpm / 60.0;
+            const auto base = n.bend;
+            const auto baseAt = [&base] (double beat)
+            {
+                double fromBeat = 0.0, from = 0.0;
+                for (const auto& b : base)
+                {
+                    if (b.beat > beat)
+                        return from + (b.semitones - from) * (beat - fromBeat) / (b.beat - fromBeat);
+                    fromBeat = b.beat;
+                    from = b.semitones;
+                }
+                return from;
+            };
+            const double step = beatsPerSecond / rate / 12.0;       // doce puntos por vuelta
+            for (double beat = delay; beat < std::min (n.length, delay + 64.0); beat += step)
+            {
+                const double seconds = (beat - delay) / beatsPerSecond;
+                n.bend.push_back ({ beat, baseAt (beat) + depth * std::min (1.0, seconds / 0.3) * std::sin (2.0 * std::numbers::pi * rate * seconds) });
+            }
+            std::stable_sort (n.bend.begin(), n.bend.end(), [] (const auto& a, const auto& b) { return a.beat < b.beat; });
+            return true;
+        }
+
+        /** Notas escritas por la IA: [{pitch, start, length, velocity, bend, vibrato, articulation}] (pulsos relativos). */
+        bool parseNotes (const juce::var& value, std::vector<compose::Note>& out, juce::String& error, double bpm, std::vector<juce::String>& articulations)
         {
             if (! value.isArray())
             {
@@ -2300,7 +2880,7 @@ namespace amt::ai
                     error = u ("Cada nota es un objeto con pitch, start y length") + where + ".";
                     return false;
                 }
-                if (error = unknownArguments (item, { "pitch", "start", "length", "velocity" }); error.isNotEmpty())
+                if (error = unknownArguments (item, { "pitch", "start", "length", "velocity", "bend", "vibrato", "articulation" }); error.isNotEmpty())
                 {
                     error << where;
                     return false;
@@ -2330,9 +2910,79 @@ namespace amt::ai
                 n.start = *start;
                 n.length = *length;
                 n.velocity = velocity.value_or (100);
+                if ((item.hasProperty ("bend") && ! parseBend (item.getProperty ("bend", {}), n, error))
+                    || (item.hasProperty ("vibrato") && ! parseVibrato (item.getProperty ("vibrato", {}), n, bpm, error)))
+                {
+                    error << where << ".";
+                    return false;
+                }
+                articulations.push_back (item.getProperty ("articulation", {}).toString().trim());
                 out.push_back (n);
             }
             return true;
+        }
+
+        /**
+            Articulaciones por su nombre: pone la tecla que las elige justo antes de la nota donde cambian.
+            'names' va con 'notes' (vacío: la de antes); 'first', la del principio.
+        */
+        juce::String addArticulations (const Project& p, int track, std::vector<compose::Note>& notes, const std::vector<juce::String>& names, const juce::String& first)
+        {
+            if (first.isEmpty() && std::all_of (names.begin(), names.end(), [] (const juce::String& n) { return n.isEmpty(); }))
+                return {};
+            const auto have = articulationsOf (juce::File (p.engine.getTrackInstrumentRef (track).location));
+            if (have.empty())
+                return u ("El instrumento de esa pista no tiene articulaciones que elegir (solo algunos SFZ).");
+            const auto keyOf = [&have] (const juce::String& name) -> int
+            {
+                const auto wanted = library::normaliseForSearch (name.toStdString());
+                int found = -1, matches = 0;
+                for (const auto& [title, key] : have)
+                {
+                    const auto candidate = library::normaliseForSearch (title.toStdString());
+                    if (candidate == wanted || compose::pitchName (key) == name.toStdString())
+                        return key;
+                    if (candidate.find (wanted) != std::string::npos)
+                    {
+                        found = key;
+                        ++matches;
+                    }
+                }
+                return matches == 1 ? found : -1;
+            };
+            std::vector<std::size_t> order (notes.size());
+            for (std::size_t i = 0; i < order.size(); ++i)
+                order[i] = i;
+            std::stable_sort (order.begin(), order.end(), [&notes] (std::size_t a, std::size_t b) { return notes[a].start < notes[b].start; });
+            std::vector<compose::Note> keys;
+            auto current = juce::String();
+            for (const auto i : order)
+            {
+                const auto wanted = names[i].isNotEmpty() ? names[i] : current.isEmpty() ? first : current;
+                if (wanted.isEmpty() || wanted == current)
+                    continue;
+                const int key = keyOf (wanted);
+                if (key < 0)
+                {
+                    juce::StringArray titles;
+                    for (const auto& [title, k] : have)
+                        titles.add (title + " (" + str (compose::pitchName (k)) + ")");
+                    return u ("No existe la articulación «") + wanted + u ("», o encaja con varias. Hay: ") + titles.joinIntoString (", ") + ".";
+                }
+                current = wanted;
+                const double at = notes[i].start;
+                compose::Note tap;
+                tap.pitch = key;
+                tap.start = std::max (0.0, at - 0.03);
+                tap.length = 0.025;
+                keys.push_back (tap);
+                if (at < 0.005)             // en la barra no cabe antes: las notas esperan dos milésimas
+                    for (auto& n : notes)
+                        if (n.start < 0.005)
+                            n.start = 0.005;
+            }
+            notes.insert (notes.end(), keys.begin(), keys.end());
+            return {};
         }
 
         // --- Humanizar ----------------------------------------------------------------------------------------
@@ -2411,6 +3061,29 @@ namespace amt::ai
                 }
             }
             return count;
+        }
+
+        void growToWholeNotes (const Project& p, const std::vector<compose::Note>& all, double& lo, double& hi)
+        {
+            const auto barOf = [&p] (double beat) { return p.map().positionAtBeat (beat + 1.0e-4).bar; };
+            for (bool grew = true; grew;)
+            {
+                grew = false;
+                for (const auto& n : all)
+                {
+                    const double end = n.start + n.length;
+                    if (n.start < lo - 1.0e-4 && end > lo + 1.0e-3)
+                    {
+                        lo = p.map().beatOfBar (barOf (n.start));
+                        grew = true;
+                    }
+                    if (n.start < hi - 1.0e-4 && end > hi + 1.0e-3)
+                    {
+                        hi = p.map().beatOfBar (barOf (end - 1.0e-3) + 1);
+                        grew = true;
+                    }
+                }
+            }
         }
 
         ToolOutcome humanizeNotesTool (const juce::var& args, const ToolContext& ctx)
@@ -2492,24 +3165,7 @@ namespace amt::ai
                     }
                     lastEnd = std::max (lastEnd, n.start + n.length);
                 }
-                for (bool grew = true; grew;)
-                {
-                    grew = false;
-                    for (const auto& n : all)
-                    {
-                        const double end = n.start + n.length;
-                        if (n.start < lo - 1.0e-4 && end > lo + 1.0e-3)
-                        {
-                            lo = p->map().beatOfBar (barOf (n.start));
-                            grew = true;
-                        }
-                        if (n.start < hi - 1.0e-4 && end > hi + 1.0e-3)
-                        {
-                            hi = p->map().beatOfBar (barOf (end - 1.0e-3) + 1);
-                            grew = true;
-                        }
-                    }
-                }
+                growToWholeNotes (*p, all, lo, hi);
                 std::vector<compose::Note> notes;
                 for (auto n : all)
                     if (n.start >= lo - 1.0e-4 && n.start < hi - 1.0e-4)
@@ -2530,7 +3186,7 @@ namespace amt::ai
                     return yes;
                 });
                 WriteResult r;
-                if (error = writeNotes (*p, t, lo, notes, hi - lo, false, u ("Humanizar notas"), r); error.isNotEmpty())
+                if (error = writeNotes (*p, t, lo, notes, hi - lo, false, u ("Humanizar notas"), r, { true, {} }); error.isNotEmpty())
                     return p->discard (error);
                 if (static_cast<std::size_t> (r.written) != before)
                     return p->discard (u ("No se ha cambiado nada: al humanizar se habrían perdido notas en la pista ") + juce::String (t + 1) + ".");
@@ -2593,7 +3249,8 @@ namespace amt::ai
         ToolOutcome writeNotesTool (const juce::var& args, const ToolContext& ctx)
         {
             juce::String error = unknownArguments (args, { "project", "track", "bar", "beat", "notes", "length_beats", "mode", "humanize", "seed",
-                                                           "timing_ms", "velocity_variation", "step_offsets_ms", "steps_per_beat" });
+                                                           "timing_ms", "velocity_variation", "step_offsets_ms", "steps_per_beat", "articulation" });
+            const auto articulation = text (args, "articulation", error, false);
             const auto lengthBeats = number (args, "length_beats", 0.25, 4096.0, error);
             if (error.isNotEmpty())
                 return fail (error);
@@ -2605,7 +3262,14 @@ namespace amt::ai
             if (! c)
                 return fail (error);
             std::vector<compose::Note> notes;
-            if (! parseNotes (args.getProperty ("notes", {}), notes, error))
+            std::vector<juce::String> articulations;
+            if (! parseNotes (args.getProperty ("notes", {}), notes, error, p->tempoAt (c->start), articulations))
+                return fail (error);
+            // El tramo sale de las notas tal como se han escrito: al humanizar, una que acababa justo en la barra se
+            // pasaría unas milésimas y se llevaría por delante el compás siguiente
+            const double bpb = p->beatsPerBarAt (c->start);
+            const double span = lengthBeats.value_or (std::max (bpb, std::ceil (compose::endOfNotes (notes) / bpb - 1.0e-9) * bpb));
+            if (error = addArticulations (*p, c->track, notes, articulations, articulation.value_or (juce::String())); error.isNotEmpty())
                 return fail (error);
             const auto spb = integer (args, "steps_per_beat", 1, 8, error);
             const auto feel = feelArgs (args, spb.value_or (4), c->seed, error);
@@ -2614,7 +3278,7 @@ namespace amt::ai
             compose::humanize (notes, c->humanize, c->seed, true, barGrid (*p, c->start));
             applyFeel (*p, notes, c->start, feel);
             WriteResult r;
-            if (error = writeNotes (*p, c->track, c->start, notes, lengthBeats.value_or (0.0), c->merge, u ("Escribir notas"), r); error.isNotEmpty())
+            if (error = writeNotes (*p, c->track, c->start, notes, span, c->merge, u ("Escribir notas"), r); error.isNotEmpty())
                 return fail (error);
             auto o = juce::DynamicObject::Ptr (writeResultVar (*p, c->track, r).getDynamicObject());
             return finish (*p, o, juce::String (r.written) + u (" notas en la pista ") + juce::String (c->track + 1));
@@ -2880,6 +3544,20 @@ namespace amt::ai
                 item->setProperty ("name", str (compose::pitchName (n.pitch)));
                 item->setProperty ("length", num (n.length, 3));
                 item->setProperty ("velocity", n.velocity);
+                if (! n.bend.empty())
+                {
+                    juce::Array<juce::var> bend;
+                    for (std::size_t k = 0; k < std::min<std::size_t> (n.bend.size(), 40); ++k)
+                    {
+                        auto point = obj();
+                        point->setProperty ("at", num (n.bend[k].beat, 3));
+                        point->setProperty ("semitones", num (n.bend[k].semitones, 2));
+                        bend.add (juce::var (point.get()));
+                    }
+                    item->setProperty ("bend", bend);
+                    if (n.bend.size() > 40)
+                        item->setProperty ("bend_points", static_cast<int> (n.bend.size()));
+                }
                 list.add (juce::var (item.get()));
             }
             auto o = obj();
@@ -2887,6 +3565,23 @@ namespace amt::ai
             o->setProperty ("notes", list);
             if (notes.size() > maxReadNotes)
                 o->setProperty ("truncated", true);
+            if (const auto controls = soundingControls (*p, index, from, to); ! controls.empty())
+            {
+                juce::Array<juce::var> points;
+                for (std::size_t k = 0; k < std::min<std::size_t> (controls.size(), 1000); ++k)
+                {
+                    const double at = from + controls[k].beat;
+                    const auto bar = p->map().positionAtBeat (at + 1.0e-4).bar;
+                    auto point = obj();
+                    point->setProperty ("controller", controls[k].number);
+                    point->setProperty ("bar", static_cast<int> (bar));
+                    point->setProperty ("beat", num (std::max (0.0, at - p->map().beatOfBar (bar)) + 1.0, 3));
+                    point->setProperty ("value", num (controls[k].value, 1));
+                    point->setProperty ("ramp", controls[k].ramp);
+                    points.add (juce::var (point.get()));
+                }
+                o->setProperty ("controls", points);
+            }
             return ok (o, juce::String (notes.size()) + u (" notas"));
         }
 
@@ -2911,9 +3606,15 @@ namespace amt::ai
             for (int t : tracks)
                 if (p->engine.getTrack (t).isFrozen())
                     return fail (p->engine.clipsLocked (t));
+            int removed = 0;
             for (int t : tracks)
+            {
+                if (isMidiTrack (p->engine, t))
+                    removed += static_cast<int> (soundingNotes (*p, t, p->barToBeat (*fromBar), p->barToBeat (*fromBar + *bars)).size());
                 p->engine.eraseRange (t, t, from, to, u ("Borrar compases"));
+            }
             auto o = obj();
+            o->setProperty ("notes_removed", removed);
             const auto lanes = automatedIn (*p, curveTargets (*p, args, tracks), from, to);
             if (automation.value_or (false))
             {
@@ -2982,6 +3683,10 @@ namespace amt::ai
             if (const int early = earlyNotes (*p, tracks, fromBeat, fromBeat + lengthBeats); early > 0)
                 p->session.notices.add (juce::String (early) + u (" notas caen unas milésimas antes de la barra donde empieza o termina lo copiado, así que cuentan en el compás anterior. "
                                                                    "Si son de un proyecto humanizado con una versión antigua, arréglalas con humanize_notes y «snap_early_ms»: 30, y vuelve a copiar."));
+            int removed = 0;
+            for (int t : tracks)
+                if (isMidiTrack (p->engine, t))
+                    removed += static_cast<int> (soundingNotes (*p, t, p->barToBeat (*toBar), p->barToBeat (*toBar + *bars * count)).size());
             for (int t : tracks)
             {
                 if (p->engine.getTrack (t).isBus() || (! sameTempo && ! isMidiTrack (p->engine, t)))
@@ -2990,13 +3695,14 @@ namespace amt::ai
                 auto notes = sameTempo ? std::vector<compose::Note> {} : soundingNotes (*p, t, fromBeat, fromBeat + lengthBeats);
                 for (auto& n : notes)
                     n.start = std::max (0.0, n.start - fromBeat);
+                const auto controls = sameTempo ? std::vector<compose::Control> {} : soundingControls (*p, t, fromBeat, fromBeat + lengthBeats);
                 for (int k = 0; k < count; ++k)
                 {
                     const double target = p->barToBeat (*toBar + k * *bars);
                     WriteResult written;
                     if (sameTempo)
                         p->engine.paste (clip, t, p->toSamples (target), u ("Copiar compases"));
-                    else if (error = writeNotes (*p, t, target, notes, lengthBeats, false, u ("Copiar compases"), written); error.isNotEmpty())
+                    else if (error = writeNotes (*p, t, target, notes, lengthBeats, false, u ("Copiar compases"), written, { false, controls }); error.isNotEmpty())
                         return p->discard (error);
                 }
             }
@@ -3031,6 +3737,7 @@ namespace amt::ai
             o->setProperty ("from_bar", *fromBar);
             o->setProperty ("bars", *bars);
             o->setProperty ("to_bar", *toBar);
+            o->setProperty ("notes_removed", removed);
             o->setProperty ("times", count);
             o->setProperty ("tracks", static_cast<int> (tracks.size()));
             return finish (*p, o, u ("Copiados ") + juce::String (*bars) + u (" compases del ") + juce::String (*fromBar) + u (" al ") + juce::String (*toBar)
@@ -3074,7 +3781,7 @@ namespace amt::ai
                 return fail (u ("No hay nada que cambiar."));
             p->engine.markDirty();
             auto o = obj();
-            o->setProperty ("master_volume_db", num (toDb (p->engine.getMasterVolume()), 1));
+            o->setProperty ("master_volume_db", dbVar (p->engine.getMasterVolume()));
             o->setProperty ("master_effects", chainVar (p->engine.getMasterChain(), nullptr));
             reportLostCurves (*p, *o, lostCurves);
             if (! p->engine.getAutomation (studio::StudioEngine::masterIndex).empty())
@@ -3130,28 +3837,41 @@ namespace amt::ai
         }
 
         // --- Exportar ---------------------------------------------------------------------------------------------
-        /** El proyecto tal como está guardado, para calcularlo aparte mientras se sigue componiendo. */
-        struct RenderSource
+        juce::String RenderSource::open (studio::StudioEngine& engine, juce::StringArray& warnings) const
         {
-            juce::File folder, libraryFile;
-            juce::String xml;
+            prepareEngine (engine, [file = libraryFile] { return file; }, [folders = allowedFolders] { return folders; });
+            const auto problems = engine.openSnapshot (folder, xml);
+            if (! engine.hasProject())
+                return problems.isNotEmpty() ? problems : u ("No se pudo abrir el proyecto.");
+            trimRoundingOverlaps (engine);
+            warnings.addArray (engine.takeWarnings());
+            warnings.removeDuplicates (false);
+            return {};
+        }
 
-            juce::String open (studio::StudioEngine& engine, juce::StringArray& warnings) const
+        std::optional<studio::StudioEngine::RenderRange> rangeArgs (const Project& p, const juce::var& args, juce::String& error)
+        {
+            const auto fromBar = integer (args, "from_bar", 1, maxBar, error);
+            const auto bars = integer (args, "bars", 1, maxBar, error);
+            if (error.isNotEmpty())
+                return std::nullopt;
+            studio::StudioEngine::RenderRange range;
+            if (! fromBar && ! bars)
+                return range;
+            const int first = fromBar.value_or (1), last = p.lastBar();
+            if (first > last)
             {
-                prepareEngine (engine, [file = libraryFile] { return file; });
-                const auto problems = engine.openSnapshot (folder, xml);
-                if (! engine.hasProject())
-                    return problems.isNotEmpty() ? problems : u ("No se pudo abrir el proyecto.");
-                trimRoundingOverlaps (engine);
-                warnings.addArray (engine.takeWarnings());
-                warnings.removeDuplicates (false);
-                return {};
+                error = u ("La canción acaba en el compás ") + juce::String (last) + ".";
+                return std::nullopt;
             }
-        };
+            range.from = p.toSamples (p.barToBeat (first));
+            range.to = p.toSamples (p.barToBeat (bars ? std::min (maxBar + 1, first + *bars) : last + 1));
+            return range;
+        }
 
         std::optional<RenderSource> renderSource (const Project& p, const ToolContext& ctx, juce::String& error)
         {
-            RenderSource s { p.folder, ctx.libraryFile, p.folder.getChildFile ("project.xml").loadFileAsString() };
+            RenderSource s { p.folder, ctx.libraryFile, ctx.allowedFolders, p.folder.getChildFile ("project.xml").loadFileAsString() };
             if (s.xml.isEmpty())
                 error = u ("No se pudo leer el proyecto.");
             else if (p.engine.getProjectLength() <= 0)
@@ -3211,7 +3931,7 @@ namespace amt::ai
         }
 
         ToolOutcome runStems (const RenderSource& source, const juce::File& folder, const std::vector<studio::StudioEngine::StemGroup>& groups,
-                              bool throughMaster, const BackgroundJobs::Reporter& report)
+                              const studio::StudioEngine::RenderRange& range, bool throughMaster, const BackgroundJobs::Reporter& report)
         {
             report.stage ("loading");
             studio::StudioEngine engine;
@@ -3220,7 +3940,7 @@ namespace amt::ai
                 return fail (error);
             report.stage ("rendering");
             juce::Array<juce::File> files;
-            if (const auto error = engine.exportStems (folder, report.progress, throughMaster, &files, groups); error.isNotEmpty())
+            if (const auto error = engine.exportStems (folder, report.progress, throughMaster, &files, groups, range); error.isNotEmpty())
             {
                 if (folder.getNumberOfChildFiles (juce::File::findFilesAndDirectories) == 0)
                     folder.deleteFile();
@@ -3234,7 +3954,7 @@ namespace amt::ai
             o->setProperty ("files", list);
             o->setProperty ("duration_s", num (files.isEmpty() ? 0.0 : secondsOf (files[0]), 2));
             addWarnings (*o, warnings);
-            return ok (o, juce::String (files.size()) + u (" archivos en «") + folder.getFileName() + u ("», todos desde el segundo 0"));
+            return ok (o, juce::String (files.size()) + u (" archivos en «") + folder.getFileName() + (range.active() ? u ("», todos desde el principio del tramo") : u ("», todos desde el segundo 0")));
         }
 
         juce::var jobVar (const BackgroundJobs::Status& s)
@@ -3264,10 +3984,10 @@ namespace amt::ai
 
         /** Encola una exportación y responde con su identificador, o la espera (wait, o desde la línea de órdenes). */
         ToolOutcome launch (const ToolContext& ctx, bool wait, juce::DynamicObject::Ptr request, const juce::File& output, BackgroundJobs::Work work,
-                            const Progress& progress)
+                            const Progress& progress, const char* kind)
         {
             const auto jobs = ctx.jobs != nullptr ? ctx.jobs : std::make_shared<BackgroundJobs>();
-            const auto id = jobs->start ("render", juce::var (request.get()), { output }, std::move (work));
+            const auto id = jobs->start (kind, juce::var (request.get()), output != juce::File() ? juce::Array<juce::File> { output } : juce::Array<juce::File> {}, std::move (work));
             if (id.isEmpty())
                 return fail (u ("Hay demasiadas exportaciones en la cola: espera a que terminen o cancela alguna con render_cancel."));
             if (! wait && ctx.jobs != nullptr)
@@ -3286,7 +4006,8 @@ namespace amt::ai
             }
             if (! status || status->state != BackgroundJobs::State::done)
                 return fail (status && status->error.isNotEmpty() ? status->error : u ("Exportación cancelada."));
-            return ok (juce::DynamicObject::Ptr (status->result.getDynamicObject()), u ("Exportación terminada"));
+            const auto summary = status->result.getProperty ("summary", {}).toString();
+            return ok (juce::DynamicObject::Ptr (status->result.getDynamicObject()), summary.isNotEmpty() ? summary : u ("Exportación terminada"));
         }
 
         /** Destino de una exportación: libre en el disco y sin que lo vaya a escribir otra que esté en la cola. */
@@ -3358,6 +4079,7 @@ namespace amt::ai
                     continue;
                 // El resultado del trabajo es este mismo objeto: render_status enseña lo que se le añada
                 auto* result = status->result.getDynamicObject();
+                const auto before = ComposeSession::Impl::read (vocal.folder);
                 auto error = session.open (vocal.folder);
                 int index = -1;
                 if (error.isEmpty())
@@ -3369,8 +4091,15 @@ namespace amt::ai
                             if (! isMidiTrack (e, t) && ! e.getTrack (t).isBus() && e.getTrack (t).name.equalsIgnoreCase (vocal.trackName))
                                 index = t;
                     error = singing::placeVocal (e, index, vocal.trackName, vocal.plan, *vocal.audio, vocal.melodyStart);
+                    if (error.isEmpty() && vocal.muted)
+                    {
+                        e.getControls (index).mute.store (true);
+                        e.markDirty();
+                    }
                     if (error.isEmpty())
                         error = session.save();
+                    if (error.isEmpty())
+                        session.remember (vocal.folder, u ("Voz en «") + vocal.trackName + u ("»"), before);
                 }
                 if (result != nullptr)
                 {
@@ -3403,15 +4132,17 @@ namespace amt::ai
         ToolOutcome singLyrics (const juce::var& args, const ToolContext& ctx, const Progress& progress)
         {
             juce::String error = unknownArguments (args, { "project", "track", "lyrics", "language", "from_bar", "bars", "vocal_track", "transpose",
-                                                           "expression", "breath", "tension", "gender", "draft", "preview", "wait" });
+                                                           "expression", "breath", "tension", "gender", "draft", "preview", "takes", "wait" });
             const auto lyrics = text (args, "lyrics", error);
             const auto language = text (args, "language", error, false);
             const auto fromBar = integer (args, "from_bar", 1, maxBar, error);
             const auto bars = integer (args, "bars", 1, maxBar, error);
             const auto transpose = integer (args, "transpose", -36, 36, error);
             const auto expression = number (args, "expression", 0.0, 100.0, error);
-            const auto breath = number (args, "breath", -100.0, 100.0, error);
-            const auto tension = number (args, "tension", -100.0, 100.0, error);
+            const bool breathCurve = args.getProperty ("breath", {}).isArray(), tensionCurve = args.getProperty ("tension", {}).isArray();
+            const auto breath = breathCurve ? std::optional<double> {} : number (args, "breath", -100.0, 100.0, error);
+            const auto tension = tensionCurve ? std::optional<double> {} : number (args, "tension", -100.0, 100.0, error);
+            const int takes = integer (args, "takes", 1, 6, error).value_or (1);
             const auto gender = number (args, "gender", -100.0, 100.0, error);
             const auto draft = flag (args, "draft", error);
             const auto preview = flag (args, "preview", error);
@@ -3471,6 +4202,30 @@ namespace amt::ai
             const double from = p->barToBeat (fromBar.value_or (1));
             const double to = p->barToBeat (bars ? std::min (maxBar + 1, fromBar.value_or (1) + *bars) : maxBar + 1);
             const auto origin = p->toSamples (from);
+            const auto readCurve = [&] (const char* key, std::vector<singing::SingOptions::Point>& out)
+            {
+                for (const auto& item : *args.getProperty (key, {}).getArray())
+                {
+                    if (! item.isObject())
+                        return u ("«") + key + u ("» es un número o una lista de {\"bar\": 9, \"beat\": 1, \"value\": 40}.");
+                    juce::String e = unknownArguments (item, { "bar", "beat", "value" });
+                    const auto at = e.isEmpty() ? startBeat (*p, item, e) : std::nullopt;
+                    const auto value = number (item, "value", -100.0, 100.0, e);
+                    if (e.isNotEmpty())
+                        return e;
+                    if (! at || ! value)
+                        return u ("Cada punto de «") + key + u ("» necesita «bar» y «value».");
+                    out.push_back ({ static_cast<double> (p->toSamples (*at) - origin) / engineRate, *value });
+                }
+                std::stable_sort (out.begin(), out.end(), [] (const auto& a, const auto& b) { return a.seconds < b.seconds; });
+                return juce::String();
+            };
+            if (breathCurve)
+                if (error = readCurve ("breath", settings.sound.breathCurve); error.isNotEmpty())
+                    return fail (error);
+            if (tensionCurve)
+                if (error = readCurve ("tension", settings.sound.tensionCurve); error.isNotEmpty())
+                    return fail (error);
             std::vector<singing::MelodyNote> notes;
             for (const auto& n : soundingNotes (*p, index, from, to))
             {
@@ -3506,36 +4261,58 @@ namespace amt::ai
             if (juce::String reason; ! singing::canSing (reason))
                 return fail (reason);
 
-            const auto audio = std::make_shared<singing::SungAudio>();
-            auto work = [singer = p->session.singer, bank, plan, audio, result = juce::var (o.get())] (const BackgroundJobs::Reporter& report)
-            {
-                if (! singer->isLoaded() || singer->getBank()->folder != bank->folder)
-                {
-                    report.stage ("loading");
-                    if (const auto problem = singer->load (bank); problem.isNotEmpty())
-                        return fail (problem);
-                }
-                report.stage ("singing");
-                if (const auto problem = singing::singPlan (*singer, plan, *audio, report.progress); problem.isNotEmpty())
-                    return fail (problem);
-                auto* r = result.getDynamicObject();
-                r->setProperty ("duration_s", num (audio->audio.getNumSamples() / singing::voiceSampleRate, 1));
-                r->setProperty ("credit", juce::String (singing::chiaki().credit));
-                return ToolOutcome { false, result, u ("Voz cantada") };
-            };
-
+            // Otra toma no es repetir lo mismo: los modelos de voz parten de un ruido distinto cada vez. La primera va a su
+            // pista y las demás, a pistas en silencio, para compararlas y quedarse con la mejor
             const auto jobs = ctx.jobs != nullptr ? ctx.jobs : std::make_shared<BackgroundJobs>();
-            auto request = obj();
-            request->setProperty ("project", p->folder.getFullPathName());
-            request->setProperty ("vocal_track", trackName);
-            const auto id = jobs->start ("sing", juce::var (request.get()), {}, std::move (work));
-            if (id.isEmpty())
-                return fail (u ("Hay demasiadas exportaciones en la cola: espera a que terminen o cancela alguna con render_cancel."));
-            p->session.vocals.push_back ({ id, p->folder, trackId, trackName, origin, plan, audio });
+            juce::StringArray ids;
+            for (int take = 1; take <= takes; ++take)
+            {
+                const auto audio = std::make_shared<singing::SungAudio>();
+                auto work = [singer = p->session.singer, bank, plan, audio, result = juce::var (o.get()).clone()] (const BackgroundJobs::Reporter& report)
+                {
+                    if (! singer->isLoaded() || singer->getBank()->folder != bank->folder)
+                    {
+                        report.stage ("loading");
+                        if (const auto problem = singer->load (bank); problem.isNotEmpty())
+                            return fail (problem);
+                    }
+                    report.stage ("singing");
+                    if (const auto problem = singing::singPlan (*singer, plan, *audio, report.progress); problem.isNotEmpty())
+                        return fail (problem);
+                    auto* r = result.getDynamicObject();
+                    r->setProperty ("duration_s", num (audio->audio.getNumSamples() / singing::voiceSampleRate, 1));
+                    r->setProperty ("credit", juce::String (singing::chiaki().credit));
+                    return ToolOutcome { false, result, u ("Voz cantada") };
+                };
+
+                auto request = obj();
+                request->setProperty ("project", p->folder.getFullPathName());
+                const auto takeName = take == 1 ? trackName : trackName.substring (0, 48) + u (" (toma ") + juce::String (take) + ")";
+                request->setProperty ("vocal_track", takeName);
+                const auto id = jobs->start ("sing", juce::var (request.get()), {}, std::move (work));
+                if (id.isEmpty() && ids.isEmpty())
+                    return fail (u ("Hay demasiadas exportaciones en la cola: espera a que terminen o cancela alguna con render_cancel."));
+                if (id.isEmpty())
+                    break;                          // no caben más: se cantan las que han entrado
+                int takeTrack = take == 1 ? trackId : 0;
+                for (int t = 0; take > 1 && t < p->engine.getNumTracks(); ++t)
+                    if (p->engine.getTrack (t).name.equalsIgnoreCase (takeName) && ! isMidiTrack (p->engine, t) && ! p->engine.getTrack (t).isBus())
+                        takeTrack = p->engine.getTrack (t).id;
+                p->session.vocals.push_back ({ id, p->folder, takeTrack, takeName, origin, plan, audio, take > 1 });
+                ids.add (id);
+            }
+            const auto id = ids[0];
             if (! wait.value_or (false) && ctx.jobs != nullptr)
             {
                 auto r = juce::DynamicObject::Ptr (jobVar (*jobs->status (id)).getDynamicObject());
                 r->setProperty ("sung", plan.describe (400));
+                if (ids.size() > 1)
+                {
+                    juce::Array<juce::var> list;
+                    for (const auto& one : ids)
+                        list.add (one);
+                    r->setProperty ("jobs", list);
+                }
                 if (! warnings.isEmpty())
                     r->setProperty ("warnings", warnings);
                 r->setProperty ("next", u ("Se está cantando en segundo plano. Pregunta con render_status (admite wait_s) hasta que state sea done: entonces ya está en su pista. "
@@ -3549,17 +4326,23 @@ namespace amt::ai
                 jobs->cancel (id);
                 status = jobs->wait (id, -1.0);
             }
+            for (int take = 1; take < ids.size(); ++take)       // las demás tomas
+            {
+                if (stopped)
+                    jobs->cancel (ids[take]);
+                jobs->wait (ids[take], -1.0);
+            }
             settleVocals (p->session, *jobs);
             if (! status || status->state != BackgroundJobs::State::done)
                 return fail (status && status->error.isNotEmpty() ? status->error : u ("Cancelado."));
-            if (const auto problem = o->getProperty ("error").toString(); problem.isNotEmpty())
+            if (const auto problem = status->result.getProperty ("error", {}).toString(); problem.isNotEmpty())
                 return fail (problem);
-            return ok (o, u ("Voz en la pista «") + trackName + u ("»"));
+            return ok (juce::DynamicObject::Ptr (status->result.getDynamicObject()), u ("Voz en la pista «") + trackName + u ("»"));
         }
 
         ToolOutcome renderMix (const juce::var& args, const ToolContext& ctx, const Progress& progress)
         {
-            juce::String error = unknownArguments (args, { "project", "output", "normalize_lufs", "ceiling_dbtp", "wait" });
+            juce::String error = unknownArguments (args, { "project", "output", "normalize_lufs", "ceiling_dbtp", "from_bar", "bars", "wait" });
             const auto outPath = text (args, "output", error);
             const auto lufs = number (args, "normalize_lufs", -30.0, -5.0, error);
             const auto ceiling = number (args, "ceiling_dbtp", -6.0, 0.0, error);
@@ -3584,6 +4367,10 @@ namespace amt::ai
             options.normalize = lufs.has_value();
             options.targetLufs = lufs.value_or (-14.0);
             options.ceilingDb = ceiling.value_or (-1.0);
+            const auto range = rangeArgs (*p, args, error);
+            if (! range)
+                return fail (error);
+            options.range = *range;
             auto request = obj();
             request->setProperty ("project", p->folder.getFullPathName());
             request->setProperty ("output", output.getFullPathName());
@@ -3593,7 +4380,7 @@ namespace amt::ai
 
         ToolOutcome renderStems (const juce::var& args, const ToolContext& ctx, const Progress& progress)
         {
-            juce::String error = unknownArguments (args, { "project", "folder", "tracks", "groups", "through_master", "wait" });
+            juce::String error = unknownArguments (args, { "project", "folder", "tracks", "groups", "through_master", "from_bar", "bars", "wait" });
             const auto outPath = text (args, "folder", error);
             const auto throughMaster = flag (args, "through_master", error);
             const auto wait = flag (args, "wait", error);
@@ -3641,12 +4428,15 @@ namespace amt::ai
             for (const auto& group : groups)
                 if (std::all_of (group.tracks.begin(), group.tracks.end(), [&p] (int t) { return p->engine.getControls (t).mute.load(); }))
                     return fail (u ("«") + group.name + u ("» está en silencio: quítaselo o no la exportes."));
+            const auto range = rangeArgs (*p, args, error);
+            if (! range)
+                return fail (error);
             auto request = obj();
             request->setProperty ("project", p->folder.getFullPathName());
             request->setProperty ("folder", folder.getFullPathName());
             return launch (ctx, wait.value_or (false), request, folder,
-                           [source = *source, folder, groups, master = throughMaster.value_or (false)] (const BackgroundJobs::Reporter& report)
-                           { return runStems (source, folder, groups, master, report); }, progress);
+                           [source = *source, folder, groups, range = *range, master = throughMaster.value_or (false)] (const BackgroundJobs::Reporter& report)
+                           { return runStems (source, folder, groups, range, master, report); }, progress);
         }
 
         ToolOutcome renderStatus (const juce::var& args, const ToolContext& ctx, const Progress& progress)
@@ -3721,13 +4511,19 @@ namespace amt::ai
             "list_instruments", "list_effects", "list_styles", "create_project", "get_project", "set_project", "add_track", "set_track",
             "remove_track", "write_notes", "write_chords", "write_bass", "write_drums", "read_notes", "clear_bars", "copy_bars",
             "set_master", "import_audio", "render_mix", "render_stems", "render_status", "render_cancel",
-            "write_automation", "read_automation", "clear_automation", "humanize_notes", "list_voices", "sing_lyrics"
+            "write_automation", "read_automation", "clear_automation", "humanize_notes", "list_voices", "sing_lyrics",
+            "edit_notes", "write_controls", "edit_clip", "duplicate_project", "undo", "set_sections", "scan_library", "batch",
+            "measure_mix", "compare_audio", "check_song"
         };
     }
 
     // =====================================================================================
     namespace compose_tools
     {
+        using namespace shared;
+
+        bool canSimulate (const juce::String& name);
+
         bool isKnown (const juce::String& name)
         {
             for (const auto* n : toolNames)
@@ -3738,9 +4534,10 @@ namespace amt::ai
 
         void addDefinitions (juce::Array<juce::var>& list)
         {
+            const auto firstNew = list.size();
             const auto project = prop ("string", u ("Ruta completa de la carpeta del proyecto (la de create_project)."));
             const auto track = multiType ({ "integer", "string" }, u ("Pista: su número (desde 1, como en get_project) o su nombre."));
-            const auto bar = prop ("integer", u ("Compás donde empieza (desde 1). Por defecto 1."));
+            const auto bar = barProp (u ("Compás donde empieza (desde 1). Por defecto 1."));
             const auto beat = prop ("number", u ("Pulso dentro del compás donde empieza (desde 1; admite decimales). Por defecto 1."));
             const auto mode = enumProp ({ "replace", "merge" }, u ("replace (por defecto): sustituye lo que hubiera en ese tramo de la pista; merge: lo conserva y añade."));
             const auto humanize = prop ("number", u ("0..1: variaciones pequeñas de fuerza (y de tiempo, salvo en batería y rasgueos) para que no suene a máquina. Por defecto 0."));
@@ -3754,15 +4551,17 @@ namespace amt::ai
                 return prop ("boolean", what + u (" Sin «tracks», también la del máster. Por defecto false: las curvas no se tocan y la respuesta avisa si las hay."));
             };
             const auto parameter = prop ("string", u ("Mando: volume, pan, mute, \"send:Nombre del bus\", o pedal y mando: \"peq.lpFreq\" (id del pedal y del mando, de list_effects) o "
-                                                      "\"2.lpFreq\" (el segundo pedal de la cadena, si hay dos iguales). En el máster: volume o un pedal."));
+                                                      "\"2.lpFreq\" (el segundo pedal de la cadena, si hay dos iguales), o \"synth.cutoff\" (un mando del sintetizador). En el máster: volume o un pedal."));
             const auto automationTrack = multiType ({ "integer", "string" }, u ("Pista o bus (número o nombre), o \"master\" para el volumen general y los pedales del máster."));
             const auto waitForIt = prop ("boolean", u ("true: no responde hasta que termina (solo para canciones cortas o programas que esperan). Por defecto false."));
             const auto progression = prop ("string", u ("Acordes: \"Am F C G\" (uno por compás), \"Am | F G | C\" (barras: se reparten el compás), \"Am:2 F:2\" (pulsos), "
                                                        "% repite, N.C. silencio. Cifrado inglés (Am7, F#m7b5, Bb/D) o español (Lam, Sol7)."));
             const auto repeat = prop ("integer", u ("Veces que se repite la progresión (1..64). Por defecto 1."));
-            const auto instrument = objectProp (u ("Instrumento: {\"source\":\"builtin\"} (incluido) o {\"source\":\"library\",\"name\":\"GeneralUser GS\",\"gm_program\":0} "
-                                                   "(gm_program 0..127, o gm_name \"Electric Bass (finger)\", o preset con su número o nombre). Mira list_instruments."));
-            const auto volume = prop ("number", u ("Volumen en dB (-60 = silencio, 0 = tal cual, máx. +3,5). Por defecto unos -2 dB."));
+            const auto instrument = objectProp (u ("Instrumento: {\"source\":\"builtin\"} (incluido), {\"source\":\"synth\",\"preset\":\"808 largo\",\"params\":{\"cutoff\":900}} (sintetizador con mandos) o "
+                                                   "{\"source\":\"library\",\"name\":\"GeneralUser GS\",\"gm_program\":0} (gm_program 0..127, gm_name \"Electric Bass (finger)\" o preset). En pistas drums, "
+                                                   "\"kit\" elige la batería del SoundFont (\"TR-808\"). En vez de name vale path: la ruta de un .sfz o .sf2 de una carpeta permitida. "
+                                                   "gain_db (-24..24) cambia la igualación de nivel, que se mide sola. Mira list_instruments."));
+            const auto volume = prop ("number", u ("Volumen en dB (-60 = silencio, 0 = tal cual, máx. +3,5)."));
             const auto pan = prop ("number", u ("Panorama de -1 (izquierda) a 1 (derecha). 0 = centro."));
             const auto effects = arrayOf (objectProp (u ("{\"id\": id del pedal, \"params\": {mando: valor}, \"bypassed\": false, \"sidechain_track\": número o nombre de la pista que manda (solo pedal sidechain)}")),
                                           u ("Cadena de pedales que sustituye a la actual (en orden). [] la deja vacía. Mira list_effects."));
@@ -3773,8 +4572,14 @@ namespace amt::ai
 
             list.add (tool ("list_instruments", u ("Instrumentos disponibles"),
                             u ("Instrumentos para las pistas MIDI: los incluidos (sintetizador y batería) y los SoundFont/SFZ de la biblioteca del programa, "
-                               "con la lista General MIDI si hay un SoundFont. Con presets_of, los presets de un SoundFont o SFZ concreto."),
-                            schema ({ { "presets_of", prop ("string", u ("Nombre o ubicación de un instrumento de la biblioteca para ver sus presets.")) } }, {}),
+                               "con la lista General MIDI si hay un SoundFont. Con presets_of, los presets de un SoundFont o SFZ concreto, sus baterías y sus articulaciones; con presets_of \"synth\", "
+                               "los sonidos y los mandos del sintetizador. La lista va por partes: filtra con search, folder o kind."),
+                            schema ({ { "presets_of", prop ("string", u ("Nombre o ubicación de un instrumento de la biblioteca para ver sus presets, o \"synth\".")) },
+                                      { "search", prop ("string", u ("Solo los que tengan estas palabras en el nombre o en la carpeta (sin distinguir tildes).")) },
+                                      { "folder", prop ("string", u ("Solo los de esta carpeta (su nombre o parte de su ruta).")) },
+                                      { "kind", enumProp ({ "sfz", "sf2" }, u ("Solo de este tipo.")) },
+                                      { "limit", prop ("integer", u ("Cuántos como mucho (1..500). Por defecto 40.")) },
+                                      { "offset", prop ("integer", u ("Desde cuál, para pedir los siguientes.")) } }, {}),
                             true, false));
             list.add (tool ("list_effects", u ("Pedales y presets"),
                             u ("Los pedales de efecto del programa (id, mandos con su rango) y los presets de fábrica por categoría (voz, guitarra, bajo, teclados, sidechain, máster). "
@@ -3798,16 +4603,18 @@ namespace amt::ai
                                     { "project" }), false, false));
             list.add (tool ("get_project", u ("Ver el proyecto"),
                             u ("Tempo, compás, duración, datos de la canción (título, tonalidad, notas y letra) y cada pista: tipo, instrumento, volumen, "
-                               "panorama, efectos y tomas con sus compases y número de notas."),
-                            schema ({ { "project", project } }, { "project" }), true, false));
+                               "panorama, efectos y tomas con sus compases y número de notas. Por defecto, un resumen: solo los mandos que no están en su valor inicial."),
+                            schema ({ { "project", project },
+                                      { "detail", enumProp ({ "summary", "full" }, u ("summary (por defecto) o full: todos los mandos, todas las tomas y los puntos de la automatización.")) } }, { "project" }), true, false));
             list.add (tool ("set_project", u ("Cambiar el proyecto"),
-                            u ("Cambia el tempo (las notas se mueven para seguir en sus compases; no se puede si hay audio importado), el compás, el volumen "
+                            u ("Cambia el tempo (las notas se mueven para seguir en sus compases; si hay audio, hay que decir con audio si se estira o se queda), el compás, el volumen "
                                "general o los datos de la canción (title, artist, key, notes para apuntar la estructura o ideas, lyrics para la letra)."),
                             schema ({ { "project", project },
                                       { "tempo", prop ("number", u ("Tempo nuevo (30..300).")) },
                                       { "beats_per_bar", prop ("integer", u ("Pulsos por compás (1..12). No mueve las notas.")) },
                                       { "tempo_changes", arrayOf (objectProp (u ("{\"bar\": compás donde empieza (desde 2), \"tempo\": BPM, \"beats_per_bar\": pulsos}")),
                                                                   u ("Cambios de tempo o de compás dentro de la canción (sustituye a los que hubiera; [] los quita). Las notas siguen en sus pulsos.")) },
+                                      { "audio", enumProp ({ "stretch", "keep" }, u ("Al cambiar el tempo con audio en el proyecto. stretch: se estira para seguir en sus compases, sin cambiar el tono; keep: se queda en los mismos segundos.")) },
                                       { "master_volume_db", prop ("number", u ("Volumen general en dB (-60..+3,5).")) },
                                       { "title", prop ("string", u ("Título.")) },
                                       { "artist", prop ("string", u ("Artista.")) },
@@ -3817,7 +4624,8 @@ namespace amt::ai
                                     { "project" }), false, false));
             list.add (tool ("add_track", u ("Añadir una pista"),
                             u ("Pista nueva al final: midi (notas con un instrumento), drums (batería por el canal 10), audio (para grabar voces o "
-                               "importar audio) o bus (suma lo que le manden otras pistas: un grupo o una reverb compartida; se usa con output y sends de set_track). Devuelve su número."),
+                               "importar audio) o bus (suma lo que le manden otras pistas: un grupo o una reverb compartida; se usa con output y sends de set_track). Devuelve su número. "
+                               "Sin volume_db empieza a -10 dB (los buses, a 0), para que varias juntas no saturen."),
                             schema ({ { "project", project },
                                       { "name", prop ("string", u ("Nombre de la pista (\"Piano\", \"Bajo\", \"Batería\", \"Voz\"...).")) },
                                       { "type", enumProp ({ "midi", "drums", "audio", "bus" }, u ("Tipo de pista. Por defecto midi.")) },
@@ -3834,6 +4642,7 @@ namespace amt::ai
                                       { "mute", prop ("boolean", u ("Silenciar.")) },
                                       { "solo", prop ("boolean", u ("Solo.")) },
                                       { "instrument", instrument },
+                                      { "instrument_params", objectProp (u ("Mandos del sintetizador, si la pista lo lleva: {\"cutoff\": 800, \"glide\": 0.08}. Los demás se quedan como están.")) },
                                       { "effects_preset", prop ("string", u ("Nombre de un preset de fábrica (list_effects), p. ej. \"Bajo con pegada\".")) },
                                       { "effects", effects },
                                       { "output", multiType ({ "string", "integer" }, u ("Por dónde sale: \"master\" o el nombre o número de un bus.")) },
@@ -3847,10 +4656,14 @@ namespace amt::ai
             list.add (tool ("write_notes", u ("Escribir notas"),
                             u ("Escribe notas (melodía, frases, armonía a mano) en una pista MIDI desde un compás. Los tiempos van en pulsos desde ese "
                                "compás: start 0 = el principio, 1 = el segundo pulso, 0.5 = la corchea siguiente. El tramo ocupa compases enteros "
-                               "(o length_beats) y por defecto sustituye lo que hubiera en él."),
+                               "(o length_beats) y por defecto sustituye lo que hubiera en él; notes_removed dice cuántas notas ha quitado. bend desliza el tono dentro de la nota "
+                               "(estirados, 808, caídas) y vibrato lo hace temblar; los controladores van con write_controls."),
                             schema ({ { "project", project }, { "track", track }, { "bar", bar }, { "beat", beat },
-                                      { "notes", arrayOf (objectProp (u ("{\"pitch\": \"C4\" o 60, \"start\": pulsos, \"length\": pulsos, \"velocity\": 1..127 (por defecto 100)}")),
-                                                          u ("Notas. Do central = C4 = 60.")) },
+                                      { "notes", arrayOf (objectProp (u ("{\"pitch\": \"C4\" o 60, \"start\": pulsos, \"length\": pulsos, \"velocity\": 1..127 (por defecto 100), "
+                                                                      "\"bend\": [{\"at\": pulsos desde que empieza, \"semitones\": -24..24}] (recta entre puntos), "
+                                                                      "\"vibrato\": {\"depth\": 0.3 semitonos, \"rate\": 5.5 Hz, \"delay\": 0.5 pulsos}, \"articulation\": nombre}")),
+                                                          u ("Notas. Do central = C4 = 60. Solo pitch, start y length son obligatorios.")) },
+                                      { "articulation", prop ("string", u ("En los SFZ con varias (list_instruments con presets_of las lista): la que se usa desde el principio (\"Staccato\"). Cada nota puede cambiarla con la suya.")) },
                                       { "length_beats", prop ("number", u ("Largo del tramo en pulsos. Por defecto, compases enteros hasta la última nota.")) },
                                       { "mode", mode }, { "humanize", humanize }, { "seed", seed },
                                       { "timing_ms", timingMs }, { "velocity_variation", velocityVariation }, { "step_offsets_ms", stepOffsets },
@@ -3898,8 +4711,8 @@ namespace amt::ai
                                "algún instrumento (exclude: [\"kick\"]). Cada llamada varía lo que haya en ese momento: repetirla suma variaciones."),
                             schema ({ { "project", project },
                                       { "tracks", arrayOf (multiType ({ "integer", "string" }, u ("Número o nombre de pista.")), u ("Pistas MIDI o de batería. Sin este argumento, todas.")) },
-                                      { "from_bar", prop ("integer", u ("Primer compás. Por defecto 1.")) },
-                                      { "bars", prop ("integer", u ("Cuántos compases. Por defecto, hasta el final.")) },
+                                      { "from_bar", barProp (u ("Primer compás. Por defecto 1.")) },
+                                      { "bars", prop ("integer", u ("Cuántos compases. Por defecto, hasta el final (o lo que dura la sección).")) },
                                       { "timing_ms", timingMs }, { "velocity_variation", velocityVariation }, { "step_offsets_ms", stepOffsets },
                                       { "steps_per_beat", prop ("integer", u ("Casillas por pulso para step_offsets_ms: 1..8. Por defecto 4 (semicorcheas).")) },
                                       { "exclude", arrayOf (multiType ({ "integer", "string" }, u ("Instrumento de batería (kick, snare, hihat...) o nota (36, \"C2\").")),
@@ -3911,28 +4724,28 @@ namespace amt::ai
             list.add (tool ("read_notes", u ("Leer notas"),
                             u ("Las notas que suenan en una pista MIDI (compás, pulso, nota, duración y fuerza), para revisar o rehacer una parte."),
                             schema ({ { "project", project }, { "track", track },
-                                      { "from_bar", prop ("integer", u ("Desde este compás (por defecto 1).")) },
+                                      { "from_bar", barProp (u ("Desde este compás (por defecto 1).")) },
                                       { "bars", prop ("integer", u ("Cuántos compases (por defecto hasta el final).")) } },
                                     { "project", "track" }), true, false));
             list.add (tool ("clear_bars", u ("Borrar compases"),
                             u ("Deja en silencio unos compases de las pistas indicadas (o de todas). No mueve lo de después."),
                             schema ({ { "project", project },
-                                      { "from_bar", prop ("integer", u ("Primer compás.")) },
-                                      { "bars", prop ("integer", u ("Cuántos compases.")) },
+                                      { "from_bar", barProp (u ("Primer compás.")) },
+                                      { "bars", prop ("integer", u ("Cuántos compases (con el nombre de una sección en from_bar, por defecto lo que dura).")) },
                                       { "tracks", tracks },
                                       { "automation", withAutomation (u ("Borrar también la automatización de esos compases.")) } },
-                                    { "project", "from_bar", "bars" }), false, true));
+                                    { "project", "from_bar" }), false, true));
             list.add (tool ("copy_bars", u ("Copiar compases"),
                             u ("Copia unos compases (de todas las pistas o de las indicadas) a otro sitio, sustituyendo lo que hubiera: para repetir "
                                "estribillos, estrofas o bucles. times lo pega varias veces seguidas."),
                             schema ({ { "project", project },
-                                      { "from_bar", prop ("integer", u ("Primer compás a copiar.")) },
-                                      { "bars", prop ("integer", u ("Cuántos compases.")) },
-                                      { "to_bar", prop ("integer", u ("Compás de destino.")) },
+                                      { "from_bar", barProp (u ("Primer compás a copiar.")) },
+                                      { "bars", prop ("integer", u ("Cuántos compases (con el nombre de una sección en from_bar, por defecto lo que dura).")) },
+                                      { "to_bar", barProp (u ("Compás de destino.")) },
                                       { "times", prop ("integer", u ("Veces seguidas (1..64). Por defecto 1.")) },
                                       { "tracks", tracks },
                                       { "automation", withAutomation (u ("Copiar también la automatización (sustituye a la que hubiera en el destino).")) } },
-                                    { "project", "from_bar", "bars", "to_bar" }), false, false));
+                                    { "project", "from_bar", "to_bar" }), false, false));
             list.add (tool ("set_master", u ("Ajustar el máster"),
                             u ("Cadena de efectos de la mezcla completa (preset de fábrica o pedales propios) y volumen general."),
                             schema ({ { "project", project },
@@ -3963,15 +4776,15 @@ namespace amt::ai
                             u ("Las curvas de una pista, del máster o de todo el proyecto, con sus puntos (compás, pulso, valor y forma). Con un tramo de compases dice también "
                                "cuánto vale el mando al entrar y al salir."),
                             schema ({ { "project", project }, { "track", automationTrack }, { "parameter", parameter },
-                                      { "from_bar", prop ("integer", u ("Desde este compás (por defecto 1).")) },
+                                      { "from_bar", barProp (u ("Desde este compás (por defecto 1).")) },
                                       { "bars", prop ("integer", u ("Cuántos compases (por defecto hasta el final).")) } },
                                     { "project" }), true, false));
             list.add (tool ("clear_automation", u ("Borrar automatización"),
                             u ("Quita la automatización de un mando (o de todos los de la pista si no se indica parameter), entera o en unos compases. Al quitar un tramo, la curva "
                                "queda recta entre sus dos extremos y no cambia fuera. Sin curva, el mando vuelve a su valor fijo."),
                             schema ({ { "project", project }, { "track", automationTrack }, { "parameter", parameter },
-                                      { "from_bar", prop ("integer", u ("Primer compás. Sin él, toda la curva.")) },
-                                      { "bars", prop ("integer", u ("Cuántos compases. Por defecto, hasta el final.")) } },
+                                      { "from_bar", barProp (u ("Primer compás. Sin él, toda la curva.")) },
+                                      { "bars", prop ("integer", u ("Cuántos compases. Por defecto, hasta el final (o lo que dura la sección).")) } },
                                     { "project", "track" }), false, true));
             list.add (tool ("render_mix", u ("Exportar la mezcla"),
                             u ("Mezcla todo el proyecto (sin metrónomo, con la cola de reverb) en un WAV de 24 bits NUEVO. Se hace en segundo plano con el proyecto tal como está ahora: "
@@ -3981,6 +4794,8 @@ namespace amt::ai
                                       { "output", prop ("string", u ("Ruta completa del .wav nuevo (dentro de una carpeta permitida).")) },
                                       { "normalize_lufs", prop ("number", u ("Sonoridad objetivo (-30..-5 LUFS). Sin él, la mezcla tal cual.")) },
                                       { "ceiling_dbtp", prop ("number", u ("Techo de picos al normalizar (-6..0 dBTP). Por defecto -1.")) },
+                                      { "from_bar", barProp (u ("Solo desde este compás: suena igual que en la canción entera. Por defecto, toda.")) },
+                                      { "bars", prop ("integer", u ("Cuántos compases. Por defecto, hasta el final (o lo que dura la sección).")) },
                                       { "wait", waitForIt } },
                                     { "project", "output" }), false, false));
             list.add (tool ("render_stems", u ("Exportar pistas por separado"),
@@ -3992,6 +4807,8 @@ namespace amt::ai
                                       { "tracks", arrayOf (multiType ({ "integer", "string" }, u ("Número o nombre de pista.")), u ("Un archivo por cada una de estas pistas.")) },
                                       { "groups", arrayOf (objectProp (u ("{\"name\": \"Ritmo\", \"tracks\": [\"Batería\", \"Bajo\"]}")), u ("Un archivo por grupo de pistas.")) },
                                       { "through_master", prop ("boolean", u ("Pasar cada archivo por los pedales y el volumen del máster. Por defecto false.")) },
+                                      { "from_bar", barProp (u ("Solo desde este compás: suena igual que en la canción entera. Por defecto, toda.")) },
+                                      { "bars", prop ("integer", u ("Cuántos compases. Por defecto, hasta el final (o lo que dura la sección).")) },
                                       { "wait", waitForIt } },
                                     { "project", "folder" }), false, false));
             list.add (tool ("list_voices", u ("Voces para cantar"),
@@ -4008,14 +4825,15 @@ namespace amt::ai
                                       { "track", multiType ({ "integer", "string" }, u ("Pista MIDI con la melodía: su número o su nombre. De los acordes solo se canta la nota más aguda.")) },
                                       { "lyrics", prop ("string", u ("Letra. Los signos de puntuación y los saltos de línea no cuentan.")) },
                                       { "language", enumProp ({ "es", "es-419", "en" }, u ("es: español de España; es-419: con seseo; en: inglés. Por defecto es.")) },
-                                      { "from_bar", prop ("integer", u ("Primer compás que se canta. Por defecto 1.")) },
+                                      { "from_bar", barProp (u ("Primer compás que se canta. Por defecto 1.")) },
                                       { "bars", prop ("integer", u ("Cuántos compases. Por defecto, hasta el final de la melodía.")) },
                                       { "vocal_track", multiType ({ "integer", "string" }, u ("Pista de audio donde se pone (si no hay ninguna con ese nombre, se crea). Por defecto «Voz». Usa otra para coros o segundas voces.")) },
                                       { "transpose", prop ("integer", u ("Semitonos que se sube o baja la melodía al cantarla (12 = una octava). Su tesitura va de C3 a G5.")) },
                                       { "expression", prop ("number", u ("0..100: vibrato y portamentos. Por defecto 100.")) },
-                                      { "breath", prop ("number", u ("-100..100: aire en la voz. Por defecto 0.")) },
-                                      { "tension", prop ("number", u ("-100 (suave) .. 100 (con fuerza). Por defecto 0.")) },
+                                      { "breath", multiType ({ "number", "array" }, u ("-100..100: aire en la voz. Por defecto 0. O una curva: [{\"bar\": 9, \"beat\": 1, \"value\": 40}].")) },
+                                      { "tension", multiType ({ "number", "array" }, u ("-100 (suave) .. 100 (con fuerza). Por defecto 0. O una curva, como breath.")) },
                                       { "gender", prop ("number", u ("-100 (más aniñada) .. 100 (más grave). Unos 40 dan una voz de chico. Por defecto 0.")) },
+                                      { "takes", prop ("integer", u ("Cuántas tomas canta (1..6): cada una sale distinta. La primera va a la pista; las demás, a pistas en silencio «(toma 2)», «(toma 3)»... para elegir.")) },
                                       { "draft", prop ("boolean", u ("true: borrador más rápido y con peor timbre, para probar.")) },
                                       { "preview", prop ("boolean", u ("true: no canta; enseña qué sílaba va en cada nota y si sobra o falta letra.")) },
                                       { "wait", prop ("boolean", u ("true: no responde hasta terminar (la petición puede caducar). Por defecto false.")) } },
@@ -4029,13 +4847,18 @@ namespace amt::ai
             list.add (tool ("render_cancel", u ("Cancelar una exportación"),
                             u ("Para una exportación (o la quita de la cola) y borra lo que llevara escrito."),
                             schema ({ { "job", prop ("string", u ("Identificador que devolvió render_mix o render_stems.")) } }, { "job" }), false, true));
+            addEditDefinitions (list);
+            addMixDefinitions (list);
+            // «simulate» en todo lo que cambia el proyecto
+            const auto simulate = prop ("boolean", u ("true: dice qué pasaría (notas que se borrarían, por ejemplo) sin cambiar nada."));
+            for (int i = firstNew; i < list.size(); ++i)
+                if (canSimulate (list[i].getProperty ("name", {}).toString()))
+                    if (auto* properties = list[i].getProperty ("inputSchema", {}).getProperty ("properties", {}).getDynamicObject())
+                        properties->setProperty ("simulate", simulate);
         }
 
-        ToolOutcome call (const juce::String& name, const juce::var& args, const ToolContext& ctx, const Progress& progress)
+        ToolOutcome runTool (const juce::String& name, const juce::var& args, const ToolContext& ctx, const Progress& progress)
         {
-            // Lo que se ha terminado de cantar entra en su proyecto antes de atender cualquier orden
-            if (ctx.compose != nullptr && ctx.jobs != nullptr)
-                settleVocals (*ctx.compose->impl, *ctx.jobs);
             if (name == "list_voices")      return listVoices (args, ctx);
             if (name == "sing_lyrics")      return singLyrics (args, ctx, progress);
             if (name == "list_instruments") return listInstruments (args, ctx);
@@ -4064,7 +4887,161 @@ namespace amt::ai
             if (name == "read_automation")  return readAutomationTool (args, ctx);
             if (name == "clear_automation") return clearAutomationTool (args, ctx);
             if (name == "humanize_notes")   return humanizeNotesTool (args, ctx);
+            if (name == "edit_notes")       return editNotesTool (args, ctx);
+            if (name == "write_controls")   return writeControlsTool (args, ctx);
+            if (name == "edit_clip")        return editClipTool (args, ctx);
+            if (name == "duplicate_project") return duplicateProjectTool (args, ctx);
+            if (name == "undo")             return undoTool (args, ctx);
+            if (name == "set_sections")     return setSectionsTool (args, ctx);
+            if (name == "scan_library")     return scanLibraryTool (args, ctx);
+            if (name == "batch")            return batchTool (args, ctx, progress);
+            if (name == "measure_mix")      return measureMixTool (args, ctx, progress);
+            if (name == "compare_audio")    return compareAudioTool (args, ctx, progress);
+            if (name == "check_song")       return checkSongTool (args, ctx);
             return fail (u ("Herramienta desconocida: ") + name);
+        }
+
+        /** «from_bar»: "Estribillo 2" → su compás (y, si no se dice «bars», lo que dura). */
+        juce::String resolveSections (juce::var& args, const juce::String& tool, const ToolContext& ctx)
+        {
+            const auto* given = args.getDynamicObject();
+            if (given == nullptr)
+                return {};
+            juce::var copy;
+            std::vector<Section> sections;
+            int lastBar = 0;
+            for (const auto* key : { "bar", "from_bar", "to_bar" })
+            {
+                const auto value = given->getProperty (key);
+                if (! value.isString())
+                    continue;
+                const auto name = value.toString().trim();
+                if (copy.isVoid())
+                {
+                    copy = args.clone();
+                    juce::File folder;
+                    if (auto error = checkProjectFolder (ctx, args.getProperty ("project", {}).toString(), false, folder); error.isNotEmpty())
+                        return error;
+                    sections = readSongInfo (folder).sections;
+                    juce::String error;
+                    SessionHolder holder (ctx);
+                    if (const auto p = openProject (holder, ctx, args, false, error))
+                        lastBar = p->lastBar();
+                    else
+                        return error;
+                }
+                if (name.isNotEmpty() && name.containsOnly ("0123456789"))
+                {
+                    copy.getDynamicObject()->setProperty (key, name.getIntValue());
+                    continue;
+                }
+                // El nombre exacto; o, con un número detrás, la vez que hace: «Estribillo 2»
+                const auto same = [] (const juce::String& a, const juce::String& b)
+                { return library::normaliseForSearch (a.toStdString()) == library::normaliseForSearch (b.toStdString()); };
+                const auto pick = [&] (const juce::String& wanted, int times) -> int
+                {
+                    for (std::size_t i = 0; i < sections.size(); ++i)
+                        if (same (sections[i].name, wanted) && --times == 0)
+                            return static_cast<int> (i);
+                    return -1;
+                };
+                int found = pick (name, 1);
+                const auto lastWord = name.fromLastOccurrenceOf (" ", false, false);
+                if (found < 0 && lastWord.isNotEmpty() && lastWord != name && lastWord.containsOnly ("0123456789"))
+                    found = pick (name.upToLastOccurrenceOf (" ", false, false).trim(), lastWord.getIntValue());
+                if (found < 0)
+                {
+                    juce::StringArray have;
+                    for (const auto& s : sections)
+                        have.add (s.name + " (" + juce::String (s.bar) + ")");
+                    return sections.empty() ? u ("La canción no tiene secciones con nombre: ponlas con set_sections o usa el número de compás.")
+                                            : u ("No hay ninguna sección «") + name + u ("». Hay: ") + have.joinIntoString (", ") + ".";
+                }
+                auto* o = copy.getDynamicObject();
+                o->setProperty (key, sections[static_cast<std::size_t> (found)].bar);
+                static const juce::StringArray wholeSection { "clear_bars", "copy_bars", "read_notes", "humanize_notes", "edit_notes", "render_mix", "render_stems", "measure_mix",
+                                                              "check_song", "sing_lyrics", "read_automation", "clear_automation" };
+                if (juce::String (key) == "from_bar" && ! given->hasProperty ("bars") && wholeSection.contains (tool))
+                    o->setProperty ("bars", barsOf (sections, static_cast<std::size_t> (found), lastBar));
+            }
+            if (! copy.isVoid())
+                args = copy;
+            return {};
+        }
+
+        /** Lo que cambia el proyecto en el momento (y por tanto se puede deshacer, simular y poner en un batch). */
+        bool canSimulate (const juce::String& name)
+        {
+            static const juce::StringArray names { "set_project", "add_track", "set_track", "remove_track", "write_notes", "write_chords", "write_bass", "write_drums",
+                                                   "clear_bars", "copy_bars", "set_master", "write_automation", "clear_automation", "humanize_notes", "edit_notes",
+                                                   "write_controls", "edit_clip", "set_sections", "import_audio", "batch" };
+            return names.contains (name);
+        }
+
+        std::optional<std::pair<int, bool>> parseKeyName (const juce::String& text)
+        {
+            const auto key = parseKey (text);
+            return key ? std::optional (std::pair (key->tonic, key->minor)) : std::nullopt;
+        }
+
+        bool canBatch (const juce::String& name) { return name != "batch" && canSimulate (name); }
+
+        ToolOutcome call (const juce::String& name, const juce::var& given, const ToolContext& ctx, const Progress& progress)
+        {
+            // Lo que se ha terminado de cantar entra en su proyecto antes de atender cualquier orden
+            if (ctx.compose != nullptr && ctx.jobs != nullptr)
+                settleVocals (*ctx.compose->impl, *ctx.jobs);
+            auto args = given;
+            if (const auto problem = resolveSections (args, name, ctx); problem.isNotEmpty())
+                return fail (problem);
+            if (! canSimulate (name) || ctx.compose == nullptr || ctx.compose->impl->holdSaves)
+            {
+                if (args.hasProperty ("simulate") && canSimulate (name))
+                    return fail (u ("«simulate» necesita el servidor MCP y va en la orden entera, no en cada paso de un batch."));
+                return runTool (name, args, ctx, progress);
+            }
+
+            juce::String error;
+            const bool simulate = flag (args, "simulate", error).value_or (false);
+            if (error.isNotEmpty())
+                return fail (error);
+            if (args.hasProperty ("simulate"))
+            {
+                args = args.clone();
+                args.getDynamicObject()->removeProperty ("simulate");
+            }
+            auto& session = *ctx.compose->impl;
+            juce::File folder;
+            if (checkProjectFolder (ctx, args.getProperty ("project", {}).toString(), true, folder).isNotEmpty() || ! folder.getChildFile ("project.xml").existsAsFile())
+                return runTool (name, args, ctx, progress);         // la propia herramienta explica qué le pasa
+            const auto before = ComposeSession::Impl::read (folder);
+            if (! simulate)
+            {
+                auto outcome = runTool (name, args, ctx, progress);
+                if (outcome.isError && session.engine != nullptr && session.engine->isDirty())
+                    session.stamp = 0;                              // lo que llevara a medias no se queda en memoria
+                if (! outcome.isError)
+                    session.remember (folder, name + ": " + outcome.text, before);
+                return outcome;
+            }
+            // Se hace de verdad en memoria, sin guardar, y se tira
+            const auto audio = folder.getChildFile ("Audio");
+            const auto files = audio.findChildFiles (juce::File::findFiles, false);
+            session.holdSaves = true;
+            auto outcome = runTool (name, args, ctx, progress);
+            session.holdSaves = false;
+            const auto restored = session.write (folder, before);
+            for (const auto& file : audio.findChildFiles (juce::File::findFiles, false))
+                if (! files.contains (file))
+                    file.deleteFile();                              // solo los que acaba de crear la simulación
+            if (restored.isNotEmpty())
+                return fail (restored);
+            if (auto* o = outcome.data.getDynamicObject(); o != nullptr && ! outcome.isError)
+            {
+                o->setProperty ("simulated", true);
+                outcome.text = u ("Simulado, sin cambiar nada: ") + outcome.text;
+            }
+            return outcome;
         }
 
         void finishPending (const ToolContext& ctx)

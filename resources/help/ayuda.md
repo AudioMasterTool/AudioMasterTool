@@ -181,6 +181,13 @@ Una pista **MIDI** graba las **notas** que tocas en el teclado MIDI, no el sonid
 - **Importar un .mid**: arrástralo a la pista o engranaje → *Importar MIDI*. Si es una batería (canal 10) y la pista está vacía, pasa sola a la batería incluida.
 - Las tomas MIDI se mueven, recortan, dividen, copian y pegan como las de audio (solo entre pistas MIDI). *Fuerza de las notas* sube o baja la fuerza de toda la toma. *Exportar a MIDI* la guarda como .mid para otros programas.
 - **Tocar por el canal 10**: para baterías General MIDI (SoundFont con kit de batería).
+- **Batería del SoundFont**: en una pista por el canal 10, el menú *Sonido* deja elegir el kit (por ejemplo TR-808), si el SoundFont trae varios.
+- Los SFZ y los SoundFont que pones desde *Sonido* se igualan de nivel solos, para que ninguno quede enterrado.
+## Sintetizador con mandos
+Engranaje de la pista MIDI → *Sonido* → **Sintetizador con mandos**. Sirve para bajos, 808, leads, pads y subidas, y se abre con sus mandos a la vista (también en el engranaje → *Mandos del sintetizador*).
+- Empieza por un **sonido** de la lista y cámbialo: tres osciladores, sub y ruido, unísono, filtro con su envolvente, LFO que puede ir al tempo y portamento.
+- Todos los mandos se pueden **automatizar** y deshacer como los de los pedales.
+- *Una nota, ligada* con algo de **Portamento** desliza de una nota a la siguiente cuando se solapan.
 ## El piano roll
 Doble clic en una toma MIDI (o botón derecho → *Editar notas*). A la izquierda, el teclado (haz clic para oír la nota) o, en baterías, el nombre de cada sonido.
 - **Añadir**: doble clic en un hueco, o activa el **Lápiz** (tecla **P**) y haz clic; arrastrando se alarga.
@@ -219,7 +226,8 @@ Cada pista del estudio tiene su pedalera: una fila de pedales por los que pasa e
 - También se pueden poner plugins VST3 de efecto de la biblioteca; **Interfaz** abre su ventana.
 ## Los efectos incluidos
 - **Puerta de ruido**: silencia lo que está por debajo del umbral (ruido de fondo entre frase y frase).
-- **Compresor**: iguala el volumen bajando los picos. Umbral (desde dónde actúa), ratio (cuánto baja), ataque, suelta y ganancia de compensación.
+- **Compresor**: iguala el volumen bajando los picos. Umbral (desde dónde actúa), ratio (cuánto baja), ataque, suelta y ganancia de compensación. **Codo** lo hace entrar poco a poco, **Escuchar desde** evita que el bombo mande y **Mezcla** suma el sonido sin comprimir (en paralelo).
+- **Compresor multibanda**: parte el sonido en graves, medios y agudos y comprime cada zona por su cuenta.
 - **Limitador**: no deja pasar nada por encima del techo (por ejemplo -1 dB). Va al final del máster.
 - **Sidechain**: baja esta pista cuando suena otra (ver más abajo).
 - **Utilidad de canal**: ganancia, invertir la fase de cada lado, cambiar los lados, anchura estéreo, graves en mono y retardo de hasta 100 ms para alinear micrófonos. El medidor de **correlación** va de -1 a +1: por debajo de 0, parte del sonido se pierde en mono.
@@ -230,11 +238,15 @@ Cada pista del estudio tiene su pedalera: una fila de pedales por los que pasa e
 - **Ecualizador**: graves, medios (con su frecuencia), agudos y salida.
 - **EQ paramétrico**: el ecualizador de estudio. Paso altos y paso bajos (12, 24 o 48 dB/oct), estantes de graves y agudos y cuatro campanas con frecuencia, ganancia y Q. Su respuesta es la de un ecualizador analógico también en los agudos. **Curva** abre una ventana con la curva sobre el espectro de lo que suena: arrastra los puntos, la rueda cambia la Q y el doble clic deja la banda a cero.
 - **Filtro de agudos**: control fino de la parte alta. **Corte** de 6 a 48 dB/oct desde la frecuencia que elijas, con un **Realce** opcional justo antes, y **Brillo** de -12 a +12 dB en décimas. **Oír lo quitado** deja sonar solo lo que el filtro elimina: si oyes música en vez de siseo, estás quitando de más.
+- **EQ dinámico**: dos bandas que solo actúan cuando su zona suena fuerte. Quita una resonancia o una aspereza que aparece a ratos, sin apagar el resto.
+- **EQ centro/lados**: ecualiza por separado el centro (voz, bajo, bombo) y los lados (coros, guitarras abiertas, reverb).
 - **Wah**: automático (sigue la fuerza con que tocas) o manual (posición del pedal).
 - **Chorus, Flanger y Phaser**: efectos de modulación que dan amplitud y movimiento.
 - **Trémolo**: sube y baja el volumen rítmicamente.
 - **Delay**: repeticiones (tiempo, cantidad, tono, mezcla y ping-pong entre altavoces).
 - **Reverb**: ambiente de sala (tamaño, brillo, anchura y mezcla).
+- **Al tempo**: el delay, el trémolo, el chorus, el flanger y el phaser pueden ir con la canción. Elige una figura (1/8, 1/8 con puntillo, 1/4...) y siguen los cambios de tempo.
+- La reverb tiene **Retardo previo**, **Duración** en segundos y **Quitar graves**. **Solo el efecto** (también en el delay) es para ponerla en un bus y mandarle varias pistas.
 - **Afinador automático**, **Armonizador**, **De-esser** y **Doblador**: para voces, explicados en el tema siguiente.
 - **Modulador en anillo**: multiplica el sonido por un tono; con frecuencias graves da la voz de robot y con agudas sonidos metálicos o de otro mundo. **Movimiento** hace que la frecuencia suba y baje despacio.
 - **Lo-fi**: baja la calidad a propósito (**Bits** y **Muestreo**): teléfono, walkie-talkie o videojuego antiguo.
@@ -391,6 +403,7 @@ Deja una mezcla lista para publicar: volumen final, tono, dinámica e imagen est
 - **Multibanda**: un compresor para graves, otro para medios y otro para agudos. Solo actúan sobre lo que sobresale en cada zona.
 - **Pegamento**: compresor lento de toda la mezcla; la une y le da pegada.
 - **Calidez**: saturación suave tipo cinta.
+- **Recorte**: corta la punta de los golpes antes del limitador. Para un máster fuerte, de 3 a 6 dB de recorte evitan que el limitador aplaste toda la mezcla.
 - **Anchura** y **Graves mono**: imagen estéreo, y graves al centro por debajo de la frecuencia elegida.
 - **Limitador** (siempre al final): sube el volumen hasta la sonoridad pedida sin pasar el techo, mirando también los picos entre muestras.
 ## Modo avanzado
@@ -399,7 +412,7 @@ Para quien sabe de masterización. El botón **Avanzado** cambia los mandos senc
 - **Multibanda**: los dos cruces (Linkwitz-Riley de 4.º orden) y, por banda, umbral (fijo o automático), ratio, ataque, liberación, rodilla, ganancia y **anchura estéreo**.
 - **Compresor de bus**: los mismos parámetros y un **filtro en la detección** para que el bombo no lo haga bombear.
 - **Saturación** (empuje y mezcla), **anchura** y **graves en mono**.
-- **Limitador**: anticipación, liberación (0 = automática), sonoridad y techo exactos.
+- **Limitador**: recorte previo, anticipación, liberación (0 = automática), sonoridad y techo exactos.
 - **Partir del modo sencillo** copia lo que hace el modo sencillo, con los umbrales que calculó para esta canción. Debajo de cada compresor se ve cuánto ha reducido y el umbral automático.
 - **Guardar / Cargar preset**: tus ajustes en archivos *.amtmaster* (en *Documentos\AudioMasterTool\Presets de máster*), también para los lotes.
 
@@ -606,10 +619,15 @@ Para que suene a instrumentos de verdad, descarga **GeneralUser GS** en **Biblio
 También puede **cantar**: si has instalado la voz CHiAKi (tema *Voz: afinación y efectos*, apartado *Cantar con letra*), la IA escribe la melodía y la letra, y la voz queda en su propia pista. Instalarla te toca a ti, porque hay que aceptar sus condiciones. Sin ella, la IA deja la melodía como guía para que la grabes tú.
 ## Herramientas
 - **Audio**: **audio_info** · **analyze_audio** (tempo, compás, tonalidad, afinación, acordes y sonoridad) · **measure_loudness** (LUFS, LRA y pico real) · **list_mastering_presets** · **master_audio** · **convert_audio** (WAV, FLAC o MP3) · **read_tags** · **write_tags**.
-- **Componer**: **list_instruments** · **list_effects** · **list_styles** · **create_project** · **get_project** · **set_project** (tempo, compás, título, tonalidad, notas y letra) · **add_track** · **set_track** · **remove_track** · **write_chords** · **write_bass** · **write_drums** · **write_notes** · **read_notes** · **copy_bars** · **clear_bars** · **set_master** · **import_audio** · **write_automation** · **read_automation** · **clear_automation** · **humanize_notes** · **list_voices** · **sing_lyrics** · **render_mix** · **render_stems** · **render_status** · **render_cancel**.
+- **Componer**: **list_instruments** · **list_effects** · **list_styles** · **create_project** · **get_project** · **set_project** (tempo, compás, título, tonalidad, notas y letra) · **add_track** · **set_track** · **remove_track** · **write_chords** · **write_bass** · **write_drums** · **write_notes** · **read_notes** · **copy_bars** · **clear_bars** · **set_master** · **import_audio** · **write_automation** · **read_automation** · **clear_automation** · **humanize_notes** · **list_voices** · **sing_lyrics** · **edit_notes** (borrar, mover, transportar o cambiar la fuerza por filtro) · **write_controls** (expresión, modulación, pedal) · **edit_clip** (recortar, fundir, estirar, transportar, invertir o dividir audio) · **set_sections** · **batch** · **undo** · **duplicate_project** · **scan_library** · **measure_mix** · **compare_audio** · **check_song** · **render_mix** · **render_stems** · **render_status** · **render_cancel**.
 - **render_mix** (la mezcla) y **render_stems** (pistas o grupos por separado, todos desde el segundo 0) trabajan en segundo plano: responden con un identificador, **render_status** dice cómo va y **render_cancel** lo para. Mientras, se puede seguir componiendo.
 - **sing_lyrics** también trabaja en segundo plano. Con *preview: true* no canta: enseña qué sílaba va en cada nota. Mientras una voz se está cantando, no se puede exportar ese proyecto.
 - **copy_bars** y **clear_bars** no tocan la automatización salvo que se les pida (*automation: true*).
+- **set_sections** pone nombre a las partes de la canción. Después vale «Estribillo 2» donde se piden compases, también para exportar solo ese trozo (**from_bar**), que suena igual que en la canción entera.
+- **Antes de borrar**: con *simulate: true* una orden dice qué pasaría sin cambiar nada; **undo** deshace lo hecho en la sesión; **duplicate_project** hace una copia para probar; **batch** hace varias órdenes, todas o ninguna.
+- **Expresión**: las notas admiten *bend* (deslizar el tono, como un 808), *vibrato* y *articulation* (en los SFZ que tienen varias).
+- **Escuchar con números**: **measure_mix** dice cuánto queda cada pista por debajo de la voz y qué la tapa; **compare_audio** compara con una canción de referencia al mismo volumen; **check_song** señala choques, huecos y partes que se repiten iguales.
+- Al cambiar el tempo con audio en el proyecto, la IA elige si se **estira** o se **queda** en su sitio.
 - Los nombres de las herramientas, sus argumentos y los nombres de instrumentos, estilos y presets son los mismos en los dos idiomas. Los mensajes siguen el idioma del programa (o **--lang**).
 ## Conectarlo a un asistente (MCP)
 Si instalaste el programa con **AudioMasterTool-Setup.exe**, basta con marcar la casilla *Conectar con Claude Desktop* al instalar (se puede repetir instalando otra vez). Si no, en Windows lo más fácil: cierra Claude y ejecuta **conectar-con-claude.ps1** (está junto al programa) con `powershell -ExecutionPolicy Bypass -File conectar-con-claude.ps1`. Añade AudioMasterTool a la configuración de Claude Desktop sin tocar lo demás, con la carpeta **Música\IA** como única carpeta permitida. Si prefieres hacerlo a mano:
@@ -622,7 +640,7 @@ El programa habla el protocolo **MCP** (Model Context Protocol) por la entrada y
 ## Seguridad
 - Con **--allow** (se puede repetir) el asistente solo lee y escribe dentro de esas carpetas. **Sin --allow** puede leer en cualquier sitio, pero no escribe nada: masterizar, convertir, cambiar etiquetas y componer quedan desactivados.
 - Nunca se sobrescribe un archivo ni se toca el original: si el destino existe, se guarda con otro nombre (*canción (2).wav*) y la respuesta dice cuál. La única herramienta que cambia un archivo de audio es **write_tags** (solo sus etiquetas, y sobre una copia que se comprueba antes de sustituir al original). Los proyectos nuevos solo se crean en carpetas que no existen.
-- Solo usa los instrumentos SoundFont y SFZ que tienes en la **Biblioteca** del programa.
+- Solo usa los instrumentos SoundFont y SFZ que tienes en la **Biblioteca** del programa o en las carpetas permitidas.
 - No se conecta a Internet. Entre peticiones solo recuerda el proyecto que está componiendo (y lo vuelve a leer si cambia en disco).
 ## Desde la línea de órdenes
 - `AudioMasterToolCLI analyze "C:\Música\canción.mp3"` (también **info**, **loudness**, **tags** y **presets**).

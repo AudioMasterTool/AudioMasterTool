@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.34.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.35.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -43,6 +43,9 @@ add_library(amt_dsp STATIC
     src/dsp/NoteUtils.cpp
     src/dsp/TunerPresets.cpp
     src/dsp/TestSynth.cpp
+    src/dsp/SubSynth.cpp
+    src/dsp/MixMeter.cpp
+    src/dsp/fx/Bands.cpp
     src/dsp/fx/Clipper.cpp
     src/dsp/fx/Effects.cpp
     src/dsp/fx/MatchedFilters.cpp
@@ -132,6 +135,7 @@ add_library(amt_core_logic STATIC
     src/studio/MidiSequence.cpp
     src/theory/MusicTheory.cpp
     src/compose/Composer.cpp
+    src/compose/SongCheck.cpp
     src/update/Version.cpp
     src/update/Signature.cpp
     src/score/Score.cpp
@@ -203,6 +207,9 @@ if (AMT_BUILD_TESTS)
         tests/TestSaturation.cpp
         tests/TestLatencyProbe.cpp
         tests/TestSinging.cpp
+        tests/TestNewEffects.cpp
+        tests/TestSubSynth.cpp
+        tests/TestSongCheck.cpp
     )
     target_compile_definitions(amt_tests PRIVATE AMT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(amt_tests PRIVATE amt_dsp amt_convert amt_core_logic)
@@ -436,6 +443,7 @@ if (AMT_BUILD_APP)
         src/instruments/InstrumentHost.cpp
         src/instruments/LayerRack.cpp
         src/library/LibraryManager.cpp
+        src/library/SampleScan.cpp
         src/library/DownloadManager.cpp
         src/library/OnlineSearch.cpp
         src/fx/EffectChain.cpp
@@ -508,6 +516,8 @@ if (AMT_BUILD_APP)
         src/singing/VocalTake.cpp
         src/singing/VoiceStore.cpp
         src/modules/studio/SingPanel.cpp
+        src/modules/studio/SynthPanel.cpp
+        src/instruments/LevelMatch.cpp
         src/modules/score/TranscribePanel.cpp
         src/modules/score/MultiTranscribePanel.cpp
         src/separation/ModelStore.cpp
@@ -708,8 +718,12 @@ if (AMT_BUILD_APP)
         src/ai/AudioTools.cpp
         src/ai/BackgroundJobs.cpp
         src/ai/ComposeTools.cpp
+        src/ai/EditTools.cpp
         src/ai/McpServer.cpp
+        src/ai/MixTools.cpp
         src/ai/ToolSupport.cpp
+        src/library/SampleScan.cpp
+        src/instruments/LevelMatch.cpp
         src/fx/EffectChain.cpp
         src/instruments/BuiltinInstrument.cpp
         src/instruments/InstrumentHost.cpp

@@ -2,11 +2,13 @@
 #include "i18n/I18n.h"
 
 #include "core/Paths.h"
+#include "instruments/LevelMatch.h"
 #include "modules/converter/FfmpegTools.h"
 #include "modules/studio/PianoRoll.h"
 #include "modules/studio/PitchEditor.h"
 #include "modules/studio/SingPanel.h"
 #include "modules/studio/RoutePanel.h"
+#include "modules/studio/SynthPanel.h"
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Drawing.h"
 #include "ui/Help.h"
@@ -1718,7 +1720,20 @@ namespace amt::modules
             if (const auto* entry = libraryManager.find (kind, ref.location.toStdString()))
                 libraryManager.loadInstrument (*entry, sr, bs, std::move (cb));
             else
-                cb (nullptr, u ("ya no está en la biblioteca"));
+            {
+                // Uno que se eligió por su ruta (la IA puede usar los de sus carpetas sin que estén en la biblioteca)
+                const bool sample = kind == library::EntryKind::sfz || kind == library::EntryKind::sf2;
+                if (const auto file = sample ? fileFromPath (ref.location) : juce::File(); file.existsAsFile())
+                {
+                    library::LibraryEntry direct;
+                    direct.kind = kind;
+                    direct.name = ref.name.toStdString();
+                    direct.location = ref.location.toStdString();
+                    libraryManager.loadInstrument (direct, sr, bs, std::move (cb));
+                }
+                else
+                    cb (nullptr, u ("ya no está en la biblioteca"));
+            }
         });
 
         // --- Proyecto
@@ -2425,6 +2440,7 @@ namespace amt::modules
         if (++diskCheckTicks >= 30)    // una vez por segundo
         {
             diskCheckTicks = 0;
+            libraryManager.refreshFromDisk();
             checkProjectOnDisk();
         }
 
@@ -3311,7 +3327,10 @@ namespace amt::modules
             const auto ref = studio.getTrackInstrumentRef (index);
             m.addItem (10, u ("Sonido: ") + (ref.name.isNotEmpty() ? ref.name : u ("Sintetizador incluido")) + "...", ! busy && ! frozen);
             auto* inst = studio.getTrackInstrument (index);
-            m.addItem (11, u ("Abrir la ventana del plugin"), inst != nullptr && inst->hasEditor());
+            if (inst != nullptr && ref.kind == "synth")
+                m.addItem (11, u ("Mandos del sintetizador..."));
+            else
+                m.addItem (11, u ("Abrir la ventana del plugin"), inst != nullptr && inst->hasEditor());
             m.addItem (12, u ("Tocar por el canal 10 (batería General MIDI)"), ! busy && ! frozen, studio.isDrumTrack (index));
             m.addItem (13, u ("Nueva toma MIDI vacía en el cursor (4 compases)"), ! busy && ! frozen);
             m.addItem (1, u ("Importar MIDI (.mid)..."), ! busy && ! frozen);
@@ -4094,6 +4113,7 @@ namespace amt::modules
         const auto current = studio.getTrackInstrumentRef (trackIndex);
         juce::PopupMenu m;
         m.addItem (1, u ("Sintetizador incluido"), true, current.kind == "builtin");
+        m.addItem (3, u ("Sintetizador con mandos (bajos, leads, pads...)"), true, current.kind == "synth");
         m.addItem (2, u ("Batería incluida (canal 10)"), true, current.kind == "builtin-drums");
         m.addSeparator();
 
@@ -4130,7 +4150,13 @@ namespace amt::modules
                 programs.addItem (5000 + i, names[i], true, i == currentProgram);
         }
         if (programs.getNumItems() > 1)
-            m.addSubMenu (u ("Programa / preset"), programs);
+            m.addSubMenu (current.kind == "synth" ? u ("Sonidos del sintetizador") : u ("Programa / preset"), programs);
+        juce::PopupMenu kits;
+        if (auto* inst = studio.getTrackInstrument (trackIndex); inst != nullptr && studio.isDrumTrack (trackIndex))
+            for (const auto& [program, name] : inst->drumKits())
+                kits.addItem (6000 + program, name, true, program == current.drumKit);
+        if (kits.getNumItems() > 0)
+            m.addSubMenu (u ("Batería del SoundFont"), kits);
 
         std::weak_ptr<bool> weak = alive;
         auto options = juce::PopupMenu::Options();
@@ -4145,6 +4171,18 @@ namespace amt::modules
                 pluginWindow.reset();
                 studio.setTrackInstrument (trackIndex, nullptr, r == 2 ? studio::InstrumentRef { "builtin-drums", {}, u ("Batería incluida"), -1 }
                                                                        : studio::InstrumentRef {}, r == 2);
+                return;
+            }
+            if (r == 3)
+            {
+                pluginWindow.reset();
+                studio.setTrackInstrument (trackIndex, nullptr, studio::InstrumentRef { "synth", {}, u ("Sintetizador"), 0 }, false);
+                openTrackPluginWindow (trackIndex);
+                return;
+            }
+            if (r >= 6000)
+            {
+                studio.setTrackDrumKit (trackIndex, r - 6000);
                 return;
             }
             if (r >= 5000)
@@ -4163,9 +4201,16 @@ namespace amt::modules
         const auto trackId = studio.getTrack (trackIndex).id;
         studio::InstrumentRef ref { juce::String (static_cast<int> (entry.kind)), u (entry.location.c_str()), u (entry.name.c_str()), -1 };
         std::weak_ptr<bool> weak = alive;
+        // Los SFZ y los SoundFont se igualan de nivel al ponerlos (se mide en el hilo que los carga)
+        const auto gain = std::make_shared<float> (0.0f);
+        const auto measure = [gain, ref, drums = studio.isDrumTrack (trackIndex), cache = libraryManager.getDataFolder().getChildFile ("niveles-instrumentos.json")]
+                             (instruments::Instrument& instrument)
+        { *gain = instruments::matchGainDb (instrument, juce::File (ref.location), ref.program, drums, cache).value_or (0.0f); };
         libraryManager.loadInstrument (entry, sr, studio::StudioEngine::maxChunk,
-            [this, weak, trackId, ref] (std::unique_ptr<instruments::Instrument> instrument, const juce::String& error)
+            [this, weak, trackId, wanted = ref, gain] (std::unique_ptr<instruments::Instrument> instrument, const juce::String& error)
             {
+                auto chosen = wanted;
+                chosen.gainDb = *gain;
                 if (weak.lock() == nullptr)
                     return;
                 int index = -1;
@@ -4176,19 +4221,20 @@ namespace amt::modules
                     return;
                 if (instrument == nullptr)
                 {
-                    showWarnings ({ u ("No se pudo cargar ") + ref.name + ": " + error });
+                    showWarnings ({ u ("No se pudo cargar ") + chosen.name + ": " + error });
                     return;
                 }
                 if (pluginWindowTrack == index)
                     pluginWindow.reset();
-                studio.setTrackInstrument (index, std::move (instrument), ref, studio.isDrumTrack (index));
-            });
+                studio.setTrackInstrument (index, std::move (instrument), chosen, studio.isDrumTrack (index));
+            }, measure);
     }
 
     void StudioComponent::openTrackPluginWindow (int trackIndex)
     {
         auto* inst = studio.getTrackInstrument (trackIndex);
-        if (inst == nullptr || ! inst->hasEditor())
+        const bool synth = inst != nullptr && studio.getTrackInstrumentRef (trackIndex).kind == "synth";
+        if (inst == nullptr || ! (synth || inst->hasEditor()))
             return;
         if (pluginWindow != nullptr && pluginWindowInstrument == inst)
         {
@@ -4196,7 +4242,7 @@ namespace amt::modules
             return;
         }
         pluginWindow.reset();
-        if (auto* editor = inst->createEditor())
+        if (juce::Component* editor = synth ? new SynthPanel (studio, trackIndex) : static_cast<juce::Component*> (inst->createEditor()))
         {
             juce::Component::SafePointer<StudioComponent> safe (this);
             pluginWindow = std::make_unique<PluginWindow> (editor, studio.getTrack (trackIndex).name + " - " + inst->name(), [safe]

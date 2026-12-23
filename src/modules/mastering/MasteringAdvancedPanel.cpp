@@ -186,6 +186,7 @@ namespace amt::modules
         width = &knob ("Anchura", 0.0, 200.0, 1.0, " %", 100.0, "Imagen estéreo global.");
         monoBass = &knob ("Graves mono", 0.0, 300.0, 1.0, " Hz", 120.0, "Por debajo de esta frecuencia, los graves al centro (0 = apagado).");
 
+        clip = &knob ("Recorte", 0.0, 12.0, 0.1, " dB", 4.0, "Recorta la punta de los golpes antes del limitador (hasta tantos dB): un máster fuerte sin que el limitador aplaste toda la mezcla. De 3 a 6 dB suele bastar; con más, se oye.");
         lookahead = &knob ("Anticipación", 0.5, 10.0, 0.1, " ms", 2.0, "Cuánto ve venir el limitador: más, picos más suaves pero más pre-eco.");
         release = &knob ("Liberación", 0.0, 2000.0, 1.0, " ms", 150.0, "0 = automática (40-250 ms según lo que trabaje).");
         target = &knob ("Sonoridad", -30.0, -5.0, 0.1, " LUFS", -14.0, "Sonoridad integrada final (EBU R128).");
@@ -266,6 +267,7 @@ namespace amt::modules
         set (width, a.width * 100.0);
         set (monoBass, a.monoBassHz);
         set (lookahead, a.lookaheadMs);
+        set (clip, a.clipDb);
         set (release, a.releaseMs);
         changed();
     }
@@ -315,6 +317,7 @@ namespace amt::modules
         a.width = width->slider.getValue() / 100.0;
         a.monoBassHz = monoBass->slider.getValue();
         a.lookaheadMs = lookahead->slider.getValue();
+        a.clipDb = clip->slider.getValue();
         a.releaseMs = release->slider.getValue();
         return a;
     }
@@ -401,6 +404,7 @@ namespace amt::modules
         o->setProperty ("width", a.width);
         o->setProperty ("monoBass", a.monoBassHz);
         o->setProperty ("lookahead", a.lookaheadMs);
+        o->setProperty ("clip", a.clipDb);
         o->setProperty ("release", a.releaseMs);
         o->setProperty ("normalize", normalize);
         o->setProperty ("target", targetLufs);
@@ -455,6 +459,7 @@ namespace amt::modules
         a.width = num (v["width"], 1.0);
         a.monoBassHz = num (v["monoBass"], 0.0);
         a.lookaheadMs = num (v["lookahead"], 1.5);
+        a.clipDb = num (v["clip"], 0.0);
         a.releaseMs = num (v["release"], 0.0);
         normalize = v["normalize"].isVoid() ? true : static_cast<bool> (v["normalize"]);
         targetLufs = num (v["target"], -14.0);
@@ -555,6 +560,7 @@ namespace amt::modules
         place (*monoBass, knobWidth);
 
         section (4);
+        place (*clip, knobWidth);
         place (*lookahead, knobWidth + 8);
         place (*release, knobWidth + 8);
         place (*target, knobWidth + 16);

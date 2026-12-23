@@ -1,3 +1,4 @@
+#include "dsp/fx/Bands.h"
 #include "dsp/fx/Clipper.h"
 #include "dsp/fx/Effect.h"
 #include "dsp/fx/Filters.h"
@@ -12,6 +13,7 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 namespace amt::dsp::fx
 {
@@ -55,7 +57,27 @@ namespace amt::dsp::fx
                     { "ratio",     "Ratio", 1.0f, 20.0f, 4.0f, ":1" },
                     { "attack",    "Ataque", 0.1f, 100.0f, 8.0f, "ms" },
                     { "release",   "Suelta", 10.0f, 1000.0f, 150.0f, "ms" },
-                    { "makeup",    "Ganancia", 0.0f, 24.0f, 6.0f, "dB" } } },
+                    { "makeup",    "Ganancia", 0.0f, 24.0f, 6.0f, "dB" },
+                    { "knee",      "Codo", 0.0f, 24.0f, 0.0f, "dB" },
+                    { "keyLowCut", "Escuchar desde", 20.0f, 500.0f, 20.0f, "Hz" },
+                    { "mix",       "Mezcla", 0.0f, 1.0f, 1.0f, "%" } } },
+
+                { EffectType::multiband, "multiband", "Compresor multibanda", "Dinámica", 0xff2a4f6e,
+                  { { "lowFreq",       "Cruce grave", 40.0f, 1000.0f, 150.0f, "Hz" },
+                    { "highFreq",      "Cruce agudo", 1000.0f, 12000.0f, 3000.0f, "Hz" },
+                    { "lowThreshold",  "Umbral graves", -60.0f, 0.0f, -24.0f, "dB" },
+                    { "lowRatio",      "Ratio graves", 1.0f, 20.0f, 2.5f, ":1" },
+                    { "lowGain",       "Graves", -18.0f, 18.0f, 0.0f, "dB" },
+                    { "midThreshold",  "Umbral medios", -60.0f, 0.0f, -24.0f, "dB" },
+                    { "midRatio",      "Ratio medios", 1.0f, 20.0f, 2.0f, ":1" },
+                    { "midGain",       "Medios", -18.0f, 18.0f, 0.0f, "dB" },
+                    { "highThreshold", "Umbral agudos", -60.0f, 0.0f, -28.0f, "dB" },
+                    { "highRatio",     "Ratio agudos", 1.0f, 20.0f, 2.0f, ":1" },
+                    { "highGain",      "Agudos", -18.0f, 18.0f, 0.0f, "dB" },
+                    { "attack",        "Ataque", 0.1f, 200.0f, 12.0f, "ms" },
+                    { "release",       "Suelta", 10.0f, 1000.0f, 140.0f, "ms" },
+                    { "mix",           "Mezcla", 0.0f, 1.0f, 1.0f, "%" },
+                    { "output",        "Salida", -18.0f, 18.0f, 0.0f, "dB" } } },
 
                 { EffectType::limiter, "limiter", "Limitador", "Dinámica", 0xff7c2f3a,
                   { { "gain",      "Ganancia", 0.0f, 24.0f, 0.0f, "dB" },
@@ -146,8 +168,38 @@ namespace amt::dsp::fx
                     { "highFreq", "Frec. agudos", 1000.0f, 20000.0f, 10000.0f, "Hz" },
                     { "highGain", "Agudos", -18.0f, 18.0f, 0.0f, "dB" },
                     { "lpSlope",  "Paso bajos", 0.0f, 3.0f, 0.0f, "", false, { "Apagado", "12 dB/oct", "24 dB/oct", "48 dB/oct" } },
-                    { "lpFreq",   "Frec. P. bajos", 1000.0f, 20000.0f, 18000.0f, "Hz" },
+                    { "lpFreq",   "Frec. P. bajos", 20.0f, 20000.0f, 18000.0f, "Hz" },
                     { "output",   "Salida", -18.0f, 18.0f, 0.0f, "dB" } } },
+
+                { EffectType::dynamicEq, "dyneq", "EQ dinámico", "Filtro", 0xff35606a,
+                  { { "aFreq",      "Frec. A", 20.0f, 20000.0f, 300.0f, "Hz" },
+                    { "aQ",         "Q A", 0.1f, 10.0f, 1.2f, "" },
+                    { "aThreshold", "Umbral A", -80.0f, 0.0f, -30.0f, "dB" },
+                    { "aRange",     "Cambio A", -18.0f, 18.0f, 0.0f, "dB" },
+                    { "bFreq",      "Frec. B", 20.0f, 20000.0f, 3500.0f, "Hz" },
+                    { "bQ",         "Q B", 0.1f, 10.0f, 1.2f, "" },
+                    { "bThreshold", "Umbral B", -80.0f, 0.0f, -30.0f, "dB" },
+                    { "bRange",     "Cambio B", -18.0f, 18.0f, 0.0f, "dB" },
+                    { "attack",     "Ataque", 0.1f, 200.0f, 5.0f, "ms" },
+                    { "release",    "Suelta", 10.0f, 1000.0f, 120.0f, "ms" },
+                    { "output",     "Salida", -18.0f, 18.0f, 0.0f, "dB" } } },
+
+                { EffectType::midSideEq, "mseq", "EQ centro y lados", "Filtro", 0xff50586e,
+                  { { "midLowFreq",   "Centro: frec. graves", 20.0f, 1000.0f, 100.0f, "Hz" },
+                    { "midLowGain",   "Centro: graves", -18.0f, 18.0f, 0.0f, "dB" },
+                    { "midFreq",      "Centro: frec.", 20.0f, 20000.0f, 1000.0f, "Hz" },
+                    { "midGain",      "Centro: campana", -18.0f, 18.0f, 0.0f, "dB" },
+                    { "midQ",         "Centro: Q", 0.1f, 10.0f, 1.0f, "" },
+                    { "midHighFreq",  "Centro: frec. agudos", 1000.0f, 20000.0f, 10000.0f, "Hz" },
+                    { "midHighGain",  "Centro: agudos", -18.0f, 18.0f, 0.0f, "dB" },
+                    { "sideLowCut",   "Lados: desde", 20.0f, 1000.0f, 20.0f, "Hz" },
+                    { "sideFreq",     "Lados: frec.", 20.0f, 20000.0f, 1000.0f, "Hz" },
+                    { "sideGain",     "Lados: campana", -18.0f, 18.0f, 0.0f, "dB" },
+                    { "sideQ",        "Lados: Q", 0.1f, 10.0f, 1.0f, "" },
+                    { "sideHighFreq", "Lados: frec. agudos", 1000.0f, 20000.0f, 10000.0f, "Hz" },
+                    { "sideHighGain", "Lados: agudos", -18.0f, 18.0f, 0.0f, "dB" },
+                    { "sideLevel",    "Lados: nivel", -24.0f, 12.0f, 0.0f, "dB" },
+                    { "output",       "Salida", -18.0f, 18.0f, 0.0f, "dB" } } },
 
                 { EffectType::treble, "treble", "Filtro de agudos", "Filtro", 0xff5a6a8a,
                   { { "cutSlope",  "Corte", 0.0f, 6.0f, 2.0f, "", false,
@@ -168,37 +220,48 @@ namespace amt::dsp::fx
                 { EffectType::chorus, "chorus", "Chorus", "Modulación", 0xff2f8a8a,
                   { { "rate",  "Velocidad", 0.05f, 5.0f, 0.8f, "Hz" },
                     { "depth", "Profundidad", 0.0f, 1.0f, 0.5f, "%" },
-                    { "mix",   "Mezcla", 0.0f, 1.0f, 0.5f, "%" } } },
+                    { "mix",   "Mezcla", 0.0f, 1.0f, 0.5f, "%" },
+                    { "sync",  "Al tempo", 0.0f, 14.0f, 0.0f, "", false, syncNames() } } },
 
                 { EffectType::flanger, "flanger", "Flanger", "Modulación", 0xff2c5e9a,
                   { { "rate",     "Velocidad", 0.05f, 5.0f, 0.3f, "Hz" },
                     { "depth",    "Profundidad", 0.0f, 1.0f, 0.7f, "%" },
                     { "feedback", "Realim.", -0.95f, 0.95f, 0.5f, "" },
-                    { "mix",      "Mezcla", 0.0f, 1.0f, 0.5f, "%" } } },
+                    { "mix",      "Mezcla", 0.0f, 1.0f, 0.5f, "%" },
+                    { "sync",     "Al tempo", 0.0f, 14.0f, 0.0f, "", false, syncNames() } } },
 
                 { EffectType::phaser, "phaser", "Phaser", "Modulación", 0xffa0602a,
                   { { "rate",     "Velocidad", 0.05f, 5.0f, 0.5f, "Hz" },
                     { "depth",    "Profundidad", 0.0f, 1.0f, 0.8f, "%" },
                     { "feedback", "Realim.", 0.0f, 0.9f, 0.4f, "%" },
-                    { "mix",      "Mezcla", 0.0f, 1.0f, 0.5f, "%" } } },
+                    { "mix",      "Mezcla", 0.0f, 1.0f, 0.5f, "%" },
+                    { "sync",     "Al tempo", 0.0f, 14.0f, 0.0f, "", false, syncNames() } } },
 
                 { EffectType::tremolo, "tremolo", "Trémolo", "Modulación", 0xff6e7a2a,
                   { { "rate",  "Velocidad", 0.5f, 15.0f, 5.0f, "Hz" },
                     { "depth", "Profundidad", 0.0f, 1.0f, 0.6f, "%" },
-                    { "shape", "Forma", 0.0f, 1.0f, 0.0f, "%" } } },
+                    { "shape", "Forma", 0.0f, 1.0f, 0.0f, "%" },
+                    { "sync",  "Al tempo", 0.0f, 14.0f, 0.0f, "", false, syncNames() } } },
 
                 { EffectType::delay, "delay", "Delay", "Tiempo", 0xff2d3a6e,
                   { { "time",     "Tiempo", 20.0f, 2000.0f, 380.0f, "ms" },
                     { "feedback", "Repeticiones", 0.0f, 0.95f, 0.35f, "%" },
                     { "tone",     "Tono", 0.0f, 1.0f, 0.6f, "%" },
                     { "mix",      "Mezcla", 0.0f, 1.0f, 0.3f, "%" },
-                    { "pingpong", "Ping-pong", 0.0f, 1.0f, 0.0f, "", true } } },
+                    { "pingpong", "Ping-pong", 0.0f, 1.0f, 0.0f, "", true },
+                    { "sync",     "Al tempo", 0.0f, 14.0f, 0.0f, "", false, syncNames() },
+                    { "lowCut",   "Quitar graves", 20.0f, 1000.0f, 20.0f, "Hz" },
+                    { "wetOnly",  "Solo el efecto", 0.0f, 1.0f, 0.0f, "", true } } },
 
                 { EffectType::reverb, "reverb", "Reverb", "Tiempo", 0xff4a3a6a,
                   { { "size",    "Sala", 0.0f, 1.0f, 0.6f, "%" },
                     { "damping", "Brillo", 0.0f, 1.0f, 0.5f, "%" },
                     { "width",   "Anchura", 0.0f, 1.0f, 1.0f, "%" },
-                    { "mix",     "Mezcla", 0.0f, 1.0f, 0.25f, "%" } } },
+                    { "mix",     "Mezcla", 0.0f, 1.0f, 0.25f, "%" },
+                    { "predelay", "Retardo previo", 0.0f, 250.0f, 0.0f, "ms" },
+                    { "decay",    "Duración", 0.0f, 20.0f, 0.0f, "s" },
+                    { "lowCut",   "Quitar graves", 20.0f, 1000.0f, 20.0f, "Hz" },
+                    { "wetOnly",  "Solo el efecto", 0.0f, 1.0f, 0.0f, "", true } } },
 
                 // --- Voz -----------------------------------------------------------------
                 { EffectType::autotune, "autotune", "Afinador automático", "Voz", 0xff8a2f5e,
@@ -257,6 +320,31 @@ namespace amt::dsp::fx
         /** Seno rápido para LFO (fase 0..1). */
         inline float lfoSine (float phase) noexcept { return std::sin (twoPi * phase); }
 
+        /** Fase de un LFO: libre, o clavada a los pulsos de la canción. */
+        struct LfoClock
+        {
+            double phase = 0.0, increment = 0.0;
+            void start (double sampleRate, double hz, int sync, double tempo, double songBeat) noexcept
+            {
+                const double beats = syncBeats (sync);
+                if (beats > 0.0)
+                {
+                    hz = tempo / 60.0 / beats;
+                    if (songBeat >= 0.0)
+                        phase = songBeat / beats - std::floor (songBeat / beats);
+                }
+                increment = hz / sampleRate;
+            }
+            float next() noexcept
+            {
+                phase += increment;
+                if (phase >= 1.0)
+                    phase -= std::floor (phase);
+                return static_cast<float> (phase);
+            }
+            void advance (double seconds, double hz) noexcept { phase += seconds * hz; phase -= std::floor (phase); }
+        };
+
         inline float softClip (float x) noexcept { return std::tanh (x); }
 
         // =====================================================================
@@ -298,24 +386,33 @@ namespace amt::dsp::fx
             Compressor() : Effect (descriptorFor (EffectType::compressor)) {}
 
             void prepare (double sr, int) override { sampleRate = sr; reset(); }
-            void reset() noexcept override { envelopeDb = 0.0f; }
+            void reset() noexcept override { envelopeDb = 0.0f; for (auto& s : keyState) s.reset(); }
 
             void process (float* l, float* r, int n) noexcept override
             {
-                const float threshold = param (0), ratio = std::max (1.0f, param (1));
+                const float knee = param (5), mix = param (7);
+                const bool filtered = param (6) > 20.5f;
+                if (filtered)
+                    keyCut = designMatched (EqShape::highPass, sampleRate, static_cast<double> (param (6)), 0.7071, 0.0);
+                const float slope = 1.0f - 1.0f / std::max (1.0f, param (1));
+                const float threshold = param (0);
                 const float attack = std::exp (-1.0f / (param (2) * 0.001f * static_cast<float> (sampleRate)));
                 const float release = std::exp (-1.0f / (param (3) * 0.001f * static_cast<float> (sampleRate)));
                 const float makeup = dbToGain (param (4));
 
                 for (int i = 0; i < n; ++i)
                 {
-                    const float levelDb = gainToDb (std::max (std::abs (l[i]), std::abs (r[i])));
-                    const float over = std::max (0.0f, levelDb - threshold);
-                    const float reductionDb = over - over / ratio;
+                    const float keyL = filtered ? keyState[0].process (keyCut, l[i]) : l[i];
+                    const float keyR = filtered ? keyState[1].process (keyCut, r[i]) : r[i];
+                    const float levelDb = gainToDb (std::max (std::abs (keyL), std::abs (keyR)));
+                    // Codo: alrededor del umbral la compresión entra poco a poco
+                    const float over = levelDb - threshold;
+                    const float reductionDb = over >= 0.5f * knee ? std::max (0.0f, over) * slope
+                                            : over > -0.5f * knee ? slope * (over + 0.5f * knee) * (over + 0.5f * knee) / (2.0f * knee) : 0.0f;
                     envelopeDb = reductionDb > envelopeDb ? reductionDb + attack * (envelopeDb - reductionDb)
                                                           : reductionDb + release * (envelopeDb - reductionDb);
                     envelopeDb = std::max (0.0f, envelopeDb);
-                    const float g = dbToGain (-envelopeDb) * makeup;
+                    const float g = 1.0f + mix * (dbToGain (-envelopeDb) * makeup - 1.0f);
                     l[i] *= g;
                     if (r != l) r[i] *= g;
                 }
@@ -326,6 +423,8 @@ namespace amt::dsp::fx
         private:
             double sampleRate = 44100.0;
             float envelopeDb = 0.0f;
+            BiquadCoeffs keyCut;
+            BiquadState keyState[2];
         };
 
         // =====================================================================
@@ -675,19 +774,20 @@ namespace amt::dsp::fx
                 for (auto& d : lines) d.setMaxDelay (static_cast<int> (0.05 * sr));
                 reset();
             }
-            void reset() noexcept override { for (auto& d : lines) d.reset(); phase = 0.0f; }
+            void reset() noexcept override { for (auto& d : lines) d.reset(); lfo.phase = 0.0; }
+            void advance (double seconds) noexcept override { lfo.advance (seconds, static_cast<double> (param (0))); }
 
             void process (float* l, float* r, int n) noexcept override
             {
-                const float rate = param (0), depth = param (1), mix = param (2);
+                const float depth = param (1), mix = param (2);
                 const float sr = static_cast<float> (sampleRate);
+                lfo.start (sampleRate, static_cast<double> (param (0)), static_cast<int> (param (3)), tempo, songBeat);
                 const float base = 0.012f * sr, sweep = 0.006f * sr * depth;
                 const bool mono = r == l;
 
                 for (int i = 0; i < n; ++i)
                 {
-                    phase += rate / sr;
-                    if (phase >= 1.0f) phase -= 1.0f;
+                    const float phase = lfo.next();
 
                     const float inL = l[i], inR = mono ? inL : r[i];
                     lines[0].push (inL);
@@ -703,7 +803,7 @@ namespace amt::dsp::fx
         private:
             double sampleRate = 44100.0;
             DelayLine lines[2];
-            float phase = 0.0f;
+            LfoClock lfo;
         };
 
         // =====================================================================
@@ -718,27 +818,28 @@ namespace amt::dsp::fx
                 for (auto& d : lines) d.setMaxDelay (static_cast<int> (0.02 * sr));
                 reset();
             }
-            void reset() noexcept override { for (auto& d : lines) d.reset(); phase = 0.0f; feedbackState[0] = feedbackState[1] = 0.0f; }
+            void reset() noexcept override { for (auto& d : lines) d.reset(); lfo.phase = 0.0; feedbackState[0] = feedbackState[1] = 0.0f; }
+            void advance (double seconds) noexcept override { lfo.advance (seconds, static_cast<double> (param (0))); }
 
             void process (float* l, float* r, int n) noexcept override
             {
-                const float rate = param (0), depth = param (1), feedback = param (2), mix = param (3);
+                const float depth = param (1), feedback = param (2), mix = param (3);
                 const float sr = static_cast<float> (sampleRate);
+                lfo.start (sampleRate, static_cast<double> (param (0)), static_cast<int> (param (4)), tempo, songBeat);
                 const float minDelay = 0.0005f * sr, sweep = 0.0065f * sr * depth;
                 const int channels = r == l ? 1 : 2;
                 float* data[2] = { l, r };
 
                 for (int i = 0; i < n; ++i)
                 {
-                    phase += rate / sr;
-                    if (phase >= 1.0f) phase -= 1.0f;
+                    const float phase = lfo.next();
 
                     for (int c = 0; c < channels; ++c)
                     {
-                        const float lfo = 0.5f + 0.5f * lfoSine (phase + (c == 1 ? 0.25f : 0.0f));
+                        const float wave = 0.5f + 0.5f * lfoSine (phase + (c == 1 ? 0.25f : 0.0f));
                         const float in = data[c][i];
                         lines[c].push (in + feedbackState[c] * feedback);
-                        const float wet = lines[c].read (minDelay + sweep * lfo);
+                        const float wet = lines[c].read (minDelay + sweep * wave);
                         feedbackState[c] = wet;
                         data[c][i] = in + (wet - in) * mix;
                     }
@@ -748,7 +849,7 @@ namespace amt::dsp::fx
         private:
             double sampleRate = 44100.0;
             DelayLine lines[2];
-            float phase = 0.0f;
+            LfoClock lfo;
             float feedbackState[2] {};
         };
 
@@ -763,25 +864,26 @@ namespace amt::dsp::fx
             {
                 for (auto& ch : stages) ch.fill (0.0f);
                 feedbackState[0] = feedbackState[1] = 0.0f;
-                phase = 0.0f;
+                lfo.phase = 0.0;
             }
+            void advance (double seconds) noexcept override { lfo.advance (seconds, static_cast<double> (param (0))); }
 
             void process (float* l, float* r, int n) noexcept override
             {
-                const float rate = param (0), depth = param (1), feedback = param (2), mix = param (3);
+                const float depth = param (1), feedback = param (2), mix = param (3);
                 const float sr = static_cast<float> (sampleRate);
+                lfo.start (sampleRate, static_cast<double> (param (0)), static_cast<int> (param (4)), tempo, songBeat);
                 const int channels = r == l ? 1 : 2;
                 float* data[2] = { l, r };
 
                 for (int i = 0; i < n; ++i)
                 {
-                    phase += rate / sr;
-                    if (phase >= 1.0f) phase -= 1.0f;
+                    const float phase = lfo.next();
 
                     for (int c = 0; c < channels; ++c)
                     {
-                        const float lfo = 0.5f + 0.5f * lfoSine (phase + (c == 1 ? 0.2f : 0.0f));
-                        const float freq = 200.0f * std::pow (8.0f, lfo * depth);       // 200 Hz .. 1,6 kHz
+                        const float wave = 0.5f + 0.5f * lfoSine (phase + (c == 1 ? 0.2f : 0.0f));
+                        const float freq = 200.0f * std::pow (8.0f, wave * depth);       // 200 Hz .. 1,6 kHz
                         const float t = std::tan (std::numbers::pi_v<float> * freq / sr);
                         const float a = (t - 1.0f) / (t + 1.0f);
 
@@ -803,7 +905,7 @@ namespace amt::dsp::fx
             double sampleRate = 44100.0;
             std::array<std::array<float, 6>, 2> stages {};
             float feedbackState[2] {};
-            float phase = 0.0f;
+            LfoClock lfo;
         };
 
         // =====================================================================
@@ -813,21 +915,21 @@ namespace amt::dsp::fx
             Tremolo() : Effect (descriptorFor (EffectType::tremolo)) {}
 
             void prepare (double sr, int) override { sampleRate = sr; reset(); }
-            void reset() noexcept override { phase = 0.0f; }
+            void reset() noexcept override { lfo.phase = 0.0; }
+            void advance (double seconds) noexcept override { lfo.advance (seconds, static_cast<double> (param (0))); }
 
             void process (float* l, float* r, int n) noexcept override
             {
-                const float rate = param (0), depth = param (1), shape = param (2);
-                const float sr = static_cast<float> (sampleRate);
+                const float depth = param (1), shape = param (2);
+                lfo.start (sampleRate, static_cast<double> (param (0)), static_cast<int> (param (3)), tempo, songBeat);
 
                 for (int i = 0; i < n; ++i)
                 {
-                    phase += rate / sr;
-                    if (phase >= 1.0f) phase -= 1.0f;
+                    const float phase = lfo.next();
                     const float sine = 0.5f + 0.5f * lfoSine (phase);
                     const float square = 0.5f + 0.5f * std::tanh (8.0f * lfoSine (phase));
-                    const float lfo = sine + (square - sine) * shape;
-                    const float g = 1.0f - depth * lfo;
+                    const float wave = sine + (square - sine) * shape;
+                    const float g = 1.0f - depth * wave;
                     l[i] *= g;
                     if (r != l) r[i] *= g;
                 }
@@ -835,7 +937,7 @@ namespace amt::dsp::fx
 
         private:
             double sampleRate = 44100.0;
-            float phase = 0.0f;
+            LfoClock lfo;
         };
 
         // =====================================================================
@@ -1007,7 +1109,7 @@ namespace amt::dsp::fx
             void prepare (double sr, int) override
             {
                 sampleRate = sr;
-                for (auto& d : lines) d.setMaxDelay (static_cast<int> (2.1 * sr));
+                for (auto& d : lines) d.setMaxDelay (static_cast<int> (maxSeconds * sr));
                 time.prepare (sr, param (0));
                 reset();
             }
@@ -1016,11 +1118,23 @@ namespace amt::dsp::fx
             {
                 for (auto& d : lines) d.reset();
                 for (auto& t : tone) t.reset();
+                for (auto& s : lowCutState) s.reset();
+                settled = false;
             }
 
             void process (float* l, float* r, int n) noexcept override
             {
-                const float feedback = param (1), mix = param (3);
+                const float feedback = param (1), mix = param (3), dry = param (7) >= 0.5f ? 0.0f : 1.0f;
+                // Con el tempo: la figura elegida (si no cabe en la línea de retardo, la mitad las veces que haga falta)
+                double wanted = static_cast<double> (param (0));
+                if (const double beats = syncBeats (static_cast<int> (param (5))); beats > 0.0)
+                    for (wanted = beats * 60000.0 / tempo; wanted > (maxSeconds - 0.1) * 1000.0;)
+                        wanted *= 0.5;
+                if (! std::exchange (settled, true))
+                    time.current = static_cast<float> (wanted);
+                const bool cutLows = param (6) > 20.5f;
+                if (cutLows)
+                    lowCut = designMatched (EqShape::highPass, sampleRate, static_cast<double> (param (6)), 0.7071, 0.0);
                 const bool pingPong = param (4) >= 0.5f;
                 for (auto& t : tone) t.setCutoff (sampleRate, 1000.0 * std::pow (12.0, static_cast<double> (param (2))));
                 const bool mono = r == l;
@@ -1028,28 +1142,34 @@ namespace amt::dsp::fx
 
                 for (int i = 0; i < n; ++i)
                 {
-                    const float delaySamples = time.next (param (0)) * 0.001f * sr;
+                    const float delaySamples = time.next (static_cast<float> (wanted)) * 0.001f * sr;
                     const float inL = l[i], inR = mono ? inL : r[i];
+                    const float sendL = cutLows ? lowCutState[0].process (lowCut, inL) : inL;
+                    const float sendR = cutLows ? lowCutState[1].process (lowCut, inR) : inR;
                     const float wetL = lines[0].read (delaySamples);
                     const float wetR = lines[1].read (delaySamples);
 
                     if (pingPong)
                     {
-                        lines[0].push (tone[0].lowPass (0.5f * (inL + inR) + wetR * feedback));
+                        lines[0].push (tone[0].lowPass (0.5f * (sendL + sendR) + wetR * feedback));
                         lines[1].push (tone[1].lowPass (wetL * feedback));
                     }
                     else
                     {
-                        lines[0].push (tone[0].lowPass (inL + wetL * feedback));
-                        lines[1].push (tone[1].lowPass (inR + wetR * feedback));
+                        lines[0].push (tone[0].lowPass (sendL + wetL * feedback));
+                        lines[1].push (tone[1].lowPass (sendR + wetR * feedback));
                     }
 
-                    l[i] = inL + wetL * mix;
-                    if (! mono) r[i] = inR + wetR * mix;
+                    l[i] = inL * dry + wetL * mix;
+                    if (! mono) r[i] = inR * dry + wetR * mix;
                 }
             }
 
         private:
+            static constexpr double maxSeconds = 6.2;       // una redonda con puntillo... a 40 BPM, 1/1
+            BiquadCoeffs lowCut;
+            BiquadState lowCutState[2];
+            bool settled = false;
             double sampleRate = 44100.0;
             DelayLine lines[2];
             OnePole tone[2];
@@ -1077,6 +1197,8 @@ namespace amt::dsp::fx
                     for (int k = 0; k < 4; ++k)
                         allpasses[c][k].buffer.assign (static_cast<std::size_t> ((allpassTuning[k] + spread) * scale), 0.0f);
                 }
+                sampleRate = sr;
+                before.setMaxDelay (static_cast<int> (0.26 * sr));
                 reset();
             }
 
@@ -1084,6 +1206,8 @@ namespace amt::dsp::fx
             {
                 for (auto& ch : combs) for (auto& cb : ch) { std::fill (cb.buffer.begin(), cb.buffer.end(), 0.0f); cb.pos = 0; cb.store = 0.0f; }
                 for (auto& ch : allpasses) for (auto& ap : ch) { std::fill (ap.buffer.begin(), ap.buffer.end(), 0.0f); ap.pos = 0; }
+                before.reset();
+                lowCutState.reset();
             }
 
             void process (float* l, float* r, int n) noexcept override
@@ -1091,29 +1215,52 @@ namespace amt::dsp::fx
                 const float roomSize = 0.7f + 0.28f * param (0);
                 const float damp = 0.4f * (1.0f - param (1)) + 0.05f;
                 const float width = param (2), mix = param (3);
+                // Con una duración en segundos (lo que tarda en bajar 60 dB), cada peine realimenta lo justo para su largo
+                const float seconds = param (5);
+                std::array<std::array<float, 8>, 2> feedback;
+                for (std::size_t c = 0; c < 2; ++c)
+                    for (std::size_t k = 0; k < 8; ++k)
+                        feedback[c][k] = seconds > 0.05f ? static_cast<float> (std::pow (10.0, -3.0 * static_cast<double> (combs[c][k].buffer.size()) / (static_cast<double> (seconds) * sampleRate))) : roomSize;
+                const float delaySamples = param (4) * 0.001f * static_cast<float> (sampleRate);
+                const bool cutLows = param (6) > 20.5f;
+                if (cutLows)
+                    lowCut = designMatched (EqShape::highPass, sampleRate, static_cast<double> (param (6)), 0.7071, 0.0);
+                const float dry = param (7) >= 0.5f ? 0.0f : 1.0f - mix * 0.5f;
                 const float wet1 = mix * (0.5f + 0.5f * width), wet2 = mix * (0.5f - 0.5f * width);
                 const bool mono = r == l;
 
                 for (int i = 0; i < n; ++i)
                 {
                     const float inL = l[i], inR = mono ? inL : r[i];
-                    const float input = (inL + inR) * 0.015f;
+                    float input = (inL + inR) * 0.015f;
+                    if (cutLows)
+                        input = lowCutState.process (lowCut, input);
+                    if (delaySamples >= 1.0f)
+                    {
+                        const float now = input;
+                        input = before.read (delaySamples);
+                        before.push (now);
+                    }
                     float outs[2] = { 0.0f, 0.0f };
 
                     for (int c = 0; c < 2; ++c)
                     {
-                        for (auto& cb : combs[c])
-                            outs[c] += cb.process (input, roomSize, damp);
+                        for (std::size_t k = 0; k < 8; ++k)
+                            outs[c] += combs[c][k].process (input, feedback[static_cast<std::size_t> (c)][k], damp);
                         for (auto& ap : allpasses[c])
                             outs[c] = ap.process (outs[c]);
                     }
 
-                    l[i] = inL * (1.0f - mix * 0.5f) + outs[0] * wet1 + outs[1] * wet2;
-                    if (! mono) r[i] = inR * (1.0f - mix * 0.5f) + outs[1] * wet1 + outs[0] * wet2;
+                    l[i] = inL * dry + outs[0] * wet1 + outs[1] * wet2;
+                    if (! mono) r[i] = inR * dry + outs[1] * wet1 + outs[0] * wet2;
                 }
             }
 
         private:
+            double sampleRate = 44100.0;
+            DelayLine before;                    // retardo previo
+            BiquadCoeffs lowCut;
+            BiquadState lowCutState;
             struct Comb
             {
                 std::vector<float> buffer;
@@ -1461,6 +1608,27 @@ namespace amt::dsp::fx
     }
 
     // =========================================================================
+    namespace
+    {
+        struct Figure { const char* name; double beats; };
+        constexpr std::array<Figure, 15> figures { {
+            { "Libre", 0.0 }, { "4/1", 16.0 }, { "2/1", 8.0 }, { "1/1", 4.0 }, { "1/2.", 3.0 }, { "1/2", 2.0 }, { "1/4.", 1.5 }, { "1/4", 1.0 }, { "1/4T", 2.0 / 3.0 },
+            { "1/8.", 0.75 }, { "1/8", 0.5 }, { "1/8T", 1.0 / 3.0 }, { "1/16.", 0.375 }, { "1/16", 0.25 }, { "1/16T", 1.0 / 6.0 } } };
+    }
+
+    double syncBeats (int choice) noexcept
+    {
+        return figures[static_cast<std::size_t> (std::clamp (choice, 0, static_cast<int> (figures.size()) - 1))].beats;
+    }
+
+    std::vector<const char*> syncNames()
+    {
+        std::vector<const char*> names;
+        for (const auto& f : figures)
+            names.push_back (f.name);
+        return names;
+    }
+
     const std::vector<EffectDescriptor>& effectCatalog() { return buildCatalog(); }
 
     const EffectDescriptor* findEffect (std::string_view id)
@@ -1520,6 +1688,9 @@ namespace amt::dsp::fx
         {
             case EffectType::gate:       return std::make_unique<Gate>();
             case EffectType::compressor: return std::make_unique<Compressor>();
+            case EffectType::multiband:  return std::make_unique<MultibandCompressor>();
+            case EffectType::dynamicEq:  return std::make_unique<DynamicEq>();
+            case EffectType::midSideEq:  return std::make_unique<MidSideEq>();
             case EffectType::overdrive:  return std::make_unique<Overdrive>();
             case EffectType::distortion: return std::make_unique<Distortion>();
             case EffectType::fuzz:       return std::make_unique<Fuzz>();

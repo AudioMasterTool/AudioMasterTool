@@ -861,6 +861,7 @@ namespace amt::modules
         clipId = clips[static_cast<size_t> (found)].clipId;
         sampleRate = data->sampleRate > 0.0 ? data->sampleRate : 48000.0;
         sourceLength = data->midi->length;
+        controls = data->midi->controls;
         notes.clear();
         for (const auto& n : data->midi->notes)
             notes.push_back ({ n, previouslySelected.count ({ std::llround (n.start * 1.0e6), n.pitch }) > 0 });
@@ -871,6 +872,7 @@ namespace amt::modules
     {
         studio::MidiSequence seq;
         seq.length = sourceLength;
+        seq.controls = controls;
         for (const auto& n : notes)
             seq.notes.push_back (n.note);
         seq.normalise();

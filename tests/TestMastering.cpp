@@ -391,3 +391,34 @@ TEST_CASE ("Máster avanzado: ganancia y anchura por banda")
     CHECK (so[4] - si[4] < -15.0);
     CHECK (std::abs (so[17] - si[17]) < 0.6);
 }
+
+TEST_CASE ("Máster: el recorte ahorra trabajo al limitador y el tope de reducción para y avisa")
+{
+    auto in = song (16.0, -18.0);
+    // Golpes muy por encima del resto, como una batería sin tratar
+    for (size_t i = 0; i < in[0].size(); i += static_cast<size_t> (sr / 2.0))
+        for (size_t k = 0; k < 300 && i + k < in[0].size(); ++k)
+            for (auto& ch : in)
+                ch[i + k] += 0.7f * std::exp (-static_cast<float> (k) / 60.0f) * std::sin (0.12f * static_cast<float> (k));
+    const float* channels[2] = { in[0].data(), in[1].data() };
+    Settings s;
+    s.highPassHz = 0.0;
+    s.targetLufs = -11.0;
+    s.ceilingDbTp = -1.0;
+    Buffers out;
+    Report plain, clipped, capped;
+    CHECK (process (channels, 2, in[0].size(), sr, s, nullptr, out, &plain));
+    s.clipDb = 6.0;
+    CHECK (process (channels, 2, in[0].size(), sr, s, nullptr, out, &clipped));
+    CHECK (clipped.outTruePeak <= -0.95);
+    CHECK_NEAR (clipped.outLufs, -11.0, 0.5);
+    CHECK (clipped.limiterMaxDb < plain.limiterMaxDb - 3.0);
+    CHECK (clipped.clipMaxDb > 2.0 && clipped.clipMaxDb <= 6.1);
+    s.clipDb = 0.0;
+    s.maxReductionDb = 3.0;
+    CHECK (process (channels, 2, in[0].size(), sr, s, nullptr, out, &capped));
+    CHECK (capped.limiterMaxDb <= 3.3);
+    CHECK (capped.reductionCapped);
+    CHECK (capped.outLufs < -11.5);
+    CHECK (! capped.warnings.empty());
+}

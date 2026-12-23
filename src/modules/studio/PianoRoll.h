@@ -100,6 +100,7 @@ namespace amt::modules
         double sourceLength = 0.0;               // segundos de la toma
         double sampleRate = 48000.0;
         std::vector<EditNote> notes;
+        std::vector<studio::ControlPoint> controls;    // no se ven, pero se conservan al editar las notas
         std::vector<studio::MidiNote> clipboard;    // tiempos relativos a la primera
         juce::String error;
         bool committing = false;

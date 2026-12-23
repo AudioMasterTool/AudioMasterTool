@@ -163,6 +163,14 @@ namespace amt::instruments
         }
     }
 
+    void InstrumentHost::setParameter (int index, float value) noexcept
+    {
+        audioBusy.store (true, std::memory_order_seq_cst);
+        if (auto* instrument = active.load (std::memory_order_seq_cst))
+            instrument->setParameter (index, value);
+        audioBusy.store (false, std::memory_order_release);
+    }
+
     void InstrumentHost::process (float* const* outputs, int numOutputs, int numSamples, const juce::MidiBuffer& midi) noexcept
     {
         audioBusy.store (true, std::memory_order_seq_cst);
@@ -181,6 +189,7 @@ namespace amt::instruments
                 instrument->allSoundOff();
 
             filterMidi (midi, panicNow);
+            instrument->setTransport (transportBpm, transportBeat);
 
             const float targetGain = gain.load();
             const int capacity = scratch.getNumSamples();

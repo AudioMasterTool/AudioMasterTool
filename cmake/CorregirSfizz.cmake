@@ -13,6 +13,8 @@
 # 5. Calcular sin tiempo real: esperar a todas las muestras pedidas, también las que aún no había
 #    recogido el hilo que las reparte; y generador de números al azar por hilo, para poder calcular
 #    varios instrumentos a la vez.
+# 6. Inflexión de una sola nota (noteTuning): la rueda mueve todas las del canal y su recorrido lo fija
+#    cada instrumento, así que no sirve para escribir un estirado de tantos semitonos.
 
 function(amt_fix_sfizz fileName before after)
     set(path "${sfizz_SOURCE_DIR}/src/sfizz/${fileName}")
@@ -243,3 +245,34 @@ amt_fix_sfizz(FilePool.cpp [=[
         job.wait();
 ]=])
 amt_fix_sfizz(MathHelpers.h "static fast_rand randomGenerator;" "static thread_local fast_rand randomGenerator;")
+
+# --- 6. Inflexión de una sola nota -------------------------------------------------------------------------
+amt_fix_sfizz(MidiState.h "    void polyAftertouchEvent(int delay, int noteNumber, float aftertouch) noexcept;\n" "    void polyAftertouchEvent(int delay, int noteNumber, float aftertouch) noexcept;\n\n    // Centésimas de semitono que se aparta una nota (AudioMasterTool)\n    void noteTuningEvent(int delay, int noteNumber, float cents) noexcept;\n    const EventVector& getNoteTuningEvents(int noteNumber) const noexcept;\n")
+amt_fix_sfizz(MidiState.h "    std::array<EventVector, 128> polyAftertouchEvents;\n" "    std::array<EventVector, 128> polyAftertouchEvents;\n    std::array<EventVector, 128> noteTuningEvents;\n")
+amt_fix_sfizz(MidiState.cpp "    for (auto& events: polyAftertouchEvents)\n        flushEventVector(events);\n" "    for (auto& events: polyAftertouchEvents)\n        flushEventVector(events);\n    for (auto& events: noteTuningEvents)\n        flushEventVector(events);\n")
+amt_fix_sfizz(MidiState.cpp "    for (auto& events: polyAftertouchEvents)\n        updateEventBufferSize(events);\n" "    for (auto& events: polyAftertouchEvents)\n        updateEventBufferSize(events);\n    for (auto& events: noteTuningEvents)\n        updateEventBufferSize(events);\n")
+amt_fix_sfizz(MidiState.cpp "   for (auto& events : polyAftertouchEvents)\n        clearEvents(events);\n" "   for (auto& events : polyAftertouchEvents)\n        clearEvents(events);\n    for (auto& events : noteTuningEvents)\n        clearEvents(events);\n")
+amt_fix_sfizz(MidiState.cpp "void sfz::MidiState::polyAftertouchEvent(int delay, int noteNumber, float aftertouch) noexcept\n" "void sfz::MidiState::noteTuningEvent(int delay, int noteNumber, float cents) noexcept\n{\n    if (noteNumber >= 0 && noteNumber < 128)\n        insertEventInVector(noteTuningEvents[noteNumber], delay, cents);\n}\n\nconst sfz::EventVector& sfz::MidiState::getNoteTuningEvents(int noteNumber) const noexcept\n{\n    return noteNumber >= 0 && noteNumber < 128 ? noteTuningEvents[noteNumber] : nullEvent;\n}\n\nvoid sfz::MidiState::polyAftertouchEvent(int delay, int noteNumber, float aftertouch) noexcept\n")
+amt_fix_sfizz(Voice.cpp [=[
+    bendSmoother_.process(pitchSpan, pitchSpan);
+
+]=] [=[
+    bendSmoother_.process(pitchSpan, pitchSpan);
+
+    // Inflexión de esta nota (AudioMasterTool)
+    if (triggerEvent_.type != TriggerEventType::CC) {
+        const EventVector& tuning = midiState.getNoteTuningEvents(triggerEvent_.number);
+        if (tuning.size() > 1 || tuning.front().value != 0.0f) {
+            auto buffer = resources_.getBufferPool().getBuffer(numFrames);
+            if (buffer) {
+                linearEnvelope(tuning, *buffer, [](float cents) { return cents; });
+                add<float>(*buffer, pitchSpan);
+            }
+        }
+    }
+
+]=])
+amt_fix_sfizz(Synth.h "    void hdPitchWheel(int delay, float pitch) noexcept;\n" "    void hdPitchWheel(int delay, float pitch) noexcept;\n    /** Centésimas de semitono que se aparta de su tono una nota (AudioMasterTool). */\n    void noteTuning(int delay, int noteNumber, float cents) noexcept;\n")
+amt_fix_sfizz(Synth.cpp "void Synth::hdPitchWheel(int delay, float normalizedPitch) noexcept\n" "void Synth::noteTuning(int delay, int noteNumber, float cents) noexcept\n{\n    impl_->resources_.getMidiState().noteTuningEvent(delay, noteNumber, cents);\n}\n\nvoid Synth::hdPitchWheel(int delay, float normalizedPitch) noexcept\n")
+amt_fix_sfizz(../sfizz.hpp "    void pitchWheel(int delay, int pitch) noexcept;\n" "    void pitchWheel(int delay, int pitch) noexcept;\n\n    /** Centésimas de semitono que se aparta de su tono una nota (AudioMasterTool). */\n    void noteTuning(int delay, int noteNumber, float cents) noexcept;\n")
+amt_fix_sfizz(sfizz.cpp "void sfz::Sfizz::pitchWheel(int delay, int pitch) noexcept\n" "void sfz::Sfizz::noteTuning(int delay, int noteNumber, float cents) noexcept\n{\n    synth->synth.noteTuning(delay, noteNumber, cents);\n}\n\nvoid sfz::Sfizz::pitchWheel(int delay, int pitch) noexcept\n")

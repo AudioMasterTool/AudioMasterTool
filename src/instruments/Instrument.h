@@ -1,8 +1,14 @@
 #pragma once
 
+#include "dsp/fx/Effect.h"
+
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <cstdint>
 #include <memory>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 namespace amt::instruments
 {
@@ -56,6 +62,10 @@ namespace amt::instruments
         virtual juce::StringArray programNames() const { return {}; }
         virtual int  currentProgram() const { return 0; }
         virtual void selectProgram (int) {}
+        /** Baterías General MIDI que tiene (banco 128 de un SoundFont): programa y nombre. */
+        virtual std::vector<std::pair<int, juce::String>> drumKits() const { return {}; }
+        /** La batería que suena por el canal 10. false si no la tiene. */
+        virtual bool selectDrumKit (int /*program*/) { return false; }
         /** Elige el programa General MIDI (0..127) si el instrumento los tiene (SoundFont). */
         virtual bool selectGeneralMidiProgram (int) { return false; }
 
@@ -67,9 +77,31 @@ namespace amt::instruments
         virtual juce::MemoryBlock saveState() { return {}; }
         virtual void restoreState (const juce::MemoryBlock&) {}
 
+        /** Tempo y pulso de la canción en el que empieza el siguiente process(), para lo que va sincronizado (negativo: parada). */
+        virtual void setTransport (double /*bpm*/, double /*beat*/) noexcept {}
+        /** Como si ya llevara sonando estos segundos (exportar solo un tramo). */
+        virtual void advance (double /*seconds*/) noexcept {}
+
+        // --- Mandos propios (el sintetizador incluido) --------------------------------------------
+        /** Mandos que se pueden mover y automatizar (vacío: no tiene). */
+        virtual const std::vector<dsp::fx::ParamInfo>& parameters() const;
+        /** Cualquier hilo. */
+        virtual void  setParameter (int, float) noexcept {}
+        virtual float getParameter (int) const noexcept { return 0.0f; }
+        /** Posición de un mando por su identificador, o -1. */
+        int parameterIndex (std::string_view id) const noexcept;
+
     private:
         juce::String sourceId;
     };
+
+    // --- Tono de una sola nota -------------------------------------------------------------------
+    // Las notas escritas pueden llevar su propia inflexión (estirados, caídas, vibrato). La rueda de MIDI mueve
+    // todas las del canal, así que viaja en un mensaje propio: F0 7D <canal> <nota> <centésimas de semitono, 14 bits> F7.
+    // Cabe en un juce::MidiMessage sin reservar memoria.
+    void addNoteBend (juce::MidiBuffer& buffer, int channel, int note, int cents, int sample) noexcept;
+    /** true si el mensaje es uno de esos. */
+    bool readNoteBend (const std::uint8_t* data, int size, int& note, int& cents) noexcept;
 
     /** Nombre del tipo para la interfaz. */
     juce::String kindLabel (Instrument::Kind kind);
@@ -79,6 +111,12 @@ namespace amt::instruments
 
     /** Batería sintetizada incluida (notas General MIDI). Identificador de origen: "builtin-drums". */
     std::unique_ptr<Instrument> createBuiltinDrumKit();
+
+    /**
+        Sintetizador sustractivo incluido (dsp::SubSynth). Sus programas son los sonidos de fábrica y su estado, el
+        texto "mando=valor;...". Identificador de origen: "synth".
+    */
+    std::unique_ptr<Instrument> createSynthInstrument();
 
     /** Carga un SFZ. Puede tardar (lectura de muestras): llamar desde un hilo de trabajo. */
     std::unique_ptr<Instrument> createSfzInstrument (const juce::File& file, juce::String& error);

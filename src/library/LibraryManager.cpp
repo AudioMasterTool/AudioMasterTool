@@ -2,18 +2,15 @@
 #include "i18n/I18n.h"
 
 #include "core/Paths.h"
-#include "sfz/SfzFile.h"
+#include "library/SampleScan.h"
 
 #include <algorithm>
-#include <cstring>
 #include <set>
 
 namespace amt::library
 {
     namespace
     {
-        constexpr int maxSampleFiles = 50000;
-
         // 2: las piezas internas de los SFZ no se listan.
         constexpr int currentCatalogVersion = 2;
 
@@ -70,8 +67,17 @@ namespace amt::library
     // -------------------------------------------------------------------------
     // Persistencia
     // -------------------------------------------------------------------------
+    void LibraryManager::refreshFromDisk()
+    {
+        if (getScanStatus().scanning || libraryFile.getLastModificationTime() == libraryFileTime)
+            return;
+        load();
+        sendChangeMessage();
+    }
+
     void LibraryManager::load()
     {
+        libraryFileTime = libraryFile.getLastModificationTime();
         if (auto xml = juce::XmlDocument::parse (pluginListFile))
             knownPlugins.recreateFromXml (*xml);
 
@@ -139,6 +145,7 @@ namespace amt::library
 
         dataFolder.createDirectory();
         root.writeTo (libraryFile);
+        libraryFileTime = libraryFile.getLastModificationTime();
 
         if (auto plugins = knownPlugins.createXml())
             plugins->writeTo (pluginListFile);
@@ -247,94 +254,6 @@ namespace amt::library
         return status;
     }
 
-    std::vector<LibraryEntry> LibraryManager::scanSampleFolders()
-    {
-        std::vector<LibraryEntry> found;
-        int visited = 0;
-
-        for (const auto& folder : folders)
-        {
-            if (! folder.isDirectory())
-                continue;
-
-            for (const auto& entry : juce::RangedDirectoryIterator (folder, true, "*", juce::File::findFiles))
-            {
-                if (threadShouldExit() || static_cast<int> (found.size()) >= maxSampleFiles)
-                    return found;
-
-                const auto file = entry.getFile();
-                if (++visited % 250 == 0)
-                {
-                    const juce::ScopedLock sl (statusLock);
-                    status.currentItem = file.getParentDirectory().getFullPathName();
-                }
-
-                if (const auto kind = sampleKindForExtension (toStd (file.getFileExtension())))
-                {
-                    // Un SoundFont 2 empieza por "RIFF" ... "sfbk": así se descartan archivos dañados.
-                    if (*kind == EntryKind::sf2)
-                    {
-                        char header[12] {};
-                        juce::FileInputStream in (file);
-                        if (! in.openedOk() || in.read (header, 12) != 12
-                            || std::memcmp (header, "RIFF", 4) != 0 || std::memcmp (header + 8, "sfbk", 4) != 0)
-                            continue;
-                    }
-
-                    LibraryEntry e;
-                    e.kind = *kind;
-                    e.name = displayNameFromFileName (toStd (file.getFileName()));
-                    e.location = toStd (file.getFullPathName());
-                    e.vendor = toStd (file.getParentDirectory().getFileName());
-                    found.push_back (std::move (e));
-                }
-            }
-        }
-
-        return found;
-    }
-
-    void LibraryManager::removeInnerParts (std::vector<LibraryEntry>& found)
-    {
-        innerParts.store (0);
-
-        // Muchos SFZ son trozos que otro carga con #include: por sí solos no encuentran sus muestras.
-        // Los que sí suenan solos se quedan aunque otro los incluya.
-        std::set<std::string> included, silent;
-        sfzfile::FileCache cache;
-        sfzfile::Document document;
-
-        for (const auto& e : found)
-        {
-            if (threadShouldExit())
-                return;
-            if (e.kind != EntryKind::sfz)
-                continue;
-
-            {
-                const juce::ScopedLock sl (statusLock);
-                status.currentItem = fromStd (e.name);
-            }
-
-            if (! sfzfile::read (e.location, document, cache))
-                continue;
-
-            for (const auto& path : document.includes)
-                included.insert (sfzfile::comparablePath (path));
-            if (document.availableZones() == 0)
-                silent.insert (e.location);
-        }
-
-        const auto before = found.size();
-        found.erase (std::remove_if (found.begin(), found.end(), [&] (const LibraryEntry& e)
-                     {
-                         return e.kind == EntryKind::sfz && silent.count (e.location) > 0
-                             && included.count (sfzfile::comparablePath (e.location)) > 0;
-                     }),
-                     found.end());
-        innerParts.store (static_cast<int> (before - found.size()));
-    }
-
     void LibraryManager::scanPluginFolders()
     {
         auto searchPath = defaultPluginFolders();
@@ -372,8 +291,14 @@ namespace amt::library
 
     void LibraryManager::run()
     {
-        auto samples = scanSampleFolders();
-        removeInnerParts (samples);
+        auto scan = scanSamples (folders, [this] (const juce::String& where)
+        {
+            const juce::ScopedLock sl (statusLock);
+            status.currentItem = where;
+            return ! threadShouldExit();
+        });
+        auto samples = std::move (scan.entries);
+        innerParts.store (scan.innerParts);
         const bool plugins = scanPluginsRequested.load() && ! threadShouldExit();
 
         if (plugins)
@@ -452,7 +377,8 @@ namespace amt::library
     // -------------------------------------------------------------------------
     // Carga
     // -------------------------------------------------------------------------
-    void LibraryManager::loadInstrument (const LibraryEntry& entry, double sampleRate, int blockSize, LoadCallback callback)
+    void LibraryManager::loadInstrument (const LibraryEntry& entry, double sampleRate, int blockSize, LoadCallback callback,
+                                         std::function<void (instruments::Instrument&)> prepare)
     {
         std::weak_ptr<bool> weak = alive;
 
@@ -466,7 +392,7 @@ namespace amt::library
             }
             const auto kind = entry.kind;
 
-            loaderPool.addJob ([weak, file, kind, callback]
+            loaderPool.addJob ([weak, file, kind, callback, prepare]
             {
                 juce::String error;
 
@@ -474,6 +400,8 @@ namespace amt::library
                 auto holder = std::make_shared<std::unique_ptr<instruments::Instrument>> (
                     kind == EntryKind::sfz ? instruments::createSfzInstrument (file, error)
                                            : instruments::createSf2Instrument (file, error));
+                if (*holder != nullptr && prepare)
+                    prepare (**holder);          // en este hilo: puede tardar
 
                 juce::MessageManager::callAsync ([weak, holder, error, callback]
                 {

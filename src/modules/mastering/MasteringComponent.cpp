@@ -28,7 +28,7 @@ namespace amt::modules
             constexpr const char* advancedMode = "mastering.advancedMode";
         }
 
-        enum ControlId { highPass, low, lowMid, presence, air, match, multiband, glue, warmth, width, monoBass, numControls };
+        enum ControlId { highPass, low, lowMid, presence, air, match, multiband, glue, warmth, width, monoBass, clip, numControls };
 
         struct ControlInfo { const char* name; double min, max, step; const char* suffix; const char* help; };
         const ControlInfo controlInfo[numControls] = {
@@ -43,6 +43,7 @@ namespace amt::modules
             { "Calidez", 0.0, 100.0, 1.0, " %", "Saturación suave tipo cinta (con sobremuestreo x4): redondea los picos y añade armónicos." },
             { "Anchura", 0.0, 200.0, 1.0, " %", "Imagen estéreo: 100 % = igual, menos = más estrecha, más = más ancha. Pasarse da problemas en mono." },
             { "Graves mono", 0.0, 200.0, 5.0, " Hz", "Por debajo de esta frecuencia los graves van al centro: más pegada y sin problemas en vinilo o altavoces mono (0 = apagado)." },
+            { "Recorte", 0.0, 12.0, 0.1, " dB", "Recorta la punta de los golpes antes del limitador (hasta tantos dB): un máster fuerte sin que el limitador aplaste toda la mezcla. De 3 a 6 dB suele bastar; con más, se oye." },
         };
 
         double ceilingFor (int id) { return id == 2 ? -2.0 : id == 3 ? -0.5 : -1.0; }
@@ -310,7 +311,8 @@ namespace amt::modules
             if (has)
                 g.drawFittedText (u ("Limitador: ") + number (rep.limiterMaxDb, 1) + u (" dB como mucho, ") + number (rep.limiterAverageDb, 1)
                                       + u (" dB de media · Pegamento: ") + number (rep.glueMaxDb, 1) + u (" dB · Ganancia: ")
-                                      + (rep.gainDb >= 0.0 ? "+" : "") + number (rep.gainDb, 1) + " dB",
+                                      + (rep.gainDb >= 0.0 ? "+" : "") + number (rep.gainDb, 1) + " dB"
+                                      + (rep.clipMaxDb > 0.0 ? u (" · Recorte: ") + number (rep.clipMaxDb, 1) + " dB" : juce::String()),
                                   r, juce::Justification::topLeft, 2, 0.8f);
         }
 
@@ -543,7 +545,7 @@ namespace amt::modules
         obj->setProperty ("target", targetBox.getSelectedId());
         obj->setProperty ("ceiling", ceilingBox.getSelectedId());
         const double values[numControls] = { s.highPassHz, s.lowDb, s.lowMidDb, s.presenceDb, s.airDb, s.matchAmount * 100.0,
-                                             s.multiband * 100.0, s.glue * 100.0, s.warmth * 100.0, s.width * 100.0, s.monoBassHz };
+                                             s.multiband * 100.0, s.glue * 100.0, s.warmth * 100.0, s.width * 100.0, s.monoBassHz, s.clipDb };
         juce::Array<juce::var> list;
         for (double v : values)
             list.add (v);
@@ -569,9 +571,9 @@ namespace amt::modules
         }
         matchToggle.setToggleState (settings.getBoolValue (Keys::match, true), juce::dontSendNotification);
         const auto state = juce::JSON::parse (settings.getValue (Keys::state));
-        if (auto* list = state["controls"].getArray(); list != nullptr && list->size() == numControls)
+        if (auto* list = state["controls"].getArray(); list != nullptr && (list->size() == numControls || list->size() == clip))     // sin «Recorte»: guardado con una versión anterior
         {
-            for (int i = 0; i < numControls; ++i)
+            for (int i = 0; i < list->size(); ++i)
                 controls[static_cast<size_t> (i)]->slider.setValue (static_cast<double> ((*list)[i]), juce::dontSendNotification);
             presetBox.setSelectedId (static_cast<int> (state["preset"]) > 0 ? static_cast<int> (state["preset"]) : 100, juce::dontSendNotification);
             const int target = static_cast<int> (state["target"]);
@@ -604,6 +606,7 @@ namespace amt::modules
         s.warmth = v (warmth) / 100.0;
         s.width = v (width) / 100.0;
         s.monoBassHz = v (monoBass);
+        s.clipDb = v (clip);
         const int target = targetBox.getSelectedId();
         s.normalize = target != 50;
         const auto& targets = ms::loudnessTargets();
@@ -707,7 +710,7 @@ namespace amt::modules
     {
         const double values[numControls] = { s.highPassHz, s.lowDb, s.lowMidDb, s.presenceDb, s.airDb,
                                              controls[match]->slider.getValue(), s.multiband * 100.0, s.glue * 100.0,
-                                             s.warmth * 100.0, s.width * 100.0, s.monoBassHz };
+                                             s.warmth * 100.0, s.width * 100.0, s.monoBassHz, s.clipDb };
         for (int i = 0; i < numControls; ++i)
             controls[static_cast<size_t> (i)]->slider.setValue (values[i], juce::dontSendNotification);
         int targetId = s.normalize ? 1 : 50;
@@ -1329,7 +1332,7 @@ namespace amt::modules
         row (leftCol, *controls[match]);
 
         dynamicsHeader.setBounds (rightCol.removeFromTop (20));
-        for (int id : { multiband, glue, warmth })
+        for (int id : { multiband, glue, warmth, clip })
             row (rightCol, *controls[static_cast<size_t> (id)]);
         rightCol.removeFromTop (4);
         stereoHeader.setBounds (rightCol.removeFromTop (20));

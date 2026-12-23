@@ -726,3 +726,36 @@ TEST_CASE ("Pulsos: posición en pulsos y alinear dos canciones (también al dob
     // Sin rejilla: no se mueve
     CHECK_NEAR (phaseAlignedPosition ({}, 1.0, own, 3.0, 1.0), 3.0, 1e-12);
 }
+
+TEST_CASE ("Análisis: con el tempo esperado no sale la mitad, y los candidatos traen los dos")
+{
+    // Trap: bombo y caja a medio tiempo (142 BPM que suenan a 71), con charles a corcheas
+    constexpr double sampleRate = 44100.0, bpm = 142.0;
+    std::vector<float> audio (static_cast<size_t> (sampleRate * 24.0));
+    const auto hit = [&] (double beat, float level, double hz, float decay)
+    {
+        const auto at = static_cast<size_t> (beat * 60.0 / bpm * sampleRate);
+        for (size_t k = 0; k < 6000 && at + k < audio.size(); ++k)
+            audio[at + k] += level * std::exp (-static_cast<float> (k) / decay) * static_cast<float> (std::sin (2.0 * std::numbers::pi * hz * static_cast<double> (k) / sampleRate));
+    };
+    for (int bar = 0; bar < 14; ++bar)
+    {
+        hit (bar * 4.0, 0.8f, 55.0, 2500.0f);
+        hit (bar * 4.0 + 2.0, 0.7f, 900.0, 900.0f);
+        for (int e = 0; e < 8; ++e)
+            hit (bar * 4.0 + e * 0.5, 0.12f, 7000.0, 250.0f);
+    }
+    const float* ch[1] = { audio.data() };
+    const auto free = analyseSong (ch, 1, audio.size(), sampleRate);
+    CHECK (free.tempoCandidates.size() >= 2);
+    bool fast = false;
+    for (const auto& c : free.tempoCandidates)
+        fast = fast || std::abs (c.bpm - bpm) < 2.0;
+    CHECK (fast);
+    SongAnalysisOptions options;
+    options.expectedBpm = 140.0;
+    options.expectedKey = Key { 9, true };
+    const auto guided = analyseSong (ch, 1, audio.size(), sampleRate, options);
+    CHECK_NEAR (guided.bpm, bpm, 0.1);
+    CHECK (guided.key.key == options.expectedKey);
+}

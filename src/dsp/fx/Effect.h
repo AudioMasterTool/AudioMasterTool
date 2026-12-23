@@ -49,7 +49,10 @@ namespace amt::dsp::fx
         treble,
         utility,
         saturation,
-        clipper
+        clipper,
+        multiband,
+        dynamicEq,
+        midSideEq
     };
 
     struct EffectDescriptor
@@ -93,6 +96,14 @@ namespace amt::dsp::fx
         /** Retardo que añade (muestras). El estudio lo compensa al reproducir lo grabado. */
         virtual int latencySamples() const noexcept { return 0; }
 
+        /**
+            Tempo y pulso de la canción en el que empieza el siguiente process() (negativo: la canción está parada o no
+            hay canción). Lo usan los mandos que van con el tempo.
+        */
+        void setTransport (double beatsPerMinute, double beat) noexcept { tempo = beatsPerMinute > 0.0 ? beatsPerMinute : 120.0; songBeat = beat; }
+        /** Como si ya llevara sonando estos segundos (exportar solo un tramo): coloca los LFO donde estarían. */
+        virtual void advance (double /*seconds*/) noexcept {}
+
         /** El efecto puede escuchar otra señal (la «clave» del sidechain). */
         virtual bool hasKeyInput() const noexcept { return false; }
         /**
@@ -104,10 +115,17 @@ namespace amt::dsp::fx
     protected:
         float param (int index) const noexcept { return values[static_cast<std::size_t> (index)].load (std::memory_order_relaxed); }
 
+        double tempo = 120.0, songBeat = -1.0;       // hilo de process()
+
     private:
         const EffectDescriptor& desc;
         std::vector<std::atomic<float>> values;
     };
+
+    /** Mandos que pueden ir con el tempo: «Libre», «1/1», «1/2.»... (T: tresillo; punto: puntillo). */
+    std::vector<const char*> syncNames();
+    /** Pulsos que dura la figura elegida (0 = libre). */
+    double syncBeats (int choice) noexcept;
 
     std::unique_ptr<Effect> createEffect (EffectType type);
     std::unique_ptr<Effect> createEffect (std::string_view id);

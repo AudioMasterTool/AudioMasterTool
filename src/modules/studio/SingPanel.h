@@ -57,6 +57,7 @@ namespace amt::modules
         int targetTrackId = 0;                      // Track::id (0: pista nueva)
         int replacedClip = 0;                       // toma que se está cambiando (0: ninguna)
         juce::String error;
+        std::vector<singing::SingOptions::Point> breathCurve, tensionCurve;
         singing::VocalPlan plan;
         std::shared_ptr<const singing::VoiceBank> bank;
         std::shared_ptr<singing::Singer> singer = std::make_shared<singing::Singer>();

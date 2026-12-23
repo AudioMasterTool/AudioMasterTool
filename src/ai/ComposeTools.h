@@ -3,6 +3,8 @@
 #include "ai/AudioTools.h"
 
 #include <memory>
+#include <optional>
+#include <utility>
 
 namespace amt::ai
 {
@@ -33,6 +35,10 @@ namespace amt::ai
     {
         void addDefinitions (juce::Array<juce::var>& list);
         bool isKnown (const juce::String& name);
+        /** «Am», «F# minor», «Sol mayor»: tónica (0 = Do) y si es menor. */
+        std::optional<std::pair<int, bool>> parseKeyName (const juce::String& text);
+        /** Las que cambian el proyecto en el momento y pueden ir en un batch. */
+        bool canBatch (const juce::String& name);
         ToolOutcome call (const juce::String& name, const juce::var& args, const ToolContext& context, const Progress& progress);
         /** Pone en su proyecto lo que se haya terminado de cantar y nadie haya preguntado (al cerrar el servidor MCP). */
         void finishPending (const ToolContext& context);
