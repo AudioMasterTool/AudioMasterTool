@@ -128,8 +128,18 @@ Knowing this order avoids most surprises when mixing. It is the same when playin
 | .amttoma next to a WAV | Record of a take that is not in the saved project yet. Used to recover it |
 | .amtpitch next to a WAV | Notes and changes from **Manual tuning**, to edit them again |
 
-- To archive a session or take it to another computer, copy the whole folder. SFZ and SoundFont instruments and plugins are not inside: they must be installed on the other computer.
-- A project with buses, sends, automation, frozen tracks or tempo changes does not open in versions before 0.30.0.
+### Sharing a song
+@ayuda Studio > Sharing a song
+### How an instrument's location is stored
+| In project.xml | Where it is looked for when opening |
+|---|---|
+| library:pack/file.sfz | In *Documents\AudioMasterTool\Biblioteca* and in the folders added in **Instruments** |
+| project:folder/file.sfz | Inside the project folder |
+| home:folder/file.sfz | In the personal folder of whoever opens it |
+| Full path | Only in that place (another drive, outside the library) |
+
+- VST3 plugins are not inside: they must be installed on the other computer. They are recognized even if they are in another folder.
+- A project with buses, sends, automation, frozen tracks or tempo changes does not open in versions before 0.30.0. With library instruments, it needs 0.36.0.
 !> **Memory.** All the project's audio is loaded into memory: about 23 MB per stereo minute at 48 kHz. Twelve four-minute mono tracks take about 550 MB. There is no disk streaming.
 
 ## Tracks

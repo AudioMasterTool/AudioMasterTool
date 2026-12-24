@@ -5,6 +5,7 @@
 #include "dsp/Mastering.h"
 #include "dsp/fx/Effect.h"
 #include "instruments/Instrument.h"
+#include "library/PortablePath.h"
 #include "media/WavRepair.h"
 #include "dsp/Resampler.h"
 
@@ -23,7 +24,9 @@ namespace amt::studio
             instrument.host.setGain (0.8f * std::pow (10.0f, ref.gainDb / 20.0f));
         }
 
-        constexpr int projectVersion = 3;     // 2: buses, envíos, automatización, congeladas y cambios de tempo. 3: sintetizador, baterías elegidas e inflexiones
+        constexpr int projectVersion = 4;     // 2: buses, envíos, automatización, congeladas y cambios de tempo. 3: sintetizador, baterías elegidas
+                                              // e inflexiones. 4: rutas de instrumentos que valen en cualquier ordenador
+        static_assert (projectVersion >= library::portable::projectVersionWithPortablePaths);
 
         juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
@@ -2757,7 +2760,9 @@ namespace amt::studio
         const bool needsNew = ! tempoMap.isConstant() || ! masterAutomation.empty()
                               || std::any_of (tracks.begin(), tracks.end(), [] (const Track& t)
                                  { return t.isBus() || t.isFrozen() || ! t.automation.empty() || ! t.sends.empty() || t.outputBus != 0; });
-        const bool needsNewest = std::any_of (tracks.begin(), tracks.end(), [this] (const Track& t)
+        const bool needsPortable = std::any_of (tracks.begin(), tracks.end(), [this] (const Track& t)
+            { return t.instrument != nullptr && library::portable::isPortable (library::portable::toPortable (t.instrument->ref.location, projectFolder)); });
+        const bool needsSynth = std::any_of (tracks.begin(), tracks.end(), [this] (const Track& t)
         {
             if (t.instrument != nullptr && (t.instrument->ref.kind == "synth" || t.instrument->ref.drumKit >= 0 || std::abs (t.instrument->ref.gainDb) > 0.0f))
                 return true;
@@ -2769,7 +2774,7 @@ namespace amt::studio
                            || std::any_of (it->second->midi->notes.begin(), it->second->midi->notes.end(), [] (const MidiNote& n) { return ! n.bend.empty(); }));
             });
         });
-        xml->setAttribute ("version", needsNewest ? projectVersion : needsNew ? 2 : 1);
+        xml->setAttribute ("version", needsPortable ? library::portable::projectVersionWithPortablePaths : needsSynth ? 3 : needsNew ? 2 : 1);
 
         auto writeAutomationTo = [sr] (juce::XmlElement& parent, const std::vector<AutomationLane>& lanes)
         {
@@ -2846,7 +2851,7 @@ namespace amt::studio
                 auto* ix = tx->createNewChildElement ("INSTRUMENT");
                 const auto& ref = t.instrument->ref;
                 ix->setAttribute ("kind", ref.kind);
-                ix->setAttribute ("location", ref.location);
+                ix->setAttribute ("location", library::portable::toPortable (ref.location, projectFolder));
                 ix->setAttribute ("name", ref.name);
                 ix->setAttribute ("program", ref.program);
                 ix->setAttribute ("drums", t.instrument->drumChannel.load());
@@ -2913,6 +2918,14 @@ namespace amt::studio
                            { return a.getFileName() > b.getFileName(); });
                 for (int i = maxProjectBackups; i < list.size(); ++i)
                     list.getReference (i).deleteFile();
+                // Un proyecto de antes de la v0.36 guardaba la ruta completa de cada instrumento, con el nombre de
+                // usuario: también se cambia en sus copias, que viajan con la carpeta
+                if (fullPathsInBackups)
+                {
+                    for (const auto& backup : backups.findChildFiles (juce::File::findFiles, false, "project *.xml"))
+                        library::portable::convertProjectFile (backup, true);
+                    fullPathsInBackups = false;
+                }
             }
         }
 
@@ -3207,7 +3220,10 @@ namespace amt::studio
                 {
                     InstrumentRef ref;
                     ref.kind = ix->getStringAttribute ("kind", "builtin");
-                    ref.location = ix->getStringAttribute ("location");
+                    const auto storedLocation = ix->getStringAttribute ("location");
+                    ref.location = library::portable::resolve (storedLocation, projectFolder);
+                    if (! library::portable::isPortable (storedLocation) && library::portable::isPortable (library::portable::toPortable (storedLocation, projectFolder)))
+                        fullPathsInBackups = true;
                     ref.name = ix->getStringAttribute ("name");
                     ref.program = ix->getIntAttribute ("program", -1);
                     ref.drumKit = juce::jlimit (-1, 127, ix->getIntAttribute ("drumKit", -1));
@@ -3990,8 +4006,10 @@ namespace amt::studio
             return;
         target->ref = ref;                 // se recuerda aunque aún no esté cargado (o falle)
         target->pendingState = state;
+        target->missing = false;
         if (! instrumentLoader)
         {
+            target->missing = true;
             warnings.add (u ("No se puede cargar el instrumento «") + ref.name + u ("» en este momento: suena el incluido."));
             return;
         }
@@ -4006,7 +4024,9 @@ namespace amt::studio
                     return;
                 if (instrument == nullptr)      // pendingState se queda: guardar no pierde los ajustes del plugin
                 {
-                    warnings.add (u ("No se pudo cargar el instrumento «") + ref.name + juce::String::fromUTF8 (amt::i18n::tr ("»: ")) + error + u (". Suena el incluido."));
+                    mi->missing = true;
+                    if (error.isNotEmpty())     // vacío: falta y ya lo cuenta quien carga (getMissingInstruments)
+                        warnings.add (u ("No se pudo cargar el instrumento «") + ref.name + juce::String::fromUTF8 (amt::i18n::tr ("»: ")) + error + u (". Suena el incluido."));
                     sendChangeMessage();
                     return;
                 }
@@ -4021,6 +4041,28 @@ namespace amt::studio
                 mi->host.panic();
                 sendChangeMessage();
             });
+    }
+
+    std::vector<StudioEngine::MissingInstrument> StudioEngine::getMissingInstruments() const
+    {
+        std::vector<MissingInstrument> result;
+        for (const auto& t : tracks)
+            if (t.instrument != nullptr && t.instrument->missing)
+                result.push_back ({ t.id, t.name, t.instrument->ref });
+        return result;
+    }
+
+    void StudioEngine::retryInstrument (int trackId)
+    {
+        const int index = trackIndexForId (trackId);
+        if (index < 0 || structureLocked())
+            return;
+        const auto& instrument = tracks[static_cast<size_t> (index)].instrument;
+        if (instrument == nullptr || ! instrument->missing)
+            return;
+        auto ref = instrument->ref;
+        ref.location = library::portable::resolve (ref.location, projectFolder);
+        loadTrackInstrument (trackId, ref, instrument->pendingState);
     }
 
     void StudioEngine::setTrackInstrument (int index, std::unique_ptr<instruments::Instrument> instrument, const InstrumentRef& ref, bool drumChannel)
@@ -4041,6 +4083,7 @@ namespace amt::studio
         t.instrument->host.panic();
         t.instrument->ref = ref;
         t.instrument->pendingState.reset();
+        t.instrument->missing = false;
         t.instrument->drumChannel.store (drumChannel);
         applyInstrumentGain (*t.instrument, ref);
         chainStructureChanged (index);          // las curvas de mandos que el nuevo no tiene

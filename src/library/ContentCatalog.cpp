@@ -73,6 +73,41 @@ namespace amt::library
             return item;
         }
 
+        /** Paquetes de instrumentos del proyecto y ajustes: archivos de una publicación aparte de las del programa. */
+        const char* const packsUrl = "https://github.com/AudioMasterTool/AudioMasterTool/releases/download/biblioteca-1/";
+        const char* const packsPage = "https://github.com/AudioMasterTool/AudioMasterTool/releases/tag/biblioteca-1";
+
+        ContentItem pack (const char* id, const char* name, const char* category, const char* description,
+                          std::uint64_t bytes, const char* sha256, const char* author, const char* license,
+                          const char* licenseUrl, const char* notes)
+        {
+            ContentItem item;
+            item.id = id;
+            item.name = name;
+            item.category = category;
+            item.description = description;
+            item.kind = ContentKind::sampleArchive;
+            item.url = std::string (packsUrl) + id + ".zip";
+            item.homepage = packsPage;
+            item.sha256 = sha256;
+            item.approxBytes = bytes;
+            item.author = author;
+            item.license = license;
+            item.licenseUrl = licenseUrl;
+            item.use = LicenseUse::free;
+            item.licenseNotes = notes;
+            return item;
+        }
+
+        /** Pone los ajustes del proyecto a un contenido de terceros. */
+        ContentItem adjusted (ContentItem item, const char* sha256, std::vector<std::string> aliases = {})
+        {
+            item.adjustUrl = std::string (packsUrl) + "ajustes-" + item.id + ".zip";
+            item.adjustSha256 = sha256;
+            item.aliases = std::move (aliases);
+            return item;
+        }
+
         std::vector<ContentItem> buildCatalog()
         {
             std::vector<ContentItem> c;
@@ -107,9 +142,10 @@ namespace amt::library
                                "Splendid Grand Piano", "Pianos", "Piano de cola ligero (muestras FLAC).", 73 * MB,
                                "AKAI (muestras), sfzinstruments (SFZ)", "Dominio público", "https://github.com/sfzinstruments/SplendidGrandPiano",
                                F, "", true));
-            c.push_back (repo ("salamander-grand-piano", "SalamanderGrandPiano", "3382bf9496bba2486f5ab0de55a264d1dfc38404",
+            c.push_back (adjusted (repo ("salamander-grand-piano", "SalamanderGrandPiano", "3382bf9496bba2486f5ab0de55a264d1dfc38404",
                                "Salamander Grand Piano", "Pianos", "Yamaha C5 muestreado con 16 capas de velocidad. Muy realista; ocupa bastante.",
-                               713 * MB, "Alexander Holm", ccBy3, ccBy3Url, A));
+                               713 * MB, "Alexander Holm", ccBy3, ccBy3Url, A),
+                                         "55f25bdc1d7f0ab48fc4169523caae20a5681d47cbf09b94414e052f83504ab6"));
             c.push_back (repo ("headroom-piano", "BengtNilsson.HeadroomPiano", "2a7df3f7252227a3484202c1d61bc1bfe352a971",
                                "Headroom Piano", "Pianos", "Piano vertical con carácter.", 148 * MB,
                                "Bengt Nilsson", ccBy4, ccBy4Url, A));
@@ -133,17 +169,19 @@ namespace amt::library
             c.push_back (repo ("black-and-green-guitars", "karoryfer.black-and-green-guitars", "b3b3249d37dc977a1a297bd2dc053e6d9b6b805c",
                                "Black and Green Guitars", "Guitarras", "Guitarras eléctricas con articulaciones.", 454174 * KB,
                                "Karoryfer Samples", cc0, cc0Url, F));
-            c.push_back (repo ("shiny-guitar", "karoryfer.shinyguitar", "57243cca85277dbcc120ce17c6178032f93c80f3",
+            c.push_back (adjusted (repo ("shiny-guitar", "karoryfer.shinyguitar", "57243cca85277dbcc120ce17c6178032f93c80f3",
                                "Shiny Guitar", "Guitarras", "Guitarra eléctrica limpia.", 359602 * KB,
-                               "Karoryfer Samples", cc0, cc0Url, F));
+                               "Karoryfer Samples", cc0, cc0Url, F),
+                                         "7cc4c651e90c6f77428547ded684a9d23dba62905e126d07d9bea598bca1f17f", { "karoryfer-shinyguitar" }));
             c.push_back (repo ("emily-guitar", "karoryfer.emilyguitar", "b4920dc662fd9cad6dcaccdeecffdd91c8725d8c",
                                "Emily Guitar", "Guitarras", "Guitarra acústica.", 101022 * KB,
                                "Karoryfer Samples", cc0, cc0Url, F, "", true));
 
             // ---- Bajos ----------------------------------------------------------------------
-            c.push_back (repo ("black-and-blue-basses", "karoryfer.black-and-blue-basses", "6e7d674cdb41be7a54dbccb15472401ad01099b9",
+            c.push_back (adjusted (repo ("black-and-blue-basses", "karoryfer.black-and-blue-basses", "6e7d674cdb41be7a54dbccb15472401ad01099b9",
                                "Black and Blue Basses", "Bajos", "Bajos eléctricos muy completos.", 984720 * KB,
-                               "Karoryfer Samples", cc0, cc0Url, F));
+                               "Karoryfer Samples", cc0, cc0Url, F),
+                                         "73c1d2b4e72af2d4bc4fa83fd68eea52994574e1d87a4076929e5cd63d05e31e", { "karoryfer-black-and-blue-basses" }));
             c.push_back (repo ("meatbass", "karoryfer.meatbass", "ac9e859564bda286ab5ec672d00ff1aa2fef2895",
                                "Meatbass", "Bajos", "Bajo eléctrico con púa.", 249345 * KB,
                                "Karoryfer Samples", cc0, cc0Url, F));
@@ -156,9 +194,10 @@ namespace amt::library
             c.push_back (repo ("sneakybass", "karoryfer.sneakybass", "cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d",
                                "Sneakybass", "Bajos", "Bajo eléctrico.", 332382 * KB,
                                "Karoryfer Samples", cc0, cc0Url, F));
-            c.push_back (repo ("double-bass", "dsmolken.double-bass", "c2985eb647109d2a8f30a70071e3e163339d7396",
+            c.push_back (adjusted (repo ("double-bass", "dsmolken.double-bass", "c2985eb647109d2a8f30a70071e3e163339d7396",
                                "Double Bass", "Bajos", "Contrabajo.", 258967 * KB,
-                               "D. Smolken", cc0, cc0Url, F));
+                               "D. Smolken", cc0, cc0Url, F),
+                                         "b3fa4bf3075c478e26e24a429715a5587a4558a701fd802622857bef092fca83"));
             c.push_back (repo ("rickenbacker-4001", "Project16Rickenbacker4001", "9049f4d88a8ce8b9e5d5a9a71f03e7bcfbf88f08",
                                "Rickenbacker 4001", "Bajos", "Bajo Rickenbacker 4001.", 347937 * KB,
                                "Project16", "CC BY-NC-SA 3.0 modificada", "https://github.com/sfzinstruments/Project16Rickenbacker4001",
@@ -180,6 +219,12 @@ namespace amt::library
             c.push_back (repo ("muldjord-kit", "DrumGizmo.MuldjordKit", "fc165714974aa843125ce88597f341b31376e1d5",
                                "Muldjord Kit", "Baterías y percusión", "Batería acústica de DrumGizmo.", 337045 * KB,
                                "Lars Muldjord / DrumGizmo", ccBy4, ccBy4Url, A, "", true));
+            {
+                auto naked = repo ("naked-drums", "WilkinsonAudio.NakedDrums", "407732a548606ac715ad8f3fbac63d9f4df77c0d",
+                                   "Naked Drums", "Baterías y percusión", "Batería acústica sin procesar, con varios micrófonos y reparto General MIDI. Ocupa mucho.",
+                                   1300 * MB, "Wilkinson Audio", ccBy4, ccBy4Url, A);
+                c.push_back (std::move (naked));
+            }
             c.push_back (repo ("sams-sonor", "SamsSonor", "ef3e32058924ed1c3335e86d03094d3f310a9104",
                                "Sam's Sonor", "Baterías y percusión", "Batería Sonor ligera.", 35347 * KB,
                                "sfzinstruments", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/deed.es",
@@ -212,9 +257,10 @@ namespace amt::library
                                "sfzinstruments", cc0, cc0Url, F));
 
             // ---- Vientos --------------------------------------------------------------------
-            c.push_back (repo ("solo-sax", "MTG.SoloSax", "b494d256549b3d088fdec176ce82867f8a1f58b2",
+            c.push_back (adjusted (repo ("solo-sax", "MTG.SoloSax", "b494d256549b3d088fdec176ce82867f8a1f58b2",
                                "Solo Sax", "Vientos", "Saxofón tenor.", 102397 * KB,
-                               "Music Technology Group (UPF)", ccBy4, ccBy4Url, A));
+                               "Music Technology Group (UPF)", ccBy4, ccBy4Url, A),
+                                         "bbb1639c977680085827762b16e3c5cd3433c4324b13c78f94933a945b232437"));
             c.push_back (repo ("weresax", "karoryfer.weresax", "a4d756b21d2a573aca0d840cce7e71ba5effd4c6",
                                "Weresax", "Vientos", "Saxofón.", 192900 * KB,
                                "Karoryfer Samples", cc0, cc0Url, F));
@@ -238,6 +284,49 @@ namespace amt::library
             c.push_back (repo ("caveman-cosmonaut", "karoryfer.caveman-cosmonaut", "9de9bcfcbc6d2b20bea5c1116cd07a310febc339",
                                "Caveman Cosmonaut", "Otros", "Sintetizador analógico muestreado.", 95209 * KB,
                                "Karoryfer Samples", cc0, cc0Url, F));
+
+            // ---- Orquesta -------------------------------------------------------------------
+            {
+                auto vpo = repo ("vpo3", "Virtual_Playing_Orchestra_3", "b0afa0f570e0e33c83da9bc4e626a4a239714dff",
+                                 "Virtual Playing Orchestra 3", "Orquesta", "Orquesta completa: secciones y solistas de cuerda, metal, madera, percusión y coros.",
+                                 700 * MB, "Paul Battersby y los autores de cada muestra", "Mixta: CC BY-SA 3.0 y 4.0, CC Sampling Plus 1.0 y CC0",
+                                 "https://virtualplaying.com/virtual-playing-orchestra/", C,
+                                 "La música que hagas es tuya, también para venderla. La biblioteca no se puede vender, y si la compartes o la modificas hay que citar a sus autores (Documentation/license.htm).");
+                vpo.repository = "open-soundfonts/Virtual_Playing_Orchestra_3";
+                vpo.url = codeloadZipUrl (vpo.repository, vpo.commit);
+                vpo.homepage = "https://github.com/" + vpo.repository;
+                c.push_back (adjusted (std::move (vpo), "078c8b0fe09a8dad7981a98b02f3d9d28331f27afc320e092ffa610dac5f399d"));
+            }
+            c.push_back (pack ("vsco2-ce", "MC Metales, flauta y contrabajo", "Orquesta",
+                               "Trompeta, trombón, flauta y contrabajo pizzicato con notas largas y cortas (de VSCO 2 Community Edition).",
+                               173653173ull, "e2f9c73f4b58a4fec2d2e04d73c87617b9bc0661492dc7f443d604408ac9a0f4",
+                               "Versilian Studios (muestras), AudioMasterTool (SFZ)", cc0, cc0Url, ""));
+
+            // ---- Paquetes de AudioMasterTool ------------------------------------------------
+            c.push_back (pack ("vcsl-latin", "MC Percusión latina", "Baterías y percusión",
+                               "Congas, bongós, timbales, claves, güiro y más, con las notas General MIDI (de VCSL).",
+                               17644966ull, "3b521be249fac00f10ca9df6f1c5bbed484a131169f4192ea580f6249d129a75",
+                               "Versilian Studios (muestras), AudioMasterTool (SFZ)", cc0, cc0Url, ""));
+            c.push_back (pack ("mc-afro", "MC Afro", "Paquetes de AudioMasterTool",
+                               "Balafón y kalimba, tambores de Ghana y djembé, log drum y guitarra apagada, para afrobeats y amapiano.",
+                               117397327ull, "0f093b24f7603ce72fe470727c249947c3b178c5e2d93556a6d48528e8dc823a",
+                               "Versilian Studios, Karoryfer Samples, Infinita08 y AudioMasterTool", "CC0 1.0 y síntesis propia", cc0Url,
+                               "De dónde sale cada sonido, en LICENCIAS.txt."));
+            c.push_back (pack ("mc-club", "MC Club", "Paquetes de AudioMasterTool",
+                               "Batería de club, bajo, lead, pad, pluck, tabla y voces sueltas.",
+                               61547019ull, "dfb817db22190a32bdbfde22dd378a50e8dade74089e6c0d8e290112adbe1d98",
+                               "Stargate Sample Pack, Oormi Creations y AudioMasterTool", "CC0 1.0, MIT y síntesis propia", packsPage,
+                               "La tabla lleva licencia MIT: si compartes las muestras, incluye su aviso (licencias/MIT-Naad.txt). De dónde sale cada sonido, en LICENCIAS.txt."));
+            c.push_back (pack ("mc-house", "MC House", "Paquetes de AudioMasterTool",
+                               "Bajo profundo, batería house, órgano, pluck y supersaw, sintetizados para el programa.",
+                               49032452ull, "cb817f370b3da2decaddfb6dc4c678e9e0304788ee5ee03be5276de3563735d1",
+                               "AudioMasterTool", "Síntesis propia, uso libre", packsPage,
+                               "Sin material de terceros. Puedes compartir el paquete tal cual."));
+            c.push_back (pack ("mc-flamenco", "MC Flamenco", "Paquetes de AudioMasterTool",
+                               "Guitarra española y compás flamenco: cajón, palmas y taconeo.",
+                               38416718ull, "995df08d03ae6f8489cddfd3112f86102ec82a3ef425dffc3bb3173cbb5db410",
+                               "FreePats, Karoryfer Samples, Versilian Studios y AudioMasterTool", cc0, cc0Url,
+                               "De dónde sale cada sonido, en LICENCIAS.txt."));
 
             // ---- Plugins VST3 (Windows 64 bits) ----------------------------------------------
             {
@@ -314,6 +403,43 @@ namespace amt::library
     {
         for (const auto& item : contentCatalog())
             if (item.id == id)
+                return &item;
+        return nullptr;
+    }
+
+    const ContentItem* findContentForFolder (std::string_view folderName)
+    {
+        if (const auto* item = findContent (folderName))
+            return item;
+        for (const auto& item : contentCatalog())
+            if (std::find (item.aliases.begin(), item.aliases.end(), folderName) != item.aliases.end())
+                return &item;
+        return nullptr;
+    }
+
+    std::vector<std::string> equivalentContentIds (std::string_view folderName)
+    {
+        std::vector<std::string> names { std::string (folderName) };
+        if (const auto* item = findContentForFolder (folderName))
+        {
+            auto all = item->aliases;
+            all.insert (all.begin(), item->id);
+            for (auto& name : all)
+                if (name != folderName)
+                    names.push_back (std::move (name));
+        }
+        return names;
+    }
+
+    const ContentItem* findContentForPlugin (std::string_view pluginName)
+    {
+        // La primera palabra del nombre basta para los que hay ("Dexed", "Surge XT", "Dragonfly Hall Reverb")
+        const auto first = [] (std::string_view text) { return text.substr (0, text.find (' ')); };
+        const auto wanted = first (pluginName);
+        if (wanted.empty())
+            return nullptr;
+        for (const auto& item : contentCatalog())
+            if (item.kind == ContentKind::pluginArchive && first (item.name) == wanted)
                 return &item;
         return nullptr;
     }
@@ -503,6 +629,8 @@ namespace amt::library
     {
         if (item.kind == ContentKind::sampleRepository)
             return safeRelativePath (entryName, true);
+        if (item.kind == ContentKind::sampleArchive)
+            return safeRelativePath (entryName, false);
 
         if (item.kind != ContentKind::pluginArchive)
             return {};

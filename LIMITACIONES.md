@@ -5,7 +5,7 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 23-12-2026 (v0.35.0).
+Última revisión: 24-12-2026 (v0.36.0).
 
 ## Sin probar en un equipo real
 
@@ -75,7 +75,11 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
   distinto a cada parte. Sin el máster, sí lo es.
 - Un proyecto con buses, automatización, pistas congeladas o cambios de tempo no se abre en versiones anteriores a la 0.30.0. Las
   versiones 0.30 a 0.32 abren los tramos curvos y en escalón como rectas, y no conocen los pedales Saturación y Recortador. Uno con el sintetizador con mandos, inflexiones,
-  controladores o una batería de SoundFont elegida necesita la 0.35.0.
+  controladores o una batería de SoundFont elegida necesita la 0.35.0. Uno con instrumentos SFZ o SoundFont de la biblioteca, guardado con la 0.36.0,
+  necesita la 0.36.0.
+- **Canciones de otro ordenador**: solo se ofrecen para descargar los instrumentos del catálogo. Los encontrados con *Buscar en Internet* y los tuyos
+  propios se nombran, pero hay que conseguirlos aparte. Un instrumento fuera de la biblioteca, del proyecto y de tu carpeta personal (otro disco)
+  se guarda con su ruta completa. Los efectos VST3 que falten se avisan, pero no se ofrecen.
 - Todo el audio de un proyecto está en memoria (cada minuto estéreo ocupa unos 23 MB): proyectos con muchas pistas largas necesitan mucha RAM.
 - **Grabar por tomas** usa las tomas incluidas del comping: no hay carpetas de tomas ni varias pistas de alternativas. En una pista MIDI, una nota que cruza la
   vuelta del bucle se corta ahí.

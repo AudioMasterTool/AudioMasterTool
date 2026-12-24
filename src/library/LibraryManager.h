@@ -86,8 +86,8 @@ namespace amt::library
         /** Archivo .vst3 de un plugin de la lista (vacío si no está). */
         juce::String pluginFileFor (const juce::String& identifier) const;
 
-        /** Busca una entrada por tipo y ubicación (para recuperar el último instrumento usado). */
-        const LibraryEntry* find (EntryKind kind, const std::string& location) const { return catalog.find (kind, location); }
+        /** Busca una entrada por tipo y ubicación. Un plugin vale aunque aquí esté instalado en otra carpeta. */
+        const LibraryEntry* find (EntryKind kind, const std::string& location) const { return catalog.findAnywhere (kind, location); }
 
     private:
         void run() override;

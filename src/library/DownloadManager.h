@@ -19,6 +19,7 @@ namespace amt::library
         - Comprueba el espacio libre antes de empezar.
         - Verifica cada descarga (huella SHA-256, o el commit que GitHub guarda
           en el comentario del zip) antes de instalar nada.
+        - Pone encima los ajustes del proyecto, si el contenido los tiene.
         - Extrae en una carpeta temporal y solo al terminar bien la renombra,
           así una cancelación o un fallo nunca deja una instalación a medias.
         - Guarda la licencia junto al contenido y añade la carpeta a la biblioteca.

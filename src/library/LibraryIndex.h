@@ -44,6 +44,12 @@ namespace amt::library
     */
     std::string normaliseForSearch (std::string_view utf8Text);
 
+    /**
+        El identificador de un plugin sin la parte que depende de su carpeta: "VST3-Dexed-1a2b3c-44657864" da
+        "VST3-Dexed-44657864". Vacío si no tiene esa forma.
+    */
+    std::string pluginIdentity (std::string_view identifier);
+
     /** Filtro de búsqueda. */
     struct Filter
     {
@@ -69,6 +75,8 @@ namespace amt::library
 
         const std::vector<LibraryEntry>& entries() const noexcept { return items; }
         const LibraryEntry* find (EntryKind kind, const std::string& location) const;
+        /** Como find, pero un plugin vale aunque esté instalado en otra carpeta (proyecto hecho en otro ordenador). */
+        const LibraryEntry* findAnywhere (EntryKind kind, const std::string& location) const;
 
         /** Índices (en entries()) que cumplen el filtro, en orden. */
         std::vector<std::size_t> search (const Filter& filter) const;

@@ -128,8 +128,18 @@ Conocer este orden evita la mayoría de las sorpresas al mezclar. Vale igual al 
 | .amttoma junto a un WAV | Ficha de una toma que aún no está en el proyecto guardado. Sirve para recuperarla |
 | .amtpitch junto a un WAV | Notas y cambios de **Afinar a mano**, para volver a editarlos |
 
-- Para archivar o llevar una sesión a otro equipo, copia la carpeta entera. Los instrumentos SFZ y SoundFont y los plugins no van dentro: tienen que estar instalados en el otro equipo.
-- Un proyecto con buses, envíos, automatización, pistas congeladas o cambios de tempo no se abre en versiones anteriores a la 0.30.0.
+### Compartir una canción
+@ayuda Estudio > Compartir una canción
+### Cómo se guarda la ubicación de un instrumento
+| En project.xml | Dónde se busca al abrir |
+|---|---|
+| library:paquete/archivo.sfz | En *Documentos\AudioMasterTool\Biblioteca* y en las carpetas añadidas en **Instrumentos** |
+| project:carpeta/archivo.sfz | Dentro de la carpeta del proyecto |
+| home:carpeta/archivo.sfz | En la carpeta personal de quien lo abre |
+| Ruta completa | Solo en ese sitio (otro disco, fuera de la biblioteca) |
+
+- Los plugins VST3 no van dentro: tienen que estar instalados en el otro equipo. Se reconocen aunque estén en otra carpeta.
+- Un proyecto con buses, envíos, automatización, pistas congeladas o cambios de tempo no se abre en versiones anteriores a la 0.30.0. Con instrumentos de la biblioteca, necesita la 0.36.0.
 !> **Memoria.** Todo el audio del proyecto se carga en memoria: unos 23 MB por minuto estéreo a 48 kHz. Doce pistas mono de cuatro minutos ocupan unos 550 MB. No hay lectura desde disco.
 
 ## Pistas

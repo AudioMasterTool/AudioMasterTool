@@ -9,6 +9,8 @@
 #include "dsp/SubSynth.h"
 #include "instruments/Instrument.h"
 #include "instruments/LevelMatch.h"
+#include "library/ContentCatalog.h"
+#include "library/PortablePath.h"
 #include "sfz/SfzFile.h"
 #include "studio/Timeline.h"
 #include "ui/EffectHelp.h"
@@ -300,7 +302,10 @@ namespace amt::ai
                     done (std::move (instrument), error);
                     return;
                 }
-                done (nullptr, u ("no está en la biblioteca del programa"));
+                if (const auto* content = library::findContentForFolder (library::portable::packageOf (ref.location).toStdString()))
+                    done (nullptr, u ("no está en este ordenador; se descarga en el programa, en Biblioteca: ") + str (content->name));
+                else
+                    done (nullptr, u ("no está en la biblioteca del programa"));
             });
         }
     }
@@ -331,6 +336,7 @@ namespace amt::ai
         if (engine != nullptr && engine->hasProject() && folder == projectFolder && stamp == stampOf (projectFolder))
             return {};
         auto& e = ensure();
+        library::portable::setLibraryFolders (library::portable::foldersFromLibraryFile (libraryFile));
         const auto problems = e.openProject (projectFolder);
         if (! e.hasProject())
         {
@@ -909,7 +915,8 @@ namespace amt::ai
 
             auto entries = libraryInstruments (ctx.libraryFile);
             // Un archivo por su ruta: no hace falta que esté en la biblioteca, pero sí en una carpeta permitida
-            const auto pathText = spec.hasProperty ("path") ? spec.getProperty ("path", {}).toString() : spec.getProperty ("location", {}).toString();
+            const auto pathText = library::portable::resolve (spec.hasProperty ("path") ? spec.getProperty ("path", {}).toString()
+                                                                                        : spec.getProperty ("location", {}).toString(), p.folder);
             if (pathText.isNotEmpty() && std::none_of (entries.begin(), entries.end(), [&pathText] (const auto& e) { return str (e.location) == pathText; }))
             {
                 juce::File file;
@@ -2930,7 +2937,7 @@ namespace amt::ai
         {
             if (first.isEmpty() && std::all_of (names.begin(), names.end(), [] (const juce::String& n) { return n.isEmpty(); }))
                 return {};
-            const auto have = articulationsOf (juce::File (p.engine.getTrackInstrumentRef (track).location));
+            const auto have = articulationsOf (fileFromPath (p.engine.getTrackInstrumentRef (track).location));
             if (have.empty())
                 return u ("El instrumento de esa pista no tiene articulaciones que elegir (solo algunos SFZ).");
             const auto keyOf = [&have] (const juce::String& name) -> int

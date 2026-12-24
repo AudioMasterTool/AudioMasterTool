@@ -42,7 +42,7 @@ namespace amt::studio
     struct InstrumentRef
     {
         juce::String kind = "builtin";   // "builtin", "builtin-drums" o el tipo de la biblioteca (número)
-        juce::String location;           // ruta o identificador del plugin
+        juce::String location;           // ruta completa (o portátil, si aquí falta: library/PortablePath) o identificador del plugin
         juce::String name;
         int program = -1;
         int drumKit = -1;                // programa del banco 128 de un SoundFont, en una pista de batería (-1: el que traiga puesto)
@@ -62,6 +62,7 @@ namespace amt::studio
         std::atomic<bool> drumChannel { false };      // canal 10 (batería General MIDI)
         midi::MidiEventQueue notes { 512 };            // notas de la interfaz (piano roll, teclado)
         juce::MemoryBlock pendingState;                // estado del plugin a restaurar al cargarlo
+        bool missing = false;                          // no se ha podido cargar: suena el incluido
 
         // Solo hilo de audio
         juce::MidiBuffer buffer;
@@ -187,6 +188,17 @@ namespace amt::studio
         using InstrumentLoader = std::function<void (const InstrumentRef& ref, double sampleRate, int blockSize,
                                                      std::function<void (std::unique_ptr<instruments::Instrument>, const juce::String&)>)>;
         void setInstrumentLoader (InstrumentLoader loader);
+
+        /** Pista cuyo instrumento no se ha podido cargar (no está en este ordenador, o falló). Suena con el incluido. */
+        struct MissingInstrument
+        {
+            int trackId = 0;
+            juce::String trackName;
+            InstrumentRef ref;
+        };
+        std::vector<MissingInstrument> getMissingInstruments() const;
+        /** Vuelve a cargar el instrumento de una pista (acaba de aparecer). No cambia el proyecto. */
+        void retryInstrument (int trackId);
 
         // --- Dispositivo (llamado por AudioEngine) -------------------------------------------
         void prepare (double sampleRate, int blockSize, int inputLatency, int outputLatency);
@@ -1046,6 +1058,7 @@ namespace amt::studio
         juce::TimeSliceThread writerThread { "AMT grabacion" };
         PluginLoader pluginLoader;
         InstrumentLoader instrumentLoader;
+        bool fullPathsInBackups = false;      // al abrir había rutas completas: al guardar se quitan también de las copias
         std::set<int> pendingMidi;          // tomas MIDI cuyo .mid aún no se ha escrito
         std::shared_ptr<bool> alive = std::make_shared<bool> (true);
 

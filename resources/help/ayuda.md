@@ -63,11 +63,14 @@ El instrumento virtual que suena al tocar un teclado MIDI, el teclado de la pant
 - Los plugins CLAP todavía no se pueden cargar.
 
 # Biblioteca descargable
-Instrumentos y plugins gratuitos listos para descargar: pianos, guitarras, bajos, baterías, cuerdas, vientos, un SoundFont General MIDI completo (GeneralUser GS) y los plugins Dexed, Dragonfly Reverb y Surge XT.
+Instrumentos y plugins gratuitos listos para descargar: pianos, guitarras, bajos, baterías, cuerdas, vientos, una orquesta, percusión latina, sonidos de club, afro y flamenco, un SoundFont General MIDI completo (GeneralUser GS) y los plugins Dexed, Dragonfly Reverb y Surge XT.
 - Al instalar se comprueba que el archivo es exactamente el esperado; si no coincide, no se instala nada.
 - Cada contenido lleva su licencia. Etiquetas: **Uso libre** (puedes publicar y vender lo que hagas), **Libre citando al autor** (cita al autor; botón *Atribución*), **Con condiciones** (lee sus condiciones) y **Licencia desconocida** (úsalo solo en privado hasta comprobarla).
 - **Buscar en Internet** busca en GitHub más bibliotecas SFZ y SoundFont (por ejemplo *piano*, *guitar*, *drums*). Su licencia es la que declara el repositorio y nadie la ha revisado: compruébala en su página.
 - Lo instalado aparece solo en **Instrumentos** y en la pedalera del estudio.
+- Algunas bibliotecas llevan **ajustes** nuestros (un SFZ corregido o añadido). El de origen queda al lado, con la extensión *.original*.
+- Los paquetes **MC** son de AudioMasterTool: dentro, *LICENCIAS.txt* dice de dónde sale cada sonido.
+- Al abrir una canción de otra persona, el Estudio ofrece descargar de aquí lo que falte.
 
 # Afinador
 Afinador cromático para cualquier instrumento.
@@ -97,6 +100,13 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 - Si al abrir un proyecto falta un **plugin** o un **archivo de audio**, se avisa pero no se pierde nada: el plugin queda en su sitio como «No disponible» con sus ajustes, y la toma vuelve cuando el archivo esté otra vez en la carpeta *Audio*.
 - **Autoguardado**: cada 2 minutos, si hay cambios sin guardar, se copian aparte (sin tocar lo guardado). Si el programa se cierra sin guardar, al abrir el proyecto te pregunta si quieres recuperarlos.
 - **Copias de seguridad**: cada vez que guardas, la versión anterior se queda en la carpeta *Copias de seguridad* del proyecto (las 10 últimas). Si el archivo del proyecto se estropea, se abre solo la copia más reciente.
+## Compartir una canción
+- Copia la **carpeta entera** del proyecto. Quien la reciba la guarda en *Documentos\AudioMasterTool\Proyectos* y la abre con **Abrir**.
+- Si le faltan instrumentos, el Estudio dice cuáles y ofrece **descargarlos** (con su tamaño y su licencia). Cada pista cambia a su instrumento en cuanto termina la descarga; mientras tanto suena con el sonido incluido y no se pierde nada al guardar.
+- El proyecto guarda cada instrumento por su sitio **dentro de la biblioteca**, no por la ruta de tu ordenador: no lleva tu nombre de usuario y funciona aunque la biblioteca esté en otra carpeta.
+- Los instrumentos que **no son de la biblioteca descargable** se los tienes que pasar tú, si su licencia lo permite. Lo más cómodo: mételos en una carpeta dentro del proyecto (por ejemplo *Instrumentos*) antes de elegirlos en la pista.
+- Un proyecto de una versión anterior se arregla al **guardarlo** una vez. Para muchos a la vez: `AudioMasterToolCLI make-portable "C:\carpeta"` enseña qué cambiaría, y con `--write` lo cambia, también en las copias de seguridad.
+- Quien lo abra necesita la **v0.36.0** o posterior.
 ## Pistas
 - Cada pista graba una **entrada de audio** (micrófono, guitarra…; mono o un par estéreo), el **instrumento virtual** (como audio), la **caja de ritmos** o **MIDI** (notas que se editan en el piano roll).
 - Botones de cada pista: **punto rojo** = armar para grabar; **auriculares** = escuchar lo que entra (con los efectos); **M** = silencio; **S** = solo; **FX** = abrir su pedalera; **A** = ver su automatización; **BUS** = por dónde sale y qué manda a los buses.

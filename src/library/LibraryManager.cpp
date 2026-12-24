@@ -1,4 +1,5 @@
 #include "library/LibraryManager.h"
+#include "library/PortablePath.h"
 #include "i18n/I18n.h"
 
 #include "core/Paths.h"
@@ -105,6 +106,7 @@ namespace amt::library
                         favourites.insert ({ static_cast<int> (*kind), toStd (e->getStringAttribute ("location")) });
         }
 
+        portable::setLibraryFolders (folders);
         catalog.replaceKinds ({ EntryKind::sfz, EntryKind::sf2 }, std::move (samples));
         catalog.replaceKinds ({ EntryKind::pluginInstrument, EntryKind::pluginEffect }, pluginEntries());
 
@@ -175,6 +177,7 @@ namespace amt::library
         if (folder.isDirectory() && ! folders.contains (folder))
         {
             folders.add (folder);
+            portable::setLibraryFolders (folders);
             save();
             sendChangeMessage();
         }
@@ -185,6 +188,7 @@ namespace amt::library
         if (folders.contains (folder))
         {
             folders.removeAllInstancesOf (folder);
+            portable::setLibraryFolders (folders);
             save();
             sendChangeMessage();
         }
@@ -448,7 +452,10 @@ namespace amt::library
     void LibraryManager::loadEffectPlugin (const juce::String& identifier, double sampleRate, int blockSize,
                                            EffectLoadCallback callback)
     {
-        const auto desc = knownPlugins.getTypeForIdentifierString (identifier);
+        auto desc = knownPlugins.getTypeForIdentifierString (identifier);
+        if (desc == nullptr)            // proyecto de otro ordenador: el mismo plugin, en otra carpeta
+            if (const auto* entry = catalog.findAnywhere (EntryKind::pluginEffect, toStd (identifier)))
+                desc = knownPlugins.getTypeForIdentifierString (fromStd (entry->location));
         if (desc == nullptr)
         {
             callback (nullptr, juce::String::fromUTF8 (amt::i18n::tr ("El plugin no está en la biblioteca. Vuelve a escanear los plugins.")));

@@ -171,6 +171,38 @@ namespace amt::library
         return false;
     }
 
+    std::string pluginIdentity (std::string_view identifier)
+    {
+        const auto isHex = [] (std::string_view text)
+        {
+            return ! text.empty() && std::all_of (text.begin(), text.end(), [] (char ch)
+                   { return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F'); });
+        };
+        const auto last = identifier.rfind ('-');
+        if (last == std::string_view::npos || last == 0)
+            return {};
+        const auto previous = identifier.rfind ('-', last - 1);
+        if (previous == std::string_view::npos || previous == 0
+            || ! isHex (identifier.substr (last + 1)) || ! isHex (identifier.substr (previous + 1, last - previous - 1)))
+            return {};
+        return std::string (identifier.substr (0, previous)) + std::string (identifier.substr (last));
+    }
+
+    const LibraryEntry* LibraryIndex::findAnywhere (EntryKind kind, const std::string& location) const
+    {
+        if (const auto* exact = find (kind, location))
+            return exact;
+        if (kind != EntryKind::pluginInstrument && kind != EntryKind::pluginEffect)
+            return nullptr;
+        const auto identity = pluginIdentity (location);
+        if (identity.empty())
+            return nullptr;
+        for (const auto& e : items)
+            if (e.kind == kind && pluginIdentity (e.location) == identity)
+                return &e;
+        return nullptr;
+    }
+
     const LibraryEntry* LibraryIndex::find (EntryKind kind, const std::string& location) const
     {
         for (const auto& e : items)

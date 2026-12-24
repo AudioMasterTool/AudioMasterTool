@@ -63,11 +63,14 @@ The virtual instrument that sounds when you play a MIDI keyboard, the on-screen 
 - CLAP plugins cannot be loaded yet.
 
 # Downloadable library
-Free instruments and plugins ready to download: pianos, guitars, basses, drums, strings, winds, a complete General MIDI SoundFont (GeneralUser GS) and the Dexed, Dragonfly Reverb and Surge XT plugins.
+Free instruments and plugins ready to download: pianos, guitars, basses, drums, strings, winds, an orchestra, Latin percussion, club, afro and flamenco sounds, a complete General MIDI SoundFont (GeneralUser GS) and the Dexed, Dragonfly Reverb and Surge XT plugins.
 - When installing, the program checks that the file is exactly the expected one; if it does not match, nothing is installed.
 - Each item comes with its license. Labels: **Free use** (you can release and sell what you make), **Free with credit** (credit the author; *Attribution* button), **With conditions** (read its conditions) and **Unknown license** (use it only privately until you check it).
 - **Search the Internet** searches GitHub for more SFZ and SoundFont libraries (for example *piano*, *guitar*, *drums*). Their license is whatever the repository declares and nobody has reviewed it: check it on its page.
 - What you install appears automatically in **Instruments** and in the studio pedalboard.
+- Some libraries carry our own **adjustments** (a corrected or added SFZ). The original is kept next to it, with the *.original* extension.
+- The **MC** packs are AudioMasterTool's own: inside, *LICENCIAS.txt* says where each sound comes from.
+- When you open someone else's song, the Studio offers to download from here whatever is missing.
 
 # Tuner
 A chromatic tuner for any instrument.
@@ -97,6 +100,13 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - If a **plugin** or an **audio file** is missing when you open a project, you are told but nothing is lost: the plugin stays in its place as “Not available” with its settings, and the take comes back when the file is in the *Audio* folder again.
 - **Autosave**: every 2 minutes, if there are unsaved changes, they are copied aside (without touching what is saved). If the program closes without saving, when you open the project it asks whether you want to recover them.
 - **Backups**: every time you save, the previous version stays in the project's *Copias de seguridad* folder (the last 10). If the project file gets damaged, the most recent backup opens by itself.
+## Sharing a song
+- Copy the **whole folder** of the project. Whoever receives it puts it in *Documents\AudioMasterTool\Proyectos* and opens it with **Open**.
+- If instruments are missing, the Studio says which ones and offers to **download them** (with their size and license). Each track switches to its instrument as soon as its download finishes; until then it plays with the built-in sound, and saving loses nothing.
+- The project stores each instrument by its place **inside the library**, not by the path on your computer: it does not carry your user name, and it works even if the library is in another folder.
+- Instruments that are **not in the downloadable library** have to come from you, if their license allows it. The easiest way: put them in a folder inside the project (for example *Instruments*) before choosing them on the track.
+- A project from an earlier version is fixed by **saving it** once. For many at a time: `AudioMasterToolCLI make-portable "C:\folder"` shows what would change, and with `--write` it changes it, backups included.
+- Whoever opens it needs **v0.36.0** or later.
 ## Tracks
 - Each track records an **audio input** (microphone, guitar…; mono or a stereo pair), the **virtual instrument** (as audio), the **drum machine** or **MIDI** (notes you edit in the piano roll).
 - Buttons on each track: **red dot** = arm for recording; **headphones** = monitor what comes in (with the effects); **M** = mute; **S** = solo; **FX** = open its pedalboard; **A** = show its automation; **BUS** = where it goes and what it sends to the buses.

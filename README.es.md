@@ -40,7 +40,7 @@ un curso de autoproducción integrado y una interfaz de estudio inspirada en el 
 
 ## Descargar e instalar
 
-**[⬇ Descargar AudioMasterTool para Windows](https://github.com/ccorderodev/AudioMasterTool/releases/latest/download/AudioMasterTool-Setup.exe)** (la última versión)
+**[⬇ Descargar AudioMasterTool para Windows](https://github.com/AudioMasterTool/AudioMasterTool/releases/latest/download/AudioMasterTool-Setup.exe)** (la última versión)
 
 1. Abre `AudioMasterTool-Setup.exe` y sigue el asistente (siguiente, siguiente, instalar). No hace falta instalar nada
    más ni permisos de administrador: se instala en tu usuario (`%LOCALAPPDATA%\Programs\AudioMasterTool`), con acceso en
@@ -55,7 +55,7 @@ Windows puede mostrar «Windows protegió su PC» porque el instalador aún no e
 Ejecutar de todas formas**.
 
 **Versión portable** (sin instalar): descarga `AudioMasterTool-windows-x64.zip` de la pestaña
-[Releases](https://github.com/ccorderodev/AudioMasterTool/releases/latest), descomprímelo en una carpeta tuya (no en
+[Releases](https://github.com/AudioMasterTool/AudioMasterTool/releases/latest), descomprímelo en una carpeta tuya (no en
 *Archivos de programa*, para que pueda actualizarse solo) y abre `AudioMasterTool.exe`.
 
 Requisitos: Windows 10 u 11 de 64 bits. Opcional: tarjeta gráfica compatible con DirectX 12 para separar pistas más deprisa.
@@ -67,7 +67,7 @@ Usa el trabajo de muchas personas y proyectos libres: JUCE, sfizz, TinySoundFont
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, las tipografías Chakra Petch, Cinzel Decorative, Share Tech Mono y Bravura,
 y los autores de los instrumentos de la biblioteca. La lista completa, con autores y licencias, está en [`CREDITOS.md`](CREDITOS.md).
 
-## Estado actual — v0.35.0
+## Estado actual — v0.36.0
 
 | Módulo | Estado |
 |---|---|
@@ -100,7 +100,8 @@ y los autores de los instrumentos de la biblioteca. La lista completa, con autor
 | Estudio en directo: si otro programa (una IA con el servidor MCP) cambia el proyecto abierto, el Estudio lo vuelve a cargar solo; si hay cambios sin guardar, pregunta | ✅ |
 | Ayuda: guía detallada con buscador y ayuda de lo que hay bajo el ratón manteniendo Alt (F1 la deja fija) | ✅ |
 | Aprender: curso de autoproducción de 53 lecciones en 10 bloques, cada una con un apartado plegable «Para saber más» (fundamentos, estudio en casa, componer, grabar, editar, mezclar, masterizar, publicar...), buscador, progreso guardado y prácticas con un botón que abre la herramienta o el tema de la ayuda | ✅ |
-| Biblioteca descargable: 43 instrumentos y plugins gratuitos verificados, con su licencia marcada, y buscador de bibliotecas SFZ y SoundFont en GitHub | ✅ |
+| Canciones que se pueden compartir: el proyecto no guarda rutas de tu ordenador y, al abrirlo en otro, el programa ofrece descargar los instrumentos que falten | ✅ |
+| Biblioteca descargable: 51 instrumentos y plugins gratuitos verificados (entre ellos los paquetes propios MC: afro, club, house, flamenco y percusión latina), con su licencia marcada, y buscador de bibliotecas SFZ y SoundFont en GitHub | ✅ |
 | Actualizaciones desde las versiones publicadas en GitHub, comprobadas con SHA-256 y con firma Ed25519 (cuando el repositorio tiene clave), descargadas en segundo plano e instaladas solas al cerrar el programa, con vuelta atrás si fallan | ✅ |
 | Informes de errores: registro que sobrevive a un cierre inesperado; al volver a abrir se ofrece enviarlo por correo o como issue de GitHub, con vista previa, sin datos personales y con los datos del equipo solo si se marcan | ✅ |
 | Protección de salida: nada pasa de 0 dBFS ni sale un valor roto (NaN) hacia los altavoces; aviso de saturación y de cortes de audio en la barra de estado | ✅ |
@@ -679,7 +680,7 @@ Requisitos (gratis):
 
 Pasos:
 
-1. Visual Studio → *Clonar un repositorio* → `https://github.com/ccorderodev/AudioMasterTool`.
+1. Visual Studio → *Clonar un repositorio* → `https://github.com/AudioMasterTool/AudioMasterTool`.
 2. Visual Studio detecta `CMakePresets.json` y configura solo. La primera vez descarga JUCE,
    sfizz, TinySoundFont, Signalsmith Stretch, ONNX Runtime y FFmpeg (unos minutos; necesita Internet). En la ventana **Salida → CMake** debe terminar con
    `CMake generation finished`.

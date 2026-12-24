@@ -1,5 +1,6 @@
 // AudioMasterToolCLI: las herramientas de audio sin interfaz, para scripts y para IAs (servidor MCP).
 
+#include "library/PortablePath.h"
 #include "i18n/LanguageSetup.h"
 #include "ai/AudioTools.h"
 #include "i18n/I18n.h"
@@ -138,6 +139,8 @@ namespace
             "  AudioMasterToolCLI --list-tools                  Herramientas y sus argumentos (JSON Schema)\n"
             "  AudioMasterToolCLI --mcp                         Servidor MCP por stdio (para asistentes de IA)\n"
             "  AudioMasterToolCLI install-voice [zip]           Instala la voz que canta (pide --accept-terms)\n"
+            "  AudioMasterToolCLI make-portable <carpeta>       Quita de los proyectos las rutas de este ordenador (enseña qué\n"
+            "                                                   haría; con --write lo hace)\n"
             "  AudioMasterToolCLI release-keys <carpeta>        Crea las claves para firmar las versiones publicadas\n"
             "  AudioMasterToolCLI sign-release <paquete.zip>    Firma un paquete (clave en AMT_UPDATE_SIGNING_KEY)\n"
             "\n"
@@ -281,6 +284,38 @@ namespace
         return 0;
     }
 
+    /** Pasa a rutas portátiles los proyectos de una carpeta (y sus copias): project.xml, project_v2.xml, copias de seguridad... */
+    int makePortable (const juce::File& folder, bool write, const juce::File& libraryFile)
+    {
+        if (! folder.isDirectory())
+        {
+            writeError (u ("Indica la ruta completa de una carpeta."));
+            return 2;
+        }
+        library::portable::setLibraryFolders (library::portable::foldersFromLibraryFile (libraryFile));
+        int files = 0, paths = 0, failed = 0;
+        for (const auto& file : folder.findChildFiles (juce::File::findFiles, true, "project*.xml", juce::File::FollowSymlinks::no))
+        {
+            const int changed = library::portable::convertProjectFile (file, write);
+            if (changed > 0)
+            {
+                ++files;
+                paths += changed;
+                writeLine (file.getRelativePathFrom (folder) + ": " + juce::String (changed));
+            }
+            else if (changed < 0)
+            {
+                ++failed;
+                writeError (u ("No se pudo leer o escribir como proyecto: ") + file.getFullPathName());
+            }
+        }
+        writeLine (juce::String (files) + (write ? u (" proyectos cambiados, ") : u (" proyectos por cambiar, "))
+                   + juce::String (paths) + u (" rutas de instrumentos."));
+        if (! write && files > 0)
+            writeLine (u ("No se ha escrito nada. Añade --write para hacerlo."));
+        return failed > 0 ? 1 : 0;
+    }
+
     int runTool (const juce::String& name, const juce::var& args, const ai::ToolContext& ctx)
     {
         if (! ai::isKnownTool (name))
@@ -419,6 +454,8 @@ int main (int argc, char* argv[])
         return runTool ("list_mastering_presets", {}, ctx);
     if (command == "install-voice" && rest.size() <= 2)
         return installVoice (acceptTerms, rest.size() == 2 ? fileFromPath (rest[1]) : juce::File());
+    if (command == "make-portable" && (rest.size() == 2 || (rest.size() == 3 && rest[2] == "--write")))
+        return makePortable (fileFromPath (rest[1]), rest.size() == 3, ctx.libraryFile);
     if (command == "release-keys" && rest.size() == 2)
         return createReleaseKeys (fileFromPath (rest[1]));
     if (command == "sign-release" && rest.size() == 2)
