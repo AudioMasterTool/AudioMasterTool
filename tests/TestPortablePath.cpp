@@ -39,7 +39,7 @@ namespace
     {
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\n<AMTPROJECT version=\"1\" tempo=\"124.0\" beatsPerBar=\"4\">\n"
                "  <MASTER><CHAIN/></MASTER>\n"
-               "  <TRACK id=\"1\" name=\"Bater\xc3\xad" "a\" source=\"midi\"><CHAIN/><INSTRUMENT kind=\"2\" location=\"" + location
+               "  <TRACK id=\"1\" name=\"Ritmo\" source=\"midi\"><CHAIN/><INSTRUMENT kind=\"2\" location=\"" + location
                + "\" name=\"mc-club-drums\" program=\"-1\" drums=\"1\"/></TRACK>\n</AMTPROJECT>\n";
     }
 

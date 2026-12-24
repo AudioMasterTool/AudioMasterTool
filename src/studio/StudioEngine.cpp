@@ -4005,7 +4005,8 @@ namespace amt::studio
         if (target == nullptr)
             return;
         target->ref = ref;                 // se recuerda aunque aún no esté cargado (o falle)
-        target->pendingState = state;
+        juce::MemoryBlock pending (state);
+        target->pendingState.swapWith (pending);   // asignar un bloque vacío a otro vacío es memcpy (nullptr...) en JUCE
         target->missing = false;
         if (! instrumentLoader)
         {
