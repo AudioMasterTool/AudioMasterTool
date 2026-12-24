@@ -93,10 +93,20 @@ The program does not include these instruments: it downloads them when the user 
 | Squidpipes | Winds | Karoryfer Samples | CC0 1.0 (public domain) |
 | Cowsynth | Other | Karoryfer Samples | CC0 1.0 (public domain) |
 | Caveman Cosmonaut | Other | Karoryfer Samples | CC0 1.0 (public domain) |
+| Virtual Playing Orchestra 3 | Orchestra | Paul Battersby (Sonatina Symphonic Orchestra, Mattias Westlund, No Budget Orchestra, VSCO 2 CE, University of Iowa, stamperadam, Philharmonia Orchestra) | CC BY-SA 3.0 and 4.0, CC Sampling Plus 1.0 and CC0 |
+| Naked Drums | Drums and percussion | Wilkinson Audio | CC BY 4.0 |
+| MC Brass, flute and double bass | Orchestra | Versilian Studios (VSCO 2 Community Edition) | CC0 1.0 (public domain) |
+| MC Latin percussion | Drums and percussion | Versilian Studios (VCSL) | CC0 1.0 (public domain) |
+| MC Afro | AudioMasterTool packs | Versilian Studios (VCSL), Karoryfer Samples (Gogodze Phu, Shinyguitar), Infinita08 | CC0 1.0 and our own synthesis |
+| MC Club | AudioMasterTool packs | Stargate Sample Pack (Fugue State Audio, microlag, Freesound CC0), Oormi Creations (Naad) | CC0 1.0, MIT and our own synthesis |
+| MC House | AudioMasterTool packs | AudioMasterTool | Our own synthesis, free to use |
+| MC Flamenco | AudioMasterTool packs | FreePats (Spanish Classical Guitar), Karoryfer Samples, Versilian Studios | CC0 1.0 (public domain) |
 | GeneralUser GS 2.0.3 | General instrument | S. Christian Collins | GeneralUser GS license |
 | Dexed 1.1.1 | Plugins | Pascal Gauthier and contributors | GPL 3.0 |
 | Dragonfly Reverb 3.2.10 | Plugins | Michael Willis and Rob van den Berg | GPL 3.0 |
 | Surge XT 1.3.4 | Plugins | Surge Synth Team | GPL 3.0 |
+
+The **MC** packs are prepared and published by this project from those samples; each one carries `LICENCIAS.txt` with the origin of every sound. Salamander Grand Piano, Solo Sax, Double Bass, Virtual Playing Orchestra 3, Shiny Guitar and Black and Blue Basses get corrected or new SFZ files, under the same license as each library.
 
 ## Ideas, algorithms and standards
 

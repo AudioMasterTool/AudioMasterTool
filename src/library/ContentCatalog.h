@@ -28,7 +28,8 @@ namespace amt::library
     {
         sampleRepository,   // repositorio de GitHub con muestras SFZ (zip de codeload en un commit fijo)
         soundFontFile,      // archivo .sf2 suelto
-        pluginArchive       // zip con plugins VST3
+        pluginArchive,      // zip con plugins VST3
+        sampleArchive       // zip con instrumentos SFZ publicado por el proyecto (huella SHA-256)
     };
 
     struct ContentItem
@@ -54,11 +55,24 @@ namespace amt::library
         LicenseUse use = LicenseUse::unknown;
         std::string licenseNotes;    // condiciones concretas, en español
         bool recommended = false;    // forma parte del pack recomendado
+        std::vector<std::string> aliases;   // otros nombres de carpeta con los que puede aparecer en un proyecto
+
+        // Ajustes del proyecto que se ponen encima al instalar (un zip pequeño con SFZ corregidos o añadidos)
+        std::string adjustUrl, adjustSha256;
     };
 
     /** Catálogo de contenido descargable (verificado a mano: URL, commit o huella, y licencia). */
     const std::vector<ContentItem>& contentCatalog();
     const ContentItem* findContent (std::string_view id);
+
+    /** El contenido que se instala en esa carpeta de la biblioteca, por su identificador o por otro de sus nombres. */
+    const ContentItem* findContentForFolder (std::string_view folderName);
+
+    /** Todos los nombres de carpeta de un mismo contenido, empezando por el que se pasa (solo ese si no es del catálogo). */
+    std::vector<std::string> equivalentContentIds (std::string_view folderName);
+
+    /** El contenido del catálogo que trae un plugin, por el nombre del plugin («Surge XT», «Dragonfly Hall Reverb»). */
+    const ContentItem* findContentForPlugin (std::string_view pluginName);
 
     /** URL de codeload para un repositorio ("propietario/repositorio") en un commit concreto. */
     std::string codeloadZipUrl (std::string_view repository, std::string_view commit);

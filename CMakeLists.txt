@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.35.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.36.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,7 +16,7 @@ option(AMT_ASIO "Dispositivos ASIO en Windows (latencia mínima; cabeceras del S
 option(AMT_BLUETOOTH_MIDI "Teclados MIDI por Bluetooth en Windows 10/11 (API WinRT de JUCE, experimental)" ON)
 # Actualizaciones: repositorio de GitHub cuyas versiones publicadas (Releases) se consultan,
 # y nombre del paquete .zip que se descarga de cada versión.
-set(AMT_UPDATE_REPOSITORY "ccorderodev/AudioMasterTool" CACHE STRING "Repositorio de GitHub (propietario/nombre) para las actualizaciones")
+set(AMT_UPDATE_REPOSITORY "AudioMasterTool/AudioMasterTool" CACHE STRING "Repositorio de GitHub (propietario/nombre) para las actualizaciones")
 set(AMT_UPDATE_PACKAGE "AudioMasterTool-windows-x64.zip" CACHE STRING "Nombre del paquete de cada versión publicada")
 set(AMT_SUPPORT_EMAIL "sondela.soporte@gmail.com" CACHE STRING "Correo al que se envían los informes de errores")
 option(AMT_BUNDLE_FFMPEG "Incluir FFmpeg (LGPL) junto al ejecutable (solo Windows)" ON)
@@ -443,6 +443,7 @@ if (AMT_BUILD_APP)
         src/instruments/InstrumentHost.cpp
         src/instruments/LayerRack.cpp
         src/library/LibraryManager.cpp
+        src/library/PortablePath.cpp
         src/library/SampleScan.cpp
         src/library/DownloadManager.cpp
         src/library/OnlineSearch.cpp
@@ -722,6 +723,7 @@ if (AMT_BUILD_APP)
         src/ai/McpServer.cpp
         src/ai/MixTools.cpp
         src/ai/ToolSupport.cpp
+        src/library/PortablePath.cpp
         src/library/SampleScan.cpp
         src/instruments/LevelMatch.cpp
         src/fx/EffectChain.cpp
@@ -829,11 +831,13 @@ if (AMT_BUILD_APP)
             tests/TestSfzFile.cpp
             tests/TestModelStore.cpp
             tests/TestVocalTake.cpp
+            tests/TestPortablePath.cpp
             src/ml/OrtRuntime.cpp
             src/singing/Singer.cpp
             src/singing/VocalTake.cpp
             src/singing/VoiceStore.cpp
             src/separation/ModelStore.cpp
+            src/library/PortablePath.cpp
             src/studio/StudioEngine.cpp
             src/studio/StudioMixer.cpp
             src/studio/AudioClip.cpp

@@ -60,8 +60,9 @@ b,strong{color:var(--brass-l);font-weight:600}
 .dj-flow .n{font-family:'Share Tech Mono';color:var(--amber);font-size:16pt}
 .quote{border-left:.8mm solid var(--verd);padding:2mm 4mm;background:rgba(79,179,162,.08);border-radius:0 2.5mm 2.5mm 0;color:var(--text);margin:4mm 0}
 .pcats{columns:3;column-gap:4mm}
-.pcat{break-inside:avoid;margin-bottom:1.6mm}
-.pcat .kicker{margin:0 0 1.2mm}
+.pcat{margin-bottom:1.6mm}
+.pcat>*{break-inside:avoid}
+.pcat .kicker{margin:0 0 1.2mm;break-after:avoid}
 .pcard{display:flex;gap:2.5mm;align-items:flex-start;background:rgba(0,0,0,.18);border:.3mm solid rgba(90,70,48,.8);border-radius:2.2mm;padding:.8mm 2.2mm;margin-bottom:.9mm}
 .pcard .swatch{width:4mm;height:4mm;border-radius:1mm;flex:none;margin-top:.8mm;border:.2mm solid rgba(255,255,255,.3)}
 .pcard strong{display:block;font-size:9.2pt}
@@ -104,7 +105,7 @@ b,strong{color:var(--brass-l);font-weight:600}
     <div><div class="num">{{NUM_TOOLS}}</div><span>tools in a single program</span></div>
     <div><div class="num">{{NUM_PEDALS}}</div><span>pedal effects, plus your VST3s</span></div>
     <div><div class="num">42</div><span>factory beats with their tempo</span></div>
-    <div><div class="num">43</div><span>free instruments and plugins to download</span></div>
+    <div><div class="num">51</div><span>free instruments and plugins to download</span></div>
   </div>
   <div class="tiles">{{TILES}}</div>
   <div class="footer"><span>AudioMasterTool {{VERSION}}</span><span>{{PAGE}}</span></div>
@@ -166,7 +167,7 @@ b,strong{color:var(--brass-l);font-weight:600}
     <div class="plate feature"><h3><img src="{{ICON:compose}}" alt="">Compose</h3><ul><li><b>Chord progressions</b> with harmony rules or 14 well-known styles.</li><li><b>Circle of fifths</b>, 23 chord types with their <b>guitar shapes</b> for 10 tunings and 16 scales.</li><li>Take the progression to the studio, to a score or to MIDI.</li></ul></div>
     <div class="plate feature"><h3><img src="{{ICON:instruments}}" alt="">Virtual instruments</h3><ul><li><b>SFZ, SoundFont 2 and VST3 plugins</b> with your MIDI keyboard, the mouse or the computer keyboard.</li><li><b>Up to 8 at once</b>: split the keyboard or layer them, each with its octave and volume.</li><li><b>Keys your way</b>: choose which key plays each sound of an SFZ.</li></ul></div>
     <div class="plate feature"><h3><img src="{{ICON:score}}" alt="">Scores and tablature</h3><p>Staff, <b>tablature</b>, drums and chord symbols. Write with the mouse, the keyboard or your MIDI keyboard, and export to <b>PDF, MusicXML, MIDI or audio</b>.</p></div>
-    <div class="plate feature"><h3><img src="{{ICON:content}}" alt="">Free library</h3><p><b>43 verified instruments and plugins</b>, such as Surge XT or Dragonfly Reverb, and a GitHub search. Each one with its license in plain sight: <span class="chip">Free use</span><span class="chip">Free with credit</span><span class="chip">With conditions</span></p></div>
+    <div class="plate feature"><h3><img src="{{ICON:content}}" alt="">Free library</h3><p><b>51 verified instruments and plugins</b>, such as Surge XT or Dragonfly Reverb, and a GitHub search. <b>Share your songs</b>: whoever opens them is offered the missing instruments to download. Each one with its license in plain sight: <span class="chip">Free use</span><span class="chip">Free with credit</span><span class="chip">With conditions</span></p></div>
   </div>
 
   <div class="footer"><span>AudioMasterTool {{VERSION}}</span><span>{{PAGE}}</span></div>

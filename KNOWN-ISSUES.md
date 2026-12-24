@@ -75,7 +75,11 @@ set of annotated real recordings. With real music the figures will be lower.
   part. Without the master, they do.
 - A project with buses, automation, frozen tracks or tempo changes does not open in versions earlier than 0.30.0. Versions 0.30 to
   0.32 open curved and stepped segments as straight lines, and do not know the Saturation and Clipper pedals. One that uses the synthesizer with controls, note
-  bends, controllers or a chosen SoundFont drum kit needs 0.35.0.
+  bends, controllers or a chosen SoundFont drum kit needs 0.35.0. One with SFZ or SoundFont instruments from the library, saved with 0.36.0,
+  needs 0.36.0.
+- **Songs from another computer**: only the instruments in the catalog are offered for download. Those found with *Search the Internet* and your
+  own are named, but you have to get them separately. An instrument outside the library, the project and your personal folder (another drive)
+  is saved with its full path. Missing VST3 effects are reported, but not offered.
 - All of a project's audio is held in memory (each stereo minute takes about 23 MB): projects with many long tracks need a lot of RAM.
 - **Loop takes** stack in the same track for comping: there are no take folders or playlists. On a MIDI track, a note held across the
   loop point is cut there.

@@ -14,7 +14,7 @@
 #endif
 
 #ifndef AMT_UPDATE_REPOSITORY
- #define AMT_UPDATE_REPOSITORY "ccorderodev/AudioMasterTool"
+ #define AMT_UPDATE_REPOSITORY "AudioMasterTool/AudioMasterTool"
 #endif
 #ifndef AMT_UPDATE_PACKAGE
  #define AMT_UPDATE_PACKAGE "AudioMasterTool-windows-x64.zip"

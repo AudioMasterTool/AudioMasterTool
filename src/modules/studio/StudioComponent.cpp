@@ -3,6 +3,7 @@
 
 #include "core/Paths.h"
 #include "instruments/LevelMatch.h"
+#include "library/PortablePath.h"
 #include "modules/converter/FfmpegTools.h"
 #include "modules/studio/PianoRoll.h"
 #include "modules/studio/PitchEditor.h"
@@ -1732,7 +1733,7 @@ namespace amt::modules
                     libraryManager.loadInstrument (direct, sr, bs, std::move (cb));
                 }
                 else
-                    cb (nullptr, u ("ya no está en la biblioteca"));
+                    cb (nullptr, {});       // falta: lo cuenta (y ofrece descargarlo) checkMissingInstruments
             }
         });
 
@@ -2442,6 +2443,7 @@ namespace amt::modules
             diskCheckTicks = 0;
             libraryManager.refreshFromDisk();
             checkProjectOnDisk();
+            checkMissingInstruments();
         }
 
         for (auto& r : trackList->rows)
@@ -3557,6 +3559,8 @@ namespace amt::modules
 
         pedalboard.detach();
         trackList->clear();
+        missingOfferedFor = juce::File();
+        retriedInstruments.clear();
         const auto error = studio.openProject (folder);
         if (studio.hasProject())
         {
@@ -3621,6 +3625,92 @@ namespace amt::modules
         updateScrollRange();
         if (error.isNotEmpty())
             showWarnings (juce::StringArray::fromLines (error));
+    }
+
+    void StudioComponent::checkMissingInstruments()
+    {
+        if (! studio.hasProject() || askingReload || exporting || studio.isRecording())
+            return;
+        const auto all = studio.getMissingInstruments();
+        std::vector<studio::StudioEngine::MissingInstrument> missing;
+        for (const auto& m : all)
+        {
+            const auto kind = static_cast<library::EntryKind> (m.ref.kind.getIntValue());
+            const bool sample = kind == library::EntryKind::sfz || kind == library::EntryKind::sf2;
+            const bool here = sample ? fileFromPath (library::portable::resolve (m.ref.location, studio.getProjectFolder())).existsAsFile()
+                                     : libraryManager.find (kind, m.ref.location.toStdString()) != nullptr;
+            if (! here)
+                missing.push_back (m);
+            else if (retriedInstruments.insert ({ m.trackId, m.ref.name }).second)
+                studio.retryInstrument (m.trackId);     // se acaba de descargar, o se ha conectado el disco
+        }
+        if (missing.empty() || ! isShowing() || missingOfferedFor == studio.getProjectFolder()
+            || juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0)
+            return;
+        missingOfferedFor = studio.getProjectFolder();
+        offerMissingInstruments (missing);
+    }
+
+    void StudioComponent::offerMissingInstruments (const std::vector<studio::StudioEngine::MissingInstrument>& missing)
+    {
+        std::vector<const library::ContentItem*> available;
+        juce::StringArray unknown;
+        for (const auto& m : missing)
+        {
+            const auto kind = static_cast<library::EntryKind> (m.ref.kind.getIntValue());
+            const bool sample = kind == library::EntryKind::sfz || kind == library::EntryKind::sf2;
+            const auto* item = downloads == nullptr ? nullptr
+                             : sample ? library::findContentForFolder (library::portable::packageOf (m.ref.location).toStdString())
+                                      : library::findContentForPlugin (m.ref.name.toStdString());
+            if (item != nullptr && downloadsStarted.count (item->id) == 0)
+            {
+                if (std::find (available.begin(), available.end(), item) == available.end())
+                    available.push_back (item);
+            }
+            else
+                unknown.addIfNotAlreadyThere (m.ref.name + " (" + m.trackName + ")");
+        }
+
+        juce::String text = u ("A esta canción le faltan instrumentos en este ordenador. Mientras tanto, esas pistas suenan con el sonido incluido.");
+        std::uint64_t total = 0;
+        if (! available.empty())
+        {
+            text << "\n\n" << u ("Se pueden descargar gratis:");
+            for (const auto* item : available)
+            {
+                text << "\n- " << u (item->name.c_str()) << ": " << u (library::formatBytes (item->approxBytes).c_str())
+                     << ", " << u (item->license.c_str());
+                total += item->approxBytes;
+            }
+            text << "\n\n" << u ("En total, ") << u (library::formatBytes (total).c_str())
+                 << u (". Cada pista cambia a su instrumento en cuanto termina su descarga.");
+        }
+        if (! unknown.isEmpty())
+            text << "\n\n" << u ("Estos no están en la biblioteca descargable. Pídeselos a quien hizo la canción, añade su carpeta en "
+                                 "Instrumentos o elige otro sonido para la pista:")
+                 << "\n- " << unknown.joinIntoString ("\n- ");
+
+        auto* dialog = new juce::AlertWindow (u ("Faltan instrumentos"), text, juce::MessageBoxIconType::InfoIcon, this);
+        if (available.empty())
+            dialog->addButton (u ("Entendido"), 0, juce::KeyPress (juce::KeyPress::returnKey), juce::KeyPress (juce::KeyPress::escapeKey));
+        else
+        {
+            dialog->addButton (u ("Descargar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+            dialog->addButton (u ("Ahora no"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        }
+        std::weak_ptr<bool> weak = alive;
+        dialog->enterModalState (true, juce::ModalCallbackFunction::create ([this, weak, available] (int result)
+        {
+            if (weak.lock() == nullptr || result != 1 || downloads == nullptr)
+                return;
+            for (const auto* item : available)
+            {
+                downloadsStarted.insert (item->id);
+                downloads->download (item->id);
+            }
+            if (onShowDownloads)
+                onShowDownloads();
+        }), true);
     }
 
     void StudioComponent::offerAutosave()

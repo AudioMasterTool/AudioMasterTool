@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/AudioEngine.h"
+#include "library/DownloadManager.h"
 #include "library/LibraryManager.h"
 #include "modules/studio/AutomationEditor.h"
 #include "modules/studio/PedalboardComponent.h"
@@ -10,7 +11,10 @@
 
 #include <map>
 #include <memory>
+#include <functional>
 #include <optional>
+#include <set>
+#include <string>
 #include <vector>
 
 namespace amt::modules
@@ -33,6 +37,11 @@ namespace amt::modules
         void resized() override;
         bool keyPressed (const juce::KeyPress&) override;
         void visibilityChanged() override;
+
+        /** Gestor de descargas (opcional): con él se ofrecen los instrumentos que le falten a una canción. */
+        void setDownloadManager (library::DownloadManager* manager) { downloads = manager; }
+        /** Para enseñar el progreso de lo que se está descargando. */
+        std::function<void()> onShowDownloads;
 
         /** Al cerrar el programa: guarda el proyecto si hay cambios. */
         void saveOnExit();
@@ -70,6 +79,9 @@ namespace amt::modules
         void exportMix();
         /** Si el proyecto abierto tiene un autoguardado más nuevo, pregunta si recuperarlo. */
         void offerAutosave();
+        /** Una vez por segundo: carga los instrumentos que faltaban y ya están, y ofrece descargar los demás. */
+        void checkMissingInstruments();
+        void offerMissingInstruments (const std::vector<studio::StudioEngine::MissingInstrument>& missing);
         /** Exporta cada pista a su WAV (en una carpeta nueva de Exportaciones). */
         void exportStems (bool throughMaster);
         void importAudio (int trackIndex, const juce::File& file, std::int64_t position);
@@ -214,6 +226,10 @@ namespace amt::modules
         int diskCheckTicks = 0;
         int autosaveTicks = 0;
         bool askingReload = false;
+        library::DownloadManager* downloads = nullptr;
+        std::set<std::pair<int, juce::String>> retriedInstruments;   // cargados al aparecer: si fallan, no se insiste
+        juce::File missingOfferedFor;               // proyecto por el que ya se ha preguntado
+        std::set<std::string> downloadsStarted;     // lo que ya se ha pedido: si sigue faltando, no se vuelve a ofrecer
 
         static constexpr int headerWidth = 290;
         static constexpr int rowHeight = 92;

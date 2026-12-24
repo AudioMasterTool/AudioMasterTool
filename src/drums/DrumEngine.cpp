@@ -1,4 +1,5 @@
 #include "drums/DrumEngine.h"
+#include "library/PortablePath.h"
 #include "i18n/I18n.h"
 
 #include <algorithm>
@@ -745,7 +746,7 @@ namespace amt::drums
         {
             auto* ix = xml->createNewChildElement ("INSTRUMENT");
             ix->setAttribute ("kind", instrumentRef.kind);
-            ix->setAttribute ("location", instrumentRef.location);
+            ix->setAttribute ("location", library::portable::toPortable (instrumentRef.location));
             ix->setAttribute ("name", instrumentRef.name);
             ix->setAttribute ("program", instrumentRef.program);
         }
@@ -861,7 +862,7 @@ namespace amt::drums
 
         instrumentRef = {};
         if (auto* ix = xml.getChildByName ("INSTRUMENT"))
-            instrumentRef = { ix->getStringAttribute ("kind"), ix->getStringAttribute ("location"),
+            instrumentRef = { ix->getStringAttribute ("kind"), library::portable::resolve (ix->getStringAttribute ("location")),
                               ix->getStringAttribute ("name"), ix->getIntAttribute ("program", -1) };
 
         setSong (std::move (s));

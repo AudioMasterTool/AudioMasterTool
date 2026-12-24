@@ -93,10 +93,20 @@ El programa no incluye estos instrumentos: los descarga cuando el usuario lo pid
 | Squidpipes | Vientos | Karoryfer Samples | CC0 1.0 (dominio público) |
 | Cowsynth | Otros | Karoryfer Samples | CC0 1.0 (dominio público) |
 | Caveman Cosmonaut | Otros | Karoryfer Samples | CC0 1.0 (dominio público) |
+| Virtual Playing Orchestra 3 | Orquesta | Paul Battersby (Sonatina Symphonic Orchestra, Mattias Westlund, No Budget Orchestra, VSCO 2 CE, University of Iowa, stamperadam, Philharmonia Orchestra) | CC BY-SA 3.0 y 4.0, CC Sampling Plus 1.0 y CC0 |
+| Naked Drums | Baterías y percusión | Wilkinson Audio | CC BY 4.0 |
+| MC Metales, flauta y contrabajo | Orquesta | Versilian Studios (VSCO 2 Community Edition) | CC0 1.0 (dominio público) |
+| MC Percusión latina | Baterías y percusión | Versilian Studios (VCSL) | CC0 1.0 (dominio público) |
+| MC Afro | Paquetes de AudioMasterTool | Versilian Studios (VCSL), Karoryfer Samples (Gogodze Phu, Shinyguitar), Infinita08 | CC0 1.0 y síntesis propia |
+| MC Club | Paquetes de AudioMasterTool | Stargate Sample Pack (Fugue State Audio, microlag, Freesound CC0), Oormi Creations (Naad) | CC0 1.0, MIT y síntesis propia |
+| MC House | Paquetes de AudioMasterTool | AudioMasterTool | Síntesis propia, uso libre |
+| MC Flamenco | Paquetes de AudioMasterTool | FreePats (Spanish Classical Guitar), Karoryfer Samples, Versilian Studios | CC0 1.0 (dominio público) |
 | GeneralUser GS 2.0.3 | Instrumento general | S. Christian Collins | Licencia GeneralUser GS |
 | Dexed 1.1.1 | Plugins | Pascal Gauthier y colaboradores | GPL 3.0 |
 | Dragonfly Reverb 3.2.10 | Plugins | Michael Willis y Rob van den Berg | GPL 3.0 |
 | Surge XT 1.3.4 | Plugins | Surge Synth Team | GPL 3.0 |
+
+Los paquetes **MC** los prepara y publica este proyecto con esas muestras; cada uno lleva `LICENCIAS.txt` con el origen de cada sonido. A Salamander Grand Piano, Solo Sax, Double Bass, Virtual Playing Orchestra 3, Shiny Guitar y Black and Blue Basses se les añaden archivos SFZ corregidos o nuevos, con la misma licencia que cada biblioteca.
 
 ## Ideas, algoritmos y estándares
 

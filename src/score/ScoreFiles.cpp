@@ -1,4 +1,5 @@
 #include "score/ScoreFiles.h"
+#include "library/PortablePath.h"
 #include "i18n/I18n.h"
 
 #include "score/MidiFile.h"
@@ -173,7 +174,7 @@ namespace amt::score
             if (! part.instrumentKind.empty())
             {
                 misc (*miscellaneous, prefix + "instrument-kind", s8 (part.instrumentKind));
-                misc (*miscellaneous, prefix + "instrument-location", s8 (part.instrumentLocation));
+                misc (*miscellaneous, prefix + "instrument-location", library::portable::toPortable (s8 (part.instrumentLocation)));
                 misc (*miscellaneous, prefix + "instrument-name", s8 (part.instrumentName));
             }
             misc (*miscellaneous, prefix + "volume", juce::String (part.volume, 3));
@@ -825,7 +826,7 @@ namespace amt::score
             if (extra ("instrument-kind").isNotEmpty())
             {
                 part.instrumentKind = toStd (extra ("instrument-kind"));
-                part.instrumentLocation = toStd (extra ("instrument-location"));
+                part.instrumentLocation = toStd (library::portable::resolve (extra ("instrument-location")));
                 part.instrumentName = toStd (extra ("instrument-name"));
             }
             if (extra ("volume").isNotEmpty()) part.volume = static_cast<float> (extra ("volume").getDoubleValue());

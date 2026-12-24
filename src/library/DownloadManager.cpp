@@ -4,6 +4,7 @@
 
 #include "core/Paths.h"
 #include "library/OnlineSearch.h"
+#include "library/PortablePath.h"
 
 #include <juce_cryptography/juce_cryptography.h>
 
@@ -98,7 +99,7 @@ namespace amt::library
             item.fromSearch = xml->getBoolAttribute ("fromSearch", true);
             item.approxBytes = static_cast<std::uint64_t> (std::max<juce::int64> (0, xml->getStringAttribute ("bytes").getLargeIntValue()));
             item.use = static_cast<LicenseUse> (juce::jlimit (0, 3, xml->getIntAttribute ("useCode", 3)));
-            item.kind = static_cast<ContentKind> (juce::jlimit (0, 2, xml->getIntAttribute ("kind", 0)));
+            item.kind = static_cast<ContentKind> (juce::jlimit (0, 3, xml->getIntAttribute ("kind", 0)));
             return item;
         }
     }
@@ -145,8 +146,7 @@ namespace amt::library
 
     juce::File DownloadManager::contentRoot()
     {
-        return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                   .getChildFile ("AudioMasterTool").getChildFile ("Biblioteca");
+        return portable::contentRoot();
     }
 
     juce::File DownloadManager::pluginRoot()
@@ -172,6 +172,8 @@ namespace amt::library
                 return item;
             if (auto marked = itemFromMarker (root.getChildFile (id)); marked.has_value() && marked->id == id.toStdString())
                 return registryAdd (*marked);
+            if (const auto* item = findContentForFolder (id.toStdString()))      // carpeta con otro de sus nombres
+                return item;
         }
         return nullptr;
     }
@@ -406,11 +408,13 @@ namespace amt::library
         const auto downloads = contentRoot().getChildFile (".descargas");
         downloads.createDirectory();
         const auto downloaded = downloads.getChildFile (raw (item.id) + ".part");
+        const auto adjustments = downloads.getChildFile (raw (item.id) + ".ajustes.part");
         const auto staging = parent.getChildFile (raw (item.id) + ".instalando");
 
         auto cleanUp = [&]
         {
             downloaded.deleteFile();
+            adjustments.deleteFile();
             staging.deleteRecursively();
         };
         cleanUp();
@@ -421,10 +425,27 @@ namespace amt::library
             setStatus (item.id, State::verifying, -1.0f);
             error = verify (item, downloaded);
         }
+        if (error.isEmpty() && ! item.adjustUrl.empty() && ! cancelled (item.id))
+        {
+            auto extra = item;              // los ajustes del proyecto, con su propia huella
+            extra.url = item.adjustUrl;
+            extra.sha256 = item.adjustSha256;
+            extra.commit.clear();
+            extra.approxBytes = 1024 * 1024;
+            error = isAllowedDownloadUrl (extra.url) ? fetch (extra, adjustments) : u ("Dirección de descarga no válida.");
+            if (error.isEmpty())
+                error = verify (extra, adjustments);
+        }
         if (error.isEmpty() && ! cancelled (item.id))
         {
             setStatus (item.id, State::installing, -1.0f);
             error = install (item, downloaded, staging);
+            if (error.isEmpty() && ! item.adjustUrl.empty())
+            {
+                auto extra = item;
+                extra.kind = ContentKind::sampleArchive;    // rutas tal cual, encima de lo instalado
+                error = install (extra, adjustments, staging);
+            }
         }
         if (error.isEmpty() && ! cancelled (item.id))
             error = validateInstall (item, staging);

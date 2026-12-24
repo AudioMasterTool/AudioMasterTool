@@ -124,9 +124,9 @@ TEST_CASE ("Informe: direcciones de correo y de GitHub recortadas sin romper el 
     CHECK (contains (mailBody, "ÚLTIMA LÍNEA"));             // y final
     CHECK (contains (mailBody, "[...]"));
 
-    const auto issue = githubIssueUrl ("ccorderodev/AudioMasterTool", "Error: se cerró", body, 7000);
+    const auto issue = githubIssueUrl ("AudioMasterTool/AudioMasterTool", "Error: se cerró", body, 7000);
     CHECK (issue.size() <= 7000);
-    CHECK (issue.rfind ("https://github.com/ccorderodev/AudioMasterTool/issues/new?title=", 0) == 0);
+    CHECK (issue.rfind ("https://github.com/AudioMasterTool/AudioMasterTool/issues/new?title=", 0) == 0);
     CHECK (validUtf8 (percentDecode (issue.substr (issue.find ("&body=") + 6))));
 
     // Lo que cabe no se toca

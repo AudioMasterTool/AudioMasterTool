@@ -220,7 +220,10 @@ namespace amt
 
             if (id == "studio")
             {
-                content = std::make_unique<modules::StudioComponent> (engine, libraryManager, settings);
+                auto studioComponent = std::make_unique<modules::StudioComponent> (engine, libraryManager, settings);
+                studioComponent->setDownloadManager (downloadManager.get());
+                studioComponent->onShowDownloads = [this] { showModule (indexOf ("content")); };
+                content = std::move (studioComponent);
                 studioPage = content.get();
             }
             else if (id == "drums")
