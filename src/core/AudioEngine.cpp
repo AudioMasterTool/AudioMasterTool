@@ -238,7 +238,7 @@ namespace amt
             sequencePlayer.process (scoreChannels[0], scoreChannels[1], n);
             addDirect (scoreChannels[0], scoreChannels[1], n);
             // Mesa de DJ: máster a 1-2 y auriculares a 3-4 (o dividido)
-            djEngine.process (outputChunk, usableOutputs, n);
+            djEngine.process (outputChunk, usableOutputs, n, inputChunk, usableInputs);
         }
 
         metronome.process (outputs, numOutputs, numSamples);

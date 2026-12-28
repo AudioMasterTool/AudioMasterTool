@@ -26,74 +26,11 @@ namespace amt::dj
         }
     }
 
-    const char* DjEngine::fxName (FxType t) noexcept
-    {
-        switch (t)
-        {
-            case FxType::echo:     return "Eco";
-            case FxType::pingPong: return "Eco ping-pong";
-            case FxType::reverb:   return "Reverb";
-            case FxType::flanger:  return "Flanger";
-            case FxType::phaser:   return "Phaser";
-            case FxType::crush:    return "Lo-fi";
-            case FxType::none: case FxType::count: break;
-        }
-        return "Sin efecto";
-    }
-
-    namespace
-    {
-        bool isSendFx (int type) noexcept
-        {
-            return type == static_cast<int> (DjEngine::FxType::echo) || type == static_cast<int> (DjEngine::FxType::pingPong)
-                   || type == static_cast<int> (DjEngine::FxType::reverb);
-        }
-
-        void setParam (dsp::fx::Effect& e, const char* id, float v) noexcept
-        {
-            const int i = e.paramIndex (id);
-            if (i >= 0)
-                e.setParam (i, v);
-        }
-    }
-
     DjEngine::DjEngine()
     {
-        for (auto& d : decks)
-        {
-            using T = FxType;
-            d.fx[static_cast<size_t> (T::echo)] = dsp::fx::createEffect ("delay");
-            d.fx[static_cast<size_t> (T::pingPong)] = dsp::fx::createEffect ("delay");
-            d.fx[static_cast<size_t> (T::reverb)] = dsp::fx::createEffect ("reverb");
-            d.fx[static_cast<size_t> (T::flanger)] = dsp::fx::createEffect ("flanger");
-            d.fx[static_cast<size_t> (T::phaser)] = dsp::fx::createEffect ("phaser");
-            d.fx[static_cast<size_t> (T::crush)] = dsp::fx::createEffect ("lofi");
-            // En envío: 100 % procesado (lo seco ya va por el canal)
-            for (auto t : { T::echo, T::pingPong })
-                if (auto& e = d.fx[static_cast<size_t> (t)])
-                {
-                    setParam (*e, "mix", 1.0f);
-                    setParam (*e, "feedback", 0.55f);
-                    setParam (*e, "tone", 0.55f);
-                    setParam (*e, "pingpong", t == T::pingPong ? 1.0f : 0.0f);
-                }
-            if (auto& e = d.fx[static_cast<size_t> (T::reverb)])
-            {
-                setParam (*e, "mix", 1.0f);
-                setParam (*e, "size", 0.82f);
-                setParam (*e, "damping", 0.45f);
-            }
-            if (auto& e = d.fx[static_cast<size_t> (T::flanger)])
-            {
-                setParam (*e, "rate", 0.12f);
-                setParam (*e, "feedback", 0.6f);
-            }
-            if (auto& e = d.fx[static_cast<size_t> (T::crush)])
-            {
-                setParam (*e, "bits", 6.0f);
-                setParam (*e, "rate", 6000.0f);
-            }
-        }
+        // Como en cualquier mezclador de cuatro canales: A y C a la izquierda del crossfader; B y D a la derecha
+        for (int i = 0; i < numDecks; ++i)
+            setSide (i, i % 2 == 0 ? Side::left : Side::right);
         for (auto& p : masterPeak)
             p.store (0.0f);
         limiter = dsp::fx::createEffect ("limiter");
@@ -120,14 +57,25 @@ namespace amt::dj
             d.eq.prepare (sr);
             d.eqDirty.store (true);
             d.tempoDirty.store (true);
+            d.color.prepare (sr, maxChunk);
+            d.pad.fx.prepare (sr, maxChunk);
+            d.pad.idle = 1e9;
+            d.follow = 0.0;
+            d.correcting = false;
         }
-        for (auto& d : decks)
-            for (auto& e : d.fx)
-                if (e != nullptr)
-                {
-                    e->prepare (sr, maxChunk);
-                    e->reset();
-                }
+        for (auto& unit : units)
+            for (auto& t : unit.targets)
+            {
+                t.fx.prepare (sr, maxChunk);
+                t.idle = 1e9;
+            }
+        sampler.prepare (sr);
+        preview.prepare (sr, maxBlockSize);
+        preview.setDirectWhenNeutral (true);
+        micEq.prepare (sr);
+        micDirty.store (true);
+        micGainNow = micEnvelope = 0.0f;
+        duckNow = 1.0f;
         if (limiter != nullptr)
         {
             limiter->prepare (sr, maxChunk);
@@ -141,6 +89,7 @@ namespace amt::dj
     {
         for (auto& d : decks)
             d.player.deviceStopped();
+        preview.deviceStopped();
         if (isRecording())
         {
             stopWriting.store (true);
@@ -224,77 +173,196 @@ namespace amt::dj
         d.tempoDirty.store (true);
     }
 
-    void DjEngine::setFx (int deck, FxType type) noexcept
+    // --- Efectos --------------------------------------------------------------------------
+    void DjEngine::setFxUnit (int unit, FxType type, bool on, double amount, double beats) noexcept
     {
-        const int t = juce::jlimit (0, numFxTypes - 1, static_cast<int> (type));
-        decks[static_cast<size_t> (deck)].fxType.store (t);
+        auto& f = units[static_cast<size_t> (juce::jlimit (0, numFxUnits - 1, unit))];
+        f.type.store (juce::jlimit (0, dsp::DjBeatFx::numTypes - 1, static_cast<int> (type)));
+        f.on.store (on);
+        f.amount.store (static_cast<float> (juce::jlimit (0.0, 1.0, std::isfinite (amount) ? amount : 0.0)));
+        f.beats.store (juce::jlimit (0.0625, 32.0, std::isfinite (beats) ? beats : 1.0));
     }
 
-    void DjEngine::setFxAmount (int deck, double amount) noexcept
+    void DjEngine::setFxAssign (int unit, int target, bool on) noexcept
     {
-        decks[static_cast<size_t> (deck)].fxAmount.store (static_cast<float> (juce::jlimit (0.0, 1.0, std::isfinite (amount) ? amount : 0.0)));
+        auto& f = units[static_cast<size_t> (juce::jlimit (0, numFxUnits - 1, unit))];
+        const int bit = 1 << juce::jlimit (0, masterTarget, target);
+        if (on)
+            f.assign.fetch_or (bit);
+        else
+            f.assign.fetch_and (~bit);
     }
 
-    void DjEngine::setFxTime (int deck, double ms) noexcept
+    void DjEngine::setPadFx (int deck, FxType type, bool on, double amount, double beats) noexcept
     {
-        decks[static_cast<size_t> (deck)].fxTimeMs.store (static_cast<float> (juce::jlimit (20.0, 2000.0, std::isfinite (ms) ? ms : 469.0)));
+        auto& f = decks[static_cast<size_t> (deck)].padFx;
+        f.type.store (juce::jlimit (0, dsp::DjBeatFx::numTypes - 1, static_cast<int> (type)));
+        f.amount.store (static_cast<float> (juce::jlimit (0.0, 1.0, std::isfinite (amount) ? amount : 0.0)));
+        f.beats.store (juce::jlimit (0.0625, 32.0, std::isfinite (beats) ? beats : 1.0));
+        f.on.store (on);
     }
 
-    void DjEngine::processFx (Deck& d, int n, bool toCue) noexcept
+    void DjEngine::runFx (FxInstance& f, const FxControl& c, bool assigned, float* l, float* r, int n, double beatMs, double beat) noexcept
     {
-        const int wanted = d.fxType.load();
-        if (wanted != d.fxActive)
-        {
-            // Cambio de efecto: el nuevo empieza limpio
-            d.fxActive = wanted;
-            if (auto& e = d.fx[static_cast<size_t> (wanted)])
-                e->reset();
-            d.fxAmountNow = 0.0f;
-        }
-        auto* e = d.fx[static_cast<size_t> (d.fxActive)].get();
-        if (e == nullptr)
+        const auto type = static_cast<FxType> (c.type.load());
+        const bool on = assigned && c.on.load() && type != FxType::none;
+        // Apagado: se deja acabar la cola (12 s dan para el eco más largo) y luego ya no gasta procesador
+        f.idle = on ? 0.0 : f.idle + n / sampleRate;
+        const double tail = dsp::DjBeatFx::hasTail (type) ? 12.0 : 0.5;
+        if (type == FxType::none || f.idle > tail + 1.0)
             return;
-        const float amount = d.fxAmount.load();
-        float* l = d.buffer.getWritePointer (0);
-        float* r = d.buffer.getWritePointer (1);
-        if (isSendFx (d.fxActive))
+        dsp::DjBeatFx::Settings settings;
+        settings.type = type;
+        settings.on = on;
+        settings.amount = c.amount.load();
+        settings.beatMs = beatMs;
+        settings.beats = c.beats.load();
+        settings.beat = beat;
+        f.fx.process (l, r, n, settings);
+        if (f.idle > tail)
         {
-            if (d.fxActive != static_cast<int> (FxType::reverb))
-                setParam (*e, "time", d.fxTimeMs.load());
-            // Envío: entra la señal por la cantidad; la cola sale entera aunque la cantidad baje
-            float* fl = d.fxBuffer.getWritePointer (0);
-            float* fr = d.fxBuffer.getWritePointer (1);
-            juce::FloatVectorOperations::copy (fl, l, n);
-            juce::FloatVectorOperations::copy (fr, r, n);
-            d.fxBuffer.applyGainRamp (0, 0, n, d.fxAmountNow, amount);
-            d.fxBuffer.applyGainRamp (1, 0, n, d.fxAmountNow, amount);
-            d.fxAmountNow = amount;
-            d.fxDry.copyFrom (0, 0, d.fxBuffer, 0, 0, n);
-            d.fxDry.copyFrom (1, 0, d.fxBuffer, 1, 0, n);
-            e->process (fl, fr, n);
-            // Los efectos incluidos devuelven seco + procesado: se quita la parte seca
-            // (el eco suma la entrada entera; la reverb, la mitad con la mezcla al 100 %)
-            const float dry = d.fxActive == static_cast<int> (FxType::reverb) ? 0.5f : 1.0f;
-            juce::FloatVectorOperations::addWithMultiply (fl, d.fxDry.getReadPointer (0), -dry, n);
-            juce::FloatVectorOperations::addWithMultiply (fr, d.fxDry.getReadPointer (1), -dry, n);
-            master.addFrom (0, 0, d.fxBuffer, 0, 0, n);
-            master.addFrom (1, 0, d.fxBuffer, 1, 0, n);
-            if (toCue)
+            f.fx.reset();
+            f.idle = 1e9;
+        }
+    }
+
+    // --- Rejilla y sincronía -----------------------------------------------------------------
+    void DjEngine::setGrid (int deck, std::vector<double> beats, double bpm)
+    {
+        std::unique_ptr<Grid> g;
+        if (beats.size() >= 2 && bpm > 0.0)
+        {
+            g = std::make_unique<Grid>();
+            g->beats = std::move (beats);
+            g->bpm = bpm;
+        }
+        decks[static_cast<size_t> (deck)].grid.publish (std::move (g));
+    }
+
+    void DjEngine::setSync (int deck, bool on) noexcept
+    {
+        auto& d = decks[static_cast<size_t> (deck)];
+        d.sync.store (on);
+        d.tempoDirty.store (true);
+    }
+
+    /** Pulso y duración del pulso de un plato al empezar el bloque. */
+    void DjEngine::updateBeats (Deck& d) noexcept
+    {
+        const RtPublisher<Grid>::Reader g (d.grid);
+        const double tempoNow = std::max (0.05, d.player.getTempo() * d.player.getSpeed());
+        d.beat = -1.0;
+        d.beatMs = 500.0;
+        if (! g)
+        {
+            d.beatNow.store (-1.0);
+            return;
+        }
+        const auto& b = g->beats;
+        const double at = d.player.getPosition();
+        const auto it = std::upper_bound (b.begin(), b.end(), at);
+        const auto k = static_cast<size_t> (std::clamp<std::ptrdiff_t> (it - b.begin() - 1, 0, static_cast<std::ptrdiff_t> (b.size()) - 2));
+        const double length = std::max (0.05, b[k + 1] - b[k]);
+        d.beat = std::max (0.0, static_cast<double> (k) + (at - b[k]) / length);
+        d.beatMs = 60000.0 / g->bpm / tempoNow;
+        d.beatNow.store (d.beat);
+    }
+
+    void DjEngine::updateSync() noexcept
+    {
+        for (auto& d : decks)
+            updateBeats (d);
+        const int m = syncMaster.load();
+        const auto* master_ = m >= 0 && m < numDecks ? &decks[static_cast<size_t> (m)] : nullptr;
+        double masterBpm = 0.0;
+        if (master_ != nullptr && master_->beat >= 0.0)
+            masterBpm = 60000.0 / master_->beatMs;
+        for (int i = 0; i < numDecks; ++i)
+        {
+            auto& d = decks[static_cast<size_t> (i)];
+            double follow = 0.0;
+            if (d.sync.load() && i != m && masterBpm > 0.0 && d.beat >= 0.0)
             {
-                cueBus.addFrom (0, 0, d.fxBuffer, 0, 0, n);
-                cueBus.addFrom (1, 0, d.fxBuffer, 1, 0, n);
+                double own = 0.0;
+                {
+                    const RtPublisher<Grid>::Reader g (d.grid);
+                    own = g ? g->bpm : 0.0;
+                }
+                if (own > 0.0)
+                {
+                    // Al doble o a la mitad si queda más cerca (un tema a 87 con otro a 174)
+                    double ratio = masterBpm / own;
+                    double beatsPerMaster = 1.0;
+                    while (ratio > 1.42) { ratio *= 0.5; beatsPerMaster *= 0.5; }
+                    while (ratio < 0.70) { ratio *= 2.0; beatsPerMaster *= 2.0; }
+                    follow = ratio;
+                    // Fase: solo con los dos sonando, sin mano en el plato y sin empujón
+                    const bool free = d.player.isPlaying() && master_->player.isPlaying() && ! d.player.isVinyl()
+                                      && ! master_->player.isVinyl() && std::abs (d.nudge.load() - 1.0) < 1e-9;
+                    if (free)
+                    {
+                        const double step = std::max (1.0, 1.0 / beatsPerMaster);
+                        double error = (master_->beat - d.beat / beatsPerMaster) / step;      // en pulsos del más lento
+                        error -= std::round (error);
+                        const double ms = error * step * master_->beatMs;
+                        if (! d.correcting && std::abs (ms) > 6.0)
+                            d.correcting = true;
+                        if (d.correcting && std::abs (ms) < 1.5)
+                            d.correcting = false;
+                        if (d.correcting)
+                            follow *= 1.0 + juce::jlimit (-0.03, 0.03, ms / 400.0);
+                    }
+                    else
+                        d.correcting = false;
+                }
             }
-            return;
+            if (std::abs (follow - d.follow) > 1e-9)
+            {
+                d.follow = follow;
+                d.tempoDirty.store (true);
+            }
         }
-        // Inserción: la cantidad es la mezcla; sin cantidad no se procesa
-        if (amount <= 0.0005f && d.fxAmountNow <= 0.0005f)
+    }
+
+    // --- Muestras, micrófono y cabina ------------------------------------------------------------
+    void DjEngine::setSamplerDb (double db) noexcept { samplerGain.store (dbToGain (db)); }
+    void DjEngine::setMicDb (double db) noexcept     { micGain.store (dbToGain (db)); }
+    void DjEngine::setMicEq (double lowDb, double midDb, double highDb) noexcept
+    {
+        micLow.store (lowDb);
+        micMid.store (midDb);
+        micHigh.store (highDb);
+        micDirty.store (true);
+    }
+    void DjEngine::setBooth (bool on, double db) noexcept
+    {
+        boothOn.store (on);
+        boothGain.store (dbToGain (db));
+    }
+
+    /** Deja en 'mic' lo que entra (ya ecualizado) y calcula cuánto baja la música al hablar. */
+    void DjEngine::processMic (const float* const* inputs, int numInputs, int n) noexcept
+    {
+        const int channel = micInput.load();
+        const float* in = inputs != nullptr && channel >= 0 && channel < numInputs ? inputs[channel] : nullptr;
+        mic.clear (0, n);
+        const float target = in != nullptr ? micGain.load() : 0.0f;
+        if (micDirty.exchange (false))
+            micEq.setGains (micLow.load(), micMid.load(), micHigh.load());
+        if (in != nullptr)
         {
-            d.fxAmountNow = 0.0f;
-            return;
+            mic.copyFrom (0, 0, in, n);
+            mic.copyFrom (1, 0, in, n);
+            micEq.process (mic.getWritePointer (0), mic.getWritePointer (1), n);
+            rampGain (mic, n, micGainNow, target);
         }
-        setParam (*e, "mix", amount);
-        d.fxAmountNow = amount;
-        e->process (l, r, n);
+        micGainNow = target;
+        const float peak = mic.getMagnitude (0, 0, n);
+        if (peak > micPeak.load())
+            micPeak.store (peak);
+        // Voz por encima de -34 dB: la música baja enseguida y vuelve sin prisa
+        const auto release = static_cast<float> (std::exp (-n / (0.5 * sampleRate)));
+        micEnvelope = std::max (peak, micEnvelope * release);
     }
 
     void DjEngine::setKeyShift (int deck, int semitones) noexcept
@@ -312,7 +380,9 @@ namespace amt::dj
     void DjEngine::applyTempo (Deck& d) noexcept
     {
         d.player.setPitch (static_cast<double> (d.keyShift.load()));
-        const double ratio = juce::jlimit (0.5, 2.0, d.tempo.load() * d.nudge.load());
+        const double base = d.follow > 0.0 ? d.follow : d.tempo.load();
+        const double ratio = juce::jlimit (0.5, 2.0, base * d.nudge.load());
+        d.effective.store (base);
         if (d.keyLock.load())
         {
             // Bloqueo de tono: cambia el tempo con el estirador; con 100 % y sin cambio de tono suena directo
@@ -407,7 +477,7 @@ namespace amt::dj
     }
 
     // =====================================================================================
-    void DjEngine::process (float* const* outputs, int numOutputs, int n) noexcept
+    void DjEngine::process (float* const* outputs, int numOutputs, int n, const float* const* inputs, int numInputs) noexcept
     {
         if (n <= 0 || n > maxChunk || sampleRate <= 0.0)
             return;
@@ -415,16 +485,25 @@ namespace amt::dj
         cueBus.clear (0, n);
         bool anyCue = false;
         const auto cross = crossfaderGains (crossfader.load(), crossSharp.load());
+        const auto color = static_cast<ColorType> (colorType.load());
+        const bool colorChanged = colorDirty.exchange (false);
+        updateSync();
+        const auto addToCue = [this, &anyCue, n] (const juce::AudioBuffer<float>& b, float gain)
+        {
+            anyCue = true;
+            cueBus.addFrom (0, 0, b, 0, 0, n, gain);
+            cueBus.addFrom (1, 0, b, 1, 0, n, gain);
+        };
 
         for (size_t i = 0; i < decks.size(); ++i)
         {
             auto& d = decks[i];
             if (d.tempoDirty.exchange (false))
                 applyTempo (d);
-            if (d.eqDirty.exchange (false))
+            if (d.eqDirty.exchange (false) || colorChanged)
             {
                 d.eq.setGains (d.eqLow.load(), d.eqMid.load(), d.eqHigh.load());
-                d.eq.setFilter (d.filter.load());
+                d.eq.setFilter (color == ColorType::filter ? d.filter.load() : 0.0);
             }
             float* l = d.buffer.getWritePointer (0);
             float* r = d.buffer.getWritePointer (1);
@@ -436,23 +515,74 @@ namespace amt::dj
                 juce::FloatVectorOperations::multiply (r, trim, n);
             }
             d.eq.process (l, r, n);
+            d.color.process (l, r, n, color, static_cast<float> (d.filter.load()), d.beatMs);
             const float peak = std::max (d.buffer.getMagnitude (0, 0, n), d.buffer.getMagnitude (1, 0, n));
             if (peak > d.peak.load())
                 d.peak.store (peak);
-            if (d.cue.load())
-            {
-                anyCue = true;
-                cueBus.addFrom (0, 0, d.buffer, 0, 0, n);
-                cueBus.addFrom (1, 0, d.buffer, 1, 0, n);
-            }
-            const float target = d.fader.load() * cross[i] * d.perfGain.load();
+            const bool toCue = d.cue.load();
+            if (toCue)
+                addToCue (d.buffer, 1.0f);
+            const auto side = static_cast<Side> (d.side.load());
+            const float cg = side == Side::left ? cross[0] : side == Side::right ? cross[1] : 1.0f;
+            const float target = d.fader.load() * cg * d.perfGain.load();
             rampGain (d.buffer, n, d.gainNow, target);
             d.gainNow = target;
-            // Efectos después del fader: el eco y la reverb siguen sonando al cerrar el canal
-            processFx (d, n, d.cue.load());
+            // Efectos después del fader: el eco y la reverb siguen sonando al cerrar el canal. Lo que añaden se oye
+            // también por los auriculares si el canal tiene CUE.
+            if (toCue)
+                addToCue (d.buffer, -1.0f);
+            runFx (d.pad, d.padFx, true, l, r, n, d.beatMs, d.beat);
+            for (auto& unit : units)
+                runFx (unit.targets[i], unit, ((unit.assign.load() >> i) & 1) != 0, l, r, n, d.beatMs, d.beat);
+            if (toCue)
+                addToCue (d.buffer, 1.0f);
             master.addFrom (0, 0, d.buffer, 0, 0, n);
             master.addFrom (1, 0, d.buffer, 1, 0, n);
         }
+
+        // Muestras
+        scratch.clear (0, n);
+        sampler.process (scratch.getWritePointer (0), scratch.getWritePointer (1), n);
+        const float sg = samplerGain.load();
+        if (samplerCue.load())
+            addToCue (scratch, sg);
+        rampGain (scratch, n, samplerNow, sg);
+        samplerNow = sg;
+        master.addFrom (0, 0, scratch, 0, 0, n);
+        master.addFrom (1, 0, scratch, 1, 0, n);
+
+        // Unidades de efectos asignadas al máster: van con el pulso del plato maestro
+        {
+            const int m = syncMaster.load();
+            const auto& lead = decks[static_cast<size_t> (m >= 0 && m < numDecks ? m : 0)];
+            for (auto& unit : units)
+                runFx (unit.targets[masterTarget], unit, ((unit.assign.load() >> masterTarget) & 1) != 0,
+                       master.getWritePointer (0), master.getWritePointer (1), n, lead.beatMs, lead.beat);
+        }
+
+        // Preescucha de la lista: solo por los auriculares
+        preview.process (scratch.getWritePointer (0), scratch.getWritePointer (1), n);
+        if (preview.isPlaying())
+            addToCue (scratch, 1.0f);
+
+        // Micrófono, con la música más baja al hablar
+        processMic (inputs, numInputs, n);
+        const auto duck = static_cast<float> (micEnvelope > 0.02f ? std::pow (10.0, -talkoverDb.load() / 20.0) : 1.0);
+        const auto duckGlide = static_cast<float> (1.0 - std::exp (-n / ((duck < duckNow ? 0.03 : 0.35) * sampleRate)));
+        const float duckEnd = duckNow + (duck - duckNow) * duckGlide;
+        if (duckNow < 0.9999f || duckEnd < 0.9999f)
+            rampGain (master, n, duckNow, duckEnd);
+        duckNow = duckEnd > 0.9999f ? 1.0f : duckEnd;
+        const bool useBooth = boothOn.load() && numOutputs >= 6;
+        if (useBooth)
+        {
+            const float bg = boothGain.load();
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < n; ++i)
+                    booth.setSample (c, i, juce::jlimit (-1.0f, 1.0f, bg * master.getSample (c, i)));
+        }
+        master.addFrom (0, 0, mic, 0, 0, n);
+        master.addFrom (1, 0, mic, 1, 0, n);
 
         const float mg = masterGain.load();
         rampGain (master, n, masterNow, mg);
@@ -502,6 +632,11 @@ namespace amt::dj
             cueDelayWrite = (cueDelayWrite + n) % size;
             anyCue = true;
         }
+
+        if (useBooth)
+            for (int c = 0; c < 2; ++c)
+                if (outputs[4 + c] != nullptr)
+                    juce::FloatVectorOperations::add (outputs[4 + c], booth.getReadPointer (c), n);
 
         // Auriculares: mezcla de lo que tiene CUE y del máster
         const float mix = cueMixValue.load(), cg = cueGain.load();

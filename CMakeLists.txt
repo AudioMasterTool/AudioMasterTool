@@ -70,6 +70,7 @@ add_library(amt_dsp STATIC
     src/dsp/Mastering.cpp
     src/dsp/AudioEdit.cpp
     src/dsp/DjEq.cpp
+    src/dsp/DjFx.cpp
     src/dsp/Resampler.cpp
     src/dsp/LatencyProbe.cpp
     src/drums/DrumPattern.cpp
@@ -506,6 +507,7 @@ if (AMT_BUILD_APP)
         src/tags/AudioTags.cpp
         src/modules/tags/TagsComponent.cpp
         src/dj/DjEngine.cpp
+    src/dj/DjSampler.cpp
         src/dj/DjMidiMap.cpp
         src/ui/MiniPlayer.cpp
         src/modules/dj/DjComponent.cpp
@@ -825,6 +827,7 @@ if (AMT_BUILD_APP)
             tests/TestMain.cpp
             tests/TestDjEngine.cpp
             src/dj/DjEngine.cpp
+    src/dj/DjSampler.cpp
             src/practice/PracticePlayer.cpp)
         target_include_directories(amt_dj_tests PRIVATE src)
         target_include_directories(amt_dj_tests SYSTEM PRIVATE
