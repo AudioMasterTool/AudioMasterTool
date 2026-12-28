@@ -209,3 +209,74 @@ TEST_CASE ("Onda en tres bandas: cada tono sale en la suya")
     CHECK (wave.between (-5.0, -1.0)[0] == 0);
     CHECK (wave.between (100.0, 101.0)[0] == 0);
 }
+
+TEST_CASE ("Rejilla fija: recta aunque el análisis se despiste a ratos, y con su primero de compás")
+{
+    // 96 BPM con 8 ms de temblor, un tramo sin batería en el que la detección se va y dos pulsos que faltan
+    std::vector<double> beats;
+    const double period = 60.0 / 96.0;
+    for (int k = 0; k < 340; ++k)
+    {
+        if (k == 57 || k == 201)
+            continue;
+        const double wobble = 0.008 * std::sin (k * 2.3);
+        beats.push_back (0.3 + k * period + (k > 120 && k < 165 ? 0.12 * std::sin (k * 0.7) : wobble));
+    }
+    double bpm = 95.45;
+    CHECK (dj::steadyGrid (beats, bpm, 215.0));
+    CHECK_NEAR (bpm, 96.0, 1e-6);
+    double worst = 0.0;
+    for (size_t k = 0; k < beats.size(); ++k)
+        worst = std::max (worst, std::abs (beats[k] - (beats[0] + static_cast<double> (k) * period)));
+    CHECK (worst < 1e-6);
+    // El primero de compás (0,3 s) cae en un índice múltiplo de 4, con menos de 5 ms de error
+    const double bars = (0.3 - beats[0]) / (4.0 * period);
+    CHECK (std::abs (bars - std::round (bars)) * 4.0 * period < 0.005);
+    CHECK (beats.back() > 215.0 - period);
+
+    // Un tempo que acelera de verdad no se endereza
+    std::vector<double> live;
+    double t = 0.2, p = 0.5;
+    for (int k = 0; k < 300; ++k, t += p, p *= 0.9992)
+        live.push_back (t);
+    const auto before = live;
+    bpm = 130.0;
+    CHECK (! dj::steadyGrid (live, bpm, t));
+    CHECK (live == before);
+}
+
+TEST_CASE ("Rejilla fija: si el análisis se va al contratiempo, manda el bombo")
+{
+    // 122 BPM; más de la mitad de los pulsos detectados caen en el contratiempo (house con platillo y bajo a contra)
+    const double period = 60.0 / 122.0;
+    std::vector<double> beats;
+    for (int k = 0; k < 300; ++k)
+        beats.push_back (0.02 + (k + (k > 40 && k < 250 ? 0.5 : 0.0)) * period);
+    dj::BandWave wave;
+    wave.seconds = 150.0;
+    wave.columns.assign (150 * 150, { 20, 60, 60 });
+    for (int k = 0; k * period < 149.0; ++k)
+        for (int c = 0; c < 12; ++c)
+            wave.columns[static_cast<size_t> ((k * period + 0.02) * 150.0) + static_cast<size_t> (c)][0] = static_cast<std::uint8_t> (230 - 15 * c);
+    double bpm = 122.7;
+    CHECK (dj::steadyGrid (beats, bpm, 150.0, &wave));
+    CHECK_NEAR (bpm, 122.0, 1e-6);
+    const double phase = (beats[0] - 0.02) / period;
+    CHECK (std::abs (phase - std::round (phase)) * period < 0.01);
+}
+
+TEST_CASE ("Tempo habitual: 62 se cuenta a 124 y 248 a 124")
+{
+    std::vector<double> beats;
+    for (int k = 0; k < 20; ++k)
+        beats.push_back (0.1 + k * 60.0 / 62.0);
+    double bpm = 62.0;
+    dj::usualTempo (beats, bpm);
+    CHECK_NEAR (bpm, 124.0, 1e-9);
+    CHECK (beats.size() == 40);
+    CHECK_NEAR (beats[3] - beats[2], 60.0 / 124.0, 1e-9);
+    bpm = 248.0;
+    dj::usualTempo (beats, bpm);
+    CHECK (beats.size() == 20);
+    CHECK_NEAR (bpm, 124.0, 1e-9);
+}

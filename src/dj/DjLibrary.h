@@ -1,5 +1,7 @@
 #pragma once
 
+#include "dj/DjWave.h"
+
 #include <juce_core/juce_core.h>
 
 #include <array>
@@ -127,6 +129,18 @@ namespace amt::dj
     private:
         std::map<juce::String, TrackRecord> records;
     };
+
+    /**
+        Rejilla para mezclar: si la canción va a tempo fijo (casi todo lo hecho con máquina o con claqueta), la recta que
+        pasa por la mayoría de los pulsos detectados, aunque el análisis se despiste en las partes sin batería. Cubre la
+        canción entera y empieza en un primero de compás (el pulso 0 de lo detectado lo era). Si el tempo cambia de
+        verdad (grabado en directo), se deja lo detectado y devuelve false.
+        El análisis salta a veces al contratiempo durante un trozo: con 'wave', el pulso es donde pegan los graves (el
+        bombo); sin ella, donde cayó la mayoría.
+    */
+    bool steadyGrid (std::vector<double>& beats, double& bpm, double duration, const BandWave* wave = nullptr);
+    /** Deja el tempo entre 70 y 190, como los programas de DJ: un tema a 124 no se cuenta a 62. */
+    void usualTempo (std::vector<double>& beats, double& bpm);
 
     /** Rejilla recta que cubre la canción, con un pulso en 'anchor' que es primero de compás. */
     std::vector<double> straightGrid (double anchor, double period, double duration);

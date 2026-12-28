@@ -16,6 +16,15 @@ namespace amt::dj
         for (auto i = a; i < b; ++i)
             for (size_t k = 0; k < 3; ++k)
                 out[k] = std::max (out[k], columns[static_cast<size_t> (i)][k]);
+        // Vista de lejos: con solo los máximos saldría todo lleno; se mezclan con la media
+        if (b - a > 6)
+            for (size_t k = 0; k < 3; ++k)
+            {
+                double sum = 0.0;
+                for (auto i = a; i < b; ++i)
+                    sum += columns[static_cast<size_t> (i)][k];
+                out[k] = static_cast<std::uint8_t> (0.3 * out[k] + 0.7 * sum / static_cast<double> (b - a));
+            }
         return out;
     }
 
@@ -96,7 +105,7 @@ namespace amt::dj
                     sum[c] += wave.columns[k][c];
             const double n = 255.0 * static_cast<double> (b - a);
             const int band = sum[2] > sum[1] && sum[2] > sum[0] ? 2 : sum[1] > sum[0] ? 1 : 0;
-            const int level = juce::jlimit (0, 20, juce::roundToInt (32.0 * std::max ({ sum[0], sum[1], sum[2] }) / n));
+            const int level = juce::jlimit (0, 20, juce::roundToInt (24.0 * std::max ({ sum[0], sum[1], sum[2] }) / n));
             out << juce::String::charToString (static_cast<juce::juce_wchar> (digits[level * 3 + band]));
         }
         return out;

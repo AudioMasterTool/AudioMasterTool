@@ -61,6 +61,7 @@ namespace amt::dj
             d.pad.fx.prepare (sr, maxChunk);
             d.pad.idle = 1e9;
             d.follow = 0.0;
+            d.correction = 1.0;
             d.correcting = false;
         }
         for (auto& unit : units)
@@ -253,6 +254,7 @@ namespace amt::dj
         const double tempoNow = std::max (0.05, d.player.getTempo() * d.player.getSpeed());
         d.beat = -1.0;
         d.beatMs = 500.0;
+        d.songBpm = 0.0;
         if (! g)
         {
             d.beatNow.store (-1.0);
@@ -264,7 +266,10 @@ namespace amt::dj
         const auto k = static_cast<size_t> (std::clamp<std::ptrdiff_t> (it - b.begin() - 1, 0, static_cast<std::ptrdiff_t> (b.size()) - 2));
         const double length = std::max (0.05, b[k + 1] - b[k]);
         d.beat = std::max (0.0, static_cast<double> (k) + (at - b[k]) / length);
-        d.beatMs = 60000.0 / g->bpm / tempoNow;
+        // Tempo de los ocho pulsos de alrededor: vale para una rejilla recta y para una que se mueve
+        const size_t from = k > 4 ? k - 4 : 0, to = std::min (b.size() - 1, k + 4);
+        d.songBpm = to > from && b[to] > b[from] ? juce::jlimit (0.8 * g->bpm, 1.25 * g->bpm, 60.0 * static_cast<double> (to - from) / (b[to] - b[from])) : g->bpm;
+        d.beatMs = 60000.0 / d.songBpm / tempoNow;
         d.beatNow.store (d.beat);
     }
 
@@ -280,14 +285,10 @@ namespace amt::dj
         for (int i = 0; i < numDecks; ++i)
         {
             auto& d = decks[static_cast<size_t> (i)];
-            double follow = 0.0;
+            double follow = 0.0, correction = 1.0;
             if (d.sync.load() && i != m && masterBpm > 0.0 && d.beat >= 0.0)
             {
-                double own = 0.0;
-                {
-                    const RtPublisher<Grid>::Reader g (d.grid);
-                    own = g ? g->bpm : 0.0;
-                }
+                const double own = d.songBpm;
                 if (own > 0.0)
                 {
                     // Al doble o a la mitad si queda más cerca (un tema a 87 con otro a 174)
@@ -310,15 +311,16 @@ namespace amt::dj
                         if (d.correcting && std::abs (ms) < 1.5)
                             d.correcting = false;
                         if (d.correcting)
-                            follow *= 1.0 + juce::jlimit (-0.03, 0.03, ms / 400.0);
+                            correction = 1.0 + juce::jlimit (-0.03, 0.03, ms / 400.0);
                     }
                     else
                         d.correcting = false;
                 }
             }
-            if (std::abs (follow - d.follow) > 1e-9)
+            if (std::abs (follow - d.follow) > 1e-9 || std::abs (correction - d.correction) > 1e-9)
             {
                 d.follow = follow;
+                d.correction = correction;
                 d.tempoDirty.store (true);
             }
         }
@@ -381,7 +383,7 @@ namespace amt::dj
     {
         d.player.setPitch (static_cast<double> (d.keyShift.load()));
         const double base = d.follow > 0.0 ? d.follow : d.tempo.load();
-        const double ratio = juce::jlimit (0.5, 2.0, base * d.nudge.load());
+        const double ratio = juce::jlimit (0.5, 2.0, base * d.correction * d.nudge.load());
         d.effective.store (base);
         if (d.keyLock.load())
         {

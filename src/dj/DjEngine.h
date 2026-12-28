@@ -224,7 +224,9 @@ namespace amt::dj
             std::atomic<bool> sync { false };
             std::atomic<double> effective { 1.0 }, beatNow { -1.0 };
             double beat = -1.0, beatMs = 500.0;    // pulso y duración del pulso en este bloque
+            double songBpm = 0.0;                  // tempo original por donde va (en directo cambia un poco)
             double follow = 0.0;                   // tempo que manda la sincronía (0 = el del mando)
+            double correction = 1.0;               // empujoncito para volver a la fase
             bool correcting = false;
         };
         void applyTempo (Deck& d) noexcept;

@@ -514,6 +514,14 @@ if (AMT_BUILD_APP)
         src/dj/DjMidiMap.cpp
         src/ui/MiniPlayer.cpp
         src/modules/dj/DjComponent.cpp
+        src/modules/dj/DjDeck.cpp
+        src/modules/dj/DjLibraryView.cpp
+        src/modules/dj/DjMidi.cpp
+        src/modules/dj/DjMixer.cpp
+        src/modules/dj/DjMoves.cpp
+        src/modules/dj/DjPanels.cpp
+        src/modules/dj/DjShared.cpp
+        src/modules/dj/DjWaves.cpp
         src/modules/compose/ComposeComponent.cpp
         src/modules/compose/TheoryViews.cpp
         src/modules/mastering/MasteringAdvancedPanel.cpp

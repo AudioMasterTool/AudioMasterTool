@@ -3,31 +3,34 @@
 #include "keys/Shortcuts.h"
 #include "core/AudioEngine.h"
 #include "core/DeviceHub.h"
+#include "dj/DjLibrary.h"
 #include "dj/DjMidiMap.h"
+#include "dj/DjWave.h"
 #include "ui/Widgets.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
 #include <array>
+#include <atomic>
 #include <map>
 #include <memory>
 #include <vector>
 
+namespace amt::separation { class StemSeparator; }
+
 namespace amt::modules
 {
     /**
-        Mesa de DJ: dos platos con forma de onda (entera y ampliada con la rejilla de pulsos) y
-        plato giratorio para hacer scratch, tempo con bloqueo de tono, SYNC, CUE, 4 puntos de memoria,
-        bucles de 1/16 a 64 pulsos, efectos y florituras (freno, rebobinado, eco de salida, redoble,
-        barrido y subida); mezclador con ganancia, ecualizador de 3 bandas con corte, filtro, fader,
-        crossfader, escucha por auriculares y grabación; mezcla automática de un plato al otro y
-        Auto DJ; explorador de canciones de una carpeta. El tempo y la tonalidad se analizan al cargar.
+        Mesa de DJ con la disposición de los programas del sector: arriba, las ondas de los platos en paralelo; en medio,
+        los platos a los lados del mezclador (dos o cuatro); debajo, efectos y muestras si se enseñan, y la biblioteca.
+
+        Este archivo tiene la lógica (transporte, sincronía, pads, efectos, mezcla automática, biblioteca, MIDI); las
+        vistas están en DjWaves, DjDeck, DjMixer, DjPanels y DjLibraryView, y lo que comparten, en DjModule.h.
     */
     class DjComponent final : public juce::Component,
                               public juce::FileDragAndDropTarget,
                               public juce::DragAndDropContainer,
-                              private juce::Timer,
-                              private juce::ListBoxModel
+                              private juce::Timer
     {
     public:
         DjComponent (AudioEngine& engine, DeviceHub& devices, juce::PropertiesFile& settings);
@@ -42,15 +45,17 @@ namespace amt::modules
         bool isInterestedInFileDrag (const juce::StringArray& files) override;
         void filesDropped (const juce::StringArray& files, int x, int y) override;
 
-        // --- Para las pruebas e integración ------------------------------------------------
+        static constexpr int numDecks = dj::DjEngine::numDecks;
+
         /** Datos de la canción de un plato (tras cargar y analizar). */
         struct TrackInfo
         {
             juce::File file;
-            juce::String name;
+            juce::String name, artist;
             double duration = 0.0, sampleRate = 44100.0;
             std::vector<float> peaks;              // |muestra| máxima cada peakBin muestras
             int peakBin = 512;
+            dj::BandWave wave;                     // onda en tres bandas
             double bpm = 0.0;                      // 0 = sin analizar o sin pulso claro
             std::vector<double> beats;             // segundos
             juce::String key;
@@ -59,8 +64,10 @@ namespace amt::modules
             bool analysing = false;
         };
 
-        /** Carga en segundo plano (o en primer plano para las pruebas). Devuelve un error. */
-        juce::String loadDeck (int deck, const juce::File& file, bool background = true);
+        // --- Platos --------------------------------------------------------------------------
+        /** Carga en segundo plano. Devuelve un error. */
+        juce::String loadDeck (int deck, const juce::File& file);
+        void ejectDeck (int deck);
         const TrackInfo* getTrackInfo (int deck) const;
         bool isDeckBusy (int deck) const;
         void togglePlay (int deck);
@@ -68,40 +75,89 @@ namespace amt::modules
         /** CUE como en los reproductores de club: parado en el punto CUE, suena mientras se mantiene. */
         void cueDown (int deck);
         void cueUp (int deck);
-        bool sync (int deck);
         void setPitch (int deck, double ratio);
         double getPitch (int deck) const;
+        double currentBpm (int deck) const;
+        void setKeyLock (int deck, bool on);
+
+        // --- Sincronía ----------------------------------------------------------------------
+        /** SYNC enganchado: el plato sigue el tempo y el pulso del maestro. Devuelve false si no se puede. */
+        bool setSync (int deck, bool on);
+        /** Plato que marca el tempo; con -1, lo elige el programa (el que más se oye). */
+        void setTempoMaster (int deck);
+        int getTempoMaster() const noexcept { return dj.getSyncMaster(); }
+        /** Con quién se compara un plato (el maestro o, si es él mismo, otro que suene o esté cargado); -1 = nadie. */
+        int referenceFor (int deck) const;
+
+        // --- Bucles y saltos -----------------------------------------------------------------
         /** Bucle de n pulsos (1/16 a 64) desde el pulso actual (0 = quitar). */
         bool setBeatLoop (int deck, double beats);
         /** Bucle a la mitad (0,5) o al doble (2), desde el mismo inicio. */
         bool scaleLoop (int deck, double factor);
-        double getLoopBeats (int deck) const;
+        void loopIn (int deck);
+        void loopOut (int deck);
+        /** Sale del bucle o vuelve al último. */
+        void reloop (int deck);
+        void beatJump (int deck, double beats);
+        /** Repite un trocito mientras se aprieta; al soltar, la canción sigue donde habría ido. */
+        void rollStart (int deck, double beats);
+        void rollEnd (int deck);
+        /** Marcha atrás; con 'censor', al soltar vuelve a donde habría ido. */
+        void setReverse (int deck, bool on, bool censor);
+        void setSlip (int deck, bool on);
+        void setQuantize (bool on);
+        bool isQuantized() const noexcept { return quantize; }
+
+        // --- Rejilla y tono --------------------------------------------------------------------
         /** Corrige el tempo analizado (×2, ÷2, ×3/2, ×2/3) conservando el primer pulso de compás cercano. */
         void scaleTempo (int deck, double factor);
         /** Mueve la rejilla para que el pulso 1 (primero de compás) caiga donde suena ahora. */
         void setDownbeatHere (int deck);
-        /** Olvida el análisis guardado y vuelve a cargar y analizar la canción. */
+        /** Mueve toda la rejilla unos milisegundos. */
+        void shiftGrid (int deck, double milliseconds);
+        /** Olvida el análisis guardado y vuelve a analizar la canción. */
         void reanalyse (int deck);
         /** Tono del plato en semitonos (-6..6, sin cambiar el tempo) e igualarlo con el otro plato por la rueda Camelot. */
         void setKeyShift (int deck, int semitones);
         void keySync (int deck);
         /** Código Camelot con el cambio de tono aplicado. */
         juce::String currentCamelot (int deck) const;
-        /** Efecto del plato (índice de dj::DjEngine::FxType) y cantidad 0..1. */
-        void setDeckFx (int deck, int type);
-        void setDeckFxAmount (int deck, double amount);
-        void hotCue (int deck, int index, bool clear = false);
-        double currentBpm (int deck) const;
+
+        // --- Pads --------------------------------------------------------------------------------
+        enum class PadMode { hotCue, autoLoop, roll, beatJump, slicer, sampler, stems, padFx, savedLoops, moves, keyShift, count };
+        static juce::String padModeName (PadMode m);
+        static constexpr int numPads = 8;
+        void setPadMode (int deck, PadMode m);
+        PadMode getPadMode (int deck) const;
+        /** Aprieta un pad; con 'alt' (clic derecho o Mayús), su segunda función (borrar, dejar sola la pista...). */
+        void padDown (int deck, int pad, bool alt);
+        void padUp (int deck, int pad);
+        struct PadLook { juce::String text, detail; juce::Colour colour; bool lit = false, enabled = true; };
+        PadLook padLook (int deck, int pad) const;
+        void hotCueDown (int deck, int index, bool clear);
+        void hotCueUp (int deck, int index);
+
+        // --- Pistas (voz, batería, bajo y otros) --------------------------------------------------
+        /** Separa la canción del plato en segundo plano (o carga las pistas ya separadas). */
+        void requestStems (int deck);
+        void toggleStem (int deck, int stem);
+        void soloStem (int deck, int stem);
+
+        // --- Efectos ------------------------------------------------------------------------------
+        struct FxUnitState
+        {
+            int type = 1;
+            bool on = false;
+            double amount = 0.5;
+            int beatIndex = 4;                    // en fxBeatChoices
+            std::array<bool, static_cast<size_t> (numDecks) + 1> assigned {};
+        };
+        void setFxUnit (int unit, const FxUnitState& s);
+        const FxUnitState& getFxUnit (int unit) const { return fxUnits[static_cast<size_t> (unit)]; }
+
+        // --- Grabación -----------------------------------------------------------------------------
         juce::String startRecording();
         void stopRecording();
-        void setBrowserFolder (const juce::File& folder);
-        /** Analiza (tempo, tonalidad, sonoridad) todas las canciones de la lista que no lo estén. */
-        void analyseAll();
-        /** Entradas de la lista de temas de la última grabación (segundo, nombre). */
-        const std::vector<std::pair<double, juce::String>>& getTracklist() const noexcept { return tracklist; }
-        int getNumBrowserFiles() const noexcept { return static_cast<int> (shown.size()); }
-
-        static constexpr int numHotCues = 4;
 
         // --- Plato giratorio (scratch) -----------------------------------------------------
         /** Mano sobre el disco (ratón o jog con sensor de tacto): mientras se toca, la canción sigue al disco. */
@@ -125,7 +181,7 @@ namespace amt::modules
         enum class MixStyle { bass16, long32, short8, filter16, echo, cut, count };
         static juce::String mixStyleName (MixStyle s);
         /**
-            Mezcla del plato que suena al otro: iguala el tempo, arranca el otro plato en fase y en
+            Mezcla del plato que suena a otro: iguala el tempo, arranca el otro plato en fase y en
             compás, y hace la transición (graves, filtro, eco o corte) durante los pulsos del estilo.
             Si ya hay una mezcla en marcha, la termina en el acto.
         */
@@ -135,6 +191,8 @@ namespace amt::modules
         double getAutoMixProgress() const noexcept;
         void setAutoMixStyle (MixStyle s);
         MixStyle getAutoMixStyle() const noexcept { return mixStyle; }
+        /** De qué plato a cuál iría la mezcla ahora (-1 si no suena nada). */
+        std::pair<int, int> autoMixDecks() const;
         /** Auto DJ: va mezclando sola las canciones de la lista, en orden, hasta el final. */
         void setAutoDj (bool on);
         bool isAutoDj() const noexcept { return autoDj; }
@@ -153,84 +211,115 @@ namespace amt::modules
         bool isControllerDevice (const juce::String& deviceName) const;
         void saveMidiMaps();
         void openMidiPanel();
-        /** Posición de los mandos de la mezcladora (−1..1 el crossfader, 0..1 los faders). */
-        double getCrossfaderPosition() const;
-        double getChannelFaderPosition (int deck) const;
         std::function<void()> onMidiChanged;          // el panel se refresca
 
+        std::function<void()> onHelp;                 // abre la ayuda de esta página
+
+        struct DeckState;                             // en DjModule.h
+
     private:
+        class WaveStack;
         class DeckView;
         class Platter;
         class MixerView;
+        class Toolbar;
+        class FxPanel;
+        class SamplerPanel;
+        class MicPanel;
+        class LibraryView;
         struct MoveClock;
         struct AutoMix;
         class MidiPanel;
         struct MidiPoll;
-        struct DeckState;
 
-        // ListBoxModel (explorador)
-        int getNumRows() override { return getNumBrowserFiles(); }
-        void paintListBoxItem (int row, juce::Graphics&, int width, int height, bool selected) override;
-        void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
-        juce::var getDragSourceDescription (const juce::SparseSet<int>& rows) override;
+        DeckState& deckState (int deck) const { return *state[static_cast<size_t> (deck)]; }
 
         void timerCallback() override;
-        void chooseFolder();
-        void refreshBrowser();
-        void loadSelectedTo (int deck);
-        void analyse (int deck, std::shared_ptr<TrackInfo> info, std::shared_ptr<const juce::AudioBuffer<float>> audio, bool background);
+        void refreshDeck (int deck);
+        void refreshAll();
+        void chooseFile (int deck);
+        void showDeckMenu (int deck);
+        void analyse (int deck, std::shared_ptr<TrackInfo> info, std::shared_ptr<const juce::AudioBuffer<float>> audio);
         void applyTempo (int deck);
+        void applyGrid (int deck);
         void handleAction (const dj::Action& a);
         juce::File midiMapFile() const;
         void loadMidiMaps();
         void showMessage (const juce::String& text);
         juce::File recordingsFolder() const;
+        void showRecordingsMenu (juce::Component& target);
+        void showOptions (juce::Component& target);
+        void setDeckCount (int count);
+        bool isDeckVisible (int deck) const { return deck < visibleDecks; }
+        void updateHardware();                       // salidas, micrófono y cabina según los ajustes
+
+        // Transporte
+        double beatPosition (int deck) const;
+        /** Salta a 'target' sin perder el compás si está activada la cuantización y suena. */
+        void jumpTo (int deck, double target);
+        double quantized (int deck, double seconds) const;
+        void beginSlip (int deck, bool force);
+        /** Si se estaba deslizando, vuelve a donde estaría la canción. */
+        bool endSlip (int deck);
+        void clearLoop (int deck);
+        void setLoopRange (int deck, double a, double b, double beats, double index);
+        /** Pone un bucle de 'beats' pulsos desde el pulso 'index' y salta a 'index + offset'. */
+        void setLoopAtBeat (int deck, double index, double beats, double offset);
+        bool matchTempo (int deck, int reference, bool quiet);
+        /** Coloca el plato en el mismo punto del pulso que el otro (también si uno va al doble o a la mitad). */
+        void alignTo (int deck, int reference);
+        void tickMaster();
+        double audibility (int deck) const;
+        double sideGain (int deck) const;
 
         // Florituras, mezcla automática y Auto DJ (moveClock las mueve cada 10 ms mientras haya alguna)
         void ensureMoveClock();
         void tickMoves();
         void tickMove (int deck, double now);
         void endMove (int deck);
-        void restoreDeckFx (int deck);
         void startDeckForAutoDj (int deck);
         void tickAutoMix (double now);
         void finishAutoMix();
         void tickAutoDj();
         bool loadNextForAutoDj (int deck);
-        bool matchTempo (int deck, bool quiet);
-        /** Pulso fraccionario (índice de la rejilla) de lo que suena; -1e9 si no hay rejilla. */
-        double beatPosition (int deck) const;
-        /** Pone un bucle de 'beats' pulsos desde el pulso 'index' y salta a 'index + offset'. */
-        void setLoopAtBeat (int deck, double index, double beats, double offset);
-        double audibility (int deck) const;
 
-        // Datos guardados de cada canción (análisis, CUE y memorias), para no volver a analizar
-        struct CachedTrack
-        {
-            juce::int64 size = 0, modified = 0;
-            double bpm = 0.0, lufs = -100.0;
-            std::vector<double> beats;
-            juce::String key, camelot;
-            double cue = 0.0;
-            std::array<double, 4> hot { -1.0, -1.0, -1.0, -1.0 };
-        };
-        juce::File cacheFile() const;
-        void loadCache();
-        void saveCache();
-        const CachedTrack* cachedFor (const juce::File& f) const;
+        // Pistas separadas
+        juce::File stemsFolder (const juce::File& song) const;
+        void trimStemsCache() const;
+
+        // Muestras
+        void loadSample (int slot, const juce::File& file);
+        void chooseSample (int slot);
+        void showSampleMenu (int slot, juce::Component& target);
+        void triggerSample (int slot, bool down);
+        void saveSampler();
+        void loadSampler();
+        void updateSamplerSpeeds();
+
+        // Biblioteca
+        juce::File tracksFile() const;
+        juce::File listsFile() const;
+        void libraryChanged (bool lists = false);     // se guarda a los pocos segundos
+        void saveLibrary();
         void storeAnalysis (const TrackInfo& info);
         void storeCues (int deck);
         void applyAutoGain (int deck);
-        void updateFxTime (int deck);
         void logTrack (int deck);
         void writeTracklist();
-        void sortFiles();
+        void queueAnalysis (const std::vector<juce::String>& paths);
         void startBackgroundAnalysis (const juce::File& f);
+        void previewTrack (const juce::String& path, double fraction);
+        void stopPreview();
 
-        std::map<juce::String, CachedTrack> cache;            // ruta -> datos
-        bool cacheDirty = false;
-        int cacheSaveCountdown = 0;
+        // Luces de los controladores
+        void updateLights();
+
+        dj::Library library;
+        bool tracksDirty = false, listsDirty = false;
+        int saveCountdown = 0;
         int pendingAnalyses = 0;
+        juce::StringArray queuedAnalyses;
+        const juce::int64 sessionStarted = juce::Time::currentTimeMillis();
         std::vector<std::pair<double, juce::String>> tracklist;
         juce::File tracklistFor;
 
@@ -239,47 +328,58 @@ namespace amt::modules
         dj::DjEngine& dj;
         juce::PropertiesFile& settings;
 
-        std::array<std::unique_ptr<DeckState>, dj::DjEngine::numDecks> state;
-        std::array<std::unique_ptr<DeckView>, dj::DjEngine::numDecks> deckViews;
+        std::array<std::unique_ptr<DeckState>, static_cast<size_t> (numDecks)> state;
+        std::array<std::unique_ptr<DeckView>, static_cast<size_t> (numDecks)> deckViews;
+        std::unique_ptr<Toolbar> toolbar;
+        std::unique_ptr<WaveStack> waves;
         std::unique_ptr<MixerView> mixer;
+        std::unique_ptr<FxPanel> fxPanel;
+        std::unique_ptr<SamplerPanel> samplerPanel;
+        std::unique_ptr<MicPanel> micPanel;
+        std::unique_ptr<LibraryView> libraryView;
         std::unique_ptr<MoveClock> moveClock;
         std::unique_ptr<AutoMix> autoMix;
         MixStyle mixStyle = MixStyle::bass16;
+        int visibleDecks = 2;
+        bool quantize = true;
+        bool manualMaster = false;
+        std::array<FxUnitState, dj::DjEngine::numFxUnits> fxUnits;
         bool autoDj = false;
         bool autoDjStart = false;                            // arrancar en cuanto termine de cargar la primera
         juce::StringArray autoDjPlayed;                      // rutas ya sonadas en esta sesión de Auto DJ
         juce::StringArray autoDjTried;                       // rutas ya cargadas (o intentadas) por el Auto DJ
 
-        // Explorador
-        juce::File browserFolder;
-        juce::Array<juce::File> allFiles, shown;
-        juce::TextEditor search;
-        juce::TextButton folderButton, loadAButton, loadBButton, midiButton, analyseButton;
-        juce::ComboBox sortBox;
-        juce::ListBox browser { "canciones", this };
-        juce::Label browserTitle, statusLabel;
+        struct SampleSlot { juce::File file; int mode = 0; double gainDb = 0.0; bool sync = false; double bpm = 0.0; juce::String name; };
+        std::array<SampleSlot, dj::DjSampler::numSlots> samples;
+        int sampleBank = 0;
+
+        juce::String previewPath;
+        double previewSeek = -1.0;
 
         std::unique_ptr<juce::FileChooser> chooser;
         std::map<juce::String, dj::MidiMap> midiMaps;        // por nombre de dispositivo
         juce::StringArray controllerNames;
+        std::map<juce::String, std::unique_ptr<juce::MidiOutput>> lightOutputs;
+        std::map<juce::String, std::map<int, bool>> lightState;
+        int lightRetry = 0;
         bool learning = false;
         bool cueWarned = false;
-        juce::String browserSignature;
+        juce::String librarySignature;
         dj::Control learnControl = dj::Control::play;
         int learnDeck = 0;
         juce::String lastLearned;
         std::unique_ptr<MidiPoll> midiPoll;
         juce::Component::SafePointer<juce::DialogWindow> midiWindow;
-        friend class MidiPanel;
+        std::shared_ptr<separation::StemSeparator> separator;       // se carga la primera vez que hace falta
         juce::ThreadPool pool { juce::ThreadPoolOptions{}.withThreadName ("AMT DJ").withNumberOfThreads (2) };
         juce::ThreadPool analysisPool { juce::ThreadPoolOptions{}.withThreadName ("AMT DJ analisis").withNumberOfThreads (1) };
+        juce::ThreadPool stemsPool { juce::ThreadPoolOptions{}.withThreadName ("AMT DJ pistas").withNumberOfThreads (1) };
         std::shared_ptr<bool> alive = std::make_shared<bool> (true);
 
         /** Lo que está pulsado en el teclado: al soltar, el CUE deja de sonar y el empujón se acaba. */
         struct Held { juce::KeyPress key; dj::Control control; int deck; };
         std::vector<Held> held;
         void releaseKeys (bool all);
-        keys::Watcher keyTexts;              // los textos que enseñan teclas
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DjComponent)
     };

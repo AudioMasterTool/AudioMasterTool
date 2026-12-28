@@ -141,6 +141,155 @@ namespace amt::dj
         return beats;
     }
 
+    bool steadyGrid (std::vector<double>& beats, double& bpm, double duration, const BandWave* wave)
+    {
+        const auto n = beats.size();
+        if (n < 16)
+            return false;
+        // De partida, los tramos de 16 pulsos más regulares: su periodo, prolongado, tiene que explicar el resto
+        struct Line { double start = 0.0, period = 0.0; };
+        const auto inliers = [&beats] (const Line& l, double tolerance)
+        {
+            // En el pulso y, aparte, en el contratiempo
+            std::pair<size_t, size_t> count { 0, 0 };
+            for (double b : beats)
+            {
+                const double k = (b - l.start) / l.period, off = k - 0.5;
+                count.first += std::abs (k - std::round (k)) * l.period < tolerance ? 1u : 0u;
+                count.second += std::abs (off - std::round (off)) * l.period < tolerance ? 1u : 0u;
+            }
+            return count;
+        };
+        const auto refine = [&beats] (Line l, double tolerance)
+        {
+            // Mínimos cuadrados con los pulsos que caen cerca de la recta, varias veces
+            for (int pass = 0; pass < 8; ++pass)
+            {
+                double sx = 0, sy = 0, sxx = 0, sxy = 0, count = 0;
+                for (double b : beats)
+                {
+                    const double k = std::round ((b - l.start) / l.period);
+                    if (std::abs (l.start + k * l.period - b) > tolerance)
+                        continue;
+                    sx += k; sy += b; sxx += k * k; sxy += k * b; ++count;
+                }
+                const double d = count * sxx - sx * sx;
+                if (count < 8 || std::abs (d) < 1e-9)
+                    break;
+                l.period = (count * sxy - sx * sy) / d;
+                l.start = (sy - l.period * sx) / count;
+            }
+            return l;
+        };
+        Line best;
+        size_t bestCount = 0;
+        constexpr size_t run = 16;
+        const size_t step = std::max<size_t> (1, n / 60);
+        for (size_t i = 0; i + run < n; i += step)
+        {
+            Line l { beats[i], (beats[i + run] - beats[i]) / static_cast<double> (run) };
+            if (l.period < 0.2 || l.period > 2.0)
+                continue;
+            // Se alarga poco a poco: con un tramo corto, al extrapolar a toda la canción se iría
+            for (size_t reach = run * 2; reach < 2 * n; reach *= 2)
+            {
+                const size_t a = i, b = std::min (n, i + reach);
+                double sx = 0, sy = 0, sxx = 0, sxy = 0, count = 0;
+                for (size_t j = a; j < b; ++j)
+                {
+                    const double k = std::round ((beats[j] - l.start) / l.period);
+                    if (std::abs (l.start + k * l.period - beats[j]) > 0.05)
+                        continue;
+                    sx += k; sy += beats[j]; sxx += k * k; sxy += k * beats[j]; ++count;
+                }
+                const double d = count * sxx - sx * sx;
+                if (count < 8 || std::abs (d) < 1e-9)
+                    break;
+                l.period = (count * sxy - sx * sy) / d;
+                l.start = (sy - l.period * sx) / count;
+                if (b == n)
+                    break;
+            }
+            l = refine (l, 0.04);
+            if (! (l.period > 0.2 && l.period < 2.0))
+                continue;
+            if (const auto [on, off] = inliers (l, 0.03); on + off > bestCount && on >= off)
+            {
+                bestCount = on + off;
+                best = l;
+            }
+        }
+        if (static_cast<double> (bestCount) < 0.6 * static_cast<double> (n))
+            return false;
+        best = refine (best, 0.03);
+        if (wave != nullptr && ! wave->columns.empty())
+        {
+            // ¿Pulso o contratiempo? Donde más suben los graves de golpe
+            const auto hits = [&] (double start)
+            {
+                double sum = 0.0;
+                for (double t = start - std::floor (start / best.period) * best.period; t < wave->seconds; t += best.period)
+                    sum += std::max (0, static_cast<int> (wave->between (t - 0.01, t + 0.04)[0]) - static_cast<int> (wave->between (t - 0.05, t - 0.015)[0]));
+                return sum;
+            };
+            if (hits (best.start + best.period * 0.5) > 1.15 * hits (best.start))
+                best.start += best.period * 0.5;
+        }
+        // Tempo casi entero: lo es (los programas de música trabajan con tempos redondos). Solo si la diferencia es
+        // menor que lo que se puede medir: 15 ms de un extremo a otro de la canción
+        const double exact = std::round (60.0 / best.period * 100.0) / 100.0, whole = std::round (60.0 / best.period);
+        for (const double candidate : { whole, std::round (60.0 / best.period * 2.0) / 2.0, exact })
+            if (candidate > 0.0 && std::abs (60.0 / candidate - best.period) * static_cast<double> (n) < 0.015)
+            {
+                // Se gira por el medio, que es donde mejor se conoce la fase
+                const double k = std::round ((beats[n / 2] - best.start) / best.period);
+                const double middle = best.start + k * best.period;
+                best.period = 60.0 / candidate;
+                best.start = middle - k * best.period;
+                break;
+            }
+        // Primero de compás: por mayoría entre los primeros pulsos que encajan (más adelante, con uno que falte ya no vale la cuenta)
+        std::array<int, 4> votes {};
+        int counted = 0;
+        for (size_t j = 0; j < n && counted < 24; ++j)
+        {
+            const double k = std::round ((beats[j] - best.start) / best.period);
+            if (std::abs (best.start + k * best.period - beats[j]) < 0.03)
+            {
+                ++votes[static_cast<size_t> (((static_cast<long long> (k) - static_cast<long long> (j)) % 4 + 4) % 4)];
+                ++counted;
+            }
+        }
+        const auto shift = std::max_element (votes.begin(), votes.end()) - votes.begin();
+        beats = straightGrid (best.start + static_cast<double> (shift) * best.period, best.period, std::max (duration, beats.back()));
+        bpm = 60.0 / best.period;
+        return true;
+    }
+
+    void usualTempo (std::vector<double>& beats, double& bpm)
+    {
+        for (int guard = 0; guard < 3 && bpm > 0.0 && bpm < 70.0 && beats.size() > 1; ++guard)
+        {
+            std::vector<double> twice;
+            twice.reserve (beats.size() * 2);
+            for (size_t i = 0; i < beats.size(); ++i)
+            {
+                twice.push_back (beats[i]);
+                twice.push_back (i + 1 < beats.size() ? 0.5 * (beats[i] + beats[i + 1]) : beats[i] + 0.5 * (beats[i] - beats[i - 1]));
+            }
+            beats = std::move (twice);
+            bpm *= 2.0;
+        }
+        for (int guard = 0; guard < 3 && bpm > 190.0 && beats.size() > 3; ++guard)
+        {
+            std::vector<double> half;
+            for (size_t i = 0; i < beats.size(); i += 2)
+                half.push_back (beats[i]);
+            beats = std::move (half);
+            bpm *= 0.5;
+        }
+    }
+
     namespace
     {
         juce::String colourText (juce::uint32 c) { return c == 0 ? juce::String() : juce::String::toHexString (static_cast<juce::int64> (c)); }

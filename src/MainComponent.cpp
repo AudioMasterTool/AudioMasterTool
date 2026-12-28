@@ -252,20 +252,26 @@ namespace amt
             miniPlayer.addSource (Source { "metronome", ui::utf8 ("Metrónomo"), [&metronome] { return metronome.isRunning(); }, {},
                                            [&metronome] { metronome.stop(); }, [&metronome] { metronome.start(); }, [&metronome] { metronome.stop(); }, {} });
             auto& dj = engine.getDj();
-            auto djPaused = std::make_shared<std::array<bool, 2>> ();
+            auto djPaused = std::make_shared<std::array<bool, dj::DjEngine::numDecks>> ();
             miniPlayer.addSource (Source { "dj", ui::utf8 ("Mesa de DJ"),
-                                           [&dj] { return dj.player (0).isPlaying() || dj.player (1).isPlaying(); },
+                                           [&dj]
+                                           {
+                                               for (int d = 0; d < dj::DjEngine::numDecks; ++d)
+                                                   if (dj.player (d).isPlaying())
+                                                       return true;
+                                               return false;
+                                           },
                                            [&dj]
                                            {
                                                juce::StringArray names;
-                                               for (int d = 0; d < 2; ++d)
+                                               for (int d = 0; d < dj::DjEngine::numDecks; ++d)
                                                    if (const auto* t = dj.player (d).getTrack(); t != nullptr && dj.player (d).isPlaying())
                                                        names.add (t->name);
                                                return names.joinIntoString (" + ") + (dj.isRecording() ? ui::utf8 (" (grabando la sesión)") : juce::String());
                                            },
                                            [&dj, djPaused]
                                            {
-                                               for (int d = 0; d < 2; ++d)
+                                               for (int d = 0; d < dj::DjEngine::numDecks; ++d)
                                                {
                                                    (*djPaused)[static_cast<size_t> (d)] = dj.player (d).isPlaying();
                                                    dj.player (d).pause();
@@ -273,11 +279,15 @@ namespace amt
                                            },
                                            [&dj, djPaused]
                                            {
-                                               for (int d = 0; d < 2; ++d)
+                                               for (int d = 0; d < dj::DjEngine::numDecks; ++d)
                                                    if ((*djPaused)[static_cast<size_t> (d)])
                                                        dj.player (d).play();
                                            },
-                                           [&dj] { dj.player (0).pause(); dj.player (1).pause(); },
+                                           [&dj]
+                                           {
+                                               for (int d = 0; d < dj::DjEngine::numDecks; ++d)
+                                                   dj.player (d).pause();
+                                           },
                                            {} });
             miniPlayer.onGoTo = [this] (const juce::String& id) { showModule (indexOf (id)); };
             addChildComponent (miniPlayer);
@@ -377,7 +387,9 @@ namespace amt
         }
         else if (id == "dj")
         {
-            content = std::make_unique<modules::DjComponent> (engine, devices, settings);
+            auto djComponent = std::make_unique<modules::DjComponent> (engine, devices, settings);
+            djComponent->onHelp = [this] { showHelp(); };
+            content = std::move (djComponent);
         }
         else if (id == "tags")
         {
@@ -699,7 +711,7 @@ namespace amt
         modules[static_cast<size_t> (index)].nav->setToggleState (true, juce::dontSendNotification);
         settings.setValue (lastPageKey, modules[static_cast<size_t> (index)].id);
         miniPlayer.setCurrentModule (modules[static_cast<size_t> (index)].id);
-        if (const bool collapsed = isStudioPage() ? settings.getBoolValue (studioCollapsedKey, true) : settings.getBoolValue (collapsedKey, false); collapsed != sidebarCollapsed)
+        if (const bool collapsed = isWidePage() ? settings.getBoolValue (studioCollapsedKey, true) : settings.getBoolValue (collapsedKey, false); collapsed != sidebarCollapsed)
             setSidebarCollapsed (collapsed, false);
         resized();
         repaint();
@@ -719,7 +731,7 @@ namespace amt
     {
         sidebarCollapsed = collapsed;
         if (remember)
-            settings.setValue (isStudioPage() ? studioCollapsedKey : collapsedKey, collapsed);
+            settings.setValue (isWidePage() ? studioCollapsedKey : collapsedKey, collapsed);
 
         for (auto& m : modules)
             m.nav->setCollapsed (collapsed);
@@ -740,7 +752,7 @@ namespace amt
     juce::Rectangle<int> MainComponent::headerArea() const
     {
         auto area = getLocalBounds().withTrimmedLeft (sidebarWidth()).withTrimmedBottom (statusHeight);
-        const bool showHeader = current >= 0 && modules[static_cast<size_t> (current)].id != "home" && ! isStudioPage();
+        const bool showHeader = current >= 0 && modules[static_cast<size_t> (current)].id != "home" && ! isWidePage();
         return showHeader ? area.removeFromTop (headerHeight) : juce::Rectangle<int>();
     }
 
