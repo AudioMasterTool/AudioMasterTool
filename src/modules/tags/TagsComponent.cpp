@@ -1,4 +1,5 @@
 #include "modules/tags/TagsComponent.h"
+#include "keys/Shortcuts.h"
 #include "i18n/I18n.h"
 
 #include "core/Paths.h"
@@ -816,12 +817,13 @@ namespace amt::modules
 
     bool TagsComponent::keyPressed (const juce::KeyPress& key)
     {
-        if (key.getModifiers().isCommandDown() && key.getKeyCode() == 'S')
+        const auto command = keys::find ("tags", key);
+        if (command == "save")
         {
             saveAll();
             return true;
         }
-        if (key.getModifiers().isCommandDown() && key.getKeyCode() == 'A' && getNumEntries() > 0)
+        if (command == "select.all" && getNumEntries() > 0)
         {
             list->selectRangeOfRows (0, getNumEntries() - 1);
             return true;

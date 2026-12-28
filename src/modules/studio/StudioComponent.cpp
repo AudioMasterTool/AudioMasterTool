@@ -6,6 +6,9 @@
 #include "library/PortablePath.h"
 #include "modules/converter/FfmpegTools.h"
 #include "modules/mastering/MasteringComponent.h"
+#include "app/RecentSongs.h"
+#include "app/SongTemplates.h"
+#include "keys/ShortcutsPanel.h"
 #include "modules/studio/MasterMeters.h"
 #include "modules/studio/PianoRoll.h"
 #include "modules/studio/PitchEditor.h"
@@ -30,7 +33,6 @@ namespace amt::modules
     {
         juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
-        constexpr const char* lastProjectKey = "studio.lastProject";
         constexpr const char* zoomKey = "studio.zoom";
         constexpr int markerLane = 15;                     // franja de los marcadores, arriba de la regla
         constexpr int rulerHeight = 26 + markerLane;
@@ -1974,9 +1976,9 @@ namespace amt::modules
     }
 
     // =====================================================================================
-    StudioComponent::StudioComponent (AudioEngine& e, library::LibraryManager& lib, juce::PropertiesFile& s)
+    StudioComponent::StudioComponent (AudioEngine& e, library::LibraryManager& lib, juce::PropertiesFile& s, bool reopenLastSong)
         : engine (e), studio (e.getStudio()), libraryManager (lib), settings (s),
-          shortcuts (s), pedalboard (e.getStudio(), lib), previewPlayer (e.getPreviewPlayer())
+          pedalboard (e.getStudio(), lib), previewPlayer (e.getPreviewPlayer())
     {
         setWantsKeyboardFocus (true);
 
@@ -2182,7 +2184,7 @@ namespace amt::modules
         emptyLast.setButtonText (u ("Abrir el último"));
         emptyNew.onClick = [this] { newProject(); };
         emptyOpen.onClick = [this] { openProject(); };
-        emptyLast.onClick = [this] { openProjectFolder (fileFromPath (settings.getValue (lastProjectKey))); };
+        emptyLast.onClick = [this] { openProjectFolder (app::lastSong (settings)); };
         ui::setPrimary (emptyNew);
         for (auto* c : std::initializer_list<juce::Component*> { &emptyTitle, &emptyText, &emptyNew, &emptyOpen, &emptyLast })
             addChildComponent (*c);
@@ -2192,8 +2194,7 @@ namespace amt::modules
         studio.addChangeListener (this);
 
         // Reabrir el último proyecto
-        const auto last = fileFromPath (settings.getValue (lastProjectKey));
-        if (! studio.hasProject() && isProjectFolder (last))
+        if (const auto last = app::lastSong (settings); reopenLastSong && ! studio.hasProject() && last != juce::File())
         {
             const auto error = studio.openProject (last);
             if (error.isNotEmpty())
@@ -2203,8 +2204,11 @@ namespace amt::modules
         }
 
         rebuildRows();
-        updateShortcutTexts();
-        shortcuts.onChange = [this] { updateShortcutTexts(); };
+        keyTexts.watch ([this]
+        {
+            updateShortcutTexts();
+            resized();          // al elegir otro programa cambia también el sitio de los paneles
+        });
         updateControls();
         startTimerHz (30);
     }
@@ -2228,7 +2232,6 @@ namespace amt::modules
         studio.setInstrumentLoader (nullptr);
         pluginWindow.reset();
         metersWindow.reset();
-        shortcutsWindow.reset();
         masteringWindow.reset();
         if (pianoRoll != nullptr)
             if (auto* dw = pianoRoll->findParentComponentOfClass<juce::DialogWindow>())
@@ -2548,7 +2551,7 @@ namespace amt::modules
 
         for (auto* c : std::initializer_list<juce::Component*> { &emptyTitle, &emptyText, &emptyNew, &emptyOpen })
             c->setVisible (! project);
-        emptyLast.setVisible (! project && isProjectFolder (fileFromPath (settings.getValue (lastProjectKey))));
+        emptyLast.setVisible (! project && app::lastSong (settings) != juce::File());
 
         for (auto* c : std::initializer_list<juce::Component*> { &saveButton, &rewindButton, &playButton, &stopButton,
                                                                  &recordButton, &captureButton, &metersButton, &addTrackButton, &undoButton, &redoButton, &loopButton,
@@ -3420,8 +3423,9 @@ namespace amt::modules
         }
         area.removeFromTop (6);
 
-        // Abajo del todo, el transporte. Lo que no cabe sigue en el menú Transporte
-        transportBounds = area.removeFromBottom (transportHeight);
+        // El transporte, abajo del todo o debajo de los menús, como en el programa elegido. Lo que no cabe sigue en su menú
+        const bool transportOnTop = isTransportOnTop();
+        transportBounds = transportOnTop ? area.removeFromTop (transportHeight) : area.removeFromBottom (transportHeight);
         {
             auto line = transportBounds.reduced (10, 7);
             const int width = line.getWidth();
@@ -3481,14 +3485,16 @@ namespace amt::modules
             line.removeFromRight (8);
             displayBounds = line;
         }
-        area.removeFromBottom (6);
+        if (transportOnTop) area.removeFromTop (6);
+        else                area.removeFromBottom (6);
 
-        // A la derecha, el explorador
+        // El explorador, al lado que toque
         if (browserOpen)
         {
             const int w = juce::jlimit (230, std::max (230, area.getWidth() / 2), browserWidth);
-            browser->setBounds (area.removeFromRight (w));
-            browserSplitter->setBounds (area.removeFromRight (6));
+            const bool left = isBrowserOnLeft();
+            browser->setBounds (left ? area.removeFromLeft (w) : area.removeFromRight (w));
+            browserSplitter->setBounds (left ? area.removeFromLeft (6) : area.removeFromRight (6));
         }
 
         // Debajo de las pistas: mezclador, pedalera o editor
@@ -4005,8 +4011,11 @@ namespace amt::modules
 
         auto* dialog = new juce::AlertWindow (u ("Nuevo proyecto"), u ("Nombre del proyecto:"), juce::MessageBoxIconType::NoIcon, this);
         dialog->addTextEditor ("name", u ("Canción ") + juce::Time::getCurrentTime().formatted ("%d-%m-%Y %H.%M"));
-        const auto templates = listOf (templatesFolder());
-        juce::StringArray startWith { u ("Guitarra, voz y teclado"), u ("Sin pistas") };
+        const auto templates = app::userTemplates();
+        juce::StringArray startWith;
+        for (const auto& t : app::songTemplates())
+            startWith.add (u (t.name));
+        const int included = startWith.size();
         for (const auto& t : templates)
             startWith.add (u ("Plantilla: ") + t.getFileNameWithoutExtension());
         dialog->addComboBox ("start", startWith, u ("Empezar con:"));
@@ -4015,49 +4024,80 @@ namespace amt::modules
         dialog->addButton (u ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
 
         std::weak_ptr<bool> weak = alive;
-        dialog->enterModalState (true, juce::ModalCallbackFunction::create ([this, weak, dialog, templates] (int result)
+        dialog->enterModalState (true, juce::ModalCallbackFunction::create ([this, weak, dialog, templates, included] (int result)
         {
             if (weak.lock() == nullptr || result != 1)
                 return;
 
-            auto* start = dialog->getComboBoxComponent ("start");
+            const auto* start = dialog->getComboBoxComponent ("start");
             const int choice = start->getSelectedItemIndex();
-            const auto chosen = choice >= 2 && choice - 2 < templates.size() ? juce::XmlDocument::parse (templates[choice - 2]) : nullptr;
-            if (choice >= 2 && chosen == nullptr)
-            {
-                showWarnings ({ u ("No se puede leer esa plantilla.") });
-                return;
-            }
             settings.setValue ("studio.startWith", start->getText());
-            const auto name = juce::File::createLegalFileName (dialog->getTextEditorContents ("name").trim());
-            if (name.isEmpty())
-                return;
-
-            const auto folder = studio::StudioEngine::defaultProjectsFolder().getChildFile (name);
-            if (folder.exists())
+            app::NewSong song;
+            song.name = dialog->getTextEditorContents ("name");
+            song.bpm = 100.0;
+            if (choice >= included && choice - included < templates.size())
             {
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, u ("Nuevo proyecto"),
-                                                        u ("Ya existe un proyecto con ese nombre."));
-                return;
+                // Una plantilla propia trae su tempo y su compás
+                song.templateFile = templates[choice - included];
+                if (const auto xml = juce::XmlDocument::parse (song.templateFile))
+                {
+                    song.bpm = xml->getDoubleAttribute ("tempo", song.bpm);
+                    song.beatsPerBar = xml->getIntAttribute ("beatsPerBar", song.beatsPerBar);
+                }
             }
-            if (! confirmDiscard())
-                return;
-
-            pedalboard.detach();
-            trackList->clear();
-            const auto error = chosen != nullptr ? studio.newProject (folder, *chosen) : studio.newProject (folder, choice != 1);
-            missingOfferedFor = juce::File();
-            retriedInstruments.clear();
-            if (error.isNotEmpty())
-                showWarnings ({ error });
-            if (studio.getProjectFolder() == folder)
-                settings.setValue (lastProjectKey, folder.getFullPathName());
-
-            viewStart = 0.0;
-            selectedTrack = 0;
-            rebuildRows();
-            updateControls();
+            else
+                song.templateId = app::songTemplates()[static_cast<size_t> (std::max (0, choice))].id;
+            createSong (song);
         }), true);
+    }
+
+    void StudioComponent::createSong (const app::NewSong& song)
+    {
+        if (studio.isRecording() || exporting)
+            return;
+        const auto name = juce::File::createLegalFileName (song.name.trim());
+        if (name.isEmpty())
+            return;
+        const auto folder = studio::StudioEngine::defaultProjectsFolder().getChildFile (name);
+        if (folder.exists())
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, u ("Nuevo proyecto"),
+                                                    u ("Ya existe un proyecto con ese nombre."));
+            return;
+        }
+        const auto project = app::projectFor (song);
+        if (project == nullptr)
+        {
+            showWarnings ({ u ("No se puede leer esa plantilla.") });
+            return;
+        }
+        if (! confirmDiscard())
+            return;
+
+        pedalboard.detach();
+        trackList->clear();
+        const auto error = studio.newProject (folder, *project);
+        missingOfferedFor = juce::File();
+        retriedInstruments.clear();
+        if (error.isNotEmpty())
+            showWarnings ({ error });
+        if (studio.getProjectFolder() == folder)
+            app::rememberSong (settings, folder);
+
+        viewStart = 0.0;
+        selectedTrack = 0;
+        rebuildRows();
+        updateControls();
+    }
+
+    void StudioComponent::openSong (const juce::File& file)
+    {
+        if (studio.isRecording() || exporting)
+            return;
+        if (file.hasFileExtension ("zip"))
+            openPackage (file);
+        else
+            openProjectFolder (file.isDirectory() ? file : file.getParentDirectory());
     }
 
     void StudioComponent::openProject()
@@ -4074,10 +4114,7 @@ namespace amt::modules
             {
                 if (weak.lock() == nullptr || ! fc.getResult().existsAsFile())
                     return;
-                if (fc.getResult().hasFileExtension ("zip"))
-                    openPackage (fc.getResult());
-                else
-                    openProjectFolder (fc.getResult().getParentDirectory());
+                openSong (fc.getResult());
             });
     }
 
@@ -4093,7 +4130,7 @@ namespace amt::modules
         const auto error = studio.openProject (folder);
         if (studio.hasProject())
         {
-            settings.setValue (lastProjectKey, folder.getFullPathName());
+            app::rememberSong (settings, folder);
             studio.recoverInterruptedTakes();
             offerAutosave();
         }
@@ -4948,7 +4985,6 @@ namespace amt::modules
         };
     }
 
-    juce::File StudioComponent::templatesFolder()    { return documentsFolder ("Plantillas"); }
     juce::File StudioComponent::trackPresetsFolder() { return documentsFolder ("Presets de pista"); }
 
     void StudioComponent::runJob (const juce::String& title, std::function<juce::String (const std::function<bool (double)>& keepGoing)> work,
@@ -5050,7 +5086,7 @@ namespace amt::modules
                     showWarnings ({ problem });
                     return;
                 }
-                settings.setValue (lastProjectKey, to.getFullPathName());
+                app::rememberSong (settings, to);
                 missingOfferedFor = to;                     // ya se preguntó por sus instrumentos
             });
         });
@@ -5166,7 +5202,7 @@ namespace amt::modules
         askName (u ("Guardar como plantilla"), u ("Guarda las pistas con sus instrumentos, pedales, buses y volúmenes, el máster y el tempo. Sin las tomas. Nombre:"),
                  studio.getProjectName(), u ("Guardar"), [this] (const juce::String& name)
         {
-            const auto file = templatesFolder().getChildFile (name + ".xml");
+            const auto file = app::userTemplatesFolder().getChildFile (name + ".xml");
             confirmReplace (file, [this, file]
             {
                 if (! file.getParentDirectory().createDirectory() || ! studio.createTemplate()->writeTo (file))
@@ -5248,7 +5284,7 @@ namespace amt::modules
 
     void StudioComponent::showShortcuts()
     {
-        openToolWindow (shortcutsWindow, [this] { return new ShortcutsPanel (shortcuts); }, u ("Atajos de teclado del Estudio"), { 620, 360, 1200, 1600 });
+        keys::ShortcutsPanel::showWindow ("studio");
     }
 
     juce::String StudioComponent::trackSignature (int index) const

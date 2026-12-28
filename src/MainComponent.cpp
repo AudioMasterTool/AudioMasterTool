@@ -1,4 +1,8 @@
 #include "MainComponent.h"
+#include "app/RecentSongs.h"
+#include "app/Shell.h"
+#include "keys/Shortcuts.h"
+#include "keys/ShortcutsPanel.h"
 #include "i18n/I18n.h"
 
 #include "modules/content/ContentComponent.h"
@@ -113,320 +117,58 @@ namespace amt
     }
 
     // =========================================================================
+    class MainComponent::GroupTitle final : public juce::Component
+    {
+    public:
+        explicit GroupTitle (app::ToolGroup g) : group (g) { setInterceptsMouseClicks (false, false); }
+        void paint (juce::Graphics& g) override
+        {
+            auto area = getLocalBounds().reduced (14, 0).toFloat();
+            g.setColour (ui::Colours::brassDark.withAlpha (0.55f));
+            if (getHeight() < 16 || getWidth() < 120)
+            {
+                g.fillRect (area.withSizeKeepingCentre (area.getWidth(), 1.0f));
+                return;
+            }
+            const auto font = ui::makeFont (11.5f, true).withExtraKerningFactor (0.08f);
+            const auto text = ui::toUpperSpanish (ui::utf8 (app::groupName (group)));
+            g.setFont (font);
+            g.setColour (ui::Colours::brass.withAlpha (0.75f));
+            g.drawText (text, area, juce::Justification::centredLeft);
+        }
+        const app::ToolGroup group;
+    };
+
+    // =========================================================================
     MainComponent::MainComponent (AudioEngine& audioEngine, DeviceHub& deviceHub, library::LibraryManager& lib,
-                                  juce::PropertiesFile& settingsFile, const juce::String& startupError)
+                                  juce::PropertiesFile& settingsFile, const juce::String& startupError, bool reopenLast)
         : engine (audioEngine),
           devices (deviceHub),
           libraryManager (lib),
-          settings (settingsFile)
+          settings (settingsFile),
+          reopenLastSong (reopenLast)
     {
         statusLabel.setFont (ui::makeFont (13.0f));
         statusLabel.setColour (juce::Label::textColourId, ui::Colours::textDim);
         statusLabel.setMinimumHorizontalScale (0.7f);
         addAndMakeVisible (statusLabel);
 
-        // --- Herramientas (solo las terminadas) ---------------------------------
-        struct Tool
-        {
-            const char* id;
-            const char* title;
-            const char* subtitle;
-            const char* description;
-            ui::Icon icon;
-        };
-
-        const Tool tools[] = {
-            { "studio", "Estudio", "Graba por pistas con metrónomo y pedalera de efectos",
-              "Graba guitarra, voz, teclado o cualquier entrada encima de lo ya grabado, con efectos de pedal y metrónomo que no se graba.",
-              ui::Icon::studio },
-            { "drums", "Caja de ritmos", "Patrones, compases irregulares, swing y canciones",
-              "Programa ritmos en cualquier compás, con kit incluido o baterías de la biblioteca, y tócalos junto al estudio.",
-              ui::Icon::drum },
-            { "score", "Partituras", "Pentagrama, tablatura, batería y cifrado",
-              "Escribe o importa partituras, tócalas con los instrumentos que elijas y expórtalas a PDF, MusicXML, MIDI o audio.",
-              ui::Icon::score },
-            { "practice", "Práctica", "Cambia el tempo y el tono de una canción",
-              "Ralentiza un solo sin cambiar el tono, súbelo o bájalo de tono y repite un tramo A-B hasta sacarlo.",
-              ui::Icon::practice },
-            { "analysis", "Analizar", "Tempo, compás, tonalidad, acordes y sonoridad",
-              "Saca los acordes, el tempo y la tonalidad de una canción, escúchala con los acordes en pantalla y llévalos a una partitura.",
-              ui::Icon::analysis },
-            { "mastering", "Masterizar", "Volumen final, tono y dinámica, con comparación A/B",
-              "Deja tu mezcla lista para publicar: estilo, sonoridad final, ecualización, multibanda, igualar a una canción de referencia y lotes.",
-              ui::Icon::mastering },
-            { "compose", "Composición", "Progresiones, círculo de quintas, acordes y escalas",
-              "Busca acordes que suenen bien juntos, mira cómo se tocan en guitarra y piano, y lleva la progresión al estudio o a partitura.",
-              ui::Icon::compose },
-            { "editor", "Editor de audio", "Corta, pega, efectos, tempo, tono y quita ruido",
-              "Edita un archivo suelto: recorta, corta y pega, fundidos, volumen, tempo, tono, efectos, normalizar, quitar ruido y lotes, con deshacer.",
-              ui::Icon::editor },
-            { "dj", "Mesa de DJ", "Platos con scratch, mezcla automática y grabación de la sesión",
-              "Mezcla como un DJ: platos con scratch, SYNC, bucles, efectos y florituras al tempo, mezcla automática en compás o Auto DJ, y graba tu sesión con su lista de temas.",
-              ui::Icon::dj },
-            { "tags", "Etiquetas", "Título, artista, álbum, carátula... de tus canciones",
-              "Pon o corrige el título, el artista, el álbum, el número de pista y la carátula de MP3, FLAC, M4A, Ogg y WAV, de uno en uno o muchos a la vez.",
-              ui::Icon::tag },
-            { "separator", "Separar pistas", "Voz, batería, bajo y resto, con IA",
-              "Separa una canción en voz, batería, bajo y el resto para quitar la voz, practicar sin un instrumento o remezclar.",
-              ui::Icon::stems },
-            { "internet", "Descargas", "Audio y vídeo de webs, y el audio de tus vídeos",
-              "Baja el audio o el vídeo de una página de internet y sepáralo, o saca el audio de un vídeo de tu equipo.",
-              ui::Icon::globe },
-            { "instruments", "Instrumentos", "Toca bibliotecas SFZ, SoundFont y plugins VST3",
-              "Carga instrumentos de tu biblioteca y tócalos con tu teclado MIDI, el ratón o el teclado del ordenador.",
-              ui::Icon::piano },
-            { "content", "Biblioteca", "Instrumentos y plugins gratuitos para descargar",
-              "Pianos, guitarras, bajos, baterías, cuerdas, vientos y plugins, con su licencia marcada para saber qué puedes publicar.",
-              ui::Icon::library },
-            { "metronome", "Metrónomo", "Tempo, compás, acentos y subdivisiones",
-              "De 20 a 300 BPM, compases de 1 a 16 tiempos, subdivisiones, acentos por tiempo y tap tempo.",
-              ui::Icon::metronome },
-            { "tuner", "Afinador", "Cromático y por instrumento",
-              "Guitarra, bajo, ukelele, violín y más. La4 ajustable y notación C D E o Do Re Mi.",
-              ui::Icon::tuner },
-            { "converter", "Conversor", "Audio y vídeo a cualquier formato, por lotes",
-              "WAV, FLAC, MP3, AAC, Ogg, Opus, ALAC, AIFF y RAW. Arrastra archivos o carpetas enteras.",
-              ui::Icon::converter },
-            { "devices", "Dispositivos", "Teclados MIDI e instrumentos conectados al PC",
-              "Detecta teclados MIDI (USB, Bluetooth) y muestra en qué entrada está cada instrumento.",
-              ui::Icon::plug },
-            { "audio", "Ajustes", "Idioma, tarjeta de sonido, canales y latencia",
-              "Elige el idioma del programa (español o inglés), la tarjeta de sonido, las entradas y salidas y el tamaño de búfer.",
-              ui::Icon::gear },
-            { "about", "Acerca de", "Versión, actualizaciones y licencias",
-              "Comprueba si hay una versión nueva e instálala sin perder tus ajustes ni proyectos.",
-              ui::Icon::refresh },
-            { "learn", "Aprender", "Curso de autoproducción: de la idea a publicar",
-              "Aprende a producirte tú: fundamentos del sonido, grabar, editar, mezclar, masterizar y publicar, con prácticas en cada herramienta.",
-              ui::Icon::learn },
-            { "help", "Ayuda", "Cómo se usa cada herramienta, atajos y soluciones",
-              "Guía detallada con buscador. Además, mantén Alt sobre cualquier cosa para ver qué hace (F1 la deja fija).",
-              ui::Icon::help },
-        };
-
         downloadManager = std::make_unique<library::DownloadManager> (libraryManager);
 
-        std::vector<modules::HomeComponent::Entry> entries;
-        for (const auto& t : tools)
-            entries.push_back ({ t.id, ui::utf8 (t.title), ui::utf8 (t.description), t.icon });
-
-        auto home = std::make_unique<modules::HomeComponent> (std::move (entries));
-        home->onOpen = [this] (const juce::String& id) { showModule (indexOf (id)); };
-        addModule ("home", ui::utf8 ("Inicio"), {}, ui::Icon::home, std::move (home));
-
-        for (const auto& t : tools)
+        addModule ("home", ui::utf8 ("Inicio"), {}, ui::Icon::home, nullptr);
+        for (const auto& t : app::tools())
+            addModule (t.id, ui::utf8 (t.title), ui::utf8 (t.subtitle), t.icon, &t);
+        for (const auto group : { app::ToolGroup::produce, app::ToolGroup::audio, app::ToolGroup::perform, app::ToolGroup::program })
         {
-            std::unique_ptr<juce::Component> content;
-            const juce::String id (t.id);
-
-            if (id == "studio")
-            {
-                auto studioComponent = std::make_unique<modules::StudioComponent> (engine, libraryManager, settings);
-                studioComponent->setDownloadManager (downloadManager.get());
-                studioComponent->onHelp = [this] { showHelp(); };
-                studioComponent->onShowDownloads = [this] { showModule (indexOf ("content")); };
-                content = std::move (studioComponent);
-                studioPage = content.get();
-            }
-            else if (id == "drums")
-            {
-                content = std::make_unique<modules::DrumMachineComponent> (engine, libraryManager, settings);
-                drumsPage = content.get();
-            }
-            else if (id == "score")
-            {
-                content = std::make_unique<modules::ScoreComponent> (engine, devices, libraryManager, settings);
-                scorePage = content.get();
-            }
-            else if (id == "practice")
-            {
-                content = std::make_unique<modules::PracticeComponent> (engine, settings);
-                practicePage = content.get();
-            }
-            else if (id == "analysis")
-            {
-                auto analysisComponent = std::make_unique<modules::AnalysisComponent> (engine, settings);
-                analysisComponent->onPractice = [this] (const juce::File& file)
-                {
-                    if (auto* practice = dynamic_cast<modules::PracticeComponent*> (practicePage))
-                    {
-                        practice->load (file);
-                        showModule (indexOf ("practice"));
-                    }
-                };
-                analysisComponent->onScore = [this] (score::Score generated)
-                {
-                    if (auto* scorePageComponent = dynamic_cast<modules::ScoreComponent*> (scorePage))
-                    {
-                        showModule (indexOf ("score"));
-                        scorePageComponent->openScore (std::move (generated));
-                    }
-                };
-                analysisPage = analysisComponent.get();
-                content = std::move (analysisComponent);
-            }
-            else if (id == "mastering")
-            {
-                content = std::make_unique<modules::MasteringComponent> (engine, settings);
-                masteringPage = content.get();
-            }
-            else if (id == "compose")
-            {
-                auto compose = std::make_unique<modules::ComposeComponent> (engine, settings);
-                compose->onScore = [this] (score::Score generated)
-                {
-                    if (auto* scorePageComponent = dynamic_cast<modules::ScoreComponent*> (scorePage))
-                    {
-                        showModule (indexOf ("score"));
-                        scorePageComponent->openScore (std::move (generated));
-                    }
-                };
-                compose->onShowStudio = [this] { showModule (indexOf ("studio")); };
-                composePage = compose.get();
-                content = std::move (compose);
-            }
-            else if (id == "editor")
-            {
-                content = std::make_unique<modules::EditorComponent> (engine, libraryManager, settings);
-                editorPage = content.get();
-            }
-            else if (id == "dj")
-            {
-                content = std::make_unique<modules::DjComponent> (engine, devices, settings);
-                djPage = content.get();
-            }
-            else if (id == "tags")
-            {
-                content = std::make_unique<modules::TagsComponent> (settings);
-                tagsPage = content.get();
-            }
-            else if (id == "separator")
-            {
-                auto separator = std::make_unique<modules::SeparatorComponent> (engine, settings);
-                separator->onPractice = [this] (std::unique_ptr<practice::Track> track)
-                {
-                    if (auto* practice = dynamic_cast<modules::PracticeComponent*> (practicePage))
-                    {
-                        practice->setTrack (std::move (track));
-                        showModule (indexOf ("practice"));
-                    }
-                };
-                separator->onTranscribe = [this] (const juce::File& file, int stem)
-                {
-                    if (auto* scorePageComponent = dynamic_cast<modules::ScoreComponent*> (scorePage))
-                    {
-                        const auto instrument = stem == separation::bass   ? transcription::Instrument::bass
-                                              : stem == separation::vocals ? transcription::Instrument::voice
-                                              : stem == separation::guitar ? transcription::Instrument::guitar
-                                                                           : transcription::Instrument::piano;
-                        showModule (indexOf ("score"));
-                        scorePageComponent->transcribeFile (file, instrument);
-                    }
-                };
-                separator->onTranscribeStems = [this] (const juce::String& song, const juce::Array<juce::File>& files, const juce::Array<int>& stems, int totalStems)
-                {
-                    if (auto* scorePageComponent = dynamic_cast<modules::ScoreComponent*> (scorePage))
-                    {
-                        std::vector<modules::ScoreComponent::StemFile> list;
-                        for (int i = 0; i < files.size() && i < stems.size(); ++i)
-                        {
-                            const int stem = stems[i];
-                            modules::ScoreComponent::StemFile f;
-                            f.file = files[i];
-                            f.name = ui::utf8 (separation::stemName (stem, totalStems));
-                            f.drums = stem == separation::drums;
-                            f.instrument = stem == separation::bass   ? transcription::Instrument::bass
-                                         : stem == separation::vocals ? transcription::Instrument::voice
-                                         : stem == separation::guitar ? transcription::Instrument::guitar
-                                                                      : transcription::Instrument::piano;
-                            list.push_back (std::move (f));
-                        }
-                        showModule (indexOf ("score"));
-                        scorePageComponent->transcribeStems (song, std::move (list));
-                    }
-                };
-                separatorPage = separator.get();
-                content = std::move (separator);
-            }
-            else if (id == "internet")
-            {
-                auto internet = std::make_unique<modules::InternetComponent> (settings);
-                internet->onPractice = [this] (const juce::File& file)
-                {
-                    if (auto* practice = dynamic_cast<modules::PracticeComponent*> (practicePage))
-                    {
-                        practice->load (file);
-                        showModule (indexOf ("practice"));
-                    }
-                };
-                internet->onSeparate = [this] (const juce::File& file)
-                {
-                    if (auto* separator = dynamic_cast<modules::SeparatorComponent*> (separatorPage))
-                    {
-                        separator->setSource (file);
-                        showModule (indexOf ("separator"));
-                    }
-                };
-                content = std::move (internet);
-            }
-            else if (id == "about")
-            {
-                auto about = std::make_unique<modules::AboutComponent> (settings);
-                about->onUpdateAvailable = [this] (const juce::String& message) { toast.show (message, true); };
-                about->onReportError = [this] { support::ErrorReportDialog::show (engine, false); };
-                aboutPage = about.get();
-                content = std::move (about);
-            }
-            else if (id == "learn")
-            {
-                auto learn = std::make_unique<modules::LearnComponent> (settings);
-                learn->onOpenTool = [this] (const juce::String& tool) { showModule (indexOf (tool)); };
-                learn->onOpenHelp = [this] (const juce::String& topic) { showHelp (topic); };
-                content = std::move (learn);
-            }
-            else if (id == "help")
-            {
-                content = std::make_unique<modules::HelpComponent>();
-                helpPage = content.get();
-            }
-            else if (id == "content")   content = std::make_unique<modules::ContentComponent> (*downloadManager);
-            else if (id == "instruments")
-            {
-                content = std::make_unique<modules::InstrumentsComponent> (engine, devices, libraryManager, settings);
-                instrumentsPage = content.get();
-            }
-            else if (id == "devices")   content = std::make_unique<modules::DevicesComponent> (engine, devices,
-                                                                                               [this] { showModule (indexOf ("audio")); });
-            else if (id == "metronome") content = std::make_unique<modules::MetronomeComponent> (engine, settings);
-            else if (id == "tuner")     content = std::make_unique<modules::TunerComponent> (engine, settings);
-            else if (id == "converter") content = std::make_unique<modules::ConverterComponent> (settings);
-            else if (id == "audio")     content = std::make_unique<modules::AudioSettingsComponent> (engine, settings);
-
-            jassert (content != nullptr);
-            addModule (id, ui::utf8 (t.title), ui::utf8 (t.subtitle), t.icon, std::move (content));
+            groupTitles.push_back (std::make_unique<GroupTitle> (group));
+            navContent.addAndMakeVisible (*groupTitles.back());
         }
-
-        // --- Ayuda: cada página y cada botón de la barra explican qué hacen ---------
-        for (auto& m : modules)
-        {
-            const int topicIndex = modules::helpTopicIndex (topicFor (m.id));
-            const auto* topic = topicIndex >= 0 ? &modules::helpTopics()[static_cast<size_t> (topicIndex)] : nullptr;
-            const auto topicTitle = topic != nullptr ? juce::String::fromUTF8 (topic->title.c_str()) : topicFor (m.id);
-            juce::String pageHelp = m.title;
-            if (topic != nullptr)
-                pageHelp << "\n" << juce::String::fromUTF8 (help::summary (*topic).c_str());
-            if (m.id != "help")
-                pageHelp << ui::utf8 ("\nMás detalles: botón Ayuda de arriba a la derecha (tema «") << topicTitle << ui::utf8 ("»).");
-            ui::setHelp (*m.content, pageHelp);
-
-            juce::String navHelp = m.title;
-            for (const auto& t : tools)
-                if (m.id == t.id)
-                    navHelp << "\n" << ui::utf8 (t.description);
-            if (m.id == "home")
-                navHelp << ui::utf8 ("\nUna tarjeta por herramienta: haz clic en la que quieras usar.");
-            ui::setHelp (*m.nav, navHelp);
-        }
+        ensure (0);
+        toolsChanged();
+        // Las elegidas, desde el principio: guardan lo de la última vez y algunas suenan juntas
+        for (int i = 0; i < static_cast<int> (modules.size()); ++i)
+            if (modules[static_cast<size_t> (i)].shown)
+                ensure (i);
 
         helpButton.setWantsKeyboardFocus (false);
         helpButton.onClick = [this] { showHelp(); };
@@ -473,7 +215,7 @@ namespace amt
             miniPlayer.addSource (Source { "editor", ui::utf8 ("Editor de audio"), [&editorPlayer] { return editorPlayer.isPlaying(); },
                                            [this]
                                            {
-                                               auto* e = dynamic_cast<modules::EditorComponent*> (editorPage);
+                                               auto* e = existing<modules::EditorComponent> ("editor");
                                                return e != nullptr ? e->getFile().getFileName() : juce::String();
                                            },
                                            [&editorPlayer] { editorPlayer.pause(); }, [&editorPlayer] { editorPlayer.play(); },
@@ -542,13 +284,15 @@ namespace amt
         }
 
         // Si el audio no pudo abrirse, se abre directamente la página de ajustes.
-        const int start = startupError.isNotEmpty() ? indexOf ("audio")
-                                                    : juce::jmax (0, indexOf (settings.getValue (lastPageKey, "home")));
+        int start = startupError.isNotEmpty() ? indexOf ("audio") : juce::jmax (0, indexOf (settings.getValue (lastPageKey, "home")));
+        if (! modules[static_cast<size_t> (start)].shown)
+            start = 0;      // era de una herramienta que se ha quitado
         showModule (start);
 
+        setWantsKeyboardFocus (true);
         setSize (1180, 760);
 
-        if (auto* about = dynamic_cast<modules::AboutComponent*> (aboutPage))
+        if (auto* about = existing<modules::AboutComponent> ("about"))
             about->autoCheck();
 
         timerCallback();
@@ -559,62 +303,323 @@ namespace amt
     {
         stopTimer();
         devices.onDeviceEvent = nullptr;
-        if (auto* studio = dynamic_cast<modules::StudioComponent*> (studioPage))
+        if (auto* studio = existing<modules::StudioComponent> ("studio"))
             studio->saveOnExit();
-        if (auto* drumMachine = dynamic_cast<modules::DrumMachineComponent*> (drumsPage))
+        if (auto* drumMachine = existing<modules::DrumMachineComponent> ("drums"))
             drumMachine->saveOnExit();
-        if (auto* scores = dynamic_cast<modules::ScoreComponent*> (scorePage))
+        if (auto* scores = existing<modules::ScoreComponent> ("score"))
             scores->saveOnExit();
-        if (auto* practice = dynamic_cast<modules::PracticeComponent*> (practicePage))
+        if (auto* practice = existing<modules::PracticeComponent> ("practice"))
             practice->saveOnExit();
-        if (auto* analysisComponent = dynamic_cast<modules::AnalysisComponent*> (analysisPage))
+        if (auto* analysisComponent = existing<modules::AnalysisComponent> ("analysis"))
             analysisComponent->saveOnExit();
-        if (auto* masteringComponent = dynamic_cast<modules::MasteringComponent*> (masteringPage))
+        if (auto* masteringComponent = existing<modules::MasteringComponent> ("mastering"))
             masteringComponent->saveOnExit();
-        if (auto* composeComponent = dynamic_cast<modules::ComposeComponent*> (composePage))
+        if (auto* composeComponent = existing<modules::ComposeComponent> ("compose"))
             composeComponent->saveOnExit();
         // Los módulos se destruyen antes que el motor (que es propiedad de la aplicación).
         modules.clear();
-        studioPage = nullptr;
-        drumsPage = nullptr;
-        scorePage = nullptr;
-        practicePage = nullptr;
-        separatorPage = nullptr;
-        analysisPage = nullptr;
-        masteringPage = nullptr;
-        editorPage = nullptr;
-        composePage = nullptr;
         downloadManager.reset();
     }
 
-    void MainComponent::addModule (const juce::String& id, const juce::String& title, const juce::String& subtitle,
-                                   ui::Icon icon, std::unique_ptr<juce::Component> content)
+    std::unique_ptr<juce::Component> MainComponent::createPage (const juce::String& id)
+    {
+        std::unique_ptr<juce::Component> content;
+        if (id == "home")
+        {
+            auto home = std::make_unique<modules::HomeComponent>();
+            home->onOpen = [this] (const juce::String& tool) { showModule (indexOf (tool)); };
+            home->onStartScreen = [] { app::shell().showStart(); };
+            home->onChooseTools = [this] { app::shell().chooseTools (this); };
+            content = std::move (home);
+        }
+        else if (id == "studio")
+        {
+            auto studioComponent = std::make_unique<modules::StudioComponent> (engine, libraryManager, settings, reopenLastSong);
+            studioComponent->setDownloadManager (downloadManager.get());
+            studioComponent->onHelp = [this] { showHelp(); };
+            studioComponent->onShowDownloads = [this] { showModule (indexOf ("content")); };
+            content = std::move (studioComponent);
+        }
+        else if (id == "drums")
+        {
+            content = std::make_unique<modules::DrumMachineComponent> (engine, libraryManager, settings);
+        }
+        else if (id == "score")
+        {
+            content = std::make_unique<modules::ScoreComponent> (engine, devices, libraryManager, settings);
+        }
+        else if (id == "practice")
+        {
+            content = std::make_unique<modules::PracticeComponent> (engine, settings);
+        }
+        else if (id == "analysis")
+        {
+            auto analysisComponent = std::make_unique<modules::AnalysisComponent> (engine, settings);
+            analysisComponent->onPractice = [this] (const juce::File& file) { openInPractice (file); };
+            analysisComponent->onScore = [this] (score::Score generated) { openInScore (std::move (generated)); };
+            content = std::move (analysisComponent);
+        }
+        else if (id == "mastering")
+        {
+            content = std::make_unique<modules::MasteringComponent> (engine, settings);
+        }
+        else if (id == "compose")
+        {
+            auto compose = std::make_unique<modules::ComposeComponent> (engine, settings);
+            compose->onScore = [this] (score::Score generated) { openInScore (std::move (generated)); };
+            compose->onShowStudio = [this] { showModule (indexOf ("studio")); };
+            content = std::move (compose);
+        }
+        else if (id == "editor")
+        {
+            content = std::make_unique<modules::EditorComponent> (engine, libraryManager, settings);
+        }
+        else if (id == "dj")
+        {
+            content = std::make_unique<modules::DjComponent> (engine, devices, settings);
+        }
+        else if (id == "tags")
+        {
+            content = std::make_unique<modules::TagsComponent> (settings);
+        }
+        else if (id == "separator")
+        {
+            auto separator = std::make_unique<modules::SeparatorComponent> (engine, settings);
+            separator->onPractice = [this] (std::unique_ptr<practice::Track> track)
+            {
+                if (auto* practice = page<modules::PracticeComponent> ("practice"))
+                {
+                    practice->setTrack (std::move (track));
+                    showModule (indexOf ("practice"));
+                }
+            };
+            separator->onTranscribe = [this] (const juce::File& file, int stem)
+            {
+                if (auto* scorePageComponent = page<modules::ScoreComponent> ("score"))
+                {
+                    const auto instrument = stem == separation::bass   ? transcription::Instrument::bass
+                                          : stem == separation::vocals ? transcription::Instrument::voice
+                                          : stem == separation::guitar ? transcription::Instrument::guitar
+                                                                       : transcription::Instrument::piano;
+                    showModule (indexOf ("score"));
+                    scorePageComponent->transcribeFile (file, instrument);
+                }
+            };
+            separator->onTranscribeStems = [this] (const juce::String& song, const juce::Array<juce::File>& files, const juce::Array<int>& stems, int totalStems)
+            {
+                if (auto* scorePageComponent = page<modules::ScoreComponent> ("score"))
+                {
+                    std::vector<modules::ScoreComponent::StemFile> list;
+                    for (int i = 0; i < files.size() && i < stems.size(); ++i)
+                    {
+                        const int stem = stems[i];
+                        modules::ScoreComponent::StemFile f;
+                        f.file = files[i];
+                        f.name = ui::utf8 (separation::stemName (stem, totalStems));
+                        f.drums = stem == separation::drums;
+                        f.instrument = stem == separation::bass   ? transcription::Instrument::bass
+                                     : stem == separation::vocals ? transcription::Instrument::voice
+                                     : stem == separation::guitar ? transcription::Instrument::guitar
+                                                                  : transcription::Instrument::piano;
+                        list.push_back (std::move (f));
+                    }
+                    showModule (indexOf ("score"));
+                    scorePageComponent->transcribeStems (song, std::move (list));
+                }
+            };
+            content = std::move (separator);
+        }
+        else if (id == "internet")
+        {
+            auto internet = std::make_unique<modules::InternetComponent> (settings);
+            internet->onPractice = [this] (const juce::File& file) { openInPractice (file); };
+            internet->onSeparate = [this] (const juce::File& file)
+            {
+                if (auto* separator = page<modules::SeparatorComponent> ("separator"))
+                {
+                    separator->setSource (file);
+                    showModule (indexOf ("separator"));
+                }
+            };
+            content = std::move (internet);
+        }
+        else if (id == "about")
+        {
+            auto about = std::make_unique<modules::AboutComponent> (settings);
+            about->onUpdateAvailable = [this] (const juce::String& message) { toast.show (message, true); };
+            about->onReportError = [this] { support::ErrorReportDialog::show (engine, false); };
+            content = std::move (about);
+        }
+        else if (id == "learn")
+        {
+            auto learn = std::make_unique<modules::LearnComponent> (settings);
+            learn->onOpenTool = [this] (const juce::String& tool) { showModule (indexOf (tool)); };
+            learn->onOpenHelp = [this] (const juce::String& topic) { showHelp (topic); };
+            content = std::move (learn);
+        }
+        else if (id == "help")
+        {
+            content = std::make_unique<modules::HelpComponent>();
+        }
+        else if (id == "content")   content = std::make_unique<modules::ContentComponent> (*downloadManager);
+        else if (id == "instruments")
+        {
+            content = std::make_unique<modules::InstrumentsComponent> (engine, devices, libraryManager, settings);
+        }
+        else if (id == "devices")   content = std::make_unique<modules::DevicesComponent> (engine, devices,
+                                                                                           [this] { showModule (indexOf ("audio")); });
+        else if (id == "metronome") content = std::make_unique<modules::MetronomeComponent> (engine, settings);
+        else if (id == "tuner")     content = std::make_unique<modules::TunerComponent> (engine, settings);
+        else if (id == "converter") content = std::make_unique<modules::ConverterComponent> (settings);
+        else if (id == "audio")     content = std::make_unique<modules::AudioSettingsComponent> (engine, settings);
+        jassert (content != nullptr);
+        return content;
+    }
+
+    void MainComponent::ensure (int index)
+    {
+        if (index < 0 || modules[static_cast<size_t> (index)].content != nullptr)
+            return;
+        // Primero las que necesita: el Estudio toca con la caja de ritmos y con el instrumento cargado
+        if (const auto* tool = modules[static_cast<size_t> (index)].tool)
+            for (const auto* needed : tool->needs)
+                ensure (indexOf (needed));
+
+        auto& m = modules[static_cast<size_t> (index)];
+        m.content = createPage (m.id);
+        addChildComponent (*m.content);
+        toast.toFront (false);
+
+        // Alt sobre la página explica qué es
+        const int topicIndex = modules::helpTopicIndex (topicFor (m.id));
+        const auto* topic = topicIndex >= 0 ? &modules::helpTopics()[static_cast<size_t> (topicIndex)] : nullptr;
+        const auto topicTitle = topic != nullptr ? juce::String::fromUTF8 (topic->title.c_str()) : topicFor (m.id);
+        juce::String pageHelp = m.title;
+        if (topic != nullptr)
+            pageHelp << "\n" << juce::String::fromUTF8 (help::summary (*topic).c_str());
+        if (m.id != "help")
+            pageHelp << ui::utf8 ("\nMás detalles: botón Ayuda de arriba a la derecha (tema «") << topicTitle << ui::utf8 ("»).");
+        ui::setHelp (*m.content, pageHelp);
+    }
+
+    void MainComponent::openInPractice (const juce::File& file)
+    {
+        if (auto* practice = page<modules::PracticeComponent> ("practice"))
+        {
+            practice->load (file);
+            showModule (indexOf ("practice"));
+        }
+    }
+
+    void MainComponent::openInScore (score::Score score)
+    {
+        if (auto* scores = page<modules::ScoreComponent> ("score"))
+        {
+            showModule (indexOf ("score"));
+            scores->openScore (std::move (score));
+        }
+    }
+
+    void MainComponent::toolsChanged()
+    {
+        const auto chosen = app::chosenTools (settings);
+        for (auto& m : modules)
+        {
+            m.shown = m.tool == nullptr || m.tool->alwaysShown() || chosen.contains (m.id);
+            m.nav->setVisible (m.shown);
+        }
+        if (current >= 0 && ! modules[static_cast<size_t> (current)].shown)
+            showModule (0);
+        refreshHome();
+        resized();
+    }
+
+    void MainComponent::refreshHome()
+    {
+        auto* home = existing<modules::HomeComponent> ("home");
+        if (home == nullptr)
+            return;
+        std::vector<modules::HomeComponent::Entry> entries;
+        for (const auto& m : modules)
+            if (m.tool != nullptr && m.shown)
+                entries.push_back ({ m.id, m.title, ui::utf8 (m.tool->description), m.icon, ui::utf8 (app::groupName (m.tool->group)) });
+        home->setEntries (std::move (entries));
+    }
+
+    void MainComponent::perform (const app::LaunchRequest& request)
+    {
+        using Kind = app::LaunchRequest::Kind;
+        if (request.kind == Kind::tool)
+        {
+            showModule (indexOf (request.tool));
+            return;
+        }
+        if (request.kind == Kind::enter)
+            return;
+        auto* studio = page<modules::StudioComponent> ("studio");
+        if (studio == nullptr)
+            return;
+        showModule (indexOf ("studio"));
+        if (request.kind == Kind::newSong)
+            studio->createSong (request.song);
+        else if (request.kind == Kind::openSong)
+            studio->openSong (request.file);
+        else if (const auto last = app::lastSong (settings); last != juce::File() && last != engine.getStudio().getProjectFolder())
+            studio->openSong (last);
+    }
+
+    bool MainComponent::keyPressed (const juce::KeyPress& key)
+    {
+        const auto command = keys::find ("program", key);
+        if (command == "tool.next" || command == "tool.prev")
+        {
+            const int count = static_cast<int> (modules.size()), step = command == "tool.next" ? 1 : count - 1;
+            for (int i = (current + step) % count; i != current; i = (i + step) % count)
+                if (modules[static_cast<size_t> (i)].shown)
+                {
+                    showModule (i);
+                    break;
+                }
+            return true;
+        }
+        if (command == "hub")       { app::shell().showStart(); return true; }
+        if (command == "settings")  { showModule (indexOf ("audio")); return true; }
+        if (command == "shortcuts")
+        {
+            const auto id = modules[static_cast<size_t> (std::max (0, current))].id;
+            keys::ShortcutsPanel::showWindow (keys::findArea (id.toStdString()) != nullptr ? id : juce::String());
+            return true;
+        }
+        return false;
+    }
+
+    void MainComponent::addModule (const juce::String& id, const juce::String& title, const juce::String& subtitle, ui::Icon icon, const app::Tool* tool)
     {
         Module m;
         m.id = id;
         m.title = title;
         m.subtitle = subtitle;
         m.icon = icon;
+        m.tool = tool;
         m.nav = std::make_unique<ui::NavButton> (title, icon);
         m.nav->setRadioGroupId (radioGroup);
+        ui::setHelp (*m.nav, title + (tool != nullptr ? "\n" + ui::utf8 (tool->description)
+                                                      : ui::utf8 ("\nUna tarjeta por herramienta: haz clic en la que quieras usar.")));
 
         const int index = static_cast<int> (modules.size());
         m.nav->onClick = [this, index] { showModule (index); };
-
-        m.content = std::move (content);
         navContent.addAndMakeVisible (*m.nav);
-        addChildComponent (*m.content);
-
         modules.push_back (std::move (m));
     }
 
     bool MainComponent::hasUnsavedWork() const
     {
-        if (auto* editor = dynamic_cast<modules::EditorComponent*> (editorPage); editor != nullptr && editor->hasUnsavedChanges())
+        if (auto* editor = existing<modules::EditorComponent> ("editor"); editor != nullptr && editor->hasUnsavedChanges())
             return true;
-        if (auto* tagsEditor = dynamic_cast<modules::TagsComponent*> (tagsPage); tagsEditor != nullptr && tagsEditor->hasUnsavedChanges())
+        if (auto* tagsEditor = existing<modules::TagsComponent> ("tags"); tagsEditor != nullptr && tagsEditor->hasUnsavedChanges())
             return true;
-        if (auto* instruments = dynamic_cast<modules::InstrumentsComponent*> (instrumentsPage); instruments != nullptr && instruments->hasUnsavedKeys())
+        if (auto* instruments = existing<modules::InstrumentsComponent> ("instruments"); instruments != nullptr && instruments->hasUnsavedKeys())
             return true;
         return false;
     }
@@ -646,14 +651,8 @@ namespace amt
         const auto title = topic.isNotEmpty() ? topic
                          : topicFor (current >= 0 ? modules[static_cast<size_t> (current)].id : juce::String ("home"));
         showModule (indexOf ("help"));
-        if (auto* page = dynamic_cast<modules::HelpComponent*> (helpPage))
+        if (auto* page = existing<modules::HelpComponent> ("help"))
             page->openTopic (title);
-    }
-
-    juce::Component* MainComponent::getPage (const juce::String& id) const
-    {
-        const int i = indexOf (id);
-        return i >= 0 ? modules[static_cast<size_t> (i)].content.get() : nullptr;
     }
 
     void MainComponent::updateHelpHint()
@@ -683,8 +682,16 @@ namespace amt
         if (index < 0 || index >= static_cast<int> (modules.size()))
             return;
 
+        ensure (index);
+        if (auto& m = modules[static_cast<size_t> (index)]; ! m.shown)
+        {
+            // La ha pedido otra herramienta: se queda a mano hasta cerrar el programa
+            m.shown = true;
+            m.nav->setVisible (true);
+        }
         for (size_t i = 0; i < modules.size(); ++i)
-            modules[i].content->setVisible (static_cast<int> (i) == index);
+            if (modules[i].content != nullptr)
+                modules[i].content->setVisible (static_cast<int> (i) == index);
 
         if (current != index)
             support::AppLog::write (juce::String::fromUTF8 ("Página: ") + modules[static_cast<size_t> (index)].id);
@@ -696,6 +703,16 @@ namespace amt
             setSidebarCollapsed (collapsed, false);
         resized();
         repaint();
+        focusPage();
+    }
+
+    void MainComponent::focusPage()
+    {
+        if (current < 0 || ! isShowing())
+            return;
+        // Si algo de la página ya lo tiene (un campo donde se escribe), se queda
+        if (auto& content = *modules[static_cast<size_t> (current)].content; ! content.hasKeyboardFocus (true))
+            (content.getWantsKeyboardFocus() ? content : static_cast<juce::Component&> (*this)).grabKeyboardFocus();
     }
 
     void MainComponent::setSidebarCollapsed (bool collapsed, bool remember)
@@ -736,6 +753,10 @@ namespace amt
     {
         if (miniPlayer.update())
             resized();
+        // La ventana tiene el teclado pero nada dentro lo recoge (recién abierta, o al volver a ella): a la página
+        if (auto* focused = juce::Component::getCurrentlyFocusedComponent(); focused == nullptr || focused == getTopLevelComponent())
+            if (auto* peer = getPeer(); peer != nullptr && peer->isFocused() && ! isCurrentlyBlockedByAnotherModalComponent())
+                focusPage();
         auto& dm = engine.getDeviceManager();
         juce::String text;
 
@@ -869,17 +890,34 @@ namespace amt
         side.removeFromTop (6);
         // Con muchos módulos o poca altura, las filas se encogen (hasta 24 px); si aun así no caben
         // (pantallas de portátil con la ventana pequeña), la lista se desplaza con la rueda
-        const int count = std::max (1, static_cast<int> (modules.size()));
+        const int count = static_cast<int> (std::count_if (modules.begin(), modules.end(), [] (const Module& m) { return m.shown; }));
+        const auto groupShown = [this] (app::ToolGroup g) { return std::any_of (modules.begin(), modules.end(), [g] (const Module& m) { return m.shown && m.tool != nullptr && m.tool->group == g; }); };
+        const int titles = static_cast<int> (std::count_if (groupTitles.begin(), groupTitles.end(), [&] (const auto& t) { return groupShown (t->group); }));
+        // Los títulos de los grupos, si las filas no se quedan pequeñas por ellos
+        const int titleHeight = ! sidebarCollapsed && side.getHeight() >= count * 30 + titles * 26 ? 26 : 9;
+        const int room = side.getHeight() - titles * titleHeight;
         const int gap = 4;
-        const int rowHeight = juce::jlimit (24, navHeight, (side.getHeight() - gap * count) / count);
-        const int rowGap = rowHeight < navHeight ? juce::jlimit (0, gap, (side.getHeight() - rowHeight * count) / count) : gap;
-        const int contentHeight = count * (rowHeight + rowGap);
+        const int rowHeight = juce::jlimit (24, navHeight, (room - gap * count) / count);
+        const int rowGap = rowHeight < navHeight ? juce::jlimit (0, gap, (room - rowHeight * count) / count) : gap;
+        const int contentHeight = count * (rowHeight + rowGap) + titles * titleHeight;
         const bool scrolls = contentHeight > side.getHeight();
         navViewport.setBounds (side);
         navContent.setSize (side.getWidth() - (scrolls ? navViewport.getScrollBarThickness() : 0), contentHeight);
         auto rows = navContent.getLocalBounds();
+        const app::ToolGroup* lastGroup = nullptr;
+        for (auto& t : groupTitles)
+            t->setVisible (groupShown (t->group));
         for (auto& m : modules)
         {
+            if (! m.shown)
+                continue;
+            if (m.tool != nullptr && (lastGroup == nullptr || *lastGroup != m.tool->group))
+            {
+                lastGroup = &m.tool->group;
+                for (auto& t : groupTitles)
+                    if (t->group == *lastGroup)
+                        t->setBounds (rows.removeFromTop (titleHeight));
+            }
             m.nav->setBounds (rows.removeFromTop (rowHeight).reduced (6, 0));
             rows.removeFromTop (rowGap);
         }
@@ -899,7 +937,7 @@ namespace amt
             area.removeFromTop (header.getHeight());
 
         for (auto& m : modules)
-            if (m.content->isVisible())
+            if (m.content != nullptr && m.content->isVisible())
                 m.content->setBounds (area);
 
         const int toastWidth = juce::jmin (440, area.getWidth() - 40);

@@ -1,4 +1,5 @@
 #include "modules/analysis/AnalysisComponent.h"
+#include "keys/Shortcuts.h"
 #include "i18n/I18n.h"
 
 #include "core/Paths.h"
@@ -419,8 +420,7 @@ namespace amt::modules
         timeLabel.setJustificationType (juce::Justification::centredRight);
         hintLabel.setFont (ui::makeFont (13.0f));
         hintLabel.setColour (juce::Label::textColourId, ui::Colours::textDim);
-        hintLabel.setText (u ("Espacio: reproducir · ←→: 5 s · + −: transportar · T: hoja de acordes · Ctrl+rueda: zoom · clic en la línea de tiempo para ir ahí"),
-                           juce::dontSendNotification);
+        keyTexts.watch ([this] { hintLabel.setText (keys::shortcuts().fill ("analysis", u ("{play}: reproducir · {back} {forward}: 5 s · {transpose.up} {transpose.down}: transportar · {sheet}: hoja de acordes · Ctrl+rueda: zoom · clic en la línea de tiempo para ir ahí")), juce::dontSendNotification); });
         capoLabel.setFont (ui::makeFont (13.0f));
         capoLabel.setColour (juce::Label::textColourId, ui::Colours::verdigris);
         capoLabel.setJustificationType (juce::Justification::centred);
@@ -850,16 +850,15 @@ namespace amt::modules
 
     bool AnalysisComponent::keyPressed (const juce::KeyPress& key)
     {
-        const auto code = key.getKeyCode();
-        const auto ch = juce::CharacterFunctions::toLowerCase (key.getTextCharacter());
-        if (key.getModifiers().isCommandDown() && code == 'O') { openDialog(); return true; }
-        if (code == juce::KeyPress::spaceKey) { togglePlay(); return true; }
-        if (code == juce::KeyPress::homeKey)  { seek (0.0); return true; }
-        if (code == juce::KeyPress::leftKey)  { seek (player.getPosition() - 5.0); return true; }
-        if (code == juce::KeyPress::rightKey) { seek (player.getPosition() + 5.0); return true; }
-        if (ch == '+') { setTranspose (transpose + 1); return true; }
-        if (ch == '-') { setTranspose (transpose - 1); return true; }
-        if (ch == 't') { showSheet = ! showSheet; refreshAll(); return true; }
+        const auto command = keys::find ("analysis", key);
+        if (command == "open")           { openDialog(); return true; }
+        if (command == "play")           { togglePlay(); return true; }
+        if (command == "start")          { seek (0.0); return true; }
+        if (command == "back")           { seek (player.getPosition() - 5.0); return true; }
+        if (command == "forward")        { seek (player.getPosition() + 5.0); return true; }
+        if (command == "transpose.up")   { setTranspose (transpose + 1); return true; }
+        if (command == "transpose.down") { setTranspose (transpose - 1); return true; }
+        if (command == "sheet")          { showSheet = ! showSheet; refreshAll(); return true; }
         return false;
     }
 

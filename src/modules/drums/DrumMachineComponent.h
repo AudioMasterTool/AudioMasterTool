@@ -1,5 +1,6 @@
 #pragma once
 
+#include "keys/Shortcuts.h"
 #include "core/AudioEngine.h"
 #include "library/LibraryManager.h"
 #include "ui/Widgets.h"
@@ -103,6 +104,8 @@ namespace amt::modules
         int lastActivePattern = -1;
         juce::String soundName;
         std::shared_ptr<bool> alive = std::make_shared<bool> (true);
+
+        keys::Watcher keyTexts;              // los textos que enseñan teclas
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DrumMachineComponent)
     };

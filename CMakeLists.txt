@@ -434,6 +434,12 @@ if (AMT_BUILD_APP)
     target_sources(AudioMasterTool PRIVATE
         src/Main.cpp
         src/MainComponent.cpp
+        src/app/ToolCatalog.cpp
+        src/app/ToolPicker.cpp
+        src/app/ChoiceCard.cpp
+        src/app/RecentSongs.cpp
+        src/app/SongTemplates.cpp
+        src/app/StartComponent.cpp
         src/core/AudioEngine.cpp
         src/core/ErrorText.cpp
         src/core/InputTap.cpp
@@ -486,6 +492,9 @@ if (AMT_BUILD_APP)
         src/modules/studio/RoutePanel.cpp
         src/modules/studio/MasterMeters.cpp
         src/modules/studio/Shortcuts.cpp
+        src/keys/Shortcuts.cpp
+        src/keys/ShortcutTables.cpp
+        src/keys/ShortcutsPanel.cpp
         src/modules/studio/StretchPanel.cpp
         src/studio/ClipStretch.cpp
         src/studio/ProjectPackage.cpp
@@ -846,6 +855,14 @@ if (AMT_BUILD_APP)
             tests/TestProjectPackage.cpp
             tests/TestStudioTemplates.cpp
             tests/TestTempoAudio.cpp
+            tests/TestShortcuts.cpp
+            tests/TestStart.cpp
+            src/dj/DjMidiMap.cpp
+            src/keys/Shortcuts.cpp
+            src/keys/ShortcutTables.cpp
+            src/app/ToolCatalog.cpp
+            src/app/RecentSongs.cpp
+            src/app/SongTemplates.cpp
             src/practice/PracticePlayer.cpp
             src/studio/ClipStretch.cpp
             src/studio/ProjectPackage.cpp

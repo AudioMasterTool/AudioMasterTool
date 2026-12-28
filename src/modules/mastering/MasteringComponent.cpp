@@ -1,4 +1,5 @@
 #include "modules/mastering/MasteringComponent.h"
+#include "keys/Shortcuts.h"
 #include "i18n/I18n.h"
 
 #include "core/Paths.h"
@@ -405,8 +406,15 @@ namespace amt::modules
         warningsLabel.setJustificationType (juce::Justification::topLeft);
         hintLabel.setFont (ui::makeFont (13.0f));
         hintLabel.setColour (juce::Label::textColourId, ui::Colours::textDim);
-        hintLabel.setText (u ("Espacio: reproducir · A: original / masterizada · ←→: 5 s · los cambios se aplican solos en unos segundos"),
-                           juce::dontSendNotification);
+        keyTexts.watch ([this]
+        {
+            const auto& all = keys::shortcuts();
+            openButton.setTooltip (all.withKey (u ("Abrir una mezcla (Ctrl+O)"), "mastering", "open"));
+            playButton.setTooltip (all.withKey (u ("Reproducir / pausa (Espacio)"), "mastering", "play"));
+            originalButton.setTooltip (all.withKey (u ("Escuchar la mezcla tal cual (A)"), "mastering", "compare"));
+            masteredButton.setTooltip (all.withKey (u ("Escuchar el resultado (A)"), "mastering", "compare"));
+            hintLabel.setText (keys::shortcuts().fill ("mastering", u ("{play}: reproducir · {compare}: original / masterizada · {back} {forward}: 5 s · los cambios se aplican solos en unos segundos")), juce::dontSendNotification);
+        });
         referenceLabel.setFont (ui::makeFont (13.0f));
         referenceLabel.setColour (juce::Label::textColourId, ui::Colours::textDim);
         referenceLabel.setMinimumHorizontalScale (0.7f);
@@ -1190,18 +1198,16 @@ namespace amt::modules
 
     bool MasteringComponent::keyPressed (const juce::KeyPress& key)
     {
-        const auto code = key.getKeyCode();
-        const auto ch = juce::CharacterFunctions::toLowerCase (key.getTextCharacter());
-        if (place == Place::page && key.getModifiers().isCommandDown() && code == 'O') { openDialog(); return true; }
-        if (code == juce::KeyPress::spaceKey) { togglePlay(); return true; }
-        if (ch == 'a') { setListenProcessed (! player.isListeningProcessed()); return true; }
-        if (original != nullptr && (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey))
+        const auto command = keys::find ("mastering", key);
+        if (command == "open" && place == Place::page) { openDialog(); return true; }
+        if (command == "play")    { togglePlay(); return true; }
+        if (command == "compare") { setListenProcessed (! player.isListeningProcessed()); return true; }
+        if (original != nullptr && (command == "back" || command == "forward"))
         {
-            player.seek (juce::jlimit (0.0, original->getNumSamples() / sampleRate,
-                                       player.getPosition() + (code == juce::KeyPress::leftKey ? -5.0 : 5.0)));
+            player.seek (juce::jlimit (0.0, original->getNumSamples() / sampleRate, player.getPosition() + (command == "back" ? -5.0 : 5.0)));
             return true;
         }
-        if (code == juce::KeyPress::homeKey) { player.seek (0.0); return true; }
+        if (command == "start")   { player.seek (0.0); return true; }
         return false;
     }
 

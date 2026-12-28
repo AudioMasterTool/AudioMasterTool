@@ -1,4 +1,5 @@
 #include "modules/editor/EditorComponent.h"
+#include "keys/Shortcuts.h"
 #include "i18n/I18n.h"
 
 #include "core/Paths.h"
@@ -392,9 +393,11 @@ namespace amt::modules
         statusLabel.setColour (juce::Label::textColourId, ui::Colours::verdigris);
         hintLabel.setFont (ui::makeFont (12.5f));
         hintLabel.setColour (juce::Label::textColourId, ui::Colours::textDim);
-        hintLabel.setText (u ("Arrastra para seleccionar · Mayús+clic amplía · doble clic: todo · Ctrl+rueda: zoom · "
-                              "Espacio: reproducir · Ctrl+Z/Y: deshacer/rehacer"),
-                           juce::dontSendNotification);
+        keyTexts.watch ([this]
+        {
+            hintLabel.setText (keys::shortcuts().fill ("editor", u ("Arrastra para seleccionar · Mayús+clic amplía · doble clic: todo · Ctrl+rueda: zoom · "
+                                                                   "{play}: reproducir · {undo} / {redo}: deshacer/rehacer")), juce::dontSendNotification);
+        });
         for (auto* l : { &titleLabel, &infoLabel, &timeLabel, &selectionLabel, &statusLabel, &hintLabel })
             addAndMakeVisible (*l);
 
@@ -1604,37 +1607,34 @@ namespace amt::modules
 
     bool EditorComponent::keyPressed (const juce::KeyPress& key)
     {
-        const auto code = key.getKeyCode();
-        const auto mods = key.getModifiers();
-        const bool cmd = mods.isCommandDown();
-        if (cmd && code == 'O') { openDialog(); return true; }
-        if (cmd && code == 'S') { mods.isShiftDown() ? showSaveAsMenu() : save(); return true; }
+        const auto command = keys::find ("editor", key);
+        if (command == "open")    { openDialog(); return true; }
+        if (command == "save")    { save(); return true; }
+        if (command == "save.as") { showSaveAsMenu(); return true; }
         if (audio == nullptr)
             return false;
-        if (code == juce::KeyPress::spaceKey) { mods.isShiftDown() ? playSelection() : togglePlay(); return true; }
-        if (cmd && code == 'Z') { mods.isShiftDown() ? redo() : undo(); return true; }
-        if (cmd && code == 'Y') { redo(); return true; }
-        if (cmd && code == 'X') { cut(); return true; }
-        if (cmd && code == 'C') { copy(); return true; }
-        if (cmd && code == 'V') { paste(); return true; }
-        if (cmd && code == 'A') { setSelection (0, getLength()); return true; }
-        if (cmd && code == 'T') { cropToSelection(); return true; }
-        if (cmd && code == 'L') { silenceSelection(); return true; }
-        if (code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey) { deleteSelection(); return true; }
-        if (code == juce::KeyPress::escapeKey) { clearSelection(); return true; }
-        if (code == juce::KeyPress::homeKey) { setCursor (0); return true; }
-        if (code == juce::KeyPress::endKey) { setCursor (getLength()); return true; }
-        const auto ch = key.getTextCharacter();
-        if (ch == '+' || ch == '=') { zoom (0.5, static_cast<double> (cursor)); return true; }
-        if (ch == '-') { zoom (2.0, static_cast<double> (cursor)); return true; }
-        if (ch == '0') { zoomToFit(); return true; }
-        if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey)
-        {
-            const double step = mods.isShiftDown() ? waveform->samplesPerPixel : sampleRate;   // Mayús: un píxel
-            const auto target = static_cast<juce::int64> (static_cast<double> (cursor) + (code == juce::KeyPress::leftKey ? -step : step));
-            setCursor (target);
-            return true;
-        }
+        if (key == juce::KeyPress::escapeKey) { clearSelection(); return true; }
+        const auto moveCursor = [this] (double samples) { setCursor (static_cast<juce::int64> (static_cast<double> (cursor) + samples)); };
+        if (command == "play")                { togglePlay(); return true; }
+        if (command == "play.selection")      { playSelection(); return true; }
+        if (command == "undo")                { undo(); return true; }
+        if (command == "redo")                { redo(); return true; }
+        if (command == "cut")                 { cut(); return true; }
+        if (command == "copy")                { copy(); return true; }
+        if (command == "paste")               { paste(); return true; }
+        if (command == "select.all")          { setSelection (0, getLength()); return true; }
+        if (command == "crop")                { cropToSelection(); return true; }
+        if (command == "silence")             { silenceSelection(); return true; }
+        if (command == "delete")              { deleteSelection(); return true; }
+        if (command == "start")               { setCursor (0); return true; }
+        if (command == "end")                 { setCursor (getLength()); return true; }
+        if (command == "zoom.in")             { zoom (0.5, static_cast<double> (cursor)); return true; }
+        if (command == "zoom.out")            { zoom (2.0, static_cast<double> (cursor)); return true; }
+        if (command == "zoom.fit")            { zoomToFit(); return true; }
+        if (command == "left")                { moveCursor (-sampleRate); return true; }
+        if (command == "right")               { moveCursor (sampleRate); return true; }
+        if (command == "fine.left")           { moveCursor (-waveform->samplesPerPixel); return true; }
+        if (command == "fine.right")          { moveCursor (waveform->samplesPerPixel); return true; }
         return false;
     }
 
@@ -1722,8 +1722,8 @@ namespace amt::modules
         playSelectionButton.setEnabled (sel);
         undoButton.setEnabled (idle && canUndo());
         redoButton.setEnabled (idle && canRedo());
-        undoButton.setTooltip (canUndo() ? u ("Deshacer: ") + undoStack.back().name + " (Ctrl+Z)" : u ("Deshacer (Ctrl+Z)"));
-        redoButton.setTooltip (canRedo() ? u ("Rehacer: ") + redoStack.back().name + " (Ctrl+Y)" : u ("Rehacer (Ctrl+Y)"));
+        undoButton.setTooltip (keys::shortcuts().withKey (canUndo() ? u ("Deshacer: ") + undoStack.back().name + " (Ctrl+Z)" : u ("Deshacer (Ctrl+Z)"), "editor", "undo"));
+        redoButton.setTooltip (keys::shortcuts().withKey (canRedo() ? u ("Rehacer: ") + redoStack.back().name + " (Ctrl+Y)" : u ("Rehacer (Ctrl+Y)"), "editor", "redo"));
         for (auto* b : { &cutButton, &copyButton, &deleteButton, &cropButton, &silenceButton, &fadeInButton, &fadeOutButton, &zoomSelButton })
             b->setEnabled (sel);
         pasteButton.setEnabled (idle && ! clipboard.empty());

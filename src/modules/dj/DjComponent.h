@@ -1,5 +1,6 @@
 #pragma once
 
+#include "keys/Shortcuts.h"
 #include "core/AudioEngine.h"
 #include "core/DeviceHub.h"
 #include "dj/DjMidiMap.h"
@@ -35,6 +36,8 @@ namespace amt::modules
         void paint (juce::Graphics&) override;
         void resized() override;
         bool keyPressed (const juce::KeyPress& key) override;
+        bool keyStateChanged (bool isKeyDown) override;
+        void focusLost (FocusChangeType) override;
 
         bool isInterestedInFileDrag (const juce::StringArray& files) override;
         void filesDropped (const juce::StringArray& files, int x, int y) override;
@@ -271,6 +274,12 @@ namespace amt::modules
         juce::ThreadPool pool { juce::ThreadPoolOptions{}.withThreadName ("AMT DJ").withNumberOfThreads (2) };
         juce::ThreadPool analysisPool { juce::ThreadPoolOptions{}.withThreadName ("AMT DJ analisis").withNumberOfThreads (1) };
         std::shared_ptr<bool> alive = std::make_shared<bool> (true);
+
+        /** Lo que está pulsado en el teclado: al soltar, el CUE deja de sonar y el empujón se acaba. */
+        struct Held { juce::KeyPress key; dj::Control control; int deck; };
+        std::vector<Held> held;
+        void releaseKeys (bool all);
+        keys::Watcher keyTexts;              // los textos que enseñan teclas
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DjComponent)
     };

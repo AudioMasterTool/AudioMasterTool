@@ -180,12 +180,14 @@ namespace amt::modules
         {
             setMouseCursor (vertical ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::LeftRightResizeCursor);
         }
+        std::function<bool()> mirrored;      // lo que cambia de tamaño está a la izquierda
         void mouseDown (const juce::MouseEvent&) override { from = getSize(); }
         void mouseDrag (const juce::MouseEvent& e) override
         {
             // Desde la pantalla: el borde se mueve con el arrastre
             const auto moved = e.getScreenPosition() - e.getMouseDownScreenPosition();
-            setSize_ (from - (vertical ? moved.y : moved.x));
+            const int growth = vertical ? moved.y : moved.x;
+            setSize_ (mirrored && mirrored() ? from + growth : from - growth);
         }
         void paint (juce::Graphics& g) override
         {

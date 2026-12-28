@@ -1,4 +1,5 @@
 #include "modules/compose/ComposeComponent.h"
+#include "keys/Shortcuts.h"
 #include "modules/compose/ComposePanels.h"
 
 #include "core/Paths.h"
@@ -123,17 +124,15 @@ namespace amt::modules
 
     bool ComposeComponent::keyPressed (const juce::KeyPress& key)
     {
-        if (key.getKeyCode() == juce::KeyPress::spaceKey)
-        {
-            if (currentTab == progressionsTab)
-                progressions->togglePlay();
-            else if (currentTab == chordsTab)
-                chords->play();
-            else if (currentTab == scalesTab)
-                scales->play();
-            return true;
-        }
-        return false;
+        if (keys::find ("compose", key) != "play")
+            return false;
+        if (currentTab == progressionsTab)
+            progressions->togglePlay();
+        else if (currentTab == chordsTab)
+            chords->play();
+        else if (currentTab == scalesTab)
+            scales->play();
+        return true;
     }
 
     void ComposeComponent::paint (juce::Graphics& g)

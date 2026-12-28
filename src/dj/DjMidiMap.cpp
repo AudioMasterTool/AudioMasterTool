@@ -82,6 +82,20 @@ namespace amt::dj
     const char* controlName (Control c) noexcept { return infoFor (c).name; }
     const char* controlKey (Control c) noexcept  { return infoFor (c).key; }
 
+    bool controlFromCommand (std::string_view command, Control& control, int& deck)
+    {
+        const bool ofDeck = command.size() > 2 && command[1] == '.';
+        deck = ofDeck && command[0] == 'b' ? 1 : 0;
+        const auto name = ofDeck ? command.substr (2) : command;
+        for (const auto& i : infos())
+            if (i.deck == ofDeck && juce::String (i.key).equalsIgnoreCase (juce::String (name.data(), name.size())))
+            {
+                control = i.control;
+                return true;
+            }
+        return false;
+    }
+
     // =====================================================================================
     bool Binding::matches (int status, int data1) const noexcept
     {

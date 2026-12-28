@@ -1,5 +1,6 @@
 #pragma once
 
+#include "keys/Shortcuts.h"
 #include "core/AudioEngine.h"
 #include "practice/PracticePlayer.h"
 #include "ui/Widgets.h"
@@ -82,6 +83,8 @@ namespace amt::modules
         bool busy = false;
         std::unique_ptr<juce::FileChooser> chooser;
         std::shared_ptr<bool> alive = std::make_shared<bool> (true);
+
+        keys::Watcher keyTexts;              // los textos que enseñan teclas
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PracticeComponent)
     };

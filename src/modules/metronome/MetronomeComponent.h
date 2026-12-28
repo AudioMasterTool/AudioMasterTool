@@ -1,5 +1,6 @@
 #pragma once
 
+#include "keys/Shortcuts.h"
 #include "core/AudioEngine.h"
 #include "dsp/TapTempo.h"
 #include "modules/metronome/BeatStrip.h"
@@ -63,6 +64,8 @@ namespace amt::modules
         juce::Label hintLabel;
 
         std::uint32_t lastBeatCounter = 0;
+
+        keys::Watcher keyTexts;              // los textos que enseñan teclas
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MetronomeComponent)
     };

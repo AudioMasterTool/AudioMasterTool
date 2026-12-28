@@ -647,6 +647,17 @@ namespace amt::modules
                 t.b->setWantsKeyboardFocus (false);
                 addAndMakeVisible (*t.b);
             }
+            keyTexts.watch ([this]
+            {
+                const auto side = juce::String (deck == 0 ? "a." : "b.");
+                const auto tip = [&] (juce::Button& b, const char* text, const char* command)
+                {
+                    b.setTooltip (keys::shortcuts().withKey (u (text), "dj", (side + command).toStdString()));
+                };
+                tip (playButton, deck == 0 ? "Reproducir / pausa (Z)" : "Reproducir / pausa (M)", "play");
+                tip (cueButton, deck == 0 ? "Parado: marca aquí el punto CUE (o, si ya está en él, suena mientras lo mantienes). Sonando: vuelve al CUE y para (X)"
+                                          : "Parado: marca aquí el punto CUE (o, si ya está en él, suena mientras lo mantienes). Sonando: vuelve al CUE y para (N)", "cue");
+            });
             cueButton.onStateChange = [this]
             {
                 const bool down = cueButton.isDown();
@@ -1189,6 +1200,7 @@ namespace amt::modules
         DjComponent& owner;
         const int deck;
         juce::Label title, info, timeLabel;
+        keys::Watcher keyTexts;
         juce::TextButton loadButton, cueButton, syncButton, keyButton, loopOffButton, nudgeDown, nudgeUp, halveButton, doubleButton;
         juce::Label fxLabel;
         juce::ComboBox fxBox, fxBeatsBox;
@@ -1374,8 +1386,11 @@ namespace amt::modules
             mixButton.setWantsKeyboardFocus (false);
             mixButton.onClick = [this] { owner.startAutoMix(); };
             ui::setPrimary (mixButton);
-            ui::setHelp (mixButton, u ("Mezcla automática (T)\nPasa del plato que suena al otro: iguala el tempo, arranca el otro plato en fase y "
-                                       "en el siguiente compás, y hace la transición con el estilo elegido. Pulsa otra vez para terminarla en el acto."));
+            mixKeyText.watch ([this]
+            {
+                ui::setHelp (mixButton, keys::shortcuts().withKey (u ("Mezcla automática (T)\nPasa del plato que suena al otro: iguala el tempo, arranca el otro plato en fase y "
+                                           "en el siguiente compás, y hace la transición con el estilo elegido. Pulsa otra vez para terminarla en el acto."), "dj", "autoMix"));
+            });
             for (int s = 0; s < static_cast<int> (MixStyle::count); ++s)
                 mixStyleBox.addItem (mixStyleName (static_cast<MixStyle> (s)), s + 1);
             mixStyleBox.setSelectedId (static_cast<int> (owner.getAutoMixStyle()) + 1, juce::dontSendNotification);
@@ -1591,6 +1606,7 @@ namespace amt::modules
         juce::ToggleButton sharp, limiter, autoGain;
         juce::ComboBox cueModeBox;
         juce::TextButton recButton, showRecButton, mixButton, optionsButton;
+        keys::Watcher mixKeyText;
         juce::ComboBox mixStyleBox;
         juce::ToggleButton autoDjButton;
         std::array<juce::Rectangle<int>, 2> meterArea, masterMeterArea;
@@ -2751,15 +2767,44 @@ namespace amt::modules
     {
         if (search.hasKeyboardFocus (true))
             return false;
-        switch (juce::CharacterFunctions::toLowerCase (key.getTextCharacter()))
+        const auto command = keys::find ("dj", key);
+        if (command.empty())
+            return false;
+        if (command == "search")
         {
-            case 'z': togglePlay (0); return true;
-            case 'x': cuePressed (0); return true;
-            case 'm': togglePlay (1); return true;
-            case 'n': cuePressed (1); return true;
-            case 't': startAutoMix(); return true;
-            default: return false;
+            search.grabKeyboardFocus();
+            return true;
         }
+        dj::Control control {};
+        int deck = 0;
+        if (! dj::controlFromCommand (command, control, deck))
+            return false;
+        // Con la tecla mantenida, el sistema la repite: solo cuenta la primera vez
+        if (std::none_of (held.begin(), held.end(), [&] (const auto& h) { return h.control == control && h.deck == deck; }))
+        {
+            held.push_back ({ key, control, deck });
+            handleAction ({ control, deck, 1.0f, true, false });
+        }
+        return true;
+    }
+
+    bool DjComponent::keyStateChanged (bool)
+    {
+        releaseKeys (false);
+        return false;
+    }
+
+    void DjComponent::focusLost (FocusChangeType) { releaseKeys (true); }
+
+    void DjComponent::releaseKeys (bool all)
+    {
+        for (size_t i = held.size(); i-- > 0;)
+            if (all || ! juce::KeyPress::isKeyCurrentlyDown (held[i].key.getKeyCode()))
+            {
+                const auto h = held[i];
+                held.erase (held.begin() + static_cast<std::ptrdiff_t> (i));
+                handleAction ({ h.control, h.deck, 0.0f, false, false });
+            }
     }
 
     void DjComponent::timerCallback()

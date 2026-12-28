@@ -1,4 +1,5 @@
 #include "modules/studio/PitchEditor.h"
+#include "keys/Shortcuts.h"
 #include "i18n/I18n.h"
 
 #include "ui/AmtLookAndFeel.h"
@@ -580,10 +581,19 @@ namespace amt::modules
 
     bool PitchEditor::keyPressed (const juce::KeyPress& key)
     {
-        const auto code = key.getKeyCode();
-        if (key.getModifiers().isCommandDown() && (code == 'Z' || code == 'z'))
-            return undoEdit() || true;
-        if (key.getModifiers().isCommandDown() && (code == 'A' || code == 'a'))
+        if (key == juce::KeyPress::escapeKey)
+        {
+            if (onClose)
+                onClose();
+            return true;
+        }
+        const auto command = keys::find ("pitch", key);
+        if (command == "undo")
+        {
+            undoEdit();
+            return true;
+        }
+        if (command == "select.all")
         {
             selected.clear();
             for (int i = 0; i < static_cast<int> (notes.size()); ++i)
@@ -591,26 +601,14 @@ namespace amt::modules
             refresh();
             return true;
         }
-        if (code == juce::KeyPress::upKey)
-        {
-            shiftSelected (key.getModifiers().isShiftDown() ? 0.1 : 1.0);
-            return true;
-        }
-        if (code == juce::KeyPress::downKey)
-        {
-            shiftSelected (key.getModifiers().isShiftDown() ? -0.1 : -1.0);
-            return true;
-        }
-        if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)
+        if (command == "up")        { shiftSelected (1.0); return true; }
+        if (command == "down")      { shiftSelected (-1.0); return true; }
+        if (command == "fine.up")   { shiftSelected (0.1); return true; }
+        if (command == "fine.down") { shiftSelected (-0.1); return true; }
+        if (command == "reset")
         {
             if (! selected.empty())
                 resetEdits();
-            return true;
-        }
-        if (key == juce::KeyPress::escapeKey)
-        {
-            if (onClose)
-                onClose();
             return true;
         }
         return false;
