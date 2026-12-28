@@ -124,7 +124,7 @@ Knowing this order avoids most surprises when mixing. It is the same when playin
 | project.xml | The session: tracks, takes, mix, pedals, automation and tempo |
 | project.autosave.xml | Autosave of the unsaved changes. Deleted when you save |
 | Copias de seguridad | The last 10 saved versions of project.xml (backups) |
-| Audio | WAV takes, MIDI takes, frozen audio and derived takes (tuned or reversed) |
+| Audio | WAV takes, MIDI takes, frozen audio and derived takes (tuned, reversed or stretched) |
 | .amttoma next to a WAV | Record of a take that is not in the saved project yet. Used to recover it |
 | .amtpitch next to a WAV | Notes and changes from **Manual tuning**, to edit them again |
 
@@ -140,6 +140,15 @@ Knowing this order avoids most surprises when mixing. It is the same when playin
 
 - VST3 plugins are not inside: they must be installed on the other computer. They are recognized even if they are in another folder.
 - A project with buses, sends, automation, frozen tracks or tempo changes does not open in versions before 0.30.0. With library instruments, it needs 0.36.0.
+### What the zip for sharing contains
+| Included | Not included |
+|---|---|
+| project.xml as last saved | Backups and autosave |
+| Only the audio and MIDI the song uses | Takes already deleted |
+| Your SFZ and SoundFont instruments, if you tick it | Catalog instruments (offered on opening) and VST3 plugins |
+
+### Templates and track presets
+@ayuda Studio > Templates and track presets
 !> **Memory.** All the project's audio is loaded into memory: about 23 MB per stereo minute at 48 kHz. Twelve four-minute mono tracks take about 550 MB. There is no disk streaming.
 
 ## Tracks
@@ -148,6 +157,7 @@ Knowing this order avoids most surprises when mixing. It is the same when playin
 - **Import audio** or, on a MIDI track, **Import MIDI**.
 - **Sound**, **Open the plugin window**, **Play on channel 10** and **New empty MIDI take** (MIDI tracks only).
 - **Freeze** and **Unfreeze**, **Output and sends**, **Automation**.
+- **Track preset**: save this track as a preset, or put one on it.
 - **Move up**, **Move down**, **Colour** and **Delete track**.
 !> **Solo.** It is solo in place: it keeps the pan and the part of the buses that belongs to the track. On a bus, it lets through what reaches it. It does not affect the export of separate tracks.
 
@@ -252,6 +262,13 @@ Knowing this order avoids most surprises when mixing. It is the same when playin
 | Between 0 and +0.7 | Normal stereo | Check with MONO |
 | Close to 0 | Very wide, little in common | Listen in mono to what is lost |
 | Below 0 | Cancellation when summed | Check the phase of the microphones, the Doubler and the width |
+
+### Master meters
+| Meter | How it measures |
+|---|---|
+| Spectrum | 8192-sample FFT with a Hann window. It shows the average energy of both channels, a single one, the mid or the sides. The slope (0, 3 or 4.5 dB per octave) tilts the curve around 1 kHz |
+| Vectorscope | Both channels rotated 45°: up and down, what they share; to the sides, what differs |
+| Loudness | ITU-R BS.1770: momentary, short-term, integrated and true peak |
 
 ## Buses and sends
 @ayuda Studio > Buses and sends: groups and one reverb for all

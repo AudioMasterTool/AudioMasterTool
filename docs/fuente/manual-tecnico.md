@@ -124,7 +124,7 @@ Conocer este orden evita la mayoría de las sorpresas al mezclar. Vale igual al 
 | project.xml | La sesión: pistas, tomas, mezcla, pedales, automatización y tempo |
 | project.autosave.xml | Autoguardado de los cambios sin guardar. Se borra al guardar |
 | Copias de seguridad | Las 10 últimas versiones guardadas de project.xml |
-| Audio | Tomas WAV, tomas MIDI, audio congelado y tomas derivadas (afinadas o invertidas) |
+| Audio | Tomas WAV, tomas MIDI, audio congelado y tomas derivadas (afinadas, invertidas o estiradas) |
 | .amttoma junto a un WAV | Ficha de una toma que aún no está en el proyecto guardado. Sirve para recuperarla |
 | .amtpitch junto a un WAV | Notas y cambios de **Afinar a mano**, para volver a editarlos |
 
@@ -140,6 +140,15 @@ Conocer este orden evita la mayoría de las sorpresas al mezclar. Vale igual al 
 
 - Los plugins VST3 no van dentro: tienen que estar instalados en el otro equipo. Se reconocen aunque estén en otra carpeta.
 - Un proyecto con buses, envíos, automatización, pistas congeladas o cambios de tempo no se abre en versiones anteriores a la 0.30.0. Con instrumentos de la biblioteca, necesita la 0.36.0.
+### Qué lleva el zip para compartir
+| Va dentro | No va dentro |
+|---|---|
+| project.xml de lo último guardado | Copias de seguridad y autoguardado |
+| Solo el audio y el MIDI que usa la canción | Tomas ya borradas |
+| Tus instrumentos SFZ y SoundFont, si lo marcas | Instrumentos del catálogo (se ofrecen al abrir) y plugins VST3 |
+
+### Plantillas y presets de pista
+@ayuda Estudio > Plantillas y presets de pista
 !> **Memoria.** Todo el audio del proyecto se carga en memoria: unos 23 MB por minuto estéreo a 48 kHz. Doce pistas mono de cuatro minutos ocupan unos 550 MB. No hay lectura desde disco.
 
 ## Pistas
@@ -148,6 +157,7 @@ Conocer este orden evita la mayoría de las sorpresas al mezclar. Vale igual al 
 - **Importar audio** o, en una pista MIDI, **Importar MIDI**.
 - **Sonido**, **Abrir la ventana del plugin**, **Tocar por el canal 10** y **Nueva toma MIDI vacía** (solo en pistas MIDI).
 - **Congelar** y **Descongelar**, **Salida y envíos**, **Automatización**.
+- **Preset de pista**: guardar esta pista como preset, o poner uno en ella.
 - **Subir**, **Bajar**, **Color** y **Eliminar pista**.
 !> **Solo.** Es un solo en el sitio: conserva el panorama y la parte de los buses que corresponde a la pista. En un bus, deja pasar lo que le llega. No afecta a la exportación por pistas separadas.
 
@@ -252,6 +262,13 @@ Conocer este orden evita la mayoría de las sorpresas al mezclar. Vale igual al 
 | Entre 0 y +0,7 | Estéreo normal | Comprobar con MONO |
 | Cerca de 0 | Muy abierto, poco en común | Escuchar en mono qué se pierde |
 | Por debajo de 0 | Cancelación al sumar | Revisar la fase de los micrófonos, el Doblador y la anchura |
+
+### Medidores del máster
+| Medidor | Cómo mide |
+|---|---|
+| Espectro | FFT de 8192 muestras con ventana de Hann. Muestra la media de energía de los dos canales, uno solo, el centro o los lados. La inclinación (0, 3 o 4,5 dB por octava) gira la curva alrededor de 1 kHz |
+| Vectorscopio | Los dos canales girados 45°: arriba y abajo, lo común; a los lados, lo que difiere |
+| Sonoridad | ITU-R BS.1770: momentánea, a corto plazo, integrada y pico real |
 
 ## Buses y envíos
 @ayuda Estudio > Buses y envíos: grupos y una reverb para todas

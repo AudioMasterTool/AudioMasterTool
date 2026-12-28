@@ -67,7 +67,7 @@ It uses the work of many people and free projects: JUCE, sfizz, TinySoundFont, S
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, the Chakra Petch, Cinzel Decorative, Share Tech Mono and Bravura fonts,
 and the authors of the library instruments. The full list, with authors and licenses, is in [`CREDITS.md`](CREDITS.md).
 
-## Current status — v0.36.0
+## Current status — v0.37.0
 
 | Module | Status |
 |---|---|
@@ -92,6 +92,7 @@ and the authors of the library instruments. The full list, with authors and lice
 | Tuner: choosing the audio input where the instrument is | ✅ |
 | Studio: MIDI tracks with their own instrument (built-in, SFZ, SoundFont or VST3), recording notes from the MIDI keyboard (with sustain pedal and latency compensation), piano roll (add, move, lengthen, velocity, quantize at 100/50 %, transpose, copy and duplicate), importing and exporting .mid, drums on channel 10 with General MIDI names | ✅ |
 | Multitrack studio: layered recording from any input or the virtual instrument, a metronome that is never recorded (also only on outputs 3-4, 5-6 or 7-8), count-in, punch in/out or loop takes, markers, buses and sends with every path aligned, automation of volume, pan, sends, pedals and master (written by moving the controls or drawn), track freezing, tempo and time signature changes, mono monitoring and phase correlation, latency compensation (with automatic measurement), takes in 32-bit floating-point WAV (or 24-bit) that are recovered by themselves if the program closes while recording, crossfades when recording over and no clicks when starting, stopping, jumping or looping, audio import with alias-free sample-rate conversion, trim, split, fades, comping, loop, undo, selectable pan law, master with LUFS meter, export to 16-bit (dithered), 24-bit or 32-bit WAV / FLAC / MP3, at another sample rate and normalized, and of each track or group separately (stems); project autosave and backups | ✅ |
+| Studio workflow: tap tempo, capturing what you just played on the MIDI keyboard even if you were not recording, stretching and transposing takes, project templates and full track presets, save as, packing the song into a .zip to share it, track height, configurable keyboard shortcuts, and a spectrum analyzer and vectorscope for the master | ✅ |
 | Editing in the studio: selecting ranges on one or several tracks, copy, cut, paste (chained), duplicate, delete, remove time, insert silence, move takes between tracks, normalize and reverse a take, grid (bar, beat, 1/2, 1/4 or free), edit bar, context menu and shortcuts (Ctrl+C/X/V/D/A, Del, Esc) | ✅ |
 | Pedalboard per track and on the master: 30 effects (gate, compressor, multiband, limiter, sidechain that follows another track, channel utility with phase, width and delay, tape, tube or transistor saturation, clipper, overdrive, distortion, fuzz, amplifier with cabinet, equalizer, studio parametric EQ with curve and spectrum, dynamic EQ, mid/side EQ, precision treble filter, wah, chorus, flanger, phaser, tremolo, delay, reverb, auto-tune, harmonizer, de-esser, doubler, ring modulator and lo-fi), VST3 effect plugins, presets | ✅ |
 | Vocals: auto-tune (from natural to the Cher / robot effect) and manual note-by-note tuning, harmonizer, de-esser and doubler; 35 vocal presets in five sections and the three-step "Easy voice" assistant with key detection from the take | ✅ |
@@ -173,7 +174,7 @@ with glowing nixie-style digits and coloured pilot lights.
 - **Takes**: drag them to move them (they snap to the beat; with Shift they move freely), Del deletes the selected one.
   Drag an audio file (WAV, AIFF, FLAC, OGG) onto a track to import it.
 - **Editing**: trim by dragging the edges (what is trimmed can be recovered), split with S or right-click,
-  fades with the handles at the top of the selected take and per-take volume. The original audio is never touched.
+  fades with the handles at the top of the selected take and per-take volume. With Ctrl, the right edge stretches the take without changing its pitch. The original audio is never touched.
 - **Several takes (comping)**: when recording on top, the earlier passes stay underneath. Right-click → *Choose the
   take for this section*: the chosen pass plays in that section, across the whole loop or whole, with click-free cuts.
 - **Loop**: by dragging over the ruler; L turns it on. Only on playback (recording goes straight through).
@@ -201,6 +202,12 @@ with glowing nixie-style digits and coloured pilot lights.
 | L | Turn the loop on / off |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | W | Write automation |
+| T | Tap tempo |
+| Shift+R | Capture what was played on the MIDI keyboard |
+| Ctrl+S / Ctrl+Shift+S | Save / save as |
+| Ctrl+↓ / Ctrl+↑ | Taller / shorter track |
+
+They can be changed in the gear next to *Export* → *Keyboard shortcuts*.
 
 ## Vocals
 

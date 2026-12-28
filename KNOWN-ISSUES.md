@@ -5,7 +5,7 @@
 What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
 release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
 
-Last reviewed: 23 Dec 2026 (v0.35.0).
+Last reviewed: 28 Dec 2026 (v0.37.0).
 
 ## Not yet tested on real hardware
 
@@ -83,8 +83,15 @@ set of annotated real recordings. With real music the figures will be lower.
 - All of a project's audio is held in memory (each stereo minute takes about 23 MB): projects with many long tracks need a lot of RAM.
 - **Loop takes** stack in the same track for comping: there are no take folders or playlists. On a MIDI track, a note held across the
   loop point is cut there.
+- **Stretching and transposing** are for audio takes (MIDI notes are transposed in the piano roll). Each time, a new file is calculated from what
+  is playing at that moment, so repeating it loses some quality. The length goes from a quarter to four times the original.
+- **Capture what was played** keeps the notes, their velocity and the sustain pedal, not the pitch wheel or other controllers. It remembers the last 32,768 messages since the
+  program was opened or since the last recording.
+- **Track presets** and **templates** do not include automation. Putting a preset on a MIDI track changes its instrument, and that is not undone.
+- The **zip for sharing** cannot be larger than 4 GB and does not carry VST3 plugins.
+- The **shortcuts** you can change are the Studio's. The piano roll, the DJ decks and the other tools have fixed ones.
 - A take from a recording that was cut short is recovered with what was recorded up to one second before the crash.
-- **Tempo changes** happen at the start of a bar and at once (no ramps). From the program they do not stretch recorded audio (the AI can ask for it). The beat that is counted is the quarter note.
+- **Tempo changes** happen at the start of a bar and at once (no ramps). From the program they do not stretch recorded audio: you do it take by take with **Stretch or transpose** (the AI can ask for all of it at once). The beat that is counted is the quarter note.
 - The **sidechain** is only for the built-in pedals: VST3 plugins do not receive another track's signal. If pedals that
   delay the sound come after it (auto-tune, about 38 ms), it acts late by that same amount: put it last.
 - Undo does not cover what is changed in a VST3 plugin's own window, nor the sound chosen for a MIDI track.

@@ -3,6 +3,7 @@
 #include "core/Paths.h"
 #include "library/SampleScan.h"
 #include "practice/PracticePlayer.h"
+#include "studio/ClipStretch.h"
 
 #include <algorithm>
 #include <cmath>
@@ -489,9 +490,7 @@ namespace amt::ai::shared
         if (warp || reverse)
         {
             // Solo lo que suena: lo recortado se queda en el archivo original
-            juce::AudioBuffer<float> audio (data->audio.getNumChannels(), static_cast<int> (next.length));
-            for (int c = 0; c < audio.getNumChannels(); ++c)
-                audio.copyFrom (c, 0, data->audio, c, static_cast<int> (next.offset), static_cast<int> (next.length));
+            auto audio = studio::soundingAudio (*data, next);
             if (reverse)
             {
                 audio.reverse (0, audio.getNumSamples());
@@ -499,11 +498,9 @@ namespace amt::ai::shared
             }
             if (warp)
             {
-                const auto length = std::max<std::int64_t> (studio::minClipLength, std::llround (static_cast<double> (next.length) * ratio));
-                audio = practice::warpAudio (audio, engineRate, length, [ratio] (std::int64_t n) { return static_cast<double> (n) / ratio; }, semitones.value_or (0.0));
-                next.length = length;
-                next.fadeIn = static_cast<std::int64_t> (static_cast<double> (next.fadeIn) * ratio);
-                next.fadeOut = static_cast<std::int64_t> (static_cast<double> (next.fadeOut) * ratio);
+                auto stretched = studio::stretchClip (audio, engineRate, next, ratio, semitones.value_or (0.0));
+                audio = std::move (stretched.audio);
+                next = stretched.placement;
                 o->setProperty ("stretch", num (ratio, 4));
             }
             next.offset = 0;

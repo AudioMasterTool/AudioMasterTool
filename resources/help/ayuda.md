@@ -95,21 +95,29 @@ Marca el pulso para practicar a tempo.
 # Estudio
 Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos…) y mezcla.
 ## Proyectos
-- **Nuevo** crea una carpeta en *Documentos\AudioMasterTool\Proyectos* con el nombre que pongas. **Abrir** abre uno existente.
+- **Nuevo** crea una carpeta en *Documentos\AudioMasterTool\Proyectos* con el nombre que pongas, y te deja elegir con qué empezar: las tres pistas de siempre, ninguna o una **plantilla** tuya. **Abrir** abre uno existente, o el **.zip** de una canción que te han pasado.
 - Las tomas se guardan solas al terminar de grabar. El resto de cambios, con **Guardar** (y también al cambiar de proyecto o cerrar el programa).
 - Si al abrir un proyecto falta un **plugin** o un **archivo de audio**, se avisa pero no se pierde nada: el plugin queda en su sitio como «No disponible» con sus ajustes, y la toma vuelve cuando el archivo esté otra vez en la carpeta *Audio*.
 - **Autoguardado**: cada 2 minutos, si hay cambios sin guardar, se copian aparte (sin tocar lo guardado). Si el programa se cierra sin guardar, al abrir el proyecto te pregunta si quieres recuperarlos.
 - **Copias de seguridad**: cada vez que guardas, la versión anterior se queda en la carpeta *Copias de seguridad* del proyecto (las 10 últimas). Si el archivo del proyecto se estropea, se abre solo la copia más reciente.
+- **Guardar como** (engranaje junto a *Exportar*, o **Ctrl+Mayús+S**) copia el proyecto con su audio y sigue en la copia. El de antes se queda como lo guardaste la última vez.
+## Plantillas y presets de pista
+- **Plantilla**: engranaje junto a *Exportar* → **Guardar como plantilla**. Guarda las pistas con su entrada, instrumento, pedales, volumen, buses y envíos, el máster, el tempo y el compás. No guarda tomas, marcadores, automatización ni cambios de tempo. Se elige al crear un proyecto **Nuevo**.
+- **Preset de pista**: engranaje de la pista → **Preset de pista → Guardar esta pista como preset**. Después, **Pista → Desde un preset** crea una igual, y **Poner en esta pista** cambia el sonido de una que ya tienes sin tocar sus tomas ni su nombre.
+- Si la canción tiene un bus con el mismo nombre, la pista nueva se conecta a él sola.
+- Están en *Documentos\AudioMasterTool*, en *Plantillas* y *Presets de pista*. Se borran desde los mismos menús.
 ## Compartir una canción
-- Copia la **carpeta entera** del proyecto. Quien la reciba la guarda en *Documentos\AudioMasterTool\Proyectos* y la abre con **Abrir**.
+- Engranaje junto a *Exportar* → **Preparar para compartir**: hace un **.zip** con lo último guardado y solo lo que usa la canción. Quien lo reciba lo abre con **Abrir**, sin descomprimirlo.
+- Los instrumentos que se pueden **descargar desde el programa** no van dentro: se le ofrecerán al abrirla. Los tuyos (SFZ y SoundFont) puedes meterlos si su licencia te deja repartirlos. Los plugins **VST3** no se pueden incluir: al terminar, se dice cuáles hacen falta.
+- El zip no puede pasar de 4 GB. También vale copiar la **carpeta entera** del proyecto a *Documentos\AudioMasterTool\Proyectos*.
 - Si le faltan instrumentos, el Estudio dice cuáles y ofrece **descargarlos** (con su tamaño y su licencia). Cada pista cambia a su instrumento en cuanto termina la descarga; mientras tanto suena con el sonido incluido y no se pierde nada al guardar.
 - El proyecto guarda cada instrumento por su sitio **dentro de la biblioteca**, no por la ruta de tu ordenador: no lleva tu nombre de usuario y funciona aunque la biblioteca esté en otra carpeta.
-- Los instrumentos que **no son de la biblioteca descargable** se los tienes que pasar tú, si su licencia lo permite. Lo más cómodo: mételos en una carpeta dentro del proyecto (por ejemplo *Instrumentos*) antes de elegirlos en la pista.
 - Un proyecto de una versión anterior se arregla al **guardarlo** una vez. Para muchos a la vez: `AudioMasterToolCLI make-portable "C:\carpeta"` enseña qué cambiaría, y con `--write` lo cambia, también en las copias de seguridad.
-- Quien lo abra necesita la **v0.36.0** o posterior.
+- Quien lo abra necesita la **v0.36.0** o posterior. Para abrir directamente el .zip, la **v0.37.0**.
 ## Pistas
 - Cada pista graba una **entrada de audio** (micrófono, guitarra…; mono o un par estéreo), el **instrumento virtual** (como audio), la **caja de ritmos** o **MIDI** (notas que se editan en el piano roll).
 - Botones de cada pista: **punto rojo** = armar para grabar; **auriculares** = escuchar lo que entra (con los efectos); **M** = silencio; **S** = solo; **FX** = abrir su pedalera; **A** = ver su automatización; **BUS** = por dónde sale y qué manda a los buses.
+- **Altura**: arrastra el borde de abajo de la cabecera (con **Alt**, todas a la vez) o usa **Ctrl+↓** y **Ctrl+↑**. En la más baja solo quedan el nombre, grabar, **M** y **S**. Doble clic en el borde: la normal.
 - Volumen y panorama con sus mandos. La **ley de panorama** se elige en **Latencia** (menú del proyecto): *potencia constante con 0 dB en el centro* (la de los proyectos nuevos: una fuente mono suena igual de fuerte en cualquier posición), *potencia constante con -3 dB en el centro* o *balance* (la de los proyectos de versiones anteriores, que siguen sonando igual).
 ## Grabar
 - Arma las pistas que quieras grabar y pulsa el botón redondo (o la tecla **R**). Graba encima de lo que ya hay: la toma nueva tapa a la anterior solo en el tramo grabado.
@@ -133,6 +141,9 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 - **Dividir**: tecla **S** (divide la toma seleccionada donde está el cursor) o botón derecho → *Dividir aquí*.
 - **Fundidos**: selecciona la toma y arrastra los cuadraditos ámbar de sus esquinas de arriba. Con el botón derecho → *Fundidos* hay fundidos ya hechos, también unos muy cortos para quitar chasquidos en los cortes.
 - **Volumen de la toma**: botón derecho → *Volumen de la toma* (de +6 a -12 dB).
+- **Estirar**: con **Ctrl** pulsado, arrastra el borde derecho. La toma dura más o menos sin cambiar de tono.
+- **Estirar o transponer**: botón derecho sobre la toma. La duración se pone en porcentaje, en compases o diciendo a qué tempo se grabó (para llevarla al de la canción), y el tono en semitonos y cents. Hasta un 10 % o 2-3 semitonos apenas se nota.
+- El original no se toca: **Deshacer** lo recupera. Estirar otra vez parte de lo ya estirado, así que es mejor deshacer y hacerlo de una vez.
 ## Elegir la mejor toma (comping)
 Graba la misma frase varias veces encima: la última es la que suena, pero las anteriores se guardan debajo. Donde hay varias aparece «N tomas».
 - Botón derecho sobre el trozo → *Elegir toma para este trozo* → elige la pasada que mejor te salió: *Que suene en este trozo*, *en todo el bucle* o *entera*.
@@ -151,6 +162,9 @@ En la barra de edición, a la derecha, eliges qué hace el botón de grabar. Los
 ## Escuchar en mono, bajar la escucha y ver la fase
 - **MONO** suma los dos lados en los altavoces y **DIM** los baja 20 dB. Solo cambian lo que oyes: ni la mezcla, ni los medidores, ni la exportación.
 - El punto de la pantalla del transporte es la **correlación**: a la derecha, todo bien; hacia el centro, muy abierto; a la izquierda (rojo), hay partes que se cancelan al escucharlo en mono. Prueba a invertir o alinear la pista con **Utilidad de canal**.
+- El botón de la onda con lupa, junto a **MONO**, abre los **medidores del máster**. Miden lo que sale después de los pedales del máster y del volumen general.
+- **Espectro**: en ámbar, lo que suena ahora; en verde, la media; en gris, los picos. Con el ratón encima ves la frecuencia, la nota y el nivel. Con la *inclinación* de 4,5 dB por octava, una mezcla equilibrada se ve casi plana.
+- **Vectorscopio**: una línea vertical es mono; una nube ancha, estéreo. Si se tumba hacia los lados, hay fase cancelada. Debajo están la fase, el balance entre los dos lados y la sonoridad.
 ## Buses y envíos: grupos y una reverb para todas
 Un **bus** es una pista sin tomas: suma lo que le mandan otras y le aplica su pedalera, su volumen y su panorama. **Pista → Bus** crea uno.
 - **Una reverb compartida**: crea un bus, ponle una **Reverb** con la *Mezcla* al 100 % y, en cada pista, pulsa **BUS → Añadir envío** y ajusta cuánto manda. Todas suenan en la misma sala y gastas una sola reverb.
@@ -171,6 +185,7 @@ Si el procesador no da para más, engranaje de la pista → **Congelar**: calcul
 - Volumen, panorama, silencio, solo y envíos siguen funcionando. Las tomas y los pedales no se pueden cambiar hasta **Descongelar**, que lo devuelve todo como estaba.
 - El audio congelado se guarda en la carpeta *Audio* del proyecto. Si falta al abrirlo, la pista se abre descongelada.
 ## Cambios de tempo y de compás
+- **Tempo a golpes**: pulsa **Tap** (o la tecla **T**) al ritmo de la canción, cuatro veces o más. Se pone cuando dejas de pulsar.
 - Botón derecho en la regla → **Cambiar el tempo o el compás desde el compás N**. El cambio vale hasta el siguiente, y se ve en ámbar en la regla. El tempo de arriba es el del principio.
 - El metrónomo, la rejilla, el piano roll y la caja de ritmos siguen los cambios. En el tempo no hay rampas: salta al empezar el compás.
 - **Las notas MIDI siguen al tempo** (menú de la regla): al cambiarlo, las notas, los marcadores, el bucle y las curvas se quedan en su compás. Viene encendido en los proyectos nuevos. El **audio no se estira**: decide el tempo antes de grabar.
@@ -187,6 +202,7 @@ Si el procesador no da para más, engranaje de la pista → **Congelar**: calcul
 Una pista **MIDI** graba las **notas** que tocas en el teclado MIDI, no el sonido: luego se pueden corregir una a una y cambiar de instrumento sin volver a tocar.
 - **Pista → Pista MIDI**, o elige *MIDI (notas)* en la entrada de una pista vacía. Cada pista MIDI tiene **su propio sonido**: en el engranaje → *Sonido* elige el sintetizador incluido, la batería incluida o cualquier SFZ, SoundFont o plugin de la biblioteca (y su programa o preset). *Abrir la ventana del plugin* muestra sus mandos.
 - **Grabar**: arma la pista y graba como siempre. Al parar, lo tocado se convierte en notas (el pedal de sostenido alarga las que sueltas mientras está pisado). Se descuenta el retraso de la salida, porque reaccionas a lo que oyes.
+- **Capturar lo tocado** (botón del teclado, junto al de grabar, o **Mayús+R**): si estabas tocando sin grabar, lo último que has tocado se convierte en una toma. Con la canción sonando cae en su sitio, y si repetías un bucle hay una toma por vuelta. Con la canción parada se pone en el cursor, desde la última pausa de más de 8 segundos. Va a la pista MIDI seleccionada o a una nueva.
 - **Escribir sin teclado**: doble clic en un hueco de la pista MIDI crea una toma vacía de 4 compases y abre el **piano roll**. También en el engranaje → *Nueva toma MIDI vacía*.
 - **Importar un .mid**: arrástralo a la pista o engranaje → *Importar MIDI*. Si es una batería (canal 10) y la pista está vacía, pasa sola a la batería incluida.
 - Las tomas MIDI se mueven, recortan, dividen, copian y pegan como las de audio (solo entre pistas MIDI). *Fuerza de las notas* sube o baja la fuerza de toda la toma. *Exportar a MIDI* la guarda como .mid para otros programas.
@@ -224,7 +240,8 @@ Doble clic en una toma MIDI (o botón derecho → *Editar notas*). A la izquierd
 - **Pistas por separado (stems)**: cada pista que suena (no las silenciadas) en su propio WAV de 32 bits, en una carpeta nueva de *Exportaciones*. Todas empiezan en el 0 y duran lo mismo, así se colocan alineadas en cualquier otro programa. *Sin el máster* van con sus pedales, volumen y panorama; *con el máster*, además pasan por la pedalera y el volumen del máster. Lo que sale por un bus va en el archivo del bus, junto con el resto del grupo: así la suma de los archivos es la mezcla. Los solos no cuentan.
 - En el menú de exportar, **Volumen del archivo**: *Tal cual*, o ajustado a **-14 LUFS** (Spotify, YouTube), **-16 LUFS** (Apple Music, podcasts) o **-23 LUFS** (televisión y radio). El programa mide la mezcla, ajusta el volumen y limita los picos a -1 dB; al terminar te dice la sonoridad conseguida.
 ## Teclas
-- **Espacio**: reproducir o parar. **R**: grabar o parar. **Inicio**: ir al principio. **Supr**: borrar la toma seleccionada. **S**: dividir. **L**: bucle. **Ctrl+Z / Ctrl+Y**: deshacer y rehacer. **M**: marcador en el cursor. **Alt+← / Alt+→**: marcador anterior y siguiente. **W**: escribir automatización.
+Se pueden cambiar en el engranaje junto a *Exportar* → **Atajos de teclado**: pulsa en una y después la combinación nueva. Estas son las de serie.
+- **Espacio**: reproducir o parar. **R**: grabar o parar. **Mayús+R**: capturar lo tocado. **T**: tempo a golpes. **Inicio**: ir al principio. **Supr**: borrar la toma seleccionada. **S**: dividir. **L**: bucle. **Ctrl+Z / Ctrl+Y**: deshacer y rehacer. **M**: marcador en el cursor. **Alt+← / Alt+→**: marcador anterior y siguiente. **W**: escribir automatización. **Ctrl+S**: guardar. **Ctrl+Mayús+S**: guardar como. **Ctrl+↓ / Ctrl+↑**: pista más alta o más baja.
 
 # Pedalera y efectos
 Cada pista del estudio tiene su pedalera: una fila de pedales por los que pasa el sonido, de izquierda a derecha.
@@ -670,7 +687,7 @@ Las teclas de cada herramienta funcionan cuando su página está abierta y no es
 ## En todo el programa
 - **Alt** (mantener) + ratón: ayuda de lo que hay debajo. **F1**: ayuda fija.
 ## Estudio
-- **Espacio** reproducir o parar · **R** grabar · **Inicio** al principio · **Supr** borrar la toma · **S** dividir · **L** bucle · **Ctrl+Z / Ctrl+Y** deshacer y rehacer · **M** marcador · **Alt+← / Alt+→** marcador anterior y siguiente · **W** escribir automatización.
+- **Espacio** reproducir o parar · **R** grabar · **Inicio** al principio · **Supr** borrar la toma · **S** dividir · **L** bucle · **Ctrl+Z / Ctrl+Y** deshacer y rehacer · **M** marcador · **Alt+← / Alt+→** marcador anterior y siguiente · **W** escribir automatización · **T** tempo a golpes · **Mayús+R** capturar lo tocado · **Ctrl+S** guardar · **Ctrl+Mayús+S** guardar como · **Ctrl+↓ / Ctrl+↑** altura de la pista. Se cambian en el engranaje junto a *Exportar*.
 ## Metrónomo
 - **Espacio** iniciar o parar · **↑↓** ±1 BPM · **Re Pág / Av Pág** ±5 BPM · **T** tap tempo.
 ## Práctica
@@ -717,7 +734,7 @@ Las soluciones a lo que más suele fallar. Si no se arregla, mira también el te
 
 # Dónde se guarda todo
 Tus archivos y los del programa van en dos carpetas distintas, así que actualizar o reinstalar no borra tu trabajo.
-- **Documentos\AudioMasterTool**: proyectos del estudio, partituras, ritmos, presets de pedalera, exportaciones, separaciones, descargas, biblioteca y plugins descargados.
+- **Documentos\AudioMasterTool**: proyectos del estudio, plantillas, partituras, ritmos, presets de pedalera y de pista, exportaciones, separaciones, descargas, biblioteca y plugins descargados.
 - **%APPDATA%\AudioMasterTool**: los ajustes del programa, el modelo del separador, yt-dlp, las actualizaciones descargadas y los registros para los informes de errores (*Registros*).
 - Para volver a la configuración inicial basta con borrar el archivo de ajustes *AudioMasterTool.settings* de esa carpeta.
 

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.36.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.37.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -126,6 +126,7 @@ endif()
 # MIDI (cola hacia el hilo de audio) y catálogo de la biblioteca. Sin JUCE.
 # -----------------------------------------------------------------------------
 add_library(amt_core_logic STATIC
+    src/midi/MidiCapture.cpp
     src/midi/MidiEventQueue.cpp
     src/library/LibraryIndex.cpp
     src/library/ContentCatalog.cpp
@@ -173,6 +174,7 @@ if (AMT_BUILD_TESTS)
         tests/TestPitchDetector.cpp
         tests/TestMetronome.cpp
         tests/TestTapTempo.cpp
+        tests/TestMidiCapture.cpp
         tests/TestConversion.cpp
         tests/TestMidiAndLibrary.cpp
         tests/TestTestSynth.cpp
@@ -482,6 +484,11 @@ if (AMT_BUILD_APP)
         src/modules/studio/PianoRoll.cpp
         src/modules/studio/AutomationEditor.cpp
         src/modules/studio/RoutePanel.cpp
+        src/modules/studio/MasterMeters.cpp
+        src/modules/studio/Shortcuts.cpp
+        src/modules/studio/StretchPanel.cpp
+        src/studio/ClipStretch.cpp
+        src/studio/ProjectPackage.cpp
         src/modules/analysis/AnalysisComponent.cpp
         src/modules/mastering/MasteringComponent.cpp
         src/modules/editor/EditorComponent.cpp
@@ -723,6 +730,7 @@ if (AMT_BUILD_APP)
         src/ai/McpServer.cpp
         src/ai/MixTools.cpp
         src/ai/ToolSupport.cpp
+        src/studio/ClipStretch.cpp
         src/library/PortablePath.cpp
         src/library/SampleScan.cpp
         src/instruments/LevelMatch.cpp
@@ -832,6 +840,11 @@ if (AMT_BUILD_APP)
             tests/TestModelStore.cpp
             tests/TestVocalTake.cpp
             tests/TestPortablePath.cpp
+            tests/TestProjectPackage.cpp
+            tests/TestStudioTemplates.cpp
+            src/practice/PracticePlayer.cpp
+            src/studio/ClipStretch.cpp
+            src/studio/ProjectPackage.cpp
             src/ml/OrtRuntime.cpp
             src/singing/Singer.cpp
             src/singing/VocalTake.cpp
@@ -847,6 +860,8 @@ if (AMT_BUILD_APP)
             src/instruments/SfzInstrument.cpp
             src/instruments/BuiltinInstrument.cpp)
         target_include_directories(amt_studio_tests PRIVATE src)
+        target_include_directories(amt_studio_tests SYSTEM PRIVATE
+            "${signalsmith_stretch_SOURCE_DIR}/include" "${signalsmith_linear_SOURCE_DIR}/include")
         target_compile_definitions(amt_studio_tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
         target_link_libraries(amt_studio_tests
             PRIVATE

@@ -4,8 +4,10 @@
 #include "core/WorkerPool.h"
 #include "dsp/DelayLine.h"
 #include "dsp/Loudness.h"
+#include "dsp/StereoTap.h"
 #include "fx/EffectChain.h"
 #include "instruments/InstrumentHost.h"
+#include "midi/MidiCapture.h"
 #include "midi/MidiEventQueue.h"
 #include "studio/AudioClip.h"
 #include "studio/Automation.h"
@@ -24,6 +26,7 @@
 #include <memory>
 #include <optional>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 namespace amt::studio
@@ -104,6 +107,9 @@ namespace amt::studio
         std::atomic<bool>  monitor { true };  // escuchar la entrada cuando está armada
         std::atomic<float> peakLeft { 0.0f }, peakRight { 0.0f };
         std::atomic<float> inputPeak { 0.0f };   // lo que entra (lo que se graba), con la pista armada
+        /** Alto de la pista en pantalla (0 = el normal). Se guarda en el proyecto, pero no se deshace: no es sonido. */
+        std::atomic<int> viewHeight { 0 };
+        static constexpr int minViewHeight = 44, maxViewHeight = 320;
 
         /** Retardo de la salida para que llegue a la vez que lo que pasa por otros buses (lo crea rebuildArrangement). */
         std::unique_ptr<dsp::DelayLine> outputDelay;
@@ -253,8 +259,20 @@ namespace amt::studio
         // --- Proyecto ------------------------------------------------------------------------
         static juce::File defaultProjectsFolder();
 
-        /** Crea un proyecto vacío en una carpeta nueva. */
-        juce::String newProject (const juce::File& folder);
+        /** Crea un proyecto en una carpeta nueva, con las tres pistas de siempre (o sin ninguna). */
+        juce::String newProject (const juce::File& folder, bool usualTracks = true);
+        /** Crea un proyecto a partir de una plantilla (createTemplate). */
+        juce::String newProject (const juce::File& folder, const juce::XmlElement& projectTemplate);
+        /**
+            El proyecto como plantilla: pistas con su entrada, instrumento, pedales, volumen, buses y envíos, el máster,
+            el tempo y el compás. Sin tomas, marcadores, automatización ni cambios de tempo.
+        */
+        std::unique_ptr<juce::XmlElement> createTemplate() const;
+        /**
+            «Guardar como»: guarda el proyecto en 'folder' y sigue en él. El de antes se queda como se guardó la
+            última vez. Los archivos tienen que estar ya copiados (studio::copyProjectFiles, en un hilo aparte).
+        */
+        juce::String continueIn (const juce::File& folder);
         /**
             Abre un proyecto. Si project.xml está dañado, abre la copia de seguridad más reciente que se
             pueda leer (y lo avisa en el texto devuelto, que entonces no es un error que impida trabajar).
@@ -349,6 +367,15 @@ namespace amt::studio
         static constexpr int maxTracks = 32;
         int  addTrack (const juce::String& name, TrackSource source, int inputChannel, bool stereo);
         void removeTrack (int index);
+        /**
+            Una pista como preset: entrada, instrumento con sus mandos, pedales, volumen, panorama, color y a qué buses va
+            (por su nombre). Sin tomas ni automatización.
+        */
+        std::unique_ptr<juce::XmlElement> createTrackPreset (int index) const;
+        /** Pista nueva a partir de un preset. Devuelve su posición, o -1 y por qué. */
+        int addTrackFromPreset (const juce::XmlElement& preset, juce::String& error);
+        /** Pone el sonido de un preset en una pista que ya existe (sus tomas, su nombre y su entrada no cambian). */
+        juce::String applyTrackPreset (int index, const juce::XmlElement& preset);
         void moveTrack (int from, int to);
         void setTrackName (int index, const juce::String& name);
         void setTrackSource (int index, TrackSource source, int inputChannel, bool stereo);
@@ -372,6 +399,15 @@ namespace amt::studio
         juce::String addMidiSequence (const juce::String& trackName, const MidiSequence& sequence, std::int64_t position);
         /** Toma MIDI vacía (para escribir notas) en una pista MIDI. Devuelve su índice o -1. */
         int addMidiClip (int trackIndex, std::int64_t start, std::int64_t length);
+        /** Hay notas tocadas en los teclados que no se han grabado ni capturado. */
+        bool canCaptureMidi() const noexcept { return midiCapture.hasNotes(); }
+        /**
+            Convierte en tomas lo último que se ha tocado en los teclados sin grabar. Con la canción sonando, en su sitio (y
+            una toma por vuelta del bucle); parada, desde el cursor lo tocado después de la última pausa de más de
+            capturePauseSeconds. Va a 'trackIndex' si es una pista MIDI y, si no, a una nueva (devuelve cuál).
+        */
+        juce::String captureMidi (int& trackIndex);
+        static constexpr double capturePauseSeconds = 8.0;
         /** Importa un .mid a una pista MIDI (todas las pistas del archivo juntas). */
         juce::String importMidi (int trackIndex, const juce::File& file, std::int64_t position);
         /**
@@ -650,6 +686,8 @@ namespace amt::studio
         void addWarning (const juce::String& text) { warnings.add (text); }
 
         float consumeMasterPeak (int channel) noexcept;
+        /** Lo último que ha salido del máster (después de sus pedales y del volumen; sin MONO, DIM ni metrónomo). */
+        const dsp::StereoTap& getMasterTap() const noexcept { return masterTap; }
 
         // --- Máster ---------------------------------------------------------------------------
         /** Pedalera de la mezcla (después de todas las pistas y antes del volumen general). */
@@ -970,6 +1008,16 @@ namespace amt::studio
         static void writeTakeSidecar (const juce::File& sidecar, int trackId, const juce::String& trackName,
                                       std::int64_t start, double sampleRate);
         juce::String restoreFromXml (const juce::XmlElement& xml);
+        /** Lo que hay que cargar aparte después de leer una pista: plugins e instrumentos de la biblioteca. */
+        struct PendingLoads
+        {
+            std::vector<std::pair<int, std::vector<fx::EffectChain::PendingPlugin>>> plugins;
+            std::vector<std::tuple<int, InstrumentRef, juce::MemoryBlock>> instruments;
+        };
+        /** Entrada, mandos, pedales e instrumento de un elemento TRACK (o de un preset de pista). 't' ya tiene su id. */
+        void readTrackSettings (Track& t, const juce::XmlElement& tx, PendingLoads& pending);
+        void startLoads (PendingLoads pending);
+        juce::String startNewProject (const juce::File& folder);
         std::unique_ptr<juce::XmlElement> createXml() const;
         int  nextClipId() { return ++lastClipId; }
         juce::File audioFolder() const { return projectFolder.getChildFile ("Audio"); }
@@ -1111,6 +1159,13 @@ namespace amt::studio
         bool structureLocked() const noexcept { return isRecording() || exporting.load(); }
         std::atomic<bool> processing { false };
 
+        // Lo tocado sin grabar (Capturar). El reloj y los contadores son del hilo de audio
+        midi::MidiCapture midiCapture;
+        std::int64_t captureClock = 0;
+        std::uint16_t captureSession = 0, capturePass = 0;
+        void captureLiveMidi (const LiveSources& live, int from, int count, std::int64_t pos, bool isPlaying) noexcept;
+
+        dsp::StereoTap masterTap;
         std::array<std::atomic<float>, 2> masterPeaks {};
         dsp::LoudnessMeter meter;   // hilo de audio
         std::atomic<double> loudMomentary { dsp::LoudnessMeter::silence }, loudShort { dsp::LoudnessMeter::silence },
