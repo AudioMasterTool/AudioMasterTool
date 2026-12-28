@@ -33,7 +33,7 @@ a built-in self-production course and a studio interface inspired by audio hardw
 | **Making music** | Multitrack **Studio** with audio and MIDI tracks, piano roll, comping, a pedalboard per track and on the master (30 effects, including a parametric EQ and sidechain between tracks, and 56 presets), automatic and note-by-note vocal tuning. **Drum machine** with any time signature and swing. **Scores** and tablature. **Compose** (progressions, circle of fifths, chords and scales). SFZ, SoundFont and VST3 **Instruments**, and a **Library** of 43 free instruments and plugins with their license in plain sight. |
 | **Practise and analyse** | **Practice** (tempo and pitch separately, A-B loop), **Analyze** (tempo, time signature, key, chords and loudness), AI **Stem separator** (vocals, drums, bass and the rest), AI audio to score (separated stems too, drums included), **Tuner** and **Metronome**. |
 | **Edit and release** | **Audio editor** (cut, fades, effects, noise removal), **Mastering** (styles, LUFS loudness, matching a reference, multiband, true-peak limiter, A/B at equal volume), batch **Converter**, **Tags** and cover art, **Downloads**. |
-| **DJing** | **DJ decks** with spinning turntables and scratch, SYNC, loops, tempo-synced effects and tricks, automatic mixing on the bar, Auto DJ, session recording and MIDI controllers. |
+| **DJing** | **DJ decks**, two or four: parallel waveforms, locked SYNC, pads (hot cues, loops, rolls, slicer, stems...), tempo-synced effects, sampler, microphone, a library with playlists, Auto DJ, recording and MIDI controllers. |
 | **Learning** | A 53-lesson **self-production course**, from sound basics to release, with practice tasks that open each tool. **Help** with search and an explanation of whatever is under the mouse (Alt). |
 | **Composing with AI** | An AI assistant (Claude, for example) can **make a song from start to finish** with the **MCP server**: it creates the project, chooses instruments, writes chords, bass, drums and melody, builds the structure, mixes with the pedals, exports, checks the result with the analysis and masters it. The project opens in the Studio and you can watch it change live while the AI works. |
 | **The program** | In **English and Spanish**. It **updates itself** from the versions published here (checked with SHA-256), protects your speakers from clipping, and comes with a command-line tool (`AudioMasterToolCLI`) with 47 JSON tools. |
@@ -67,7 +67,7 @@ It uses the work of many people and free projects: JUCE, sfizz, TinySoundFont, S
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, the Chakra Petch, Cinzel Decorative, Share Tech Mono and Bravura fonts,
 and the authors of the library instruments. The full list, with authors and licenses, is in [`CREDITS.md`](CREDITS.md).
 
-## Current status — v0.39.0
+## Current status — v0.40.0
 
 | Module | Status |
 |---|---|
@@ -78,7 +78,7 @@ and the authors of the library instruments. The full list, with authors and lice
 | Analyze: tempo and beats, time signature (4/4 or 3/4) and the "1", key, tuning (A4), chords (basic or with sevenths, sus4, diminished and inversions) and loudness (LUFS, true peak, LRA); playback with the current and next chord, transposing (the audio too), speed, tuning to 440, suggested capo; chord sheet, .lab and a score with chord symbols, piano and bass | ✅ |
 | Mastering: styles, final loudness (EBU R128) and true-peak ceiling; high-pass, equalization, matching a reference song (linear-phase FIR), 3-band multiband (Linkwitz-Riley), bus compressor, x4 oversampled saturation, width and mono bass, true-peak limiter with lookahead; A/B comparison at the same loudness; WAV 24/16 (with dither), FLAC or MP3, one song or a batch | ✅ |
 | Compose: progression generator (functional harmony rules or 14 well-known styles, with sevenths, editable chord by chord, transposed when the key changes), loop playback (chords, pulse or arpeggio, with bass), to the studio as a MIDI track, to a score with chord symbols or to .mid; interactive circle of fifths; dictionary of 23 chord types with guitar shapes worked out for 10 tunings and a chord identifier; 16 scales on piano and neck | ✅ |
-| DJ decks: two decks with a spinning turntable (scratch with the mouse or the controller jog, searching while stopped, nudging on the edge, a progress ring that warns of the end), zoomed waveform and beat grid, tempo ±8/16/50 % with key lock, SYNC (tempo and phase), club CUE (hold to listen), 4 hot cues snapped to the beat, loops from 1/16 to 64 beats with ½ and ×2, nudge, pitch ±6 semitones and matching the key with the other deck, tempo and grid correction; per-deck effects (tempo-synced echo and ping-pong echo, reverb, flanger, phaser, lo-fi; echo and reverb with a tail when closing); mixer with gain (and LUFS-based auto gain), 3-band EQ with full kill, filter, fader, crossfader (smooth or cut), limiter, headphones on outputs 3-4 (aligned with the master) or split; session recording to 24-bit WAV with a track list (.txt and .cue) and "polishing" to -14 or -9 LUFS with no length limit; browser with BPM, key and Camelot wheel (compatible ones in green), sorting by BPM or key, analysis of the whole folder and saved data (analysis, CUE and hot cues); one-button tempo-synced tricks (brake, rewind, echo out, roll that comes back in place, sweep and build-up); MIX: automatic transition in phase and on the bar (bass swap over 8/16/32 beats, filter, echo out or cut; crossfade if the tempos are far apart) and Auto DJ for the whole list; MIDI controllers (learn, invert, importing Mixxx mappings, jog and tricks) | ✅ |
+| DJ decks: two or four decks with parallel zoomed waveforms (three colour bands, grid, markers and zoom); spinning turntable with scratch; tempo ±8/16/50 % with key lock; SYNC locked to a master deck; quantize; slip, reverse and censor; manual, automatic (1/16 to 64 beats) and saved loops; beat jumps; 8 pads per deck with 11 modes (hot cues with name and colour, loops, roll, jump, slicer, sampler, stems, effects, saved loops, tricks and key); live separation of vocals, drums, bass and other; two tempo-synced effects units (13 effects) per deck or on the master and a colour knob with 5 effects; 16 samples; microphone with talkover; mixer with LUFS-based auto gain, EQ with full kill, per-channel crossfader assign, limiter, headphones on 3-4 (aligned with the master) or split and booth on 5-6; library with tags, columns, playlists, smart playlists, prepare list, history, headphone preview and matches by tempo and Camelot wheel; importing the rekordbox collection (XML) and M3U playlists; 24-bit WAV recording with a track list (.txt and .cue) and "polishing" to -14 or -9 LUFS; MIX (automatic transition in phase and on the bar) and Auto DJ; MIDI controllers (learn, invert, importing Mixxx mappings, jog and lights) | ✅ |
 | Tags (TagLib): title, artist, album, year, track and disc with totals, genre, composer, BPM, comment, lyrics and cover art for MP3, FLAC, Ogg, Opus, M4A, WAV, AIFF and more; several files at once, numbering tracks, filling in from the name, renaming from the tags; verified saving with no risk to the original. Converter: keeps tags and cover art, or sets another image | ✅ |
 | Audio editor: selection with zoom down to the sample, cut, copy, paste (also between files, with sample-rate conversion), delete, trim, silence, fades (3 curves), normalize to peak or loudness (LUFS with a true-peak limiter), reverse, polarity, DC offset, mono/stereo, noise removal with a learned profile; Process panel with volume, pan, tempo, pitch, fine tune and speed, and an effects pedalboard (the 30 pedals, presets and VST3) with preview and applying to the selection; monitor volume; undo and redo; saving to WAV 24/16, FLAC or MP3 with no risk to the original; batches | ✅ |
 | Practice: opens a song (WAV, MP3, FLAC, OGG, M4A, video...), changes the tempo (25–200 %) without changing the pitch and the pitch (±12 semitones and cents) without changing the tempo, A-B loop with the tempo rising on each pass, saving to WAV or to the studio | ✅ |
@@ -357,19 +357,34 @@ These are Studio One's. *View → Keyboard shortcuts* can switch to Cubase's, Pr
   (-60 dB = 0); one-knob filter (low-pass down to 60 Hz / high-pass up to 10 kHz, 4th order with some resonance).
   Controls smoothed every 32 samples.
 - `dj/DjEngine` (in the `AudioEngine`): each deck is a `PracticePlayer` (with KEY, the tempo goes through Signalsmith
-  Stretch; without KEY, direct resampling like vinyl). Gain → EQ → filter → meter → CUE → fader × crossfader
-  (constant power or fast cut) → master → true-peak limiter (-0.3 dB). Headphones: outputs 3-4 or split.
+  Stretch; without KEY, direct resampling like vinyl). Gain → EQ → colour → meter → CUE → fader × crossfader
+  (constant power or fast cut; each channel on one side, the other or straight through) → pad effect → effects units →
+  master (+ sampler) → booth (5-6) → + microphone → true-peak limiter (-0.3 dB). Headphones: outputs 3-4 or split.
   Recording with a `ThreadedWriter` (6 s queue) and hand-over to the audio thread without locks.
-- Analysis on load with `analyseSong` (basic chords), and the grid is fitted by least squares to the
-  detected beats if they deviate less than 35 ms (tempo to hundredths): in the tests, 119.998 and 126.001 BPM for tracks at
-  120 and 126. SYNC matches the tempo (also at double or half) and puts the deck in the same beat phase as the other.
+- Analysis on load with `analyseSong` (basic chords). The grid (`dj::steadyGrid`) is the straight line that explains most of
+  the detected beats, even if the analysis slips onto the off-beat at times: where the lows hit decides the phase. The tempo
+  is kept between 70 and 190. With 12 generated songs from 96 to 134 BPM, all 12 come out with their exact tempo. If the
+  tempo really changes, what was detected is kept.
+- **Locked SYNC**, on the audio thread: the deck follows the master's tempo (also at double or half) and, if it drifts more
+  than 6 ms, corrects the phase with up to ±3 % speed until it is within 1.5 ms.
+- **Slip** (`slipBegin` / `slipReturn`): the song keeps counting underneath; rolls, the slicer, censor and scratching with
+  return come from it. **Stems** (`StemSet`): 16 bits in memory; what plays is the song minus what is muted, so with all of
+  them on it is the original file. `separation/StemSeparator` splits them in the background and they are kept as FLAC
+  (`dj-pistas`, up to 4 GB).
+- **Effects** (`dsp/DjFx`): 13 tempo-synced ones, with the tail separate from the switch, and 5 colour ones. One instance
+  per deck and unit; those not sounding use no CPU.
+- **Library** (`dj/DjLibrary`, with tests): `dj-canciones.xml` (it understands earlier versions') and `dj-listas.xml`; it
+  imports rekordbox XML (tags, grid, hot cues, loops, playlists) and M3U. Folders and tags are read in the background.
+- **Interface** (`modules/dj`): `DjComponent` holds the logic; `DjWaves`, `DjDeck`, `DjMixer`, `DjPanels` and
+  `DjLibraryView`, the views; `DjMoves`, tricks and automatic mixing; `DjMidi`, controllers and lights. Waveforms are written
+  pixel by pixel into an image and the position is smoothed between audio blocks.
 - Tested: crossfader, bass kill (only the other deck remains, 0.1245 against 0.1250 RMS), CUE on 3-4 and
   split, tempo 110 % on vinyl (exact advance), the recording matches what comes out (difference 1·10⁻⁷, 24 bits).
 - MIDI controllers (`dj/DjMidiMap`): learning any button, fader, knob or relative encoder per device,
   inverting, saving in `dj-midi.xml` next to the settings and importing the direct assignments of a Mixxx mapping
   (`.midi.xml`; the control names were checked against the Mixxx 2.4 manual). A device marked as a
   controller does not send notes to the instrument or the studio (`DeviceHub::setControllerDevices`); its messages arrive through
-  their own queue that the page reads every 5 ms. There is no light feedback. The jog is assigned with Learn (relative
+  their own queue that the page reads every 5 ms. Lights are the same note with velocity 127 or 0. The jog is assigned with Learn (relative
   wheel + touch sensor; in Mixxx the jog wheels go through scripts and are not imported).
 - Turntable and tricks: `PracticePlayer` has a **vinyl mode** (direct reading at variable speed,
   also backwards or stopped, smoothed over 8 ms and with the signal attenuated below 10 % speed so that the
@@ -383,7 +398,8 @@ These are Studio One's. *View → Keyboard shortcuts* can switch to Cubase's, Pr
   that its bar falls on the next bar of the one playing, and automates fader, crossfader, lows/highs or filter
   every 10 ms. Auto DJ: loads the next one in the list, mixes with a margin before the real end (without the silence or the
   tail) and brings the tempo back to the original over 32 beats.
-- Not tested: with a real 4-output interface, with headphones and with a real DJ controller (the assignments
+- Not tested: with a real 4 or 6-output interface, with a microphone, with headphones and with a real DJ controller,
+  lights included (the assignments
   and the Mixxx import are tested with simulated messages). The band order of the Mixxx equalizer
   (parameter1/2/3 = low/mid/high) is not in its manual: if it comes out swapped on a controller, fix it with
   Learn.
@@ -844,7 +860,7 @@ src/i18n/       Languages: translation table (pure C++, with tests) and choosing
 src/ai/         Windowless tools (JSON): audio, composing in Studio projects and the MCP server
 src/compose/    Composing in pure C++ (with tests): written notes and chord symbols, progressions, accompaniments, bass and drums
 src/cli/        AudioMasterToolCLI (command line and MCP server over stdio)
-src/dj/         DJ decks: two-deck engine and controller MIDI maps
+src/dj/         DJ decks: four-deck engine, sampler, library (with tests), waveforms and controller MIDI maps
 src/score/      Scores: model, MIDI (pure C++, with tests), MusicXML, drawing, PDF and player
 src/core/       Audio engine and inter-thread communication
 src/update/     Versions (pure C++, with tests) and updates from GitHub

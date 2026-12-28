@@ -552,16 +552,19 @@ Todos parten de un techo de -1 dBTP.
 
 # Directo: mesa de DJ
 ## Mesa de DJ
-@captura dj | Mesa de DJ: dos platos, mezclador y explorador
+@captura dj | Mesa de DJ: ondas en paralelo, platos, mezclador y biblioteca
+@captura dj4 | Cuatro platos, con los efectos y las muestras a la vista
 @ayuda Mesa de DJ
 ### Datos técnicos de la mesa
-!> **Recorrido por canal**: ganancia → ecualizador → filtro → medidor → CUE → fader y crossfader → efecto. Después, el máster y el limitador a -0,3 dB.
+!> **Recorrido por canal**: ganancia → ecualizador → color → medidor → CUE → fader y crossfader → efecto del pad → unidades de efectos. Después, las muestras, el máster, la salida de cabina, el micrófono y el limitador a -0,3 dB.
+!> **SYNC**: tempo del maestro, también al doble o a la mitad. Corrige la fase si se aparta más de 6 ms, con hasta un ±3 % de velocidad, y para a 1,5 ms.
+!> **Rejilla**: recta por la mayoría de los pulsos detectados, con la fase en los graves. Tempo entre 70 y 190 BPM.
 !> **Ecualizador**: aislador de tres bandas con cruces Linkwitz-Riley de 4.º orden en 250 Hz y 2,5 kHz. Con los mandos en el centro es plano (±0,05 dB medidos). A la izquierda del todo corta por completo.
-!> **Filtro**: paso bajo hasta 60 Hz hacia la izquierda, paso alto hasta 10 kHz hacia la derecha, de 4.º orden.
+!> **Filtro** (mando de color): paso bajo hasta 60 Hz hacia la izquierda, paso alto hasta 10 kHz hacia la derecha, de 4.º orden.
 !> **Grabación**: WAV de 24 bits del máster, después del limitador. Si el programa se cierra a mitad de sesión, el archivo se repara al volver a abrir la mesa.
 ### Comprobación antes de una sesión
-1. Activa las salidas 3-4 en **Ajustes** y comprueba el CUE en los auriculares.
-2. Pulsa **Analizar todo** con antelación y revisa la rejilla de los temas que vayas a mezclar con **SYNC**.
+1. Activa las salidas 3-4 (y la 5-6 si usas cabina) en **Ajustes** y comprueba el CUE en los auriculares.
+2. Pulsa **Analizar todo** con antelación, revisa la rejilla de los temas que vayas a mezclar con **SYNC** y separa las pistas de los que las necesiten.
 3. Prueba el controlador entero: cada marca envía los mensajes a su manera.
 4. Graba dos minutos y escucha el archivo.
 

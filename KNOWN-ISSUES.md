@@ -12,8 +12,8 @@ Last reviewed: 28 Dec 2026 (v0.38.0).
 The program is developed and tested automatically on Linux (more than 190 tests) and built on Windows with GitHub
 Actions, but these parts **have not yet been tested with real hardware or real content**:
 
-- Real ASIO audio interfaces, and the DJ decks with headphones on outputs 3-4.
-- Physical MIDI controllers (DJ and keyboards), including mappings imported from Mixxx.
+- Real ASIO audio interfaces, and the DJ decks with headphones on outputs 3-4, booth on 5-6 and a microphone.
+- Physical MIDI controllers (DJ and keyboards), including mappings imported from Mixxx and button lights.
 - Third-party VST3 plugins (instruments and effects).
 - The stem separator with the real models (the three you can choose) and graphics-card acceleration (DirectML). The
   fine-tuned model opens four models at once and uses more memory; how much has not been measured.
@@ -120,11 +120,15 @@ set of annotated real recordings. With real music the figures will be lower.
 
 ## DJ decks
 
-- Two decks, no sampler and no four channels.
-- **SYNC** is one-shot (it matches tempo and phase when pressed); it does not stay locked if you change the other
-  deck's tempo.
-- Controllers do not receive **lights**; the jog uses 256 steps per turn for every controller.
-- The grid counts bars in fours (music in 3/4 is shown with 4-beat bars).
+- It works with your files: there is no **streaming** (Beatport, SoundCloud, TIDAL...), no link with club players, no timecode vinyl (DVS) and no video.
+- **Stems** have not been tested here with the real model, only with prepared stems. Splitting takes time (several minutes without a graphics card) and a split 5-minute song uses about 200 MB more memory. Muting a stem is heard a few tenths of a second later if the tempo isn't the original.
+- With **four decks** loaded, allow about 100 MB of memory per 5-minute song.
+- **SYNC** lines up beats, not bars: if two songs are in time but with beat 1 in different places, move with a beat jump.
+- **The grid** counts bars in fours (music in 3/4 is shown with 4-beat bars). Songs already analyzed with an earlier version keep their grid: **≡ → Tempo and grid → Analyze again** redoes it.
+- **Reverse, scratch and tempo-following samples** change pitch with speed, like vinyl.
+- Ratings, colours, playlists and hot cues are kept in AudioMasterTool, not in the files or in rekordbox. rekordbox's XML is imported; nothing is written to its database or to USB drives for players.
+- Controller **lights** are on and off with the button's own note: no colours, and they don't work on those that use other messages. The jog uses 256 steps per turn for all.
+- **Previewing** needs separate headphones (4 outputs or “Split”).
 - Automatic mixing has been tested on Linux with the real clock; it still has to be heard on Windows with real music.
 
 ## Files and memory

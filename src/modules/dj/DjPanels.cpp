@@ -18,7 +18,7 @@ namespace amt::modules
         const auto flip = [this] (const char* key)
         {
             owner.settings.setValue (key, ! owner.settings.getBoolValue (key, false));
-            owner.resized();
+            owner.relayout();
         };
         const std::vector<Tool> tools = {
             { &decksButton, nullptr, "Dos o cuatro platos", [this] { owner.setDeckCount (owner.visibleDecks == 2 ? 4 : 2); } },

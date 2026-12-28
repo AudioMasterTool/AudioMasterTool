@@ -33,7 +33,7 @@ un curso de autoproducción integrado y una interfaz de estudio inspirada en el 
 | **Crear música** | **Estudio** multipista con pistas de audio y MIDI, piano roll, comping, pedalera por pista y de máster (30 efectos, entre ellos un EQ paramétrico y sidechain entre pistas, y 56 presets), afinación de voz automática y nota a nota. **Caja de ritmos** con cualquier compás y swing. **Partituras** y tablaturas. **Composición** (progresiones, círculo de quintas, acordes y escalas). **Instrumentos** SFZ, SoundFont y VST3, y una **Biblioteca** de 43 instrumentos y plugins gratuitos con su licencia a la vista. |
 | **Practicar y analizar** | **Práctica** (tempo y tono por separado, bucle A-B), **Analizar** (tempo, compás, tonalidad, acordes y sonoridad), **Separar pistas** con IA (voz, batería, bajo y resto), audio a partitura con IA, **Afinador** y **Metrónomo**. |
 | **Editar y publicar** | **Editor de audio** (cortar, fundidos, efectos, quitar ruido), **Masterizar** (estilos, sonoridad LUFS, igualar a una referencia, multibanda, limitador de pico real, A/B a igual volumen), **Conversor** por lotes, **Etiquetas** y carátulas, **Descargas**. |
-| **Pinchar** | **Mesa de DJ** con platos giratorios y scratch, SYNC, bucles, efectos y florituras al tempo, mezcla automática en compás, Auto DJ, grabación de la sesión y controladores MIDI. |
+| **Pinchar** | **Mesa de DJ** de dos o cuatro platos: ondas en paralelo, SYNC enganchado, pads (memorias, bucles, redobles, slicer, pistas separadas...), efectos al tempo, muestras, micrófono, biblioteca con listas, Auto DJ, grabación y controladores MIDI. |
 | **Aprender** | **Curso de autoproducción** de 53 lecciones, de los fundamentos del sonido a publicar, con prácticas que abren cada herramienta. **Ayuda** con buscador y explicación de lo que hay bajo el ratón (Alt). |
 | **Componer con IA** | Un asistente de IA (Claude, por ejemplo) puede **hacer una canción de principio a fin** con el **servidor MCP**: crea el proyecto, elige instrumentos, escribe acordes, bajo, batería y melodía, monta la estructura, mezcla con los pedales, exporta, comprueba el resultado con el análisis y lo masteriza. El proyecto se abre en el Estudio y se ve cambiar en directo mientras la IA trabaja. |
 | **El programa** | En **español e inglés**. Se **actualiza solo** desde las versiones publicadas aquí (comprobadas con SHA-256), protege los altavoces de saturaciones, y trae una herramienta de consola (`AudioMasterToolCLI`) con 47 herramientas en JSON. |
@@ -67,7 +67,7 @@ Usa el trabajo de muchas personas y proyectos libres: JUCE, sfizz, TinySoundFont
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, las tipografías Chakra Petch, Cinzel Decorative, Share Tech Mono y Bravura,
 y los autores de los instrumentos de la biblioteca. La lista completa, con autores y licencias, está en [`CREDITOS.md`](CREDITOS.md).
 
-## Estado actual — v0.39.0
+## Estado actual — v0.40.0
 
 | Módulo | Estado |
 |---|---|
@@ -77,7 +77,7 @@ y los autores de los instrumentos de la biblioteca. La lista completa, con autor
 | Analizar: tempo y pulsos, compás (4/4 o 3/4) y «1», tonalidad, afinación (La4), acordes (básicos o con séptimas, sus4, disminuidos e inversiones) y sonoridad (LUFS, pico real, LRA); reproducción con el acorde que suena y el siguiente, transporte (también del audio), velocidad, afinar a 440, cejilla sugerida; hoja de acordes, .lab y partitura con cifrado, piano y bajo | ✅ |
 | Masterizar: estilos, sonoridad final (EBU R128) y techo de pico real; paso alto, ecualización, igualar a una canción de referencia (FIR de fase lineal), multibanda de 3 bandas (Linkwitz-Riley), compresor de bus, saturación con sobremuestreo x4, anchura y graves en mono, limitador de pico real con anticipación; comparación A/B con la misma sonoridad; WAV 24/16 (con tramado), FLAC o MP3, una canción o un lote | ✅ |
 | Composición: generador de progresiones (reglas de armonía funcional o 14 estilos conocidos, con séptimas, editable acorde a acorde, transporte al cambiar de tonalidad), escucha en bucle (acordes, pulso o arpegio, con bajo), al estudio como pista MIDI, a partitura con cifrado o a .mid; círculo de quintas interactivo; diccionario de 23 tipos de acorde con formas de guitarra calculadas para 10 afinaciones e identificador de acordes; 16 escalas en piano y mástil | ✅ |
-| Mesa de DJ: dos platos con plato giratorio (scratch con el ratón o el jog del controlador, búsqueda parado, empujón en el borde, aro de progreso que avisa del final), forma de onda ampliada y rejilla de pulsos, tempo ±8/16/50 % con bloqueo de tono, SYNC (tempo y fase), CUE de club (mantener para escuchar), 4 puntos de memoria pegados al pulso, bucles de 1/16 a 64 pulsos con ½ y ×2, empujón, tono ±6 semitonos e igualar la tonalidad con el otro plato, corrección de tempo y rejilla; efectos por plato (eco y eco ping-pong al tempo, reverb, flanger, phaser, lo-fi; eco y reverb con cola al cerrar); mezclador con ganancia (y ganancia automática por LUFS), EQ de 3 bandas con corte total, filtro, fader, crossfader (suave o de corte), limitador, auriculares por salidas 3-4 (alineados con el máster) o divididos; grabación de la sesión en WAV 24 bits con lista de temas (.txt y .cue) y «pulir» a -14 o -9 LUFS sin límite de duración; explorador con BPM, tonalidad y rueda Camelot (compatibles en verde), orden por BPM o tonalidad, análisis de toda la carpeta y datos guardados (análisis, CUE y memorias); florituras de un botón al tempo (freno, rebobinar, eco de salida, redoble con vuelta a su sitio, barrido y subida); MEZCLAR: transición automática en fase y en compás (graves 8/16/32 pulsos, filtro, eco de salida o corte; fundido si los tempos están lejos) y Auto DJ para toda la lista; controladores MIDI (aprender, invertir, importar mapeos de Mixxx, jog y florituras) | ✅ |
+| Mesa de DJ: dos o cuatro platos con las ondas ampliadas en paralelo (tres bandas de color, rejilla, marcas y zoom); plato giratorio con scratch; tempo ±8/16/50 % con bloqueo de tono; SYNC enganchado a un plato maestro; cuantizar; deslizamiento, marcha atrás y censura; bucles a mano, automáticos (1/16 a 64 pulsos) y guardados; saltos de pulsos; 8 pads por plato con 11 modos (memorias con nombre y color, bucles, redoble, saltos, slicer, muestras, pistas separadas, efectos, bucles guardados, florituras y tono); separación en directo de voz, batería, bajo y otros; dos unidades de efectos al tempo (13 efectos) por plato o en el máster y mando de color con 5 efectos; 16 muestras; micrófono con talkover; mezclador con ganancia automática por LUFS, EQ con corte total, crossfader asignable por canal, limitador, auriculares por 3-4 (alineados con el máster) o divididos y cabina por 5-6; biblioteca con etiquetas, columnas, listas, listas inteligentes, preparación, historial, preescucha por los auriculares y compatibles por tempo y rueda Camelot; importar la colección de rekordbox (XML) y listas M3U; grabación en WAV 24 bits con lista de temas (.txt y .cue) y «pulir» a -14 o -9 LUFS; MEZCLAR (transición automática en fase y en compás) y Auto DJ; controladores MIDI (aprender, invertir, importar mapeos de Mixxx, jog y luces) | ✅ |
 | Etiquetas (TagLib): título, artista, álbum, año, pista y disco con totales, género, compositor, BPM, comentario, letra y carátula de MP3, FLAC, Ogg, Opus, M4A, WAV, AIFF y más; varios archivos a la vez, numerar pistas, rellenar desde el nombre, renombrar desde las etiquetas; guardado verificado sin riesgo para el original. Conversor: conserva etiquetas y carátula, o pone otra imagen | ✅ |
 | Editor de audio: seleccionar con zoom hasta la muestra, cortar, copiar, pegar (también entre archivos, con conversión de frecuencia), borrar, recortar, silencio, fundidos (3 curvas), normalizar a pico o a sonoridad (LUFS con limitador de pico real), dar la vuelta, polaridad, continua, mono/estéreo, quitar ruido con perfil aprendido; panel Procesar con volumen, panorama, tempo, tono, ajuste fino y velocidad, y pedalera de efectos (los 30 pedales, presets y VST3) con escucha previa y aplicar a la selección; volumen de escucha; deshacer y rehacer; guardar en WAV 24/16, FLAC o MP3 sin riesgo para el original; lotes | ✅ |
 | Práctica: abre una canción (WAV, MP3, FLAC, OGG, M4A, vídeo...), cambia el tempo (25–200 %) sin cambiar el tono y el tono (±12 semitonos y cents) sin cambiar el tempo, bucle A-B con subida de tempo en cada vuelta, guardar en WAV o en el estudio | ✅ |
@@ -358,19 +358,35 @@ Son las de Studio One. En *Ver → Atajos de teclado* se pueden poner las de Cub
   (-60 dB = 0); filtro de un mando (paso bajo hasta 60 Hz / paso alto hasta 10 kHz, 4.º orden con algo de resonancia).
   Mandos suavizados cada 32 muestras.
 - `dj/DjEngine` (en el `AudioEngine`): cada plato es un `PracticePlayer` (con KEY, el tempo pasa por Signalsmith
-  Stretch; sin KEY, remuestreo directo como un vinilo). Ganancia → EQ → filtro → medidor → CUE → fader × crossfader
-  (potencia constante o corte rápido) → máster → limitador de pico real (-0,3 dB). Auriculares: salidas 3-4 o dividido.
+  Stretch; sin KEY, remuestreo directo como un vinilo). Ganancia → EQ → color → medidor → CUE → fader × crossfader
+  (potencia constante o corte rápido; cada canal a un lado, al otro o directo) → efecto del pad → unidades de efectos →
+  máster (+ muestras) → cabina (5-6) → + micrófono → limitador de pico real (-0,3 dB). Auriculares: salidas 3-4 o dividido.
   Grabación con `ThreadedWriter` (6 s de cola) y entrega al hilo de audio sin bloqueos.
-- Análisis al cargar con `analyseSong` (acordes básicos), y la rejilla se ajusta por mínimos cuadrados a los pulsos
-  detectados si se apartan menos de 35 ms (tempo con centésimas): en las pruebas, 119,998 y 126,001 BPM para pistas de
-  120 y 126. SYNC iguala el tempo (también al doble o la mitad) y coloca el plato en la misma fase de pulso que el otro.
+- Análisis al cargar con `analyseSong` (acordes básicos). La rejilla (`dj::steadyGrid`) es la recta que explica la mayoría
+  de los pulsos detectados, aunque el análisis se vaya al contratiempo a ratos: la fase la decide dónde pegan los graves.
+  El tempo se deja entre 70 y 190. Con 12 canciones generadas de 96 a 134 BPM, las 12 salen con su tempo exacto. Si el
+  tempo cambia de verdad, se queda lo detectado.
+- **SYNC enganchado**, en el hilo de audio: el plato sigue el tempo del maestro (también al doble o a la mitad) y, si se
+  aparta más de 6 ms, corrige la fase con hasta un ±3 % de velocidad hasta quedar a menos de 1,5 ms.
+- **Deslizamiento** (`slipBegin` / `slipReturn`): la canción sigue contando por detrás; de él salen los redobles, el slicer,
+  la censura y el scratch con vuelta. **Pistas** (`StemSet`): 16 bits en memoria; suena la canción menos lo que se quita, así
+  que con todas puestas es el archivo original. Las separa `separation/StemSeparator` en segundo plano y se guardan en FLAC
+  (`dj-pistas`, hasta 4 GB).
+- **Efectos** (`dsp/DjFx`): 13 al tempo, con la cola aparte del interruptor, y 5 de color. Una instancia por plato y
+  unidad; las que no suenan no gastan procesador.
+- **Biblioteca** (`dj/DjLibrary`, con tests): `dj-canciones.xml` (entiende el de versiones anteriores) y `dj-listas.xml`;
+  importa el XML de rekordbox (etiquetas, rejilla, memorias, bucles, listas) y M3U. Las carpetas y las etiquetas se leen en
+  segundo plano.
+- **Interfaz** (`modules/dj`): `DjComponent` tiene la lógica; `DjWaves`, `DjDeck`, `DjMixer`, `DjPanels` y `DjLibraryView`,
+  las vistas; `DjMoves`, florituras y mezcla automática; `DjMidi`, controladores y luces. Las ondas se escriben píxel a
+  píxel en una imagen y la posición se suaviza entre bloques de audio.
 - Probado: crossfader, corte de graves (queda solo el otro plato, 0,1245 frente a 0,1250 RMS), CUE por la 3-4 y
   dividido, tempo 110 % en vinilo (avance exacto), la grabación coincide con lo que sale (diferencia 1·10⁻⁷, 24 bits).
 - Controladores MIDI (`dj/DjMidiMap`): aprender cualquier botón, fader, mando o codificador relativo por dispositivo,
   invertir, guardar en `dj-midi.xml` junto a los ajustes e importar las asignaciones directas de un mapeo de Mixxx
   (`.midi.xml`; los nombres de control se comprobaron con el manual de Mixxx 2.4). Un dispositivo marcado como
   controlador no manda notas al instrumento ni al estudio (`DeviceHub::setControllerDevices`); sus mensajes llegan por
-  una cola propia que la página lee cada 5 ms. No hay luces de respuesta. El jog se asigna con Aprender (rueda
+  una cola propia que la página lee cada 5 ms. Las luces son la misma nota con velocidad 127 o 0. El jog se asigna con Aprender (rueda
   relativa + sensor de tacto; en Mixxx los platos van por guiones y no se importan).
 - Plato giratorio y florituras: `PracticePlayer` tiene un **modo vinilo** (lectura directa con velocidad variable,
   también hacia atrás o parada, suavizada 8 ms y con la señal atenuada por debajo del 10 % de velocidad para que el
@@ -384,7 +400,8 @@ Son las de Studio One. En *Ver → Atajos de teclado* se pueden poner las de Cub
   que su compás caiga en el siguiente compás del que suena, y automatiza fader, crossfader, graves/agudos o filtro
   cada 10 ms. Auto DJ: carga la siguiente de la lista, mezcla con margen antes del final real (sin el silencio ni la
   cola) y devuelve el tempo al original en 32 pulsos.
-- Sin probar: con una interfaz de 4 salidas real, con auriculares y con un controlador de DJ real (las asignaciones
+- Sin probar: con una interfaz de 4 o 6 salidas real, con micrófono, con auriculares y con un controlador de DJ real, luces
+  incluidas (las asignaciones
   y la importación de Mixxx están probadas con mensajes simulados). El orden de bandas del ecualizador de Mixxx
   (parameter1/2/3 = graves/medios/agudos) no viene en su manual: si en un controlador sale cambiado, se corrige con
   Aprender.
@@ -839,7 +856,7 @@ src/i18n/       Idiomas: tabla de traducciones (C++ puro, con tests) y elección
 src/ai/         Herramientas sin interfaz (JSON): audio, composición en proyectos del Estudio y servidor MCP
 src/compose/    Composición en C++ puro (con tests): notas y cifrados escritos, progresiones, acompañamientos, bajo y batería
 src/cli/        AudioMasterToolCLI (línea de órdenes y servidor MCP por stdio)
-src/dj/         Mesa de DJ: motor de dos platos y mapas MIDI de controladores
+src/dj/         Mesa de DJ: motor de cuatro platos, muestras, biblioteca (con tests), ondas y mapas MIDI de controladores
 src/score/      Partituras: modelo, MIDI (C++ puro, con tests), MusicXML, dibujo, PDF y reproductor
 src/core/       Motor de audio y comunicación entre hilos
 src/update/     Versiones (C++ puro, con tests) y actualizaciones desde GitHub

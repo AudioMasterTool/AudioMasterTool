@@ -602,71 +602,108 @@ Convierte muchos archivos de audio o vídeo a la vez.
 - **Etiquetas y carátula**: el título, el artista, el álbum, el número de pista y la carátula del original pasan al archivo convertido. También puedes poner otra imagen a todos los archivos del lote o quitar la carátula. En RAW no hay etiquetas.
 
 # Mesa de DJ
-Dos platos y un mezclador para pinchar canciones seguidas sin cortes, con efectos y florituras, mezcla automática de un plato a otro (o un Auto DJ que mezcla toda la lista) y grabación de la sesión con su lista de temas.
+Dos o cuatro platos y un mezclador para pinchar canciones seguidas sin cortes, con la disposición de los programas del sector: las ondas arriba, los platos a los lados del mezclador y la biblioteca abajo.
+## Qué se ve
+- **2 PLATOS / 4 PLATOS** (arriba a la izquierda) cambia el número de platos: A y C a la izquierda, B y D a la derecha.
+- **EFECTOS**, **MUESTRAS** y **MICRO** enseñan u ocultan sus paneles. Si no caben todos, la mesa avisa: agranda la ventana o esconde alguno.
+- **BIBLIOTECA** la agranda para buscar canciones: se esconden el mezclador y los platos, y las ondas siguen a la vista.
+- **Q** (cuantizar): encendido, las memorias, los bucles y los saltos caen en el pulso. Apagado, caen justo donde pulsas.
+- **?** abre esta ayuda. **Alt** encima de cualquier mando dice qué hace.
+## La biblioteca
+- **+ Carpeta** añade una carpeta con tu música (con sus subcarpetas); se pueden añadir varias. También se puede arrastrar una carpeta desde Windows.
+- **Orígenes** (a la izquierda): toda la colección, **Preparar** (las que vas a poner después), las carpetas, tus **listas**, las **listas inteligentes** (se rellenan solas con lo que cumpla las condiciones: tempo, género, tonalidad, valoración, añadidas hace poco o sin pinchar) y el **historial** de cada sesión. Clic derecho en una: cambiarle el nombre, exportarla como M3U8 o borrarla.
+- **+ Lista** crea una lista o una lista inteligente. Arrastra canciones encima de una lista para añadirlas; dentro de una lista, arrástralas para cambiar su orden. **Supr** las quita de la lista (el archivo no se borra).
+- **Importar...** trae la colección de **rekordbox** (en rekordbox: *Archivo > Exportar colección en formato xml*), con sus datos, rejillas, memorias, bucles y listas, o listas **M3U**.
+- Clic en una columna: ordena por ella. Clic derecho en la cabecera: qué columnas se ven. **Buscar** mira el título, el artista, el álbum, el género, el comentario y el nombre del archivo.
+- En **verde**, el tempo y la tonalidad que encajan con el plato maestro: tempo a menos de un 6 % (también al doble o a la mitad) y tonalidad compatible en la **rueda Camelot** (mismo número, uno arriba o abajo con la misma letra, o la relativa). **Compatibles** deja solo las que cumplen las dos cosas.
+- **Preescucha**: clic en la onda pequeña de una canción la hace sonar desde ese punto, **solo por los auriculares**. Clic en el icono de los auriculares de su fila para parar.
+- **Estrellas**: clic para valorar. Clic derecho en una canción: cargarla en un plato, añadirla a una lista, ponerle color, analizarla o abrir su carpeta.
+- **Analizar todo** calcula en segundo plano el tempo, la tonalidad y la sonoridad de la lista. Se guarda: la próxima vez carga al instante, con su CUE, sus memorias y sus bucles.
 ## Cargar canciones
-- Abajo, **Carpeta...** elige dónde están tus canciones (con sus subcarpetas). **Buscar** filtra por nombre y **Orden** las ordena por nombre, BPM o tonalidad.
-- Doble clic carga la canción en el plato que no está sonando; **→ A** y **→ B** eligen el plato; también se pueden arrastrar a un plato. No se puede cargar encima de un plato que suena.
-- Al cargarla se analizan su tempo (BPM), su tonalidad y su sonoridad. Mientras tanto ya se puede escuchar. Lo analizado **se guarda**: la próxima vez carga al instante, con su CUE y sus puntos de memoria.
-- **Analizar todo** analiza en segundo plano todas las canciones de la lista que falten (para prepararte la sesión).
-- En la lista, junto a cada canción: tonalidad, **BPM** y su código de la **rueda Camelot** (8A, 9B...). En **verde**, lo que encaja con la canción que suena: tempo a menos de un 6 % y tonalidad compatible (mismo número, uno arriba o abajo con la misma letra, o la relativa). Entre **[A]** y **[B]**, las que ya están en un plato.
+- **Doble clic** carga la canción en un plato que no esté sonando. También se puede arrastrar al plato que quieras, o cargarla con el botón **≡** de cada plato. No se puede cargar encima de un plato que suena.
+- Si no estaba analizada, se analiza al cargarla. Mientras tanto ya se puede escuchar.
+## Las ondas
+- Arriba, las ondas **ampliadas** de todos los platos, una encima de otra y con el mismo punto de reproducción (la raya roja). La escala va con el tempo: si las rayas de los pulsos coinciden, los temas van cuadrados.
+- **Graves en azul, medios en naranja y agudos en claro.** En **Opciones** se puede cambiar por un solo color según la banda que manda.
+- Rueda del ratón o **+ / -**: acercar y alejar. **Arrastra** una onda para moverla con la mano, como el disco.
+- En cada plato, la canción **entera**: clic para ir a ese punto. Se ven el CUE, las memorias y los bucles guardados.
+- **Clic derecho** en una onda, o el botón **≡** del plato, si el análisis se ha equivocado: **Pulso 1 aquí**, mover la rejilla 5 ms, tempo al doble, a la mitad, ×3/2 o ×2/3, y volver a analizar.
 ## Los platos
-- El **plato giratorio** gira con la canción (33 1/3 vueltas por minuto a tempo original; una vuelta son 1,8 segundos de canción). El aro de fuera marca lo que lleva sonado, con rayitas en el CUE y en los puntos de memoria, y **parpadea en rojo en los últimos 30 segundos**.
-- **Scratch**: pon el ratón sobre el disco, mantén pulsado y muévelo en círculo. La canción sigue a la mano: adelante, atrás o quieta (con la mano quieta, el disco se para). Al soltar sigue sonando desde ahí. Con el plato parado sirve para **buscar** un punto a oído.
-- **Borde del plato**: gíralo para acelerar o frenar un poco mientras suena (para cuadrar los golpes a oído, como el borde de un jog).
-- En ventanas estrechas el plato giratorio no cabe y se oculta; todo lo demás sigue igual.
-- Arriba, la forma de onda **ampliada** (8 segundos alrededor de lo que suena) con la **rejilla de pulsos**: las rayas fuertes son el primer pulso de cada compás. Debajo, la canción **entera**: haz clic para ir a otro punto.
-- **CUE** como en los reproductores de club: parado, marca ese punto (si estás cerca de un pulso, se pega a él); parado **en** el punto CUE, suena mientras lo mantienes pulsado y vuelve al soltar (si pulsas reproducir mientras lo mantienes, sigue sonando); sonando, vuelve al punto y para.
-- **Fader de tempo** (a la derecha): arriba más lento, abajo más rápido, como en los platos. Alcance ±8, ±16 o ±50 %. Doble clic: tempo original.
-- **KEY** (bloqueo de tono): encendido, al cambiar el tempo el tono no cambia; apagado, suena como un vinilo (más rápido = más agudo).
-- **SYNC**: pone el tempo del otro plato y alinea los pulsos (también si una canción va al doble o a la mitad de la otra: entonces cada pulso de una coincide con uno de cada dos de la otra). Si no cuadra del todo a oído, mantén pulsados **-** o **+** para frenar o empujar un momento.
-- **1 2 3 4**: puntos de memoria. Vacío, guarda dónde estás (pegado al pulso si está cerca); lleno, salta allí (parado, además pasa a ser el CUE). Clic derecho o Mayús+clic lo borra.
-- **Bucle 1 2 4 8**: repite ese número de pulsos desde el pulso actual. **½** y **×2** lo acortan o alargan desde el mismo inicio (de 1/16 a 64 pulsos). Otra vez el mismo botón o **Sin bucle** para salir.
-- **Clic derecho en las formas de onda**: corregir el tempo y la rejilla si el análisis se ha equivocado (**Pulso 1 aquí**, doble, mitad, ×3/2, ×2/3, volver a analizar) y cambiar el **tono** del plato en semitonos sin cambiar el tempo. **Igualar la tonalidad con el otro plato** busca el cambio más pequeño para que las dos canciones encajen en la rueda Camelot (el código que se ve en el plato ya lleva el cambio).
-- **FX**: efecto del plato. **Eco** y **Eco ping-pong** van al tempo de la canción (elige 1/4, 1/2, 3/4, 1 o 2 pulsos); **Reverb**; **Flanger**, **Phaser** y **Lo-fi**. La barra es la cantidad. El eco y la reverb siguen sonando cuando bajas la cantidad o cierras el canal: así se sale de un tema «con eco».
+- **CUE** como en los reproductores de club: parado, marca ese punto; parado **en** el punto CUE, suena mientras lo mantienes y vuelve al soltar (si pulsas reproducir mientras tanto, sigue sonando); sonando, vuelve al punto y para.
+- **SYNC** engancha el plato al **maestro**: iguala el tempo, lo pone en el mismo pulso y **lo mantiene** aunque cambies el tempo del maestro, hasta que lo apagues. También si una canción va al doble o a la mitad de la otra. Si mueves el fader de tempo de un plato enganchado, se suelta.
+- **MASTER** elige qué plato marca el tempo. Si no eliges ninguno, lo marca el que más se oye.
+- **Fader de tempo**: arriba más lento, abajo más rápido. El botón **±8** cambia el alcance (±8, ±16 o ±50 %). Doble clic: tempo original.
+- **-** y **+**: mantenidos, frenan o empujan un poco para cuadrar los golpes a oído.
+- **KEY** (bloqueo de tono): encendido, al cambiar el tempo el tono no cambia; apagado, suena como un vinilo.
+- **SLIP** (deslizamiento): la canción sigue por detrás mientras haces un bucle, un scratch, una marcha atrás o saltas a una memoria; al soltar, vuelve a donde estaría.
+- **REV**: marcha atrás. Con **Mayús** o el clic derecho es la **censura**: suena al revés mientras aprietas y luego sigue donde habría ido.
+- **Plato giratorio**: arrastra el disco en círculo para hacer **scratch** (parado, sirve para buscar); gira el **borde** para acelerar o frenar un poco. El aro marca lo que lleva sonado y parpadea en rojo en los últimos 30 segundos. Si el plato es estrecho, se oculta.
+- Debajo del título, un punto dice si vas adelantado o retrasado respecto al otro plato: en el centro y en verde, vas cuadrado.
+## Bucles y saltos
+- **IN** y **OUT** marcan el inicio y el final de un bucle a mano. El botón de las flechas sale del bucle o vuelve al último.
+- El número (**4**) hace un bucle de esos pulsos desde el pulso actual. **½** y **×2** cambian el tamaño, de 1/16 a 64 pulsos, también con el bucle en marcha.
+- **◀** y **▶** saltan ese mismo número de pulsos sin perder el compás. Con un bucle en marcha, mueven el bucle.
+## Los pads
+Cada plato tiene 8 pads. Las pestañas de encima dicen qué hacen; las que no caben están en **...**.
+- **MEMORIAS**: vacío, guarda el punto; lleno, salta a él. Parado, suena mientras aprietas. Clic derecho: nombre, color o borrar.
+- **BUCLES**: bucles de 1/4 a 32 pulsos. **GUARDADOS**: con un bucle en marcha, un pad vacío lo guarda; lleno, vuelve a él.
+- **REDOBLE**: repite un trocito mientras aprietas y luego la canción sigue donde habría ido. **SLICER**: cada pad repite uno de los 8 pulsos por los que va la canción.
+- **SALTOS**: 1, 4, 8 o 16 pulsos hacia atrás (arriba) o hacia delante (abajo).
+- **MUESTRAS**: lanza las del panel de muestras. **EFECTOS**: un efecto mientras aprietas. **TONO**: de -3 a +3 semitonos sin cambiar el tempo; **Igualar** busca el cambio más pequeño que encaja con el otro plato.
+- **PISTAS**: quita o deja sola la voz, la batería, el bajo o lo demás **mientras suena**. La primera vez hay que separar la canción (**Separar**): usa el modelo de IA de *Separar pistas*, que se descarga una vez. Sin tarjeta gráfica tarda varios minutos, así que hazlo antes de la sesión. Lo separado se guarda (hasta 4 GB; se borra lo más antiguo).
+- **FLORITURAS**: las del apartado siguiente, más la marcha atrás y la censura.
 ## Florituras
-Efectos preparados para quedar bien sin tener que mover cinco mandos a la vez. Se hacen con el plato sonando, van al tempo de la canción y caen en el compás. Mientras dura una, su botón se ilumina; **pulsarlo otra vez la cancela** y todo vuelve a como estaba.
+Efectos preparados para quedar bien sin tener que mover cinco mandos a la vez. Se hacen con el plato sonando, van al tempo de la canción y caen en el compás. **Pulsarlo otra vez la cancela** y todo vuelve a como estaba.
 - **Freno**: el disco se para como un tocadiscos al que le cortan la corriente (en 2 pulsos) y el plato queda en pausa.
 - **Rebobinar**: el disco gira deprisa hacia atrás y se para: el clásico *rewind* antes de soltar la siguiente canción.
-- **Eco salida**: sube el eco a 3/4 de pulso, en el siguiente pulso corta el plato y deja que el eco se apague solo. El plato queda en pausa y, cuando termina la cola, el efecto vuelve a como lo tenías.
-- **Redoble**: repite trocitos cada vez más cortos durante un compás (dos pulsos a 1/2, uno a 1/4 y uno a 1/8) y la canción sigue **donde habría ido**, como si no se hubiera parado.
-- **Barrido**: abre el filtro (quita graves) poco a poco hasta el final del compás y vuelve de golpe en el pulso 1: para preparar la entrada de algo.
-- **Subida**: durante 3 o 4 compases el filtro se abre, el eco crece y al final hay un redoble; en el golpe del compás todo vuelve a su sitio (el eco se apaga solo).
-- El **Redoble** y la **Subida** necesitan el tempo analizado. Si el análisis se equivocó con el pulso 1, corrígelo con el clic derecho (**Pulso 1 aquí**) para que las florituras caigan en el compás.
+- **Eco de salida**: en el siguiente pulso corta el plato y deja que el eco se apague solo. El plato queda en pausa.
+- **Redoble**: repite trocitos cada vez más cortos durante un compás (dos pulsos a 1/2, uno a 1/4 y uno a 1/8) y la canción sigue **donde habría ido**.
+- **Barrido**: abre el filtro (quita graves) poco a poco hasta el final del compás y vuelve de golpe en el pulso 1.
+- **Subida**: durante 3 o 4 compases el filtro se abre, el eco crece y al final hay un redoble; en el golpe del compás todo vuelve a su sitio.
+## Efectos
+- Dos unidades, **FX 1** y **FX 2**. En cada una: encenderla, elegir el efecto, su duración en pulsos (**◀ ▶**), la cantidad y a qué se aplica (**A**, **B**, **C**, **D** o **MÁST.**, toda la mezcla). En el mezclador, los botones **FX1** y **FX2** de cada canal hacen lo mismo.
+- **Eco**, **Eco sin graves**, **Eco ping-pong**, **Retardo**, **Espiral** y **Reverb** siguen sonando al apagarlos o al cerrar el canal: así se sale de un tema «con eco».
+- **Cortes (trans)**, **Redoble**, **Filtro**, **Flanger**, **Phaser**, **Lo-fi** y **Ruido** transforman lo que suena.
+- **COLOR**, en cada canal: en el centro no hace nada; a los lados, el efecto elegido en el botón de abajo a la derecha del mezclador: **Filtro**, **Eco dub**, **Espacio**, **Lo-fi** o **Ruido**.
+## Muestras
+- 16 huecos en dos bancos. Clic en uno vacío para elegir un archivo, o arrastra uno encima (hasta 2 minutos).
+- El botón **≡** de cada hueco: suena una vez, se repite o suena mientras aprietas; volumen; y **Al tempo del plato maestro**, que cambia su velocidad (y con ella el tono, como un vinilo). El tempo de la muestra se calcula por su duración: vale para bases cortadas en compases enteros.
+## Micrófono
+- Elige la entrada (tiene que estar activa en **Ajustes**) y enciéndelo. **TALKOVER** baja la música mientras hablas; **BAJA** dice cuánto.
+- Sale por el máster y se graba con la sesión, pero no por la cabina, para que no se acople.
 ## Mezcla automática y Auto DJ
-- **MEZCLAR** (o la tecla **T**) pasa del plato que suena al otro: iguala el tempo, arranca el otro plato **en fase y en el siguiente compás** (en su punto CUE o, si no tiene, en su primer pulso de compás con sonido) y hace la transición. El botón dice la dirección (**A → B**) y, mientras mezcla, el porcentaje. Pulsarlo durante la mezcla la **termina en el acto**.
+- **MEZCLAR** (o la tecla **T**) pasa del plato que suena a otro: iguala el tempo, lo arranca **en fase y en el siguiente compás** (en su punto CUE o, si no tiene, en su primer pulso de compás con sonido) y hace la transición. El botón dice la dirección (**A → B**) y, mientras mezcla, el porcentaje. Pulsarlo durante la mezcla la **termina en el acto**.
 - **Estilos** (el número son pulsos): **Graves (16)**, **Larga (32)** y **Corta (8)**: entra el otro sin graves, a mitad se cambian los graves de una canción a otra y el que sale se va bajando. **Filtro (16)**: el que entra se abre desde apagado y el que sale se queda sin graves. **Eco de salida**: en el compás entra el otro de golpe y el que sale se va con eco. **Corte seco**: cambio de golpe en el compás.
-- Si los tempos están a más de un 12 % (también contando el doble o la mitad), igualarlos sonaría forzado: entonces hace un **fundido** de hasta 8 segundos sin tocar el tempo. Si queda poca canción, la mezcla se acorta a los compases que queden.
-- Al terminar, el plato que sale queda en pausa y sus mandos vuelven a como estaban; el crossfader queda del lado del que suena.
-- **Auto DJ**: va mezclando sola las canciones de la lista, **en el orden en que se ven** (usa la búsqueda y el orden para elegir), con el estilo elegido. Carga la siguiente en el plato libre, mezcla al llegar al final de la que suena y, después de cada mezcla, devuelve poco a poco el tempo al original de la canción (en 32 pulsos). No repite canciones y se para al terminar la lista. Si no suena nada al encenderlo, empieza con lo que haya cargado o con la canción elegida.
-- Puedes seguir tocando mientras tanto (efectos, florituras, ecualizador). Si paras a mano el plato que suena, el Auto DJ espera.
+- Si los tempos están a más de un 12 % (también contando el doble o la mitad), igualarlos sonaría forzado: entonces hace un **fundido** de hasta 8 segundos sin tocar el tempo.
+- **Auto DJ**: va mezclando sola las canciones de la lista, **en el orden en que se ven**, con el estilo elegido. Lo que haya en **Preparar** va antes. Después de cada mezcla devuelve poco a poco el tempo al original. No repite canciones y se para al terminar la lista.
+- Puedes seguir tocando mientras tanto. Si paras a mano el plato que suena, el Auto DJ espera.
 ## El mezclador
-- Por canal: **Ganancia** (iguala el volumen de canciones distintas), **Agudos / Medios / Graves** (del todo a la izquierda se quitan por completo: típico para cambiar el bombo de una canción por el de la otra), **Filtro** (izquierda: apagado; derecha: fino) y el **fader**.
-- **Crossfader**: de A a B.
-- **Opciones** (debajo de MEZCLAR) guarda lo que se ajusta una vez: el corte rápido del crossfader, el limitador, la ganancia automática y la salida de los auriculares.
-- **Crossfader de corte rápido**: cada lado suena entero hasta casi el otro extremo (para scratch); sin él, la mezcla es suave y a volumen constante.
-- **Limitador**: impide que el máster pase de -0,3 dB. Si ves el aviso de que pasa de 0 dB, baja la ganancia o el máster.
-- **Ganancia automática**: al cargar una canción pone su ganancia para que suene igual de fuerte que las demás (según su sonoridad medida, a -14 LUFS). Puedes retocarla después.
-## Auriculares (escucha previa)
+- Por canal: **Ganancia**, **Agudos / Medios / Graves** (del todo a la izquierda se quitan por completo), **COLOR**, el **fader** y su medidor.
+- **A · B**, debajo de cada canal, dice a qué lado del **crossfader** está. El punto del medio lo deja directo: el crossfader no le afecta.
+- En el centro: **máster**, auriculares, volumen de las **muestras** y de la **cabina**.
+- **Opciones** guarda lo que se ajusta una vez: crossfader de corte rápido (para scratch), **limitador** (el máster no pasa de -0,3 dB), **ganancia automática** (todas las canciones a -14 LUFS al cargar), salidas y aspecto de las ondas.
+## Auriculares y cabina
 - **CUE** en un canal lo manda a los auriculares. **CUE / MÁSTER** mezcla lo previo con lo que suena en la sala.
 - Con una interfaz de **4 salidas**, los auriculares van por la 3-4: actívalas en **Ajustes** (si no lo están, la mesa te avisa).
 - Con una sola salida estéreo, elige **Dividido** en **Opciones**: la sala sale en mono por la izquierda y los auriculares por la derecha; hace falta un cable divisor (un jack estéreo a dos mono).
+- **Cabina**: con 6 salidas, la 5-6 lleva la mezcla con su propio volumen y sin el micrófono. Se activa en **Opciones**.
 ## Grabar la sesión
-- **● GRABAR** guarda lo que sale por el máster en WAV de 24 bits en *Documentos\AudioMasterTool\Sesiones DJ*. **■ PARAR** lo cierra.
+- **● GRABAR** guarda lo que sale por el máster en WAV de 24 bits en *Documentos\AudioMasterTool\Sesiones DJ*. Otra vez, lo cierra.
 - Junto a la grabación se guarda la **lista de temas** con la hora de entrada de cada canción: un *.txt* para leer o pegar en la descripción de tu mezcla y un *.cue* (los reproductores y editores lo usan para saltar de tema en tema).
-- **Grabaciones** abre la carpeta o **pule** la última grabación (o la que elijas) para publicarla: **-14 LUFS** (lo que piden las plataformas) o **-9 LUFS** (más fuerte, estilo club), con el pico real por debajo de -1 dB. Se guarda aparte; la grabación original no se toca. Funciona con sesiones de horas sin cargarlas en memoria.
+- **Grabaciones** abre la carpeta o **pule** la última grabación (o la que elijas) para publicarla: **-14 LUFS** (lo que piden las plataformas) o **-9 LUFS** (más fuerte, estilo club), con el pico real por debajo de -1 dB. Se guarda aparte; la grabación original no se toca.
 - Para pasarla a MP3, usa el **Conversor**.
 ## Teclas
-**Z** reproducir A · **X** CUE de A · **M** reproducir B · **N** CUE de B · **T** mezcla automática.
+**Z** reproducir A · **X** CUE de A · **M** reproducir B · **N** CUE de B · **T** mezcla automática. En **Ajustes > Atajos de teclado** se pueden poner teclas a todo lo demás: pads, bucles a mano, deslizamiento, pistas, efectos, micrófono y los platos C y D.
 ## Controladores MIDI
 Se pueden usar controladores de DJ y cualquier teclado o superficie MIDI con botones, ruedas y faders.
 - Conéctalo y actívalo en **Dispositivos** (como un teclado MIDI). Después, en la mesa de DJ, pulsa **MIDI...**.
 - Marca **Es un controlador de DJ** para que sus botones no suenen como notas en el instrumento ni en el estudio.
 - **Aprender**: elige un mando de la lista (por ejemplo *Fader del canal · A*), pulsa **Aprender** (o haz doble clic) y muévelo o púlsalo en el controlador. El primer movimiento solo asigna; a partir del segundo, ya lo controla.
-- **Importar de Mixxx...**: Mixxx (programa libre de DJ) tiene mapeos de cientos de controladores (archivos *.midi.xml* en su carpeta *controllers*). Se importan las asignaciones directas: reproducir, CUE, SYNC, KEY, auriculares, cargar, faders, ganancia, ecualizador, filtro, tempo, puntos de memoria, bucles (también ½ y ×2), crossfader, máster y navegador. Lo que en Mixxx va por guiones (platos de jog, funciones con SHIFT, luces) no se importa; asígnalo con **Aprender** si tu controlador lo manda como un botón o un mando normal.
-- También se pueden asignar la **cantidad de efecto** y **Cambiar de efecto** de cada plato, las **seis florituras**, la **mezcla automática** y el **plato (jog)**: *girar* (rueda sin fin; vale tanto la que manda 64 ± pasos como la de complemento a dos) y *tocar el disco* (el sensor de tacto). Con el disco tocado, girar hace scratch; sin tocarlo, acelera o frena un poco.
-- Si un fader o una rueda van al revés (por ejemplo, el fader de tempo acelera hacia arriba y lo quieres como en la pantalla), elígelo en la lista y pulsa **Invertir**.
-- Las asignaciones se guardan por controlador y se recuperan al abrir el programa.
-- Aún no: luces de los botones del controlador. Cada marca de controlador manda un número distinto de pasos por vuelta de jog; se toman 256 pasos por vuelta, así que con un jog de mucha resolución el scratch va más lento de lo que mueves la mano.
+- Se puede asignar todo: los cuatro platos, los 8 **pads** (hacen lo que diga el modo elegido), bucles, saltos, SLIP, censura, pistas, unidades de efectos, muestras, micrófono, florituras y el **plato (jog)**: *girar* (rueda sin fin) y *tocar el disco* (el sensor de tacto). Con el disco tocado, girar hace scratch; sin tocarlo, acelera o frena un poco.
+- **Encender las luces de sus botones**: enciende las de reproducir, CUE, SYNC, pads, bucles y demás en los controladores que usan la misma nota para la luz que para el botón. Si el tuyo hace cosas raras, quítalo.
+- **Importar de Mixxx...**: Mixxx (programa libre de DJ) tiene mapeos de cientos de controladores (archivos *.midi.xml* en su carpeta *controllers*). Se importan las asignaciones directas. Lo que en Mixxx va por guiones (platos de jog, funciones con SHIFT) no se importa; asígnalo con **Aprender**.
+- Si un fader o una rueda van al revés, elígelo en la lista y pulsa **Invertir**.
+- Cada marca de controlador manda un número distinto de pasos por vuelta de jog; se toman 256, así que con un jog de mucha resolución el scratch va más lento de lo que mueves la mano.
 
 # Etiquetas
 Para poner o corregir el título, el artista, el álbum, el año, el número de pista, el género, la letra y la carátula de tus canciones (MP3, FLAC, Ogg, Opus, M4A, WAV, AIFF, WMA...). Es lo que ven el reproductor del móvil, el coche o el Explorador de Windows.

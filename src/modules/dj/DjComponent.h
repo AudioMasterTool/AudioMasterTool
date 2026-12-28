@@ -252,6 +252,8 @@ namespace amt::modules
         void showRecordingsMenu (juce::Component& target);
         void showOptions (juce::Component& target);
         void setDeckCount (int count);
+        /** Recoloca todo tras cambiar lo que se enseña, y avisa si algún panel no cabe. */
+        void relayout();
         bool isDeckVisible (int deck) const { return deck < visibleDecks; }
         void updateHardware();                       // salidas, micrófono y cabina según los ajustes
 
@@ -344,6 +346,7 @@ namespace amt::modules
         MixStyle mixStyle = MixStyle::bass16;
         int visibleDecks = 2;
         bool quantize = true;
+        bool panelsDropped = false;
         bool manualMaster = false;
         std::array<FxUnitState, dj::DjEngine::numFxUnits> fxUnits;
         bool autoDj = false;

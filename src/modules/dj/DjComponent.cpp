@@ -1096,7 +1096,7 @@ namespace amt::modules
             case PadMode::stems:      return u ("PISTAS");
             case PadMode::padFx:      return u ("EFECTOS");
             case PadMode::savedLoops: return u ("GUARDADOS");
-            case PadMode::moves:      return u ("ADORNOS");
+            case PadMode::moves:      return u ("FLORITURAS");
             case PadMode::keyShift:   return uc ("TONO");
             case PadMode::count: break;
         }
@@ -2077,7 +2077,7 @@ namespace amt::modules
                 }
         visibleDecks = count;
         settings.setValue (Keys::decks, count);
-        resized();
+        relayout();
         refreshAll();
     }
 
@@ -2503,6 +2503,13 @@ namespace amt::modules
     // =====================================================================================
     void DjComponent::paint (juce::Graphics&) {}
 
+    void DjComponent::relayout()
+    {
+        resized();
+        if (panelsDropped)
+            showMessage (u ("No caben todos los paneles: agranda la ventana o esconde alguno."));
+    }
+
     void DjComponent::resized()
     {
         if (libraryView == nullptr)
@@ -2516,11 +2523,11 @@ namespace amt::modules
         const int row = four ? juce::jlimit (30, 56, r.getHeight() * 6 / 100) : juce::jlimit (42, 90, r.getHeight() * 95 / 1000);
         // Lo que no puede faltar: las ondas, los platos y unas filas de la biblioteca. Los paneles, si queda sitio
         int spare = r.getHeight() - row * visibleDecks - gap - (big ? 0 : four ? 300 : 214) - gap - 130;
-        bool dropped = false;
+        panelsDropped = false;
         const auto panel = [&] (juce::Component& c, const char* key, int height)
         {
             const bool wanted = settings.getBoolValue (key, false), show = wanted && spare >= height + gap;
-            dropped = dropped || (wanted && ! show);
+            panelsDropped = panelsDropped || (wanted && ! show);
             c.setVisible (show);
             if (show)
                 spare -= height + gap;
@@ -2535,8 +2542,6 @@ namespace amt::modules
         panel (*fxPanel, Keys::showFx, 32);
         panel (*samplerPanel, Keys::showSampler, 44);
         panel (*micPanel, Keys::showMic, 48);
-        if (dropped)
-            showMessage (u ("No caben todos los paneles: agranda la ventana o esconde alguno."));
 
         mixer->setVisible (! big);
         for (int d = 0; d < numDecks; ++d)

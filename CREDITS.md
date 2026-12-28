@@ -136,7 +136,7 @@ CMake, Ninja, Visual Studio / MSVC, GCC and Clang, GitHub and GitHub Actions, Py
 
 ## Trademarks
 
-Studio One, Cubase, Pro Tools, Ableton Live, Logic Pro, FL Studio, REAPER, rekordbox and Serato DJ are trademarks of their owners. AudioMasterTool is not related to them: they are named to say which program the keyboard shortcuts come from.
+Studio One, Cubase, Pro Tools, Ableton Live, Logic Pro, FL Studio, REAPER, rekordbox and Serato DJ are trademarks of their owners. AudioMasterTool is not related to them: they are named to say which program the keyboard shortcuts come from. From rekordbox (a trademark of AlphaTheta), the XML it exports itself is also read. Mixxx is free software: its controller mappings are read, and nothing of its own is included.
 
 ---
 
