@@ -227,6 +227,7 @@ namespace amt::studio
             transport.beats = map->spanAt (transport.position, numSamples, sr);
             transport.beatEnd = map->beatAt (transport.position + numSamples, sr);
         }
+        transport.recordsDrums = transport.playing && recordingActive && recordsDrums.load();
         return transport;
     }
 
@@ -2261,8 +2262,12 @@ namespace amt::studio
 
     juce::File StudioEngine::uniqueAudioFile (const juce::String& baseName) const
     {
+        // Puede haber tomas sin escribir todavía: tampoco se repite su nombre
         const auto stamp = juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S");
-        return audioFolder().getNonexistentChildFile (safeFileName (baseName) + "-" + stamp, ".wav", false);
+        auto file = audioFolder().getNonexistentChildFile (safeFileName (baseName) + "-" + stamp, ".wav", false);
+        for (int i = 2; i < 100000 && (file.exists() || std::any_of (clips.begin(), clips.end(), [&file] (const auto& c) { return c.second->file == file; })); ++i)
+            file = audioFolder().getChildFile (safeFileName (baseName) + "-" + stamp + "-" + juce::String (i) + ".wav");
+        return file;
     }
 
     juce::String StudioEngine::importAudio (int trackIndex, const juce::File& file, std::int64_t pos)
@@ -2433,6 +2438,7 @@ namespace amt::studio
             session->takes.push_back (std::move (take));
         }
 
+        recordsDrums.store (std::any_of (session->takes.begin(), session->takes.end(), [] (const auto& t) { return t != nullptr && t->source == TrackSource::drums; }));
         if (armedCount == 0)
             return u ("Arma al menos una pista con entrada, instrumento o MIDI (botón de grabar de la pista).");
 
@@ -2859,7 +2865,9 @@ namespace amt::studio
             tracks.clear();
         }
         masterChain->clear();
+        dropLooseAudio();
         clips.clear();
+        pendingAudio.clear();
         pendingMidi.clear();
         clipboard = {};
         undoStack.clear();
@@ -2875,6 +2883,7 @@ namespace amt::studio
         tempoMap = TempoMap();
         publishTempoMap();
         midiFollowsTempo = false;
+        audioTempo = AudioTempo::ask;
         recordMode = RecordMode::normal;
         projectFolder = juce::File();
         dirty = false;
@@ -2967,8 +2976,12 @@ namespace amt::studio
         const auto move = [this] (const juce::File& from, const juce::File& to)
         {
             for (auto& [id, clip] : clips)
+            {
                 if (clip->file.isAChildOf (from))
                     clip->file = to.getChildFile (clip->file.getRelativePathFrom (from));
+                if (clip->stretchSource.isAChildOf (from))
+                    clip->stretchSource = to.getChildFile (clip->stretchSource.getRelativePathFrom (from));
+            }
             for (auto& t : tracks)
                 if (t.instrument != nullptr)
                     if (const auto file = fileFromPath (t.instrument->ref.location); file != juce::File() && file.isAChildOf (from))
@@ -2994,6 +3007,8 @@ namespace amt::studio
         xml->setAttribute ("tempo", tempoMap.getInitialBpm());
         xml->setAttribute ("beatsPerBar", tempoMap.getInitialBeatsPerBar());
         xml->setAttribute ("midiFollowsTempo", midiFollowsTempo);
+        if (audioTempo != AudioTempo::ask)
+            xml->setAttribute ("audioTempo", audioTempo == AudioTempo::follow ? "follow" : "stay");
         for (const auto& c : tempoMap.getChanges())
         {
             auto* cx = xml->createNewChildElement ("TEMPO");
@@ -3081,6 +3096,8 @@ namespace amt::studio
             tx->setAttribute ("mute", t.controls->mute.load());
             tx->setAttribute ("solo", t.controls->solo.load());
             tx->setAttribute ("monitor", t.controls->monitor.load());
+            if (! t.followTempo)
+                tx->setAttribute ("followTempo", false);
             if (const int height = t.controls->viewHeight.load(); height > 0)
                 tx->setAttribute ("height", height);
             tx->addChildElement (t.chain->saveState().release());
@@ -3127,6 +3144,11 @@ namespace amt::studio
                     return;
                 auto* cx = tx->createNewChildElement (tag);
                 cx->setAttribute ("file", it->second->file.getRelativePathFrom (projectFolder).replaceCharacter ('\\', '/'));
+                if (const auto& original = it->second->stretchSource; original.isAChildOf (projectFolder))
+                {
+                    cx->setAttribute ("source", original.getRelativePathFrom (projectFolder).replaceCharacter ('\\', '/'));
+                    cx->setAttribute ("stretch", it->second->stretchRatio);
+                }
                 cx->setAttribute ("start", static_cast<double> (tc.start) / sr);
                 cx->setAttribute ("offset", static_cast<double> (tc.offset) / sr);
                 cx->setAttribute ("length", static_cast<double> (tc.length) / sr);
@@ -3150,6 +3172,8 @@ namespace amt::studio
             return u ("No hay ningún proyecto abierto.");
 
         if (auto error = writePendingMidi(); error.isNotEmpty())
+            return error;
+        if (auto error = writePendingAudio(); error.isNotEmpty())
             return error;
         const auto file = projectFolder.getChildFile ("project.xml");
 
@@ -3182,6 +3206,9 @@ namespace amt::studio
             return u ("No se pudo guardar el proyecto en ") + file.getFullPathName();
 
         dirty = false;
+        for (const auto& t : tracks)
+            for (const auto& tc : t.clips)
+                looseAudio.erase (tc.clipId);        // ya son del proyecto guardado
         projectFolder.getChildFile ("project.autosave.xml").deleteFile();
         rememberProjectFile();
         sendChangeMessage();
@@ -3193,6 +3220,8 @@ namespace amt::studio
         if (! hasProject() || ! dirty || structureLocked())
             return {};
         if (auto error = writePendingMidi(); error.isNotEmpty())
+            return error;
+        if (auto error = writePendingAudio(); error.isNotEmpty())
             return error;
         const auto file = projectFolder.getChildFile ("project.autosave.xml");
         juce::TemporaryFile temp (file);
@@ -3335,8 +3364,11 @@ namespace amt::studio
         const bool wasDirty = dirty;
         if (auto error = writePendingMidi(); error.isNotEmpty())
             return error;
+        if (auto error = writePendingAudio(); error.isNotEmpty())
+            return error;
         auto xml = createXml();
         const auto folder = projectFolder;
+        looseAudio.clear();             // se vuelve a abrir lo mismo: sus archivos hacen falta
         closeProject();
         projectFolder = folder;
         auto error = restoreFromXml (*xml);
@@ -3352,6 +3384,7 @@ namespace amt::studio
         t.source = sourceFromKey (tx.getStringAttribute ("source"));
         t.inputChannel = juce::jlimit (0, 63, tx.getIntAttribute ("input", 0));
         t.stereoInput = tx.getBoolAttribute ("stereo", false);
+        t.followTempo = tx.getBoolAttribute ("followTempo", true);
         t.controls->volume.store (juce::jlimit (0.0f, 1.5f, static_cast<float> (tx.getDoubleAttribute ("volume", 0.8))));
         t.controls->pan.store (juce::jlimit (-1.0f, 1.0f, static_cast<float> (tx.getDoubleAttribute ("pan", 0.0))));
         t.controls->mute.store (tx.getBoolAttribute ("mute", false));
@@ -3429,6 +3462,7 @@ namespace amt::studio
         tempoMap = TempoMap (xml.getDoubleAttribute ("tempo", 100.0), xml.getIntAttribute ("beatsPerBar", 4), std::move (tempoChanges));
         publishTempoMap();
         midiFollowsTempo = xml.getBoolAttribute ("midiFollowsTempo", false);     // los de antes, como estaban
+        audioTempo = ! xml.hasAttribute ("audioTempo") ? AudioTempo::ask : xml.getStringAttribute ("audioTempo") == "follow" ? AudioTempo::follow : AudioTempo::stay;
         auto readAutomationFrom = [sr] (const juce::XmlElement& parent, std::vector<AutomationLane>& lanes)
         {
             for (auto* ax : parent.getChildWithTagNameIterator ("AUTOMATION"))
@@ -3559,6 +3593,11 @@ namespace amt::studio
                         continue;
                     }
                     clip->id = nextClipId();
+                    if (const auto original = projectFolder.getChildFile (cx->getStringAttribute ("source")); cx->hasAttribute ("source") && original.isAChildOf (projectFolder))
+                    {
+                        clip->stretchSource = original;
+                        clip->stretchRatio = juce::jlimit (0.01, 100.0, cx->getDoubleAttribute ("stretch", 1.0));
+                    }
                     clips[clip->id] = clip;
                     loadedFiles[file.getFullPathName()] = clip;
                 }

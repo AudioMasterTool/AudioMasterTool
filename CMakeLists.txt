@@ -842,6 +842,7 @@ if (AMT_BUILD_APP)
             tests/TestPortablePath.cpp
             tests/TestProjectPackage.cpp
             tests/TestStudioTemplates.cpp
+            tests/TestTempoAudio.cpp
             src/practice/PracticePlayer.cpp
             src/studio/ClipStretch.cpp
             src/studio/ProjectPackage.cpp

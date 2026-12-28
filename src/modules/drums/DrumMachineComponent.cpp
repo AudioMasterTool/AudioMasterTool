@@ -401,7 +401,7 @@ namespace amt::modules
         tempoSlider.setSkewFactorFromMidPoint (120.0);
         tempoSlider.setTextValueSuffix (" BPM");
         tempoSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 78, 22);
-        tempoSlider.setTooltip (u ("Tempo en negras por minuto. Si sigue al estudio, manda el tempo del estudio"));
+        tempoSlider.setTooltip (u ("Tempo en negras por minuto. Es el de la caja: el del Estudio va aparte"));
         tempoSlider.onValueChange = [this] { drums.setTempo (tempoSlider.getValue()); };
 
         modeBox.addItem (u ("Repetir el patrón"), 1);
@@ -410,9 +410,6 @@ namespace amt::modules
 
         loopToggle.setButtonText (u ("Repetir canción"));
         loopToggle.onClick = [this] { drums.setLoop (loopToggle.getToggleState()); };
-        followToggle.setButtonText (u ("Seguir al estudio"));
-        followToggle.setTooltip (u ("Cuando el estudio reproduce o graba, la caja toca a la vez, con el tempo del estudio, desde el compás 1"));
-        followToggle.onClick = [this] { drums.setFollowStudio (followToggle.getToggleState()); };
 
         soundButton.setTooltip (u ("Kit sintetizado incluido o un instrumento de la biblioteca (kits SFZ, SoundFont General MIDI, VST3)"));
         soundButton.onClick = [this] { showSoundMenu(); };
@@ -430,7 +427,7 @@ namespace amt::modules
         studioButton.setTooltip (u ("Añadir el ritmo como pista nueva en el proyecto abierto del estudio"));
         studioButton.onClick = [this] { sendToStudio(); };
 
-        for (auto* c : std::initializer_list<juce::Component*> { &playButton, &tempoSlider, &modeBox, &loopToggle, &followToggle,
+        for (auto* c : std::initializer_list<juce::Component*> { &playButton, &tempoSlider, &modeBox, &loopToggle,
                                                                  &soundButton, &editorButton, &volumeKnob, &fileButton, &exportButton,
                                                                  &studioButton, &tempoCaption, &modeCaption, &soundCaption, &volumeCaption })
             addAndMakeVisible (*c);
@@ -571,7 +568,6 @@ namespace amt::modules
         modeBox.setSelectedId (song.songMode ? 2 : 1, juce::dontSendNotification);
         loopToggle.setToggleState (song.loop, juce::dontSendNotification);
         loopToggle.setEnabled (song.songMode);
-        followToggle.setToggleState (drums.getFollowStudio(), juce::dontSendNotification);
         volumeKnob.setValue (drums.getVolume(), juce::dontSendNotification);
 
         beatsBox.setSelectedId (shape.beatsPerBar, juce::dontSendNotification);
@@ -731,8 +727,7 @@ namespace amt::modules
             modeCaption.setBounds (captions.removeFromLeft (190));
             modeBox.setBounds (line2.removeFromLeft (190).reduced (2, 0));
             line2.removeFromLeft (14);
-            loopToggle.setBounds (line2.removeFromLeft (std::min (150, line2.getWidth() / 2)));
-            followToggle.setBounds (line2.removeFromLeft (std::min (170, line2.getWidth())));
+            loopToggle.setBounds (line2.removeFromLeft (std::min (170, line2.getWidth())));
             volumeCaption.setVisible (false);
             soundCaption.setVisible (false);
             volumeKnob.setTooltip (u ("Volumen de la caja de ritmos (doble clic: valor inicial)"));

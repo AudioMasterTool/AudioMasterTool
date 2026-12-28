@@ -22,6 +22,9 @@ namespace amt::studio
         double sampleRate = 0.0;
         std::shared_ptr<const MidiSequence> midi;   // solo las tomas MIDI
         std::int64_t midiLength = 0;
+        // Estirada para seguir al tempo: la toma original y cuánto dura respecto a ella (se vuelve a partir de ahí)
+        juce::File stretchSource;
+        double stretchRatio = 1.0;
 
         static constexpr int samplesPerPeak = 256;
         std::vector<float> peakMin, peakMax;   // resumen para dibujar la forma de onda (mezcla mono)

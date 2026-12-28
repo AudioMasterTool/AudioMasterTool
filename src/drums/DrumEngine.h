@@ -40,7 +40,7 @@ namespace amt::drums
 
         struct Sync
         {
-            bool studioPlaying = false;
+            bool recording = false;     // el estudio está grabando una pista cuya entrada es la caja: tocan a la vez
             double beatStart = 0.0, beatEnd = 0.0;      // pulsos al principio y al final del trozo
             double samplesPerBeat = 24000.0;
             // Cambio de tempo dentro del trozo (changeOffset < 0: no hay)
@@ -90,8 +90,6 @@ namespace amt::drums
         void stop();
         bool isRunning() const noexcept { return running.load(); }       // suena (sola o con el estudio)
         bool isPlaying() const noexcept { return playing.load(); }       // reproducción propia
-        void setFollowStudio (bool f) noexcept { followStudio.store (f); }
-        bool getFollowStudio() const noexcept { return followStudio.load(); }
 
         /** Lo que suena ahora (para la interfaz). */
         int    getActivePattern() const noexcept { return activePatternUi.load(); }
@@ -180,7 +178,7 @@ namespace amt::drums
         std::atomic<int> source { 0 };
         std::atomic<float> volume { 0.9f };
         std::atomic<float> peak { 0.0f };
-        std::atomic<bool> playing { false }, running { false }, followStudio { true };
+        std::atomic<bool> playing { false }, running { false };
         std::atomic<bool> restartRequested { false };
         std::atomic<int> requestedPattern { 0 };
         std::atomic<int> auditionLane { -1 }, auditionVelocity { 0 };

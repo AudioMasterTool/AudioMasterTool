@@ -181,7 +181,7 @@ namespace amt
             for (int ch = 0; ch < usableInputs; ++ch)
                 inputChunk[ch] = inputs[ch] != nullptr ? inputs[ch] + offset : nullptr;
 
-            // Transporte del estudio para este trozo (la caja de ritmos lo sigue)
+            // Transporte del estudio para este trozo (la caja de ritmos solo lo sigue si se está grabando en una pista)
             const auto transport = studio.beginBlock (n);
 
             instrumentScratch.clear (0, n);
@@ -190,7 +190,7 @@ namespace amt
 
             float* drumChannels[2] = { drumScratch.getWritePointer (0), drumScratch.getWritePointer (1) };
             drumMachine.process (drumChannels[0], drumChannels[1], n,
-                                 { transport.playing, transport.beats.beat, transport.beatEnd, transport.beats.samplesPerBeat,
+                                 { transport.recordsDrums, transport.beats.beat, transport.beatEnd, transport.beats.samplesPerBeat,
                                    transport.beats.changeOffset, transport.beats.changeBeat, transport.beats.samplesPerBeatAfter });
 
             const studio::StudioEngine::LiveSources live { instrumentChannels[0], instrumentChannels[1],

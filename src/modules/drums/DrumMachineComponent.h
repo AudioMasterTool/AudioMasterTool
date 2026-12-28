@@ -70,7 +70,7 @@ namespace amt::modules
         ui::IconTextButton playButton { {}, ui::Icon::play };
         juce::Slider tempoSlider { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
         juce::ComboBox modeBox;
-        juce::ToggleButton loopToggle, followToggle;
+        juce::ToggleButton loopToggle;
         ui::IconTextButton soundButton { {}, ui::Icon::piano };
         ui::IconTextButton editorButton { "Interfaz", ui::Icon::window };
         juce::Slider volumeKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
