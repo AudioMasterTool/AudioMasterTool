@@ -2,13 +2,11 @@
 #include "i18n/I18n.h"
 
 #include "core/ErrorText.h"
+#include "core/LineProcess.h"
 #include "library/ContentCatalog.h"
 #include "modules/converter/FfmpegTools.h"
 
 #include <juce_cryptography/juce_cryptography.h>
-
-#include <atomic>
-#include <thread>
 
 namespace amt::media
 {
@@ -32,60 +30,6 @@ namespace amt::media
             if (in == nullptr || status != 200)
                 return {};
             return in->readEntireStreamAsString();
-        }
-
-        /** Lee la salida del proceso línea a línea mientras corre. */
-        template <typename OnLine>
-        int runProcess (juce::ChildProcess& process, const std::function<bool()>& shouldStop, OnLine&& onLine)
-        {
-            std::string pending;   // bytes: una letra con tilde puede llegar partida
-            // La lectura puede quedarse esperando: un vigilante aparte mata el proceso si se cancela
-            std::atomic<bool> finished { false }, stopped { false };
-            std::thread watcher ([&]
-            {
-                while (! finished.load())
-                {
-                    if (shouldStop && shouldStop())
-                    {
-                        stopped.store (true);
-                        process.kill();
-                        return;
-                    }
-                    juce::Thread::sleep (100);
-                }
-            });
-            struct Join { std::atomic<bool>& f; std::thread& t; ~Join() { f.store (true); if (t.joinable()) t.join(); } } join { finished, watcher };
-            for (;;)
-            {
-                if (stopped.load())
-                    return -2;
-                // Byte a byte: en Windows readProcessOutput no vuelve hasta llenar el búfer pedido
-                // (o hasta que el proceso termina), y el progreso llegaría a saltos.
-                char c = 0;
-                if (process.readProcessOutput (&c, 1) == 1)
-                {
-                    if (c == '\n' || c == '\r')
-                    {
-                        const auto line = externalText (pending.data(), pending.size()).trim();
-                        pending.clear();
-                        if (line.isNotEmpty())
-                            onLine (line);
-                    }
-                    else if (pending.size() < 65536)
-                    {
-                        pending.push_back (c);
-                    }
-                    continue;
-                }
-                if (! process.isRunning())
-                    break;
-                juce::Thread::sleep (20);
-            }
-            if (const auto last = externalText (pending.data(), pending.size()).trim(); last.isNotEmpty())
-                onLine (last);
-            if (stopped.load())
-                return -2;
-            return static_cast<int> (process.getExitCode());
         }
     }
 
@@ -267,7 +211,7 @@ namespace amt::media
         }
         juce::String lastError;
         bool cancelled = false;
-        const int code = runProcess (process, [&progress, &cancelled]
+        const int code = runLineProcess (process, [&progress, &cancelled]
         {
             cancelled = progress && ! progress (-2.0, {});
             return cancelled;

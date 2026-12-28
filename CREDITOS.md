@@ -37,6 +37,8 @@ AudioMasterTool existe gracias a mucha gente que ha publicado su trabajo para qu
 | [htdemucs-onnx](https://huggingface.co/StemSplitio/htdemucs-onnx), [htdemucs-ft-onnx](https://huggingface.co/StemSplitio/htdemucs-ft-onnx) y [htdemucs-6s-onnx](https://huggingface.co/StemSplitio/htdemucs-6s-onnx) | Versiones ONNX de los modelos anterior, afinado y de 6 pistas (se bajan desde el programa) | StemSplitio (Hugging Face) | MIT |
 | [Basic Pitch](https://github.com/spotify/basic-pitch) | Transcribir audio a notas (va incluido) | Spotify AB (Rachel Bittner, Juan José Bosch, David Rubinstein, Gabriel Meseguer-Brocal y Sebastian Ewert) | Apache-2.0 |
 | [CHiAKi](https://chiaki.ch/en/character/chiaki) 1.8.2 | Voz que canta (se baja desde el programa) | Voz: Suzukaze Chiaki. Vocoder: Chiaki.C, entrenado con VocalSet (CC BY 4.0) y NIT SONG070 F001 (CC BY 3.0). Motor: Team OpenVPI | [Condiciones propias](https://chiaki.ch/en/character/chiaki#chiaki-terms); vocoder, Apache-2.0. Crédito al publicar: *Vocal: CHiAKi (DiffSinger)* |
+| [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) (Turbo y XL Turbo) | Música con IA (se baja desde el programa) | ACE Studio y StepFun. Conversión a GGUF: proyecto audio.cpp y CaptainArni | MIT |
+| [audio.cpp](https://github.com/0xShug0/audio.cpp) 0.9.9 | Motor de la música con IA (se baja desde el programa) | ShugoAI LLC y colaboradores | Apache-2.0 (programa aparte, no enlazado) |
 | [CMUdict](https://github.com/cmusphinx/cmudict) | Pronunciación inglesa de la voz cantada (va incluido) | Carnegie Mellon University | BSD de 2 cláusulas |
 
 ## Tipografías

@@ -32,6 +32,7 @@ namespace amt::ai
         /** Proyecto abierto entre llamadas (servidor MCP). Sin él, cada llamada abre el proyecto otra vez. */
         std::shared_ptr<ComposeSession> compose;
         juce::File voiceFolder;                  // banco de voz ya descomprimido (vacío: la voz instalada con el programa)
+        juce::File musicFolder;                  // motor y modelos de música con IA (vacío: los instalados con el programa)
         /** Trabajos en segundo plano (servidor MCP). Sin ellos, las exportaciones se esperan hasta el final. */
         std::shared_ptr<BackgroundJobs> jobs;
     };

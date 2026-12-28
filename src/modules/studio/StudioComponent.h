@@ -253,6 +253,8 @@ namespace amt::modules
         /** Cantar la melodía de una toma MIDI con una letra, o cambiar la letra de una toma ya cantada. */
         void openSingPanel (int trackIndex, int clipIndex);
         juce::Component::SafePointer<juce::Component> singPanel;
+        void openMusicPanel();
+        juce::Component::SafePointer<juce::Component> musicPanel;
         // --- Pistas MIDI ---------------------------------------------------------------------
         class PluginWindow;
         void openPianoRoll (int trackIndex, int clipIndex);

@@ -12,6 +12,7 @@
 #include "modules/studio/MasterMeters.h"
 #include "modules/studio/PianoRoll.h"
 #include "modules/studio/PitchEditor.h"
+#include "modules/studio/MusicPanel.h"
 #include "modules/studio/SingPanel.h"
 #include "modules/studio/RoutePanel.h"
 #include "modules/studio/StretchPanel.h"
@@ -3045,6 +3046,51 @@ namespace amt::modules
             window->setResizeLimits (720, 480, 2400, 1600);
             window->setVisible (true);
             window->enterModalState (false, nullptr, true);   // no modal: se puede escuchar en el estudio
+        }
+    }
+
+    void StudioComponent::openMusicPanel()
+    {
+        if (musicPanel != nullptr)
+            if (auto* dw = musicPanel->findParentComponentOfClass<juce::DialogWindow>())
+            {
+                dw->toFront (true);     // puede estar generando: no se abre otra
+                return;
+            }
+        if (! studio.hasProject() || studio.isRecording() || exporting)
+            return;
+        if (studio.getProjectLength() <= 0)
+        {
+            showWarnings ({ u ("El proyecto todavía no tiene ninguna toma.") });
+            return;
+        }
+        auto* panel = new MusicPanel (studio, settings, selectedTrack, [this] (const juce::String& title, MusicPanel::Work work, MusicPanel::Done done)
+        {
+            studio.stop();
+            runJob (title, std::move (work), std::move (done));
+        });
+        juce::Component::SafePointer<juce::Component> safePanel (panel);
+        panel->onClose = [safePanel]
+        {
+            if (safePanel != nullptr)
+                if (auto* dw = safePanel->findParentComponentOfClass<juce::DialogWindow>())
+                    dw->exitModalState (0);
+        };
+        musicPanel = panel;
+
+        juce::DialogWindow::LaunchOptions options;
+        options.content.setOwned (panel);
+        options.dialogTitle = u ("Música con IA");
+        options.dialogBackgroundColour = ui::Colours::background;
+        options.escapeKeyTriggersCloseButton = false;
+        options.useNativeTitleBar = true;
+        options.resizable = true;
+        options.componentToCentreAround = getTopLevelComponent();
+        if (auto* window = options.create())
+        {
+            window->setResizeLimits (700, 560, 2400, 1600);
+            window->setVisible (true);
+            window->enterModalState (false, nullptr, true);
         }
     }
 

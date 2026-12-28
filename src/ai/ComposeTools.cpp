@@ -4133,7 +4133,7 @@ namespace amt::ai
             for (const auto& v : p.session.vocals)
                 if (v.folder == p.folder)
                     return u ("Todavía se está cantando una voz de este proyecto (") + v.job + u ("): espera a que termine con render_status, o cancélala con render_cancel.");
-            return {};
+            return musicPending (p);
         }
 
         ToolOutcome singLyrics (const juce::var& args, const ToolContext& ctx, const Progress& progress)
@@ -4468,7 +4468,10 @@ namespace amt::ai
             if (! status)
                 return fail (u ("No existe la exportación «") + *id + u ("» (se olvidan al cerrar el servidor)."));
             if (ctx.compose != nullptr)
+            {
                 settleVocals (*ctx.compose->impl, *ctx.jobs);       // si era una voz, ya queda en su pista
+                settleMusic (*ctx.compose->impl, *ctx.jobs);
+            }
             return ok (juce::DynamicObject::Ptr (jobVar (*status).getDynamicObject()), *id + ": " + BackgroundJobs::key (status->state));
         }
 
@@ -4518,7 +4521,7 @@ namespace amt::ai
             "list_instruments", "list_effects", "list_styles", "create_project", "get_project", "set_project", "add_track", "set_track",
             "remove_track", "write_notes", "write_chords", "write_bass", "write_drums", "read_notes", "clear_bars", "copy_bars",
             "set_master", "import_audio", "render_mix", "render_stems", "render_status", "render_cancel",
-            "write_automation", "read_automation", "clear_automation", "humanize_notes", "list_voices", "sing_lyrics",
+            "write_automation", "read_automation", "clear_automation", "humanize_notes", "list_voices", "sing_lyrics", "list_music_models", "generate_music",
             "edit_notes", "write_controls", "edit_clip", "duplicate_project", "undo", "set_sections", "scan_library", "batch",
             "measure_mix", "compare_audio", "check_song"
         };
@@ -4846,6 +4849,7 @@ namespace amt::ai
                                       { "wait", prop ("boolean", u ("true: no responde hasta terminar (la petición puede caducar). Por defecto false.")) } },
                                     { "project", "track", "lyrics" }), false, false));
 
+            addGenerateDefinitions (list);
             list.add (tool ("render_status", u ("Cómo va una exportación"),
                             u ("Estado de una exportación: queued (en cola), running (con progress de 0 a 1 y remaining_s), done (con result), error o cancelled. Sin job, todas las de esta "
                                "sesión. Con wait_s espera a que termine, como mucho ese tiempo: mejor que preguntar muchas veces seguidas."),
@@ -4868,6 +4872,8 @@ namespace amt::ai
         {
             if (name == "list_voices")      return listVoices (args, ctx);
             if (name == "sing_lyrics")      return singLyrics (args, ctx, progress);
+            if (name == "list_music_models") return listMusicModelsTool (args, ctx);
+            if (name == "generate_music")   return generateMusicTool (args, ctx, progress);
             if (name == "list_instruments") return listInstruments (args, ctx);
             if (name == "list_effects")     return listEffects (args);
             if (name == "list_styles")      return listStyles (args);
@@ -4967,7 +4973,7 @@ namespace amt::ai
                 auto* o = copy.getDynamicObject();
                 o->setProperty (key, sections[static_cast<std::size_t> (found)].bar);
                 static const juce::StringArray wholeSection { "clear_bars", "copy_bars", "read_notes", "humanize_notes", "edit_notes", "render_mix", "render_stems", "measure_mix",
-                                                              "check_song", "sing_lyrics", "read_automation", "clear_automation" };
+                                                              "check_song", "sing_lyrics", "generate_music", "read_automation", "clear_automation" };
                 if (juce::String (key) == "from_bar" && ! given->hasProperty ("bars") && wholeSection.contains (tool))
                     o->setProperty ("bars", barsOf (sections, static_cast<std::size_t> (found), lastBar));
             }
@@ -4997,7 +5003,10 @@ namespace amt::ai
         {
             // Lo que se ha terminado de cantar entra en su proyecto antes de atender cualquier orden
             if (ctx.compose != nullptr && ctx.jobs != nullptr)
+            {
                 settleVocals (*ctx.compose->impl, *ctx.jobs);
+                settleMusic (*ctx.compose->impl, *ctx.jobs);
+            }
             auto args = given;
             if (const auto problem = resolveSections (args, name, ctx); problem.isNotEmpty())
                 return fail (problem);
@@ -5054,7 +5063,10 @@ namespace amt::ai
         void finishPending (const ToolContext& ctx)
         {
             if (ctx.compose != nullptr && ctx.jobs != nullptr)
+            {
                 settleVocals (*ctx.compose->impl, *ctx.jobs);
+                settleMusic (*ctx.compose->impl, *ctx.jobs);
+            }
         }
     }
 }

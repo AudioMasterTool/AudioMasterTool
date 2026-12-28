@@ -4,6 +4,7 @@
 #include "ai/ComposeTools.h"
 #include "ai/ToolSupport.h"
 #include "compose/Composer.h"
+#include "generation/MusicGenerator.h"
 #include "library/LibraryIndex.h"
 #include "singing/VocalTake.h"
 #include "studio/StudioEngine.h"
@@ -47,6 +48,21 @@ namespace amt::ai
         };
         std::vector<PendingVocal> vocals;
         std::shared_ptr<singing::Singer> singer = std::make_shared<singing::Singer>();     // modelos cargados: solo lo usa el trabajo en marcha
+
+        /** Música que se está generando en segundo plano: igual que las voces, la pone en el proyecto el hilo de las herramientas. */
+        struct PendingMusic
+        {
+            juce::String job;
+            juce::File folder;
+            juce::String trackName;
+            std::int64_t position = 0;
+            std::vector<int> sourceIds;         // Track::id de las pistas de origen
+            bool muteSources = false;
+            generation::MusicRequest request;   // sin el audio de la fuente
+            const generation::MusicModel* model = nullptr;
+            std::shared_ptr<std::vector<generation::MusicTake>> takes;
+        };
+        std::vector<PendingMusic> music;
 
         juce::StringArray notices;     // avisos al abrir (instrumentos que faltan...) para la siguiente respuesta
 
@@ -197,6 +213,7 @@ namespace amt::ai
         ToolOutcome launch (const ToolContext& ctx, bool wait, juce::DynamicObject::Ptr request, const juce::File& output, BackgroundJobs::Work work,
                             const Progress& progress, const char* kind = "render");
         juce::String vocalsPending (const Project& p);
+        juce::var jobVar (const BackgroundJobs::Status& s);
         /** "from_bar" y "bars" en muestras (los dos faltan: toda la canción). */
         std::optional<studio::StudioEngine::RenderRange> rangeArgs (const Project& p, const juce::var& args, juce::String& error);
 
@@ -222,6 +239,13 @@ namespace amt::ai
         ToolOutcome compareAudioTool (const juce::var& args, const ToolContext& ctx, const Progress& progress);
         ToolOutcome checkSongTool (const juce::var& args, const ToolContext& ctx);
         void addMixDefinitions (juce::Array<juce::var>& list);
+
+        ToolOutcome listMusicModelsTool (const juce::var& args, const ToolContext& ctx);
+        ToolOutcome generateMusicTool (const juce::var& args, const ToolContext& ctx, const Progress& progress);
+        /** Pone en sus proyectos la música ya generada (hilo de las herramientas) y olvida la que falló o se canceló. */
+        void settleMusic (ComposeSession::Impl& session, BackgroundJobs& jobs);
+        juce::String musicPending (const Project& p);
+        void addGenerateDefinitions (juce::Array<juce::var>& list);
 
         /** Ajusta el audio de las tomas de una pista a un tempo nuevo sin cambiar el tono. Vacío si ha ido bien. */
         juce::String stretchTrackAudio (Project& p, int index, const studio::TempoMap& from, const studio::TempoMap& to);

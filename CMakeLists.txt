@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.40.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.41.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -45,6 +45,7 @@ add_library(amt_dsp STATIC
     src/dsp/TestSynth.cpp
     src/dsp/SubSynth.cpp
     src/dsp/MixMeter.cpp
+    src/dsp/OnsetAlign.cpp
     src/dsp/fx/Bands.cpp
     src/dsp/fx/Clipper.cpp
     src/dsp/fx/Effects.cpp
@@ -210,6 +211,7 @@ if (AMT_BUILD_TESTS)
         tests/TestSaturation.cpp
         tests/TestLatencyProbe.cpp
         tests/TestSinging.cpp
+        tests/TestOnsetAlign.cpp
         tests/TestNewEffects.cpp
         tests/TestSubSynth.cpp
         tests/TestSongCheck.cpp
@@ -548,6 +550,9 @@ if (AMT_BUILD_APP)
         src/singing/Singer.cpp
         src/singing/VocalTake.cpp
         src/singing/VoiceStore.cpp
+        src/generation/MusicGenerator.cpp
+        src/generation/MusicModelStore.cpp
+        src/modules/studio/MusicPanel.cpp
         src/modules/studio/SingPanel.cpp
         src/modules/studio/SynthPanel.cpp
         src/instruments/LevelMatch.cpp
@@ -752,6 +757,7 @@ if (AMT_BUILD_APP)
         src/ai/BackgroundJobs.cpp
         src/ai/ComposeTools.cpp
         src/ai/EditTools.cpp
+        src/ai/GenerateTools.cpp
         src/ai/McpServer.cpp
         src/ai/MixTools.cpp
         src/ai/ToolSupport.cpp
@@ -774,6 +780,8 @@ if (AMT_BUILD_APP)
         src/singing/Singer.cpp
         src/singing/VocalTake.cpp
         src/singing/VoiceStore.cpp
+        src/generation/MusicGenerator.cpp
+        src/generation/MusicModelStore.cpp
         src/modules/converter/FfmpegTools.cpp
         src/practice/PracticePlayer.cpp
         src/practice/TrackLoader.cpp
@@ -858,6 +866,14 @@ if (AMT_BUILD_APP)
                 juce::juce_recommended_warning_flags)
         add_test(NAME amt_dj_tests COMMAND amt_dj_tests)
 
+        # Imita al motor de música con IA (audio.cpp) para probar todo lo demás sin modelo ni tarjeta gráfica
+        juce_add_console_app(amt_fake_music_engine PRODUCT_NAME "audiocpp_cli")
+        target_sources(amt_fake_music_engine PRIVATE tests/cli/FakeMusicEngine.cpp)
+        target_compile_definitions(amt_fake_music_engine PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+        target_link_libraries(amt_fake_music_engine
+            PRIVATE juce::juce_audio_formats
+            PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
         # amt_studio_tests: motor del estudio, cadena de pedales e instrumentos (necesitan JUCE)
         juce_add_console_app(amt_studio_tests PRODUCT_NAME "amt_studio_tests")
         target_sources(amt_studio_tests PRIVATE
@@ -869,6 +885,7 @@ if (AMT_BUILD_APP)
             tests/TestSfzFile.cpp
             tests/TestModelStore.cpp
             tests/TestVocalTake.cpp
+            tests/TestMusicGeneration.cpp
             tests/TestPortablePath.cpp
             tests/TestProjectPackage.cpp
             tests/TestStudioTemplates.cpp
@@ -881,6 +898,7 @@ if (AMT_BUILD_APP)
             src/app/ToolCatalog.cpp
             src/app/RecentSongs.cpp
             src/app/SongTemplates.cpp
+            src/core/ErrorText.cpp
             src/practice/PracticePlayer.cpp
             src/studio/ClipStretch.cpp
             src/studio/ProjectPackage.cpp
@@ -888,6 +906,8 @@ if (AMT_BUILD_APP)
             src/singing/Singer.cpp
             src/singing/VocalTake.cpp
             src/singing/VoiceStore.cpp
+            src/generation/MusicGenerator.cpp
+            src/generation/MusicModelStore.cpp
             src/separation/ModelStore.cpp
             src/library/PortablePath.cpp
             src/studio/StudioEngine.cpp
@@ -901,7 +921,9 @@ if (AMT_BUILD_APP)
         target_include_directories(amt_studio_tests PRIVATE src)
         target_include_directories(amt_studio_tests SYSTEM PRIVATE
             "${signalsmith_stretch_SOURCE_DIR}/include" "${signalsmith_linear_SOURCE_DIR}/include")
-        target_compile_definitions(amt_studio_tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+        target_compile_definitions(amt_studio_tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+            AMT_FAKE_MUSIC_ENGINE="$<TARGET_FILE:amt_fake_music_engine>")
+        add_dependencies(amt_studio_tests amt_fake_music_engine)
         target_link_libraries(amt_studio_tests
             PRIVATE
                 amt_dsp
