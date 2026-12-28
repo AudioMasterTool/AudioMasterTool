@@ -1,5 +1,21 @@
 # Getting started
 AudioMasterTool brings together in one program the tools to play, practise, record and write music. Each tool has its own page: open it from **Home** (one card per tool) or from the **sidebar** on the left. The button at the bottom of the sidebar collapses it to show only the icons.
+## The first time
+The program asks four questions. You can skip them and come back whenever you like from **Settings → Initial setup**.
+- **Language**: Spanish or English.
+- **What you'll do**: record, compose, DJ, practise or edit audio. Only the tools needed for that are shown.
+- **Which program you know**: Studio One, Cubase, Pro Tools, Ableton Live, Logic Pro, FL Studio or REAPER; and for the DJ decks, rekordbox or Serato DJ. You get its keyboard shortcuts, and its panels in the same place.
+- **Sound**: your sound card or audio interface.
+## The start screen
+It is the first thing you see when the program opens.
+- **New song**: choose a template, set the name, tempo and time signature, and click **Create song**. Six are included (guitar, vocals and keyboard; empty; production with instruments; band with several inputs; play along to a song; voice or podcast) and, after them, your own.
+- **Recent songs**: double-click to open one. Right-click to show its folder or remove it from the list, without deleting it. **Open another** opens a *project.xml* or the *.zip* someone sent you.
+- **Continue...** opens the last song. **Enter without opening a song** goes straight to the program.
+- **Tools**: go straight into one.
+- To come back to it with the program open: **Home → Songs and templates** or **Ctrl+Alt+H**. To stop it showing at startup, untick the box at the bottom or the one in **Settings**.
+## Choosing which tools are shown
+- In **Home → Choose tools** (also in Settings), tick the ones you want. The others disappear from the sidebar and Home, and the program opens sooner.
+- Nothing is deleted: when you tick them again they are as you left them. If a tool needs another one that is hidden (for example, **Practice** from Downloads), it opens it anyway.
 ## First: choose the sound device
 - Go to **Settings** and choose your sound card or audio interface. If it has an **ASIO** driver, choose it: it has the lowest delay when playing and recording.
 - If you hear nothing, check the output on that page and the Windows volume.
@@ -34,6 +50,9 @@ This is where you choose the program language and where the sound comes in and g
 - The program is in **Spanish** and **English** (menus, help and course). The first time it opens in the Windows language (Spanish if Windows is in Spanish, English otherwise).
 - When you change it, **Restart now** appears: it closes the program (warning you if there are unsaved changes) and opens it again in the new language. If you prefer, close it yourself and it will be applied next time.
 - Your projects, scores and settings do not change: only the interface language changes. Names you have already given (tracks, parts, folders) stay as they were.
+## Startup and shortcuts
+- **Start screen**: ticked, the program asks what to open. Unticked, it opens the last song on the page where you left off.
+- **Keyboard shortcuts**, **Choose tools** and **Initial setup** open those windows.
 ## Device type
 - **ASIO**: the lowest latency (delay). Audio interfaces for musicians include it; if your card does not have it, there are generic drivers such as ASIO4ALL or FlexASIO.
 - **Windows Audio (WASAPI)** and **DirectSound**: they work with any card, but with somewhat more delay.
@@ -96,6 +115,7 @@ Keeps the beat so you can practise in time.
 Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum machine…) and mix.
 ## How it is laid out
 - **At the top**, the menus (*File, Edit, Track, Transport, View*), the tools and the grid. **In the centre**, the tracks. **On the right**, the browser. **Below**, the mixer, the pedalboard or the notes. **At the bottom**, the transport: play, record, tempo, time signature and master volume.
+- With the Ableton Live, Logic Pro or FL Studio shortcuts, the browser goes on the left and the transport at the top; with Pro Tools', only the transport goes to the top. Change it in **View → Layout**.
 - **Mixer** (**F3**), **Pedalboard** (**F11**) and **Notes** (**F2**) share the space below. Drag the edge to give it more room, or close it with the **✕**. **F5** hides the browser.
 - The studio is on its own: its **Play** only plays the song. The drum machine, practice and the DJ decks each have theirs.
 ## Browser: drag into the song
@@ -113,7 +133,7 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - The light on each effect turns it off and on; its name opens the pedalboard.
 - The meter button on each channel **masters that track**, and **Mastering**, on the master, the whole mix.
 ## Projects
-- **New** creates a folder in *Documents\AudioMasterTool\Proyectos* with the name you give it, and lets you choose what to start with: the three usual tracks, none, or a **template** of yours. **Open** opens an existing one, or the **.zip** of a song someone gave you.
+- **New** creates a folder in *Documents\AudioMasterTool\Proyectos* with the name you give it, and lets you choose what to start with: one of the included **templates** or one of yours. **Open** opens an existing one, or the **.zip** of a song someone gave you.
 - Takes are saved automatically when you finish recording. Other changes are saved with **Save** (and also when you change project or close the program).
 - If a **plugin** or an **audio file** is missing when you open a project, you are told but nothing is lost: the plugin stays in its place as “Not available” with its settings, and the take comes back when the file is in the *Audio* folder again.
 - **Autosave**: every 2 minutes, if there are unsaved changes, they are copied aside (without touching what is saved). If the program closes without saving, when you open the project it asks whether you want to recover them.
@@ -269,7 +289,7 @@ Double-click a MIDI take (or **F2** with it selected). It opens below the tracks
 - **Separate tracks (stems)**: every track that plays (not muted ones) to its own 32-bit WAV, in a new folder in *Exportaciones*. They all start at 0 and have the same length, so they line up in any other program. *Without the master* they keep their pedals, volume and pan; *with the master*, they also go through the master pedalboard and volume. Whatever goes out through a bus is in the bus file, together with the rest of the group: that way the files add up to the mix. Solos are ignored.
 - In the export menu, **File volume**: *As it is*, or adjusted to **-14 LUFS** (Spotify, YouTube), **-16 LUFS** (Apple Music, podcasts) or **-23 LUFS** (TV and radio). The program measures the mix, adjusts the volume and limits the peaks to -1 dB; when it finishes it tells you the loudness it reached.
 ## Keys
-These are **Studio One**'s. In **View → Keyboard shortcuts** you can use **Pro Tools**' or the ones AudioMasterTool had up to v0.37, and change them one by one: click it and then press the new combination.
+These are **Studio One**'s. You can use another program's or change them one by one in **View → Keyboard shortcuts** (see the *Keyboard shortcuts* topic).
 - **Space**: play or stop. **Ctrl+Space** (or the asterisk on the numeric keypad): record or stop. **,** or **Home**: go to the start. **Num /** or **L**: loop. **Shift+P**: loop the selection. **C**: metronome. **Shift+T**: tap tempo. **Shift+R**: capture what was played. **Insert**: marker. **Alt+← / Alt+→**: previous and next marker.
 - **1** to **5**: tools. **N**: magnet. **D** or **Ctrl+D**: duplicate. **Alt+X**: split. **Del**: delete. **Ctrl+C / X / V**: copy, cut and paste. **Ctrl+Z / Ctrl+Y**: undo and redo.
 - **T**: add a track. **M**, **S**, **R**, **U**: mute, solo, arm and monitor the selected track. **A**: its automation. **K**: write automation. **Ctrl+↓ / Ctrl+↑**: taller or shorter track.
@@ -717,10 +737,19 @@ In **About** you can check whether there is a new version (and, if you leave it 
 
 # Keyboard shortcuts
 Each tool's keys work when its page is open and you are not typing in a text box.
+## Changing them
+Open the shortcuts window with **Ctrl+Alt+K**, from **Settings** or from **View → Keyboard shortcuts** in the Studio.
+- **Like another program**: at the top, choose whose keys the Studio uses (Studio One, Cubase, Pro Tools, Ableton Live, Logic Pro, FL Studio, REAPER or AudioMasterTool's own) and the DJ decks (rekordbox, Serato DJ or AudioMasterTool's own). Logic Pro's are the Mac ones with **Ctrl** instead of Command and **Alt** instead of Option.
+- **One by one**: click the key and then press the new one. **+** adds another besides the one it has, **Remove** leaves it without a key and **Default** brings it back. If another command in the same tool was using it, it loses it and you are told.
+- **Search by key**: press one and see what it does in each tool.
+- **Save or open**: save your shortcuts to a file to take them to another computer or give them to someone.
+- **Esc**, **F1** and **Tab** cannot be changed. In Scores, neither can the note letters or the duration numbers.
+What follows are the default keys.
 ## Throughout the program
 - **Alt** (hold) + mouse: help for what is underneath. **F1**: sticky help.
+- **Ctrl+Alt+H** start screen · **Ctrl+Page Up / Page Down** previous and next tool · **Ctrl+,** settings · **Ctrl+Alt+K** shortcuts.
 ## Studio
-- **Space** play or stop · **Ctrl+Space** record · **Home** to the start · **L** loop · **C** metronome · **1**–**5** tools · **N** magnet · **T** new track · **M / S / R / U** mute, solo, arm, monitor · **A** automation · **K** write it · **D** duplicate · **Alt+X** split · **Del** delete · **Insert** marker · **Shift+T** tap tempo · **Shift+R** capture what was played · **F2** notes · **F3** mixer · **F5** browser · **F11** pedalboard · **E / W** zoom in, out · **Ctrl+E** export · **Ctrl+S** save. Full list, and Pro Tools', in *View → Keyboard shortcuts*.
+- **Space** play or stop · **Ctrl+Space** record · **Home** to the start · **L** loop · **C** metronome · **1**–**5** tools · **N** magnet · **T** new track · **M / S / R / U** mute, solo, arm, monitor · **A** automation · **K** write it · **D** duplicate · **Alt+X** split · **Del** delete · **Insert** marker · **Shift+T** tap tempo · **Shift+R** capture what was played · **F2** notes · **F3** mixer · **F5** browser · **F11** pedalboard · **E / W** zoom in, out · **Ctrl+E** export · **Ctrl+S** save. They are Studio One's.
 ## Metronome
 - **Space** start or stop · **↑↓** ±1 BPM · **Page Up / Page Down** ±5 BPM · **T** tap tempo.
 ## Practice
@@ -732,7 +761,7 @@ Each tool's keys work when its page is open and you are not typing in a text box
 ## Compose
 - **Space** listen or stop.
 ## DJ decks
-- **Z** / **M** play A / B · **X** / **N** CUE of A / B · **T** automatic mix.
+- **Z** / **M** play A / B · **X** / **N** CUE of A / B (it plays while you hold it) · **S** / **K** SYNC · **1–4** / **7–0** hot cues · **Q** / **P** 4-beat loop · **Shift+← / →** load the selected song · **T** automatic mix · **Ctrl+F** search.
 ## Tags
 - **Ctrl+S** save · **Ctrl+A** select all · **Del** remove from the list.
 ## Drum machine

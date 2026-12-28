@@ -67,7 +67,7 @@ It uses the work of many people and free projects: JUCE, sfizz, TinySoundFont, S
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, the Chakra Petch, Cinzel Decorative, Share Tech Mono and Bravura fonts,
 and the authors of the library instruments. The full list, with authors and licenses, is in [`CREDITS.md`](CREDITS.md).
 
-## Current status — v0.38.0
+## Current status — v0.39.0
 
 | Module | Status |
 |---|---|
@@ -93,7 +93,8 @@ and the authors of the library instruments. The full list, with authors and lice
 | Studio: MIDI tracks with their own instrument (built-in, SFZ, SoundFont or VST3), recording notes from the MIDI keyboard (with sustain pedal and latency compensation), piano roll (add, move, lengthen, velocity, quantize at 100/50 %, transpose, copy and duplicate), importing and exporting .mid, drums on channel 10 with General MIDI names | ✅ |
 | Multitrack studio: layered recording from any input or the virtual instrument, a metronome that is never recorded (also only on outputs 3-4, 5-6 or 7-8), count-in, punch in/out or loop takes, markers, buses and sends with every path aligned, automation of volume, pan, sends, pedals and master (written by moving the controls or drawn), track freezing, tempo and time signature changes, mono monitoring and phase correlation, latency compensation (with automatic measurement), takes in 32-bit floating-point WAV (or 24-bit) that are recovered by themselves if the program closes while recording, crossfades when recording over and no clicks when starting, stopping, jumping or looping, audio import with alias-free sample-rate conversion, trim, split, fades, comping, loop, undo, selectable pan law, master with LUFS meter, export to 16-bit (dithered), 24-bit or 32-bit WAV / FLAC / MP3, at another sample rate and normalized, and of each track or group separately (stems); project autosave and backups | ✅ |
 | Studio workflow: tap tempo, capturing what you just played on the MIDI keyboard even if you were not recording, stretching and transposing takes, project templates and full track presets, save as, packing the song into a .zip to share it, track height, configurable keyboard shortcuts, and a spectrum analyzer and vectorscope for the master | ✅ |
-| Studio laid out like a DAW: side browser to drag instruments (marked as audio or MIDI), effects, beats and files; mixer; pedalboard and notes below the tracks; tools; Studio One or Pro Tools shortcuts; mastering the mix or a track without leaving; audio follows the tempo | ✅ |
+| Studio laid out like a DAW: side browser to drag instruments (marked as audio or MIDI), effects, beats and files; mixer; pedalboard and notes below the tracks; tools; shortcuts and panel positions like Studio One, Cubase, Pro Tools, Ableton Live, Logic Pro, FL Studio or REAPER; mastering the mix or a track without leaving; audio follows the tempo | ✅ |
+| Start screen with new song (templates), recent songs and tools; initial setup (language, purpose, which program you come from, sound); choosing which tools are shown; configurable keyboard shortcuts throughout the program, also like rekordbox or Serato DJ, saved to a file | ✅ |
 | Editing in the studio: selecting ranges on one or several tracks, copy, cut, paste (chained), duplicate, delete, remove time, insert silence, move takes between tracks, normalize and reverse a take, grid (bar, beat, 1/2, 1/4 or free), edit bar, context menu and shortcuts (Ctrl+C/X/V/D/A, Del, Esc) | ✅ |
 | Pedalboard per track and on the master: 30 effects (gate, compressor, multiband, limiter, sidechain that follows another track, channel utility with phase, width and delay, tape, tube or transistor saturation, clipper, overdrive, distortion, fuzz, amplifier with cabinet, equalizer, studio parametric EQ with curve and spectrum, dynamic EQ, mid/side EQ, precision treble filter, wah, chorus, flanger, phaser, tremolo, delay, reverb, auto-tune, harmonizer, de-esser, doubler, ring modulator and lo-fi), VST3 effect plugins, presets | ✅ |
 | Vocals: auto-tune (from natural to the Cher / robot effect) and manual note-by-note tuning, harmonizer, de-esser and doubler; 35 vocal presets in five sections and the three-step "Easy voice" assistant with key detection from the take | ✅ |
@@ -219,7 +220,7 @@ with glowing nixie-style digits and coloured pilot lights.
 | Ctrl+E | Export the mix |
 | Ctrl+S / Ctrl+Shift+S | Save / save as |
 
-These are Studio One's. *View → Keyboard shortcuts* can switch to Pro Tools' or the ones used up to v0.37, and change them one by one.
+These are Studio One's. *View → Keyboard shortcuts* can switch to Cubase's, Pro Tools', Ableton Live's, Logic Pro's, FL Studio's or REAPER's, and change them one by one.
 
 ## Vocals
 
@@ -814,7 +815,7 @@ automatic updates use.
   `AudioMasterTool --lang en --export-pedals docs/fuente/pedales-en.json` and `--lang es ... pedales.json`: real names,
   ranges and values);
 - the recipes in `docs/fuente/posibilidades-en.md` (and `posibilidades.md`), the `plantilla-*-en.html` templates (and the
-  Spanish ones), the tool list in `src/MainComponent.cpp` (translated with `resources/i18n/en.json`), the screenshots in
+  Spanish ones), the tool list in `src/app/ToolCatalog.cpp` (translated with `resources/i18n/en.json`), the screenshots in
   `docs/fuente/capturas-en` and `capturas` (`--lang en|es --snapshot folder`) and the icons (`--export-icons folder`).
 
 - `docs/fuente/manual-tecnico-en.md` (and `manual-tecnico.md`) for the technical manual, which also takes passages from the help and `KNOWN-ISSUES.md`.

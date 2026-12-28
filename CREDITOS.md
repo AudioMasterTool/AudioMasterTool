@@ -134,6 +134,11 @@ El código de AudioMasterTool es propio, pero se apoya en trabajos publicados po
 
 CMake, Ninja, Visual Studio / MSVC, GCC y Clang, GitHub y GitHub Actions, Python (para generar los manuales), Google Chrome o Microsoft Edge (para imprimir el folleto) y Playwright (para probar el manual).
 
+
+## Marcas
+
+Studio One, Cubase, Pro Tools, Ableton Live, Logic Pro, FL Studio, REAPER, rekordbox y Serato DJ son marcas de sus dueños. AudioMasterTool no tiene relación con ellos: se nombran para decir de qué programa son los atajos de teclado.
+
 ---
 
 ¿Falta alguien o hay un dato mal? Abre una incidencia en el repositorio y se corrige.

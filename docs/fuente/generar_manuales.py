@@ -22,7 +22,7 @@ Fuentes (todo dentro del repositorio):
   docs/fuente/manual-tecnico.md      manual técnico (y manual-tecnico-en.md): sus directivas (@ayuda, @pedal...) se explican en technical_body()
   LIMITACIONES.md, KNOWN-ISSUES.md   los límites conocidos, que van al final del manual técnico
   docs/fuente/plantilla-*.html       plantillas del manual y del folleto (y las -en.html)
-  src/MainComponent.cpp              la lista de herramientas (título, subtítulo y descripción)
+  src/app/ToolCatalog.cpp            la lista de herramientas (título, subtítulo y descripción)
   CMakeLists.txt                     el número de versión
   docs/fuente/capturas/<id>.png      capturas de cada página (AudioMasterTool --lang es --snapshot carpeta)
   docs/fuente/capturas-en/<id>.png   capturas en inglés (AudioMasterTool --lang en --snapshot carpeta); si falta una, se usa la española
@@ -170,11 +170,11 @@ def version():
 
 def tools():
     """Herramientas tal como aparecen en Inicio (id, título, subtítulo, descripción)."""
-    text = (ROOT / "src" / "MainComponent.cpp").read_text(encoding="utf-8")
-    block = text[text.index("const Tool tools[]"):]
-    block = block[:block.index("};")]
+    text = (ROOT / "src" / "app" / "ToolCatalog.cpp").read_text(encoding="utf-8")
+    block = text[text.index("std::vector<Tool>& tools()"):]
+    block = block[:block.index("return list;")]
     out = []
-    for m in re.finditer(r'\{\s*"(\w+)",\s*"([^"]*)",\s*"([^"]*)",\s*"([^"]*)",\s*ui::Icon::\w+\s*\}', block, re.S):
+    for m in re.finditer(r'\{\s*"(\w+)",\s*"([^"]*)",\s*"([^"]*)",\s*"([^"]*)",\s*ui::Icon::\w+', block, re.S):
         out.append({"id": m.group(1), "title": tr(m.group(2)), "subtitle": tr(m.group(3)), "description": tr(m.group(4))})
     return out
 

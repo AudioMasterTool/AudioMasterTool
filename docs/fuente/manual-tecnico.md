@@ -27,6 +27,17 @@ Este manual es para quien graba, mezcla o masteriza con AudioMasterTool y quiere
 | Exportación | WAV 16, 24 o 32 bits, FLAC y MP3 de 320 kbps; 44,1, 48 o 96 kHz o la del proyecto |
 | Medida de sonoridad | ITU-R BS.1770-4 y EBU R128 |
 
+## Arranque
+### La primera vez
+@ayuda Primeros pasos > La primera vez
+@captura tec-programa | Configuración inicial: los atajos y el sitio de los paneles, como en el programa que se elija
+### La pantalla de arranque
+@ayuda Primeros pasos > La pantalla de arranque
+@captura tec-arranque | Pantalla de arranque: plantillas, canciones recientes y la última canción
+### Elegir qué herramientas se ven
+@ayuda Primeros pasos > Elegir qué herramientas se ven
+!> **Plantilla «Grupo con varias entradas».** Bombo en la entrada 1, caja en la 2, aéreos en 3-4 (estéreo), bajo en la 5, guitarras en 6 y 7 y voz en la 8. La batería sale por su bus y la escucha a través del programa está apagada en todas.
+
 ## Ajustes de audio y dispositivos
 @ayuda Ajustes
 !> **Canales.** La página deja activar hasta 16 entradas y 8 salidas, por pares. La mezcla del estudio sale siempre por las salidas 1-2; el metrónomo puede ir a la 3-4, 5-6 o 7-8, y los auriculares de la mesa de DJ, a la 3-4.

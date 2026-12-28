@@ -27,6 +27,17 @@ This manual is for people who record, mix or master with AudioMasterTool and wan
 | Export | 16, 24 or 32-bit WAV, FLAC and 320 kbps MP3; 44.1, 48 or 96 kHz or the project's rate |
 | Loudness measurement | ITU-R BS.1770-4 and EBU R128 |
 
+## Startup
+### The first time
+@ayuda Getting started > The first time
+@captura tec-programa | Initial setup: shortcuts and panel positions, like the program you choose
+### The start screen
+@ayuda Getting started > The start screen
+@captura tec-arranque | Start screen: templates, recent songs and the last song
+### Choosing which tools are shown
+@ayuda Getting started > Choosing which tools are shown
+!> **"Band with several inputs" template.** Kick on input 1, snare on 2, overheads on 3-4 (stereo), bass on 5, guitars on 6 and 7 and vocals on 8. The drums go out through their bus, and monitoring through the program is off on every track.
+
 ## Audio settings and devices
 @ayuda Settings
 !> **Channels.** The page lets you enable up to 16 inputs and 8 outputs, in pairs. The studio mix always goes to outputs 1-2; the metronome can go to 3-4, 5-6 or 7-8, and the DJ decks' headphones to 3-4.
