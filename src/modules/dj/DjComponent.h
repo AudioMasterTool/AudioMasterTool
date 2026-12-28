@@ -134,6 +134,8 @@ namespace amt::modules
         void padUp (int deck, int pad);
         struct PadLook { juce::String text, detail; juce::Colour colour; bool lit = false, enabled = true; };
         PadLook padLook (int deck, int pad) const;
+        /** Qué hace ese pad en ese modo, para la ayuda. */
+        static juce::String padHelp (PadMode m, int pad);
         void hotCueDown (int deck, int index, bool clear);
         void hotCueUp (int deck, int index);
 

@@ -135,6 +135,8 @@ namespace amt::modules
     // =====================================================================================
     DjComponent::LibraryView::LibraryView (DjComponent& o) : owner (o)
     {
+        // Al pulsar un botón o un origen, el teclado se queda aquí (y las teclas de la mesa funcionan), no en el buscador
+        setWantsKeyboardFocus (true);
         sourceList = std::make_unique<Sources> (*this);
         table = std::make_unique<Table> (*this);
         addAndMakeVisible (*sourceList);

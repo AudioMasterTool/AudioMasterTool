@@ -66,7 +66,7 @@ namespace amt::modules
             seconds = std::abs (seconds);
             const int m = static_cast<int> (seconds / 60.0);
             const double s = seconds - m * 60.0;
-            return (negative ? "-" : "") + juce::String (m) + ":" + juce::String (std::min (59.9, s), 1).paddedLeft ('0', 4).replaceCharacter ('.', ',');
+            return (negative ? "-" : "") + juce::String (m) + ":" + number (std::min (59.9, s), 1).paddedLeft ('0', 4);
         }
 
         juce::String shortClock (double seconds)
@@ -75,7 +75,11 @@ namespace amt::modules
             return juce::String (s / 60) + ":" + juce::String (s % 60).paddedLeft ('0', 2);
         }
 
-        juce::String number (double v, int decimals) { return juce::String (v, decimals).replaceCharacter ('.', ','); }
+        juce::String number (double v, int decimals)
+        {
+            const juce::String text (v, decimals);
+            return amt::i18n::isEnglish() ? text : text.replaceCharacter ('.', ',');
+        }
 
         int beatIndexAt (const std::vector<double>& beats, double t)
         {

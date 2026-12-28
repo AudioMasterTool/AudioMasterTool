@@ -361,6 +361,12 @@ namespace amt::modules
         const bool hidden = ! modeTabs[static_cast<size_t> (st.padMode)].isVisible();
         moreModes.setButtonText (hidden ? padModeName (st.padMode) : juce::String ("..."));
         moreModes.setLit (hidden, colour);
+        if (helpFor != static_cast<int> (st.padMode))
+        {
+            helpFor = static_cast<int> (st.padMode);
+            for (int i = 0; i < numPads; ++i)
+                pads[static_cast<size_t> (i)].setTooltip (padHelp (st.padMode, i));
+        }
         for (int i = 0; i < numPads; ++i)
         {
             const auto look = owner.padLook (deck, i);

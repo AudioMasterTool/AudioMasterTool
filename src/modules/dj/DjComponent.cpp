@@ -1449,6 +1449,40 @@ namespace amt::modules
         return look;
     }
 
+    juce::String DjComponent::padHelp (PadMode m, int pad)
+    {
+        switch (m)
+        {
+            case PadMode::hotCue:     return u ("Memoria: vacía guarda el punto que suena; llena salta a él (parado, suena mientras aprietas). Clic derecho: nombre, color o borrar.");
+            case PadMode::autoLoop:   return u ("Bucle de esos pulsos desde el pulso actual. Otra vez, lo quita.");
+            case PadMode::roll:       return u ("Redoble: repite ese trocito mientras aprietas; al soltar, la canción sigue donde habría ido.");
+            case PadMode::beatJump:   return u ("Salta esos pulsos hacia atrás o hacia delante sin perder el compás. Con un bucle en marcha, mueve el bucle.");
+            case PadMode::slicer:     return u ("Slicer: cada pad repite uno de los 8 pulsos por los que va la canción; al soltar, sigue donde habría ido.");
+            case PadMode::sampler:    return u ("Lanza la muestra de ese hueco. Se cargan en el panel «MUESTRAS».");
+            case PadMode::stems:      return pad < 4 ? u ("Quita o pone esa pista. La primera vez hay que separar la canción (se guarda para otras veces).")
+                                                     : u ("Deja sola esa pista. Otra vez, vuelven todas.");
+            case PadMode::padFx:      return u ("Efecto mientras aprietas, al tempo de la canción.");
+            case PadMode::savedLoops: return u ("Con un bucle en marcha, un pad vacío lo guarda; lleno, salta a él. Clic derecho: borrarlo.");
+            case PadMode::keyShift:   return pad == 7 ? u ("Busca el cambio de tono más pequeño que encaja con el otro plato (rueda Camelot).")
+                                                      : u ("Cambia el tono esos semitonos sin cambiar el tempo.");
+            case PadMode::moves:
+            {
+                const char* tips[8] = {
+                    "Freno: el disco se para como un tocadiscos al que le cortan la corriente (en 2 pulsos) y el plato queda en pausa.",
+                    "Rebobinar: el disco gira hacia atrás y se para (el clásico «rewind» antes de soltar la siguiente).",
+                    "Eco de salida: en el siguiente pulso corta el plato y deja sonar el eco a tempo hasta que se apaga; el plato queda en pausa.",
+                    "Redoble: repite trocitos cada vez más cortos durante un compás (1/2, 1/4, 1/8 de pulso) y la canción sigue donde iba.",
+                    "Barrido: abre el filtro de graves poco a poco hasta el final del compás y vuelve de golpe (para preparar la entrada).",
+                    "Subida: filtro que se abre, eco que crece y redoble final durante 3-4 compases; todo vuelve a su sitio en el golpe.",
+                    "Marcha atrás: la canción suena al revés hasta que lo apagues.",
+                    "Censura: suena al revés mientras aprietas y al soltar sigue donde habría ido (para tapar una palabra)." };
+                return u (tips[juce::jlimit (0, 7, pad)]) + (pad < 6 ? u (" Pulsa otra vez para cancelarla.") : juce::String());
+            }
+            case PadMode::count: break;
+        }
+        return {};
+    }
+
     // =====================================================================================
     // Pistas separadas
     // =====================================================================================

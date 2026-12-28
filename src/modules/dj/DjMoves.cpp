@@ -378,7 +378,7 @@ namespace amt::modules
 
     std::pair<int, int> DjComponent::autoMixDecks() const
     {
-        // Del que más se oye a uno parado con canción: primero el de enfrente (A y B, C y D) y luego cualquiera del otro lado
+        // Del que más se oye al que se le está mezclando o, si no hay, a uno parado con canción: primero el de enfrente (A y B, C y D)
         int from = -1;
         for (int d = 0; d < visibleDecks; ++d)
             if (dj.player (d).isPlaying() && (from < 0 || audibility (d) > audibility (from) + 1e-6))
@@ -389,7 +389,7 @@ namespace amt::modules
         for (int d = 0; d < visibleDecks; ++d)
             if (d != from && d != (from ^ 1))
                 candidates.push_back (d);
-        for (const bool stopped : { true, false })
+        for (const bool stopped : { false, true })
             for (const int d : candidates)
                 if (d < visibleDecks && deckState (d).info != nullptr && ! deckState (d).loading && dj.player (d).isPlaying() != stopped)
                     return { from, d };

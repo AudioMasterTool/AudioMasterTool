@@ -285,6 +285,7 @@ namespace amt::modules
         const void* overviewFor = nullptr;
         int overviewStyle = -1;
         bool cueHeld = false, dropping = false;
+        int helpFor = -1;                           // modo del que son los textos de ayuda de los pads
         std::unique_ptr<juce::VBlankAttachment> vblank;
     };
 
