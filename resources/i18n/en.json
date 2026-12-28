@@ -63,7 +63,6 @@
 "\nCarátula: ": "\nCover art: ",
 "\nConmutador de abajo: encender o apagar. Flechas: mover el pedal en la cadena. X: quitarlo.": "\nBottom switch: on or off. Arrows: move the pedal in the chain. X: remove it.",
 "\nDoble clic: vuelve a su valor neutro.": "\nDouble-click: back to its neutral value.",
-"\nEl estudio tiene otro tempo (": "\nThe studio has a different tempo (",
 "\nFormatos admitidos: WAV, AIFF, FLAC, OGG": "\nSupported formats: WAV, AIFF, FLAC, OGG",
 "\nHaz clic para elegirlo; suena al momento.": "\nClick to choose it; it plays right away.",
 "\nMás detalles: botón Ayuda de arriba a la derecha (tema «": "\nMore details: Help button at the top right (topic \"",
@@ -128,7 +127,6 @@
 " (¿está abierto en otro programa?).": " (is it open in another program?).",
 " - acordes.lab": " - chords.lab",
 " - acordes.txt": " - chords.txt",
-" BPM): cámbialo a ": " BPM): change it to ",
 " BPM, con los pulsos alineados.": " BPM, with the beats lined up.",
 " BPM, en el siguiente compás": " BPM, on the next bar",
 " Carpeta permitida: ": " Allowed folder: ",
@@ -236,7 +234,6 @@
 " omitidos": " skipped",
 " para mezclar.": " to mix.",
 " para publicarla (-14 LUFS, plataformas)": " for release (-14 LUFS, streaming platforms)",
-" para que la rejilla coincida.": " so the grid lines up.",
 " pasadas)": " passes)",
 " pasos (": " steps (",
 " pasos); una tiene ": " steps); one has ",
@@ -4797,5 +4794,6 @@
 "No se puede crear la carpeta del audio.": "The audio folder can't be created.",
 "La canción ha cambiado mientras se estiraba el audio. Vuelve a poner el tempo.": "The song changed while the audio was being stretched. Set the tempo again.",
 "Masterizar pista": "Master track",
-" masterizada": " mastered"
+" masterizada": " mastered",
+"\nVa al tempo de la canción: ": "\nIt goes at the song's tempo: "
 }

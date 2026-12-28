@@ -100,9 +100,10 @@ namespace amt::drums
         /**
             Renderiza la canción (o el patrón actual 'patternRepeats' veces) con el sonido
             elegido. Bloquea: llamar desde un hilo de trabajo. Mientras dura, la caja calla.
+            'tempo': otro tempo que no sea el suyo (0 = el suyo).
         */
         juce::String renderOffline (juce::AudioBuffer<float>& out, double sampleRate, int patternRepeats,
-                                    const std::function<bool (double)>& keepGoing);
+                                    const std::function<bool (double)>& keepGoing, double tempo = 0.0);
         bool isRendering() const noexcept { return rendering.load(); }
 
         std::unique_ptr<juce::XmlElement> createXml() const;

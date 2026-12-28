@@ -58,7 +58,7 @@ namespace amt::modules
         void saveSessionFile() const;
         juce::File sessionFile() const;
         static juce::File rhythmsFolder();
-        void render (int repeats, std::function<void (juce::AudioBuffer<float>&, juce::String)> done);
+        void render (int repeats, std::function<void (juce::AudioBuffer<float>&, juce::String)> done, double tempo = 0.0);
         void showMessage (const juce::String& title, const juce::String& text, bool warning = true);
 
         AudioEngine& engine;

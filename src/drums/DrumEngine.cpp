@@ -624,7 +624,7 @@ namespace amt::drums
     // Render
     // =====================================================================================
     juce::String DrumEngine::renderOffline (juce::AudioBuffer<float>& out, double requestedRate, int patternRepeats,
-                                           const std::function<bool (double)>& keepGoing)
+                                           const std::function<bool (double)>& keepGoing, double tempo)
     {
         const double sr = sampleRate.load();
         if (sr <= 0.0)
@@ -661,7 +661,7 @@ namespace amt::drums
                 const double quarters = songMode ? snap->songLength
                                                  : snap->shapes[static_cast<size_t> (activePattern)].lengthQuarters()
                                                        * juce::jlimit (1, 64, patternRepeats);
-                const double spq = sr * 60.0 / snap->tempo;
+                const double spq = sr * 60.0 / (tempo > 0.0 ? tempo : snap->tempo);
                 const auto musicSamples = static_cast<std::int64_t> (std::ceil (quarters * spq));
                 const auto total = musicSamples + static_cast<std::int64_t> (sr * 2.0);   // cola del último golpe
                 if (total > static_cast<std::int64_t> (sr * 60.0 * 30.0))
