@@ -85,7 +85,9 @@ namespace amt
                         ui::Icon icon, std::unique_ptr<juce::Component> content);
         void showModule (int index);
         int  indexOf (const juce::String& id) const;
-        void setSidebarCollapsed (bool collapsed);
+        void setSidebarCollapsed (bool collapsed, bool remember = true);
+        /** El Estudio aprovecha toda la ventana: sin cabecera y, de serie, con la barra lateral plegada. */
+        bool isStudioPage() const { return current >= 0 && modules[static_cast<size_t> (current)].id == "studio"; }
         int  sidebarWidth() const noexcept;
         void timerCallback() override;
         void updateHelpHint();

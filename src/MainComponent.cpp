@@ -43,6 +43,7 @@ namespace amt
 
         constexpr const char* lastPageKey  = "ui.lastPage";
         constexpr const char* collapsedKey = "ui.sidebarCollapsed";
+        constexpr const char* studioCollapsedKey = "ui.sidebarCollapsed.studio";
     }
 
     // =========================================================================
@@ -222,6 +223,7 @@ namespace amt
             {
                 auto studioComponent = std::make_unique<modules::StudioComponent> (engine, libraryManager, settings);
                 studioComponent->setDownloadManager (downloadManager.get());
+                studioComponent->onHelp = [this] { showHelp(); };
                 studioComponent->onShowDownloads = [this] { showModule (indexOf ("content")); };
                 content = std::move (studioComponent);
                 studioPage = content.get();
@@ -480,6 +482,10 @@ namespace amt
             miniPlayer.addSource (Source { "mastering", ui::utf8 ("Masterizar"), [&mastering] { return mastering.isPlaying(); },
                                            [&mastering] { return mastering.isListeningProcessed() ? ui::utf8 ("masterizada") : ui::utf8 ("original"); },
                                            [&mastering] { mastering.pause(); }, [&mastering] { mastering.play(); }, [&mastering] { mastering.pause(); }, {} });
+            auto& studioMastering = engine.getStudioMasteringPlayer();
+            miniPlayer.addSource (Source { "studio", ui::utf8 ("Masterizar"), [&studioMastering] { return studioMastering.isPlaying(); },
+                                           [&studioMastering] { return studioMastering.isListeningProcessed() ? ui::utf8 ("masterizada") : ui::utf8 ("original"); },
+                                           [&studioMastering] { studioMastering.pause(); }, [&studioMastering] { studioMastering.play(); }, [&studioMastering] { studioMastering.pause(); }, {} });
             auto& studio = engine.getStudio();
             miniPlayer.addSource (Source { "studio", ui::utf8 ("Estudio"), [&studio] { return studio.isPlaying(); },
                                            [&studio] { return studio.hasProject() ? studio.getProjectName() : juce::String(); },
@@ -686,14 +692,17 @@ namespace amt
         modules[static_cast<size_t> (index)].nav->setToggleState (true, juce::dontSendNotification);
         settings.setValue (lastPageKey, modules[static_cast<size_t> (index)].id);
         miniPlayer.setCurrentModule (modules[static_cast<size_t> (index)].id);
+        if (const bool collapsed = isStudioPage() ? settings.getBoolValue (studioCollapsedKey, true) : settings.getBoolValue (collapsedKey, false); collapsed != sidebarCollapsed)
+            setSidebarCollapsed (collapsed, false);
         resized();
         repaint();
     }
 
-    void MainComponent::setSidebarCollapsed (bool collapsed)
+    void MainComponent::setSidebarCollapsed (bool collapsed, bool remember)
     {
         sidebarCollapsed = collapsed;
-        settings.setValue (collapsedKey, collapsed);
+        if (remember)
+            settings.setValue (isStudioPage() ? studioCollapsedKey : collapsedKey, collapsed);
 
         for (auto& m : modules)
             m.nav->setCollapsed (collapsed);
@@ -714,7 +723,7 @@ namespace amt
     juce::Rectangle<int> MainComponent::headerArea() const
     {
         auto area = getLocalBounds().withTrimmedLeft (sidebarWidth()).withTrimmedBottom (statusHeight);
-        const bool showHeader = current >= 0 && modules[static_cast<size_t> (current)].id != "home";
+        const bool showHeader = current >= 0 && modules[static_cast<size_t> (current)].id != "home" && ! isStudioPage();
         return showHeader ? area.removeFromTop (headerHeight) : juce::Rectangle<int>();
     }
 

@@ -1100,8 +1100,8 @@ namespace amt::modules
     {
         auto area = getLocalBounds().reduced (12, 8);
         auto header = area.removeFromTop (28);
-        collapseButton.setVisible (! isExternal());
-        if (! isExternal())
+        collapseButton.setVisible (collapsible && ! isExternal());
+        if (collapseButton.isVisible())
         {
             collapseButton.setBounds (header.removeFromLeft (30).reduced (0, 2));
             header.removeFromLeft (6);

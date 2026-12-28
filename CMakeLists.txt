@@ -504,6 +504,9 @@ if (AMT_BUILD_APP)
         src/modules/compose/TheoryViews.cpp
         src/modules/mastering/MasteringAdvancedPanel.cpp
         src/modules/studio/StudioComponent.cpp
+        src/modules/studio/StudioWorkspace.cpp
+        src/modules/studio/BrowserPanel.cpp
+        src/modules/studio/MixerPanel.cpp
         src/modules/content/ContentComponent.cpp
         src/modules/drums/DrumMachineComponent.cpp
         src/modules/about/AboutComponent.cpp

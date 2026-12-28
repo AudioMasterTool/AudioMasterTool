@@ -14,11 +14,16 @@ namespace amt::modules
         none, play, record, toStart, tapTempo, capture, loop, click,
         undo, redo, cut, copy, paste, duplicate, remove, split, selectAll, selectTrack,
         marker, nextMarker, previousMarker, write, taller, shorter, zoomIn, zoomOut,
-        save, saveAs, exportMix, addTrack, meters, mono, dim
+        save, saveAs, exportMix, addTrack, meters, mono, dim,
+        newProject, openProject, importFile, masterMix, masterTrack,
+        showMixer, showEditor, showEffects, showBrowser, browseInstruments, browseEffects, browseLoops, browseFiles,
+        toolArrow, toolRange, toolSplit, toolErase, toolPaint, snap,
+        mute, solo, arm, monitor, automation, loopSelection, zoomFull, zoomSelection
     };
 
     /**
-        Atajos de teclado del Estudio. Cada orden trae los suyos y se pueden cambiar: en los ajustes solo se
+        Atajos de teclado del Estudio. Hay un juego de teclas como el de Studio One, otro como el de Pro Tools y el que
+        tenía este programa. Sobre el elegido se puede cambiar cualquiera: en los ajustes solo se
         guarda lo que cambia (así, los que se añadan en otra versión llegan a todos).
     */
     class StudioShortcuts
@@ -32,8 +37,14 @@ namespace amt::modules
             const char* id;                  // en los ajustes
             const char* name;                // en español (se traduce al enseñarlo)
             const char* group;
-            std::vector<juce::KeyPress> defaults;
+            std::vector<juce::KeyPress> classic;     // las de siempre: son las que llevan escritas los textos
+            std::vector<juce::KeyPress> studioOne;
+            std::vector<juce::KeyPress> proTools;
         };
+        enum class Scheme { studioOne, proTools, classic };
+        Scheme getScheme() const noexcept { return scheme; }
+        /** Pone todas las teclas de ese juego (también las que se hubieran cambiado). */
+        void setScheme (Scheme newScheme);
         static const std::vector<Info>& all();
         static const Info& info (StudioCommand command);
 
@@ -63,6 +74,9 @@ namespace amt::modules
     private:
         void load();
         void save();
+        const std::vector<juce::KeyPress>& defaultsFor (const Info& i) const noexcept;
+
+        Scheme scheme = Scheme::studioOne;
 
         juce::PropertiesFile& settings;
         std::vector<std::vector<juce::KeyPress>> keys;       // en el orden de all()
@@ -90,7 +104,8 @@ namespace amt::modules
 
         StudioShortcuts& shortcuts;
         int learning = -1;                   // posición en all() de la orden que espera una tecla
-        juce::Label intro, status;
+        juce::Label intro, status, schemeCaption;
+        juce::ComboBox schemeBox;
         juce::ListBox list;
         juce::TextButton resetAllButton;
 

@@ -27,7 +27,9 @@ namespace amt::modules
                                      private juce::Timer
     {
     public:
-        MasteringComponent (AudioEngine& engine, juce::PropertiesFile& settings);
+        /** Las dos del Estudio: la ventana que se abre desde allí, con su propio reproductor y sus propios ajustes guardados. */
+        enum class Place { page, studioMix, studioTrack };
+        MasteringComponent (AudioEngine& engine, juce::PropertiesFile& settings, Place place = Place::page);
         ~MasteringComponent() override;
 
         void paint (juce::Graphics&) override;
@@ -41,6 +43,13 @@ namespace amt::modules
 
         /** Abre una mezcla (en segundo plano) y la masteriza con los ajustes actuales. */
         void open (const juce::File& file);
+        /** Masteriza un audio que ya está en memoria (la mezcla o una pista del Estudio). */
+        void openAudio (std::shared_ptr<const juce::AudioBuffer<float>> audio, double audioRate, const juce::String& name);
+        /**
+            Botón para llevarse el resultado (a la pista del Estudio). 'keepLevel': el volumen que se le ha
+            subido o bajado (dB) hay que deshacerlo, para que la pista no cambie de sitio en la mezcla.
+        */
+        void setApply (const juce::String& buttonText, std::function<void (std::shared_ptr<const juce::AudioBuffer<float>> result, double undoGainDb)> action);
         /** Carga la canción de referencia para igualar el tono. */
         void loadReference (const juce::File& file);
 
@@ -77,6 +86,8 @@ namespace amt::modules
             juce::Label caption;
         };
 
+        void openWith (const juce::String& name, std::function<juce::String (FileJob&, std::shared_ptr<const juce::AudioBuffer<float>>& audio, double& rate)> load);
+        juce::String key (const char* name) const { return (place == Place::page ? "" : place == Place::studioMix ? "studio.mix." : "studio.track.") + juce::String (name); }
         void openDialog();
         void chooseReference();
         void clearReference();
@@ -101,6 +112,7 @@ namespace amt::modules
         void layoutControls (juce::Rectangle<int> area);
 
         AudioEngine& engine;
+        const Place place;
         practice::ABPlayer& player;
         juce::PropertiesFile& settings;
 
@@ -133,6 +145,9 @@ namespace amt::modules
         ui::IconTextButton playButton { {}, ui::Icon::play }, backButton { {}, ui::Icon::chevronLeft };
         juce::TextButton batchButton, referenceButton, referenceClear, originalButton, masteredButton;
         juce::ToggleButton matchToggle;
+        juce::TextButton applyButton;
+        juce::ToggleButton keepLevelToggle;
+        std::function<void (std::shared_ptr<const juce::AudioBuffer<float>>, double)> onApply;
         juce::TextButton modeButton;
         std::unique_ptr<MasteringAdvancedPanel> advancedPanel;
         juce::Viewport advancedView;

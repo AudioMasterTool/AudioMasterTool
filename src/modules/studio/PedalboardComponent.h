@@ -53,6 +53,8 @@ namespace amt::modules
         void paint (juce::Graphics&) override;
         void resized() override;
 
+        /** false: sin el botón de plegar (la muestra y la oculta quien la contiene). */
+        void setCollapsible (bool c) { collapsible = c; resized(); }
         void setCollapsed (bool collapsed);
         bool isCollapsed() const noexcept { return collapsed; }
         std::function<void (bool)> onCollapseChanged;
@@ -67,6 +69,12 @@ namespace amt::modules
         void openVoiceAssistant();
         juce::Component* getVoiceAssistant() const noexcept { return voiceAssistant.getComponent(); }
 
+        /** Añade un efecto incluido o un plugin VST3 al final de la cadena que se muestra. */
+        void addBuiltin (const juce::String& id);
+        void addPlugin (const juce::String& identifier, const juce::String& name);
+        /** La pista está congelada: su pedalera se ve pero no se toca. */
+        bool isLocked() const;
+
     private:
         class Pedal;
         class PluginWindow;
@@ -77,8 +85,6 @@ namespace amt::modules
         bool displayedMatchesChain() const;
         void showAddMenu();
         void showPresetMenu();
-        void addBuiltin (const juce::String& id);
-        void addPlugin (const juce::String& identifier, const juce::String& name);
         void removePedal (int index);
         void movePedal (int from, int to);
         void applyPreset (const juce::XmlElement& chainXml);
@@ -87,8 +93,6 @@ namespace amt::modules
         void timerCallback() override;
         /** La pista para el motor del estudio (el máster es StudioEngine::masterIndex). */
         int engineTrack() const noexcept { return trackIndex == masterTrack ? studio::StudioEngine::masterIndex : trackIndex; }
-        /** La pista está congelada: su pedalera se ve pero no se toca. */
-        bool isLocked() const;
         /** Antes de un cambio que no es un mando (añadir, quitar, encender...): paso de deshacer. */
         void beforeChange (const juce::String& description);
         /** Después de añadir, quitar o mover pedales. */
@@ -106,7 +110,7 @@ namespace amt::modules
         fx::EffectChain* chain = nullptr;
         External external;
 
-        bool collapsed = false;
+        bool collapsed = false, collapsible = true;
         bool shownLocked = false;
         ui::IconTextButton collapseButton { {}, ui::Icon::chevronLeft };
         juce::Label title;

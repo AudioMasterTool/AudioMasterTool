@@ -167,7 +167,9 @@ namespace amt::studio
         std::vector<TrackClip> frozenClips;      // congelada: suena este audio en vez de tomas, instrumento y pedales
 
         bool isBus() const noexcept { return source == TrackSource::bus; }
+        bool mastered = false;                   // congelada con el resultado de masterizarla
         bool isFrozen() const noexcept { return ! frozenClips.empty(); }
+        bool isMastered() const noexcept { return isFrozen() && mastered; }
         bool isMidi() const noexcept { return source == TrackSource::midi; }
     };
 
@@ -536,9 +538,15 @@ namespace amt::studio
         {
             int trackId = 0;
             std::shared_ptr<ClipData> clip;
+            bool mastered = false;
         };
         juce::String renderFrozen (int trackIndex, const std::function<bool (double progress)>& keepGoing, FrozenRender& result);
         juce::String applyFrozen (const FrozenRender& render);
+        /**
+            La pista pasa a sonar con este audio, ya masterizado a partir de lo que dio renderFrozen(). Es una pista
+            congelada: sus tomas y pedales siguen ahí, y descongelar la deja como estaba. Se puede deshacer.
+        */
+        juce::String applyMastered (int trackId, const juce::AudioBuffer<float>& audio, double gainDb);
         bool unfreeze (int trackIndex);
         /** Por qué no se pueden cambiar las tomas de esa pista (es un bus, está congelada), o vacío. */
         juce::String clipsLocked (int trackIndex) const;

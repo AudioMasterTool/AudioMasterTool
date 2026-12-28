@@ -5,8 +5,12 @@
 #include "library/DownloadManager.h"
 #include "library/LibraryManager.h"
 #include "modules/studio/AutomationEditor.h"
+#include "modules/studio/BrowserPanel.h"
+#include "modules/studio/MixerPanel.h"
 #include "modules/studio/PedalboardComponent.h"
 #include "modules/studio/Shortcuts.h"
+#include "modules/studio/StudioControls.h"
+#include "practice/PracticePlayer.h"
 #include "ui/Widgets.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -25,8 +29,13 @@ namespace amt::modules
         Estudio de grabación multipista: graba la guitarra, la voz, el teclado
         o cualquier entrada encima de lo ya grabado, con metrónomo que solo se
         oye, pedalera por pista, importación de audio y exportación de la mezcla.
+
+        Repartido como los programas de estudio habituales: menús y herramientas arriba, las pistas en el centro, el
+        explorador a la derecha (de él se arrastra todo a las pistas), mezclador, pedalera y editor de notas debajo, y el
+        transporte al pie. El reparto y los menús están en StudioWorkspace.cpp.
     */
     class StudioComponent final : public juce::Component,
+                                  public juce::DragAndDropContainer,
                                   private juce::Timer,
                                   private juce::ChangeListener,
                                   private juce::ScrollBar::Listener
@@ -44,6 +53,8 @@ namespace amt::modules
         void setDownloadManager (library::DownloadManager* manager) { downloads = manager; }
         /** Para enseñar el progreso de lo que se está descargando. */
         std::function<void()> onShowDownloads;
+        /** Abre la ayuda (la página del Estudio no lleva la cabecera de las demás). */
+        std::function<void()> onHelp;
 
         /** Al cerrar el programa: guarda el proyecto si hay cambios. */
         void saveOnExit();
@@ -80,7 +91,6 @@ namespace amt::modules
         void openPackage (const juce::File& zipFile);
         void saveProject();
         // --- Menú del proyecto: guardar como, zip, plantillas y presets de pista --------------------
-        void showProjectMenu();
         void saveProjectAs();
         void packForSharing();
         void startPacking (bool includeInstruments);
@@ -156,6 +166,52 @@ namespace amt::modules
         void showRoutePanel (int trackIndex, juce::Component& target);
         void freezeTrack (int trackIndex);
         void applyTempoMap (const studio::TempoMap& map, const juce::String& description);
+        /** Con la decisión sobre el audio ya tomada: lo estira en otro hilo si hace falta y pone el tempo. */
+        void applyTempoMapNow (const studio::TempoMap& map, const juce::String& description);
+        void askAboutTempo (std::function<void()> then);
+
+        // --- Reparto de la página (StudioWorkspace.cpp) -------------------------------------------
+        enum class Tool { arrow, range, split, erase, paint };
+        enum class Dock { mixer, effects, editor };
+        void setUpWorkspace();
+        void setTool (Tool newTool);
+        void showDock (Dock what);
+        void closeDock();
+        /** Atajo o botón: lo enseña o, si ya se veía, lo cierra. */
+        void toggleDock (Dock what);
+        void toggleEditor();
+        void showBrowser (bool visible);
+        void showBrowserTab (BrowserPanel::Tab tab);
+        void updateWorkspace();
+        void showFileMenu();
+        void showSongTrackMenu();
+        void showTransportMenu();
+        void showViewMenu();
+        void zoomTo (double fromSeconds, double toSeconds);
+        void zoomAround (double seconds, double newPxPerSecond);
+        void importFiles();
+        void toggleTrackFlag (StudioCommand which);
+        std::pair<float, float> trackLevels (int trackIndex) const;
+        void syncTrackRow (int trackIndex);
+        void repaintTracks();
+        std::int64_t dropPositionAt (const BrowserItem& item, int xInTracks) const;
+        /** Desplaza las pistas lo justo para que se vea esa. */
+        void revealTrack (int trackIndex);
+        void closePluginWindow (int trackIndex);
+        /** Pone algo del explorador en una pista (-1: donde encaje o en una nueva) y en un momento de la canción. */
+        void useItem (const BrowserItem& item, int trackIndex, std::int64_t position);
+        bool canUseItem (const BrowserItem& item, int trackIndex) const;
+        void setBuiltinSound (int trackIndex, const juce::String& id);
+        void addRhythm (int trackIndex, int preset, std::int64_t position);
+        void preview (const juce::File& file);
+        /** Calcula la mezcla (masterIndex) o una pista con sus pedales y abre con ella la ventana Masterizar. */
+        void openMastering (int trackIndex);
+        juce::String trackSignature (int trackIndex) const;
+        void showMasteringWindow (std::shared_ptr<const juce::AudioBuffer<float>> audio, double rate, int trackId);
+        void closeDockedRoll();
+        Tool tool = Tool::arrow;
+        bool dockOpen = false, browserOpen = true;
+        Dock dock = Dock::mixer;
         /** Pide tempo y compás para ese compás (1 = el principio). */
         void editTempoChange (int bar);
         juce::String undoShown;
@@ -177,7 +233,6 @@ namespace amt::modules
         bool deleteSelection();
         void selectAll (bool onlySelectedTrack);
         void showEditMenu (std::int64_t clickPosition);
-        void updateEditButtons();
         /** Pulsos de la rejilla: 0 = compases enteros, -1 = libre. */
         double gridBeats() const;
         /** Ajusta a la rejilla (salvo 'free', con Mayús). */
@@ -199,7 +254,7 @@ namespace amt::modules
         void exportClipMidi (int trackIndex, int clipIndex);
         juce::Component::SafePointer<juce::Component> pianoRoll;
         std::unique_ptr<PluginWindow> pluginWindow;
-        std::unique_ptr<PluginWindow> metersWindow, shortcutsWindow;
+        std::unique_ptr<PluginWindow> metersWindow, shortcutsWindow, masteringWindow;
         void openToolWindow (std::unique_ptr<PluginWindow>& window, std::function<juce::Component*()> create, const juce::String& title,
                              juce::Rectangle<int> limits);
         int pluginWindowTrack = -1;
@@ -218,11 +273,13 @@ namespace amt::modules
         StudioShortcuts shortcuts;
 
         // Barra de proyecto y transporte
-        ui::IconTextButton newButton    { "Nuevo", ui::Icon::plus };
-        ui::IconTextButton openButton   { "Abrir", ui::Icon::open };
-        ui::IconTextButton saveButton   { "Guardar", ui::Icon::save };
-        ui::IconTextButton exportButton { "Exportar", ui::Icon::upload };
-        ui::IconTextButton projectMenuButton { {}, ui::Icon::gear };
+        juce::TextButton menuButtons[5];             // Archivo, Edición, Pista, Transporte y Ver
+        enum { fileMenu, editMenu, trackMenu, transportMenu, viewMenu };
+        ui::IconTextButton toolButtons[5];           // en el orden de Tool
+        ui::IconTextButton snapButton { {}, ui::Icon::magnet };
+        ui::IconTextButton saveButton { {}, ui::Icon::save };
+        ui::IconTextButton helpButton { {}, ui::Icon::help };
+        ui::IconTextButton browserButton { {}, ui::Icon::sidePanel };
         ui::IconTextButton captureButton { {}, ui::Icon::piano };
         ui::IconTextButton metersButton { {}, ui::Icon::analysis };
         juce::TextButton tapButton;
@@ -231,20 +288,16 @@ namespace amt::modules
         ui::IconTextButton stopButton   { {}, ui::Icon::stop };
         ui::IconTextButton recordButton { {}, ui::Icon::record };
         ui::IconTextButton addTrackButton { "Pista", ui::Icon::plus };
-        ui::IconTextButton latencyButton { "Latencia", ui::Icon::sliders };
         ui::IconTextButton undoButton { {}, ui::Icon::undo };
         ui::IconTextButton redoButton { {}, ui::Icon::redo };
-        ui::IconTextButton loopButton { "Bucle", ui::Icon::loop };
-        ui::IconTextButton masterButton { "Master", ui::Icon::master };
-        juce::TextButton cutButton, copyButton, pasteButton, duplicateButton, deleteButton, editMenuButton;
+        ui::IconTextButton loopButton { {}, ui::Icon::loop };
         juce::ComboBox gridBox, recordModeBox;
         juce::TextButton monoButton, dimButton, writeButton;
-        juce::Label editCaption, gridCaption;
         Selection selection;
 
-        juce::Slider tempoSlider { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
+        TempoBox tempoBox;
         juce::ComboBox meterBox, countInBox;
-        juce::ToggleButton clickToggle;
+        ui::IconTextButton clickToggle { {}, ui::Icon::metronome };
         juce::Slider clickVolume { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
         juce::Slider masterVolume { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
         juce::Label tempoCaption, meterCaption, countCaption, clickCaption, masterCaption, zoomCaption;
@@ -258,6 +311,17 @@ namespace amt::modules
         juce::ScrollBar hScroll { false };
 
         PedalboardComponent pedalboard;
+        std::unique_ptr<BrowserPanel> browser;
+        std::unique_ptr<MixerPanel> mixer;
+        std::unique_ptr<juce::Component> dockedRoll;         // el editor de notas, abajo
+        ui::IconTextButton dockTabs[3];                      // en el orden de Dock
+        ui::IconTextButton dockCloseButton { {}, ui::Icon::remove }, rollWindowButton { {}, ui::Icon::window };
+        std::unique_ptr<Splitter> dockSplitter, browserSplitter;
+        int dockHeight = 300, editorHeight = 430, browserWidth = 290;
+        practice::PracticePlayer& previewPlayer;
+        juce::ThreadPool previewPool { juce::ThreadPoolOptions{}.withThreadName ("AMT escucha previa").withNumberOfThreads (1) };
+        int previewRequest = 0;
+        bool previewWasPlaying = false;
 
         // Sin proyecto
         juce::Label emptyTitle, emptyText;
@@ -265,7 +329,7 @@ namespace amt::modules
         ui::IconTextButton emptyOpen { "Abrir proyecto", ui::Icon::open };
         ui::IconTextButton emptyLast { {}, ui::Icon::refresh };
 
-        juce::Rectangle<int> displayBounds, masterMeterBounds;
+        juce::Rectangle<int> displayBounds, masterMeterBounds, toolbarBounds, transportBounds, dockBarBounds;
         int selectedTrack = -1;
         int selectedClip = -1;
         float masterPeak[2] {};

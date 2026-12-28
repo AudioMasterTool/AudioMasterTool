@@ -345,6 +345,104 @@ namespace amt::ui
                 p.addRoundedRectangle (10.0f, 16.0f, 4.0f, 5.0f, 1.0f);
                 break;
 
+            case Icon::cursor:
+                p.startNewSubPath (6.0f, 3.0f);
+                p.lineTo (18.5f, 13.0f);
+                p.lineTo (12.5f, 13.8f);
+                p.lineTo (15.8f, 20.2f);
+                p.lineTo (13.0f, 21.5f);
+                p.lineTo (9.8f, 15.0f);
+                p.lineTo (6.0f, 18.8f);
+                p.closeSubPath();
+                break;
+
+            case Icon::range:
+                // El cursor de texto: selecciona tramos
+                for (const float x : { 6.0f, 18.0f })
+                {
+                    p.startNewSubPath (x, 5.0f);
+                    p.lineTo (x, 19.0f);
+                    p.startNewSubPath (x - 2.5f, 5.0f);
+                    p.lineTo (x + 2.5f, 5.0f);
+                    p.startNewSubPath (x - 2.5f, 19.0f);
+                    p.lineTo (x + 2.5f, 19.0f);
+                }
+                p.startNewSubPath (9.0f, 12.0f);
+                p.lineTo (15.0f, 12.0f);
+                break;
+
+            case Icon::cut:
+                p.addEllipse (3.0f, 15.0f, 5.5f, 5.5f);
+                p.addEllipse (15.5f, 15.0f, 5.5f, 5.5f);
+                p.startNewSubPath (7.3f, 15.6f);
+                p.lineTo (16.5f, 3.0f);
+                p.startNewSubPath (16.7f, 15.6f);
+                p.lineTo (7.5f, 3.0f);
+                break;
+
+            case Icon::eraser:
+                p.startNewSubPath (9.0f, 20.0f);
+                p.lineTo (3.5f, 14.5f);
+                p.lineTo (14.0f, 4.0f);
+                p.lineTo (20.5f, 10.5f);
+                p.lineTo (11.0f, 20.0f);
+                p.closeSubPath();
+                p.startNewSubPath (8.5f, 9.5f);
+                p.lineTo (15.0f, 16.0f);
+                p.startNewSubPath (11.0f, 20.0f);
+                p.lineTo (21.0f, 20.0f);
+                break;
+
+            case Icon::pencil:
+                p.startNewSubPath (4.0f, 20.0f);
+                p.lineTo (5.2f, 15.0f);
+                p.lineTo (16.5f, 3.7f);
+                p.lineTo (20.3f, 7.5f);
+                p.lineTo (9.0f, 18.8f);
+                p.closeSubPath();
+                p.startNewSubPath (13.8f, 6.4f);
+                p.lineTo (17.6f, 10.2f);
+                break;
+
+            case Icon::magnet:
+                p.startNewSubPath (5.0f, 4.0f);
+                p.lineTo (5.0f, 12.5f);
+                p.addCentredArc (12.0f, 12.5f, 7.0f, 7.0f, 0.0f, -juce::MathConstants<float>::halfPi, -juce::MathConstants<float>::pi * 1.5f);
+                p.lineTo (19.0f, 4.0f);
+                p.lineTo (15.0f, 4.0f);
+                p.lineTo (15.0f, 12.5f);
+                p.addCentredArc (12.0f, 12.5f, 3.0f, 3.0f, 0.0f, juce::MathConstants<float>::halfPi, juce::MathConstants<float>::pi * 1.5f);
+                p.lineTo (9.0f, 4.0f);
+                p.closeSubPath();
+                p.startNewSubPath (5.0f, 8.0f);
+                p.lineTo (9.0f, 8.0f);
+                p.startNewSubPath (15.0f, 8.0f);
+                p.lineTo (19.0f, 8.0f);
+                break;
+
+            case Icon::mixer:
+                for (int i = 0; i < 3; ++i)
+                {
+                    const float x = 5.0f + 7.0f * static_cast<float> (i);
+                    const float y = i == 0 ? 13.0f : i == 1 ? 7.0f : 10.0f;
+                    p.startNewSubPath (x, 3.0f);
+                    p.lineTo (x, y);
+                    p.startNewSubPath (x, y + 4.0f);
+                    p.lineTo (x, 21.0f);
+                    p.addRoundedRectangle (x - 2.5f, y, 5.0f, 4.0f, 1.0f);
+                }
+                break;
+
+            case Icon::sidePanel:
+                p.addRoundedRectangle (3.0f, 4.0f, 18.0f, 16.0f, 2.0f);
+                p.startNewSubPath (14.5f, 4.0f);
+                p.lineTo (14.5f, 20.0f);
+                p.startNewSubPath (16.8f, 8.0f);
+                p.lineTo (18.8f, 8.0f);
+                p.startNewSubPath (16.8f, 11.5f);
+                p.lineTo (18.8f, 11.5f);
+                break;
+
             case Icon::learn:
                 // Birrete: el tablero, la copa y la borla
                 p.startNewSubPath (12.0f, 4.0f);

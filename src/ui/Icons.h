@@ -59,7 +59,15 @@ namespace amt::ui
         tag,
         dj,
         pause,
-        learn
+        learn,
+        cursor,
+        range,
+        cut,
+        eraser,
+        pencil,
+        magnet,
+        mixer,
+        sidePanel
     };
 
     /** Trazo del icono en coordenadas 0..24. */

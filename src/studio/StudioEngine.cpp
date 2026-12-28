@@ -3098,6 +3098,8 @@ namespace amt::studio
             tx->setAttribute ("monitor", t.controls->monitor.load());
             if (! t.followTempo)
                 tx->setAttribute ("followTempo", false);
+            if (t.isMastered())
+                tx->setAttribute ("mastered", true);
             if (const int height = t.controls->viewHeight.load(); height > 0)
                 tx->setAttribute ("height", height);
             tx->addChildElement (t.chain->saveState().release());
@@ -3385,6 +3387,7 @@ namespace amt::studio
         t.inputChannel = juce::jlimit (0, 63, tx.getIntAttribute ("input", 0));
         t.stereoInput = tx.getBoolAttribute ("stereo", false);
         t.followTempo = tx.getBoolAttribute ("followTempo", true);
+        t.mastered = tx.getBoolAttribute ("mastered", false);
         t.controls->volume.store (juce::jlimit (0.0f, 1.5f, static_cast<float> (tx.getDoubleAttribute ("volume", 0.8))));
         t.controls->pan.store (juce::jlimit (-1.0f, 1.0f, static_cast<float> (tx.getDoubleAttribute ("pan", 0.0))));
         t.controls->mute.store (tx.getBoolAttribute ("mute", false));

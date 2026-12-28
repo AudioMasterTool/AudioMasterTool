@@ -1499,17 +1499,42 @@ namespace amt::studio
             return u ("La pista no tiene ninguna toma que congelar.");
         render.clip->id = nextClipId();
         clips[render.clip->id] = render.clip;
-        pushUndo (u ("Congelar pista"));
+        pushUndo (render.mastered ? u ("Masterizar pista") : u ("Congelar pista"));
         auto& t = tracks[static_cast<size_t> (index)];
         TrackClip placed;
         placed.clipId = render.clip->id;
         placed.length = render.clip->length();
         t.frozenClips = { placed };
+        t.mastered = render.mastered;
         t.controls->armed.store (false);
         rebuildArrangement();
         dirty = true;
         sendChangeMessage();
         return {};
+    }
+
+    juce::String StudioEngine::applyMastered (int trackId, const juce::AudioBuffer<float>& audio, double gainDb)
+    {
+        const int index = trackIndexForId (trackId);
+        if (index < 0)
+            return u ("La pista ya no existe.");
+        if (const auto problem = canFreeze (index); problem.isNotEmpty())
+            return problem;
+        FrozenRender render;
+        render.trackId = trackId;
+        render.mastered = true;
+        render.clip = std::make_shared<ClipData>();
+        render.clip->audio.makeCopyOf (audio);
+        render.clip->audio.applyGain (static_cast<float> (std::pow (10.0, gainDb / 20.0)));
+        render.clip->sampleRate = projectSampleRate();
+        render.clip->file = uniqueAudioFile (tracks[static_cast<size_t> (index)].name + u (" masterizada"));
+        computePeaks (*render.clip);
+        if (const auto error = writeWav (render.clip->file, render.clip->audio, render.clip->sampleRate, true); error.isNotEmpty())
+            return error;
+        const auto error = applyFrozen (render);
+        if (error.isNotEmpty())
+            render.clip->file.deleteFile();
+        return error;
     }
 
     bool StudioEngine::unfreeze (int trackIndex)
@@ -1518,6 +1543,7 @@ namespace amt::studio
             return false;
         pushUndo (u ("Descongelar pista"));
         tracks[static_cast<size_t> (trackIndex)].frozenClips.clear();
+        tracks[static_cast<size_t> (trackIndex)].mastered = false;
         rebuildArrangement();
         dirty = true;
         sendChangeMessage();

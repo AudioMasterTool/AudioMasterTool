@@ -67,7 +67,9 @@ namespace amt
         scorePlayer.prepare (sampleRate, blockSize);
         practicePlayer.prepare (sampleRate, blockSize);
         analysisPlayer.prepare (sampleRate, blockSize);
+        previewPlayer.prepare (sampleRate, blockSize);
         masteringPlayer.prepare (sampleRate, blockSize);
+        studioMasteringPlayer.prepare (sampleRate, blockSize);
         editorPlayer.prepare (sampleRate, blockSize);
         editorPlayer.setDirectWhenNeutral (true);
         {
@@ -96,7 +98,9 @@ namespace amt
         scorePlayer.deviceStopped();
         practicePlayer.deviceStopped();
         analysisPlayer.deviceStopped();
+        previewPlayer.deviceStopped();
         masteringPlayer.deviceStopped();
+        studioMasteringPlayer.deviceStopped();
         editorPlayer.deviceStopped();
         sequencePlayer.deviceStopped();
         djEngine.deviceStopped();
@@ -213,7 +217,11 @@ namespace amt
             addDirect (scoreChannels[0], scoreChannels[1], n);
             analysisPlayer.process (scoreChannels[0], scoreChannels[1], n);
             addDirect (scoreChannels[0], scoreChannels[1], n);
+            previewPlayer.process (scoreChannels[0], scoreChannels[1], n);
+            addDirect (scoreChannels[0], scoreChannels[1], n);
             masteringPlayer.process (scoreChannels[0], scoreChannels[1], n);
+            addDirect (scoreChannels[0], scoreChannels[1], n);
+            studioMasteringPlayer.process (scoreChannels[0], scoreChannels[1], n);
             addDirect (scoreChannels[0], scoreChannels[1], n);
             editorPlayer.process (scoreChannels[0], scoreChannels[1], n);
             if (editorPreview.load())
