@@ -274,7 +274,15 @@ namespace amt::modules
             closeDock();
             return;
         }
-        // La toma elegida; si no hay ninguna, la última que se abrió
+        // Sin toma elegida, la que hay bajo el cursor en la pista elegida, o la primera
+        if (selectedClip < 0 && juce::isPositiveAndBelow (selectedTrack, studio.getNumTracks()))
+            if (const auto& track = studio.getTrack (selectedTrack); track.isMidi() && ! track.isFrozen() && ! track.clips.empty())
+            {
+                const auto at = studio.getPosition();
+                const auto under = std::find_if (track.clips.begin(), track.clips.end(), [at] (const auto& c) { return at >= c.start && at < c.end(); });
+                selectedClip = under != track.clips.end() ? static_cast<int> (under - track.clips.begin()) : 0;
+            }
+        // La toma elegida; si tampoco hay, la última que se abrió
         if (juce::isPositiveAndBelow (selectedTrack, studio.getNumTracks()) && selectedClip >= 0)
         {
             const auto& track = studio.getTrack (selectedTrack);

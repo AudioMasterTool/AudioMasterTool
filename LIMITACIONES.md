@@ -5,7 +5,7 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 28-12-2026 (v0.37.0).
+Última revisión: 28-12-2026 (v0.38.0).
 
 ## Sin probar en un equipo real
 
@@ -89,9 +89,10 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
   programa o desde la última grabación.
 - Los **presets de pista** y las **plantillas** no incluyen automatización. Poner un preset en una pista MIDI cambia su instrumento, y eso no se deshace.
 - El **zip para compartir** no pasa de 4 GB y no lleva plugins VST3.
-- Los **atajos** que se pueden cambiar son los del Estudio. El piano roll, la mesa de DJ y las demás herramientas tienen los suyos fijos.
+- **Masterizar una pista** la deja congelada con el resultado: para tocar sus tomas o sus pedales hay que descongelarla y masterizarla otra vez. Los buses no se pueden masterizar. El panel recuerda los últimos ajustes usados, no los de cada pista.
+- Los **atajos** que se pueden cambiar son los del Estudio. Los juegos de Studio One y Pro Tools cubren las órdenes que existen aquí, no todas las de esos programas. El piano roll, la mesa de DJ y las demás herramientas tienen los suyos fijos.
 - Una toma de una grabación cortada se recupera con lo grabado hasta un segundo antes del cierre.
-- Los **cambios de tempo** son a principio de compás y de golpe (sin rampas). Desde el programa no estiran el audio grabado: hay que hacerlo toma a toma con **Estirar o transponer** (la IA sí puede pedirlo todo a la vez). La duración que se cuenta por compás es la negra.
+- Los **cambios de tempo** son a principio de compás y de golpe (sin rampas). El audio se estira para seguirlos, siempre desde la toma original. Con un cambio de tempo dentro de una toma, esta se estira entera en la misma proporción y por dentro puede no casar con cada compás: divídela antes en el punto del cambio. Más allá de un 20 % se nota, sobre todo en batería y voz. La duración que se cuenta por compás es la negra.
 - El **sidechain** es solo para los pedales incluidos: los VST3 no reciben la señal de otra pista. Si después de él hay
   pedales que retrasan el sonido (el afinador automático, unos 38 ms), actúa tarde esa misma cantidad: ponlo al final.
 - Deshacer no cubre lo que se cambia en la ventana de un plugin VST3, ni el sonido elegido en una pista MIDI.

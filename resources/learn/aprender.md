@@ -342,7 +342,7 @@ La base rítmica sostiene todo. Un ritmo sencillo y firme funciona mejor que uno
 - **Medio tiempo** (balada, trap): la caja solo en el 3; el tempo «se siente» a la mitad.
 - **Shuffle / blues**: subdivisión en tresillos, con la nota del medio en silencio.
 ## En AudioMasterTool
-- La **Caja de ritmos** tiene 42 ritmos de fábrica con su tempo, golpes normales, acentuados y suaves, swing de 50 a 75 % y cualquier compás. Con **Seguir al estudio** suena sincronizada con el proyecto.
+- La **Caja de ritmos** tiene 42 ritmos de fábrica con su tempo, golpes normales, acentuados y suaves, swing de 50 a 75 % y cualquier compás. Para tenerla en tu canción, arrastra un ritmo desde el explorador del Estudio, o grábala en una pista *Caja de ritmos*.
 ## Para saber más
 - Un **groove** humano no es solo swing: el bombo suele ir clavado, la caja un pelo por detrás («laid back») y el charles con fuerzas que suben y bajan. Imita eso con las fuerzas: charles alternando acento y suave, caja siempre fuerte.
 - **Notas fantasma**: golpes de caja muy suaves entre los fuertes. Son la diferencia entre un ritmo funk y uno plano.
@@ -477,7 +477,7 @@ Diez minutos de preparación evitan una tarde de problemas.
 ## Orden habitual
 - Guía → batería (o caja de ritmos) → bajo → guitarras y teclados → voz principal → coros y adornos. La sección rítmica primero, porque todo lo demás se apoya en ella.
 ## En AudioMasterTool
-- En el **Estudio**: **Nuevo**, fija tempo y compás, añade una pista por cosa que grabes, ármala y graba con **R**. La **Latencia** se compensa sola.
+- En el **Estudio**: **Nuevo**, fija tempo y compás, añade una pista por cosa que grabes, ármala y graba con **Ctrl+Espacio**. La **Latencia** se compensa sola.
 ## Para saber más
 - Si vas a usar la Caja de ritmos, programa la batería antes de grabar el resto, aunque sea provisional: tocar sobre una batería da mejor groove que tocar sobre un clic.
 - Graba la guía con la estructura definitiva. Cambiar la estructura después obliga a mover todas las pistas (se puede hacer con **Quitar tiempo** e **Insertar silencio**, pero mejor evitarlo).
@@ -862,7 +862,7 @@ Una mezcla estática suena plana. La automatización hace que los mandos se muev
 ## Para saber más
 - Automatiza al final, con el equilibrio general ya hecho: con una curva encendida el mando deja de moverse a mano.
 - Subir un par de decibelios el último estribillo (o sumarle un instrumento) da sensación de final sin tocar el máster.
-- El fundido de final de canción va en el volumen del máster: **Más... → Automatización del máster**.
+- El fundido de final de canción va en el volumen del máster: menú **Edición → Automatización del máster**.
 ## Practica
 > studio | Automatiza el volumen de la voz para que suba 2 dB solo en el estribillo. Apaga y enciende la curva para comparar.
 

@@ -2026,7 +2026,6 @@ namespace amt::modules
         playButton.onClick = [this] { togglePlay(); };
         stopButton.onClick = [this] { studio.stop(); };
         recordButton.onClick = [this] { toggleRecord(); };
-        ui::setPrimary (playButton);
         addTrackButton.setTooltip (u ("Añadir una pista"));
         addTrackButton.onClick = [this] { addTrack(); };
         studio.setLatencyOffsetMs (settings.getDoubleValue ("studio.latencyOffsetMs", 0.0));
@@ -2273,7 +2272,10 @@ namespace amt::modules
     {
         const bool sameProject = std::exchange (curvesProject, studio.getProjectFolder()) == studio.getProjectFolder();
         if (! sameProject)
-            shownCurves.clear();            // otro proyecto: sus pistas son otras aunque se numeren igual
+        {
+            shownCurves.clear();
+            masteringWindow.reset();        // era de la otra canción
+        }            // otro proyecto: sus pistas son otras aunque se numeren igual
         trackList->clear();
 
         for (int i = 0; i < studio.getNumTracks(); ++i)
@@ -2588,7 +2590,7 @@ namespace amt::modules
         clickVolume.setValue (studio.getClickVolume(), juce::dontSendNotification);
         syncSlider (masterVolume, studio, studio::StudioEngine::masterIndex, volumeId);
 
-        playButton.setIcon (studio.isPlaying() ? ui::Icon::stop : ui::Icon::play);
+        ui::setPrimary (playButton, studio.isPlaying());        // encendido mientras suena, como en cualquier DAW
         recordButton.setToggleState (recording, juce::dontSendNotification);
         repaint (transportBounds);
     }
@@ -2773,7 +2775,7 @@ namespace amt::modules
             }
         }
 
-        playButton.setIcon (studio.isPlaying() ? ui::Icon::stop : ui::Icon::play);
+        ui::setPrimary (playButton, studio.isPlaying());        // encendido mientras suena, como en cualquier DAW
         recordButton.setToggleState (studio.isRecording(), juce::dontSendNotification);
         // Parado y en silencio nada se mueve: basta con repasar los textos unas veces por segundo
         const auto position = studio.getPosition();
@@ -3383,6 +3385,8 @@ namespace amt::modules
             box.removeFromTop (20);
             auto buttons = box.removeFromTop (40).withSizeKeepingCentre (std::min (box.getWidth(), 600), 40);
             const int w = buttons.getWidth() / 3;
+            if (! emptyLast.isVisible())
+                buttons = buttons.withSizeKeepingCentre (2 * w, 40);
             emptyNew.setBounds (buttons.removeFromLeft (w).reduced (6, 0));
             emptyOpen.setBounds (buttons.removeFromLeft (w).reduced (6, 0));
             emptyLast.setBounds (buttons.reduced (6, 0));

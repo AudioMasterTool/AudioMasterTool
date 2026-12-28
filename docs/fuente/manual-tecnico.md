@@ -116,6 +116,14 @@ Conocer este orden evita la mayoría de las sorpresas al mezclar. Vale igual al 
 !! **Overdrive, Distorsión, Fuzz y Amplificador** retrasan unas 15 muestras (0,3 ms a 48 kHz) por su sobremuestreo y no lo declaran, así que no se compensa. En una pista sola no importa. Si mezclas en paralelo la misma señal limpia y saturada con ellos, aparece un filtro de peine en los agudos. Para saturar en paralelo usa **Saturación**, que lleva su propia mezcla ya alineada.
 
 # Grabación
+## La ventana del Estudio
+@ayuda Estudio > Cómo está colocado
+### Explorador
+@ayuda Estudio > Explorador: arrastra a la canción
+### Herramientas
+@ayuda Estudio > Herramientas
+### Mezclador
+@ayuda Estudio > Mezclador
 ## Proyectos y archivos
 @ayuda Estudio > Proyectos
 ### Qué hay en la carpeta de un proyecto
@@ -178,12 +186,12 @@ Conocer este orden evita la mayoría de las sorpresas al mezclar. Vale igual al 
 @ayuda Estudio > Grabar un tramo o por tomas
 ### Escucha de los músicos
 - La mezcla sale por las salidas 1-2. **No hay mezclas de auriculares independientes** por músico: si las necesitas, hazlas en el mezclador de la interfaz de audio.
-- Para que el batería oiga el metrónomo sin que salga por la sala, usa **Latencia → Salidas del metrónomo**.
+- Para que el batería oiga el metrónomo sin que salga por la sala, usa **Transporte → Latencia... → Salidas del metrónomo**.
 - Para escuchar sin retardo, apaga los auriculares de la pista y usa la escucha directa de la interfaz.
 - Con el afinador en la pista, quítalo durante la toma: retrasa entre 25 y 50 ms.
 !> **Seguridad de la toma.** Cada toma tiene 20 segundos de margen si el disco se atasca. Si aun así se pierde algo, ese trozo queda en silencio y el resto conserva su sitio. El archivo se pone al día cada segundo. Si la interfaz se desconecta, la grabación se cierra sola y guarda lo grabado.
 ### Lista de comprobación antes de grabar
-1. Proyecto creado, con el tempo y el compás definitivos: el audio no se estira si los cambias después.
+1. Proyecto creado, con el tempo y el compás definitivos: si los cambias después el audio se estira, y cuanto menos haga falta, mejor suena.
 2. Controlador ASIO, frecuencia y búfer elegidos; latencia medida.
 3. Cada pista con su entrada, armada y con nombre.
 4. Nivel ajustado en el previo con el pasaje más fuerte; sin marca roja.
@@ -288,6 +296,8 @@ Conocer este orden evita la mayoría de las sorpresas al mezclar. Vale igual al 
 
 ## Congelar
 @ayuda Estudio > Congelar una pista
+## Masterizar la mezcla o una pista
+@ayuda Estudio > Masterizar desde el Estudio
 !> Congelar ahorra procesador, no memoria. Los buses no se congelan.
 
 ## Pedalera

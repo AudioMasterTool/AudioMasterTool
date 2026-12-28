@@ -5,7 +5,7 @@
 What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
 release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
 
-Last reviewed: 28 Dec 2026 (v0.37.0).
+Last reviewed: 28 Dec 2026 (v0.38.0).
 
 ## Not yet tested on real hardware
 
@@ -89,9 +89,10 @@ set of annotated real recordings. With real music the figures will be lower.
   program was opened or since the last recording.
 - **Track presets** and **templates** do not include automation. Putting a preset on a MIDI track changes its instrument, and that is not undone.
 - The **zip for sharing** cannot be larger than 4 GB and does not carry VST3 plugins.
-- The **shortcuts** you can change are the Studio's. The piano roll, the DJ decks and the other tools have fixed ones.
+- **Mastering a track** leaves it frozen with the result: to touch its takes or pedals you have to unfreeze it and master it again. Buses cannot be mastered. The panel remembers the last settings used, not those of each track.
+- The **shortcuts** you can change are the Studio's. The Studio One and Pro Tools sets cover the commands that exist here, not every one those programs have. The piano roll, the DJ decks and the other tools have fixed ones.
 - A take from a recording that was cut short is recovered with what was recorded up to one second before the crash.
-- **Tempo changes** happen at the start of a bar and at once (no ramps). From the program they do not stretch recorded audio: you do it take by take with **Stretch or transpose** (the AI can ask for all of it at once). The beat that is counted is the quarter note.
+- **Tempo changes** happen at the start of a bar and at once (no ramps). Audio stretches to follow them, always from the original take. When a tempo change falls inside a take, the whole take is stretched by the same ratio and may not line up with each bar inside: split it at the change first. Beyond about 20 % you can hear it, mostly on drums and vocals. The beat that is counted is the quarter note.
 - The **sidechain** is only for the built-in pedals: VST3 plugins do not receive another track's signal. If pedals that
   delay the sound come after it (auto-tune, about 38 ms), it acts late by that same amount: put it last.
 - Undo does not cover what is changed in a VST3 plugin's own window, nor the sound chosen for a MIDI track.

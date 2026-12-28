@@ -63,6 +63,8 @@ namespace amt::ui
 
     void setPrimary (juce::Button& button, bool primary)
     {
+        if (isPrimary (button) == primary)
+            return;         // se llama desde temporizadores: sin cambio no se redibuja
         button.getProperties().set (primaryProperty, primary);
         button.repaint();
     }

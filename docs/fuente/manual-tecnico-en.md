@@ -116,6 +116,14 @@ Knowing this order avoids most surprises when mixing. It is the same when playin
 !! **Overdrive, Distortion, Fuzz and Amplifier** delay the sound by about 15 samples (0.3 ms at 48 kHz) because of their oversampling, and they do not report it, so it is not compensated. On a single track it does not matter. If you mix the same clean and distorted signal in parallel with them, comb filtering appears in the highs. To saturate in parallel use **Saturation**, which has its own time-aligned mix control.
 
 # Recording
+## The Studio window
+@ayuda Studio > How it is laid out
+### Browser
+@ayuda Studio > Browser: drag into the song
+### Tools
+@ayuda Studio > Tools
+### Mixer
+@ayuda Studio > Mixer
 ## Projects and files
 @ayuda Studio > Projects
 ### What is inside a project folder
@@ -178,12 +186,12 @@ Knowing this order avoids most surprises when mixing. It is the same when playin
 @ayuda Studio > Recording a range or loop takes
 ### What the musicians hear
 - The mix goes to outputs 1-2. **There are no separate headphone mixes** per musician: if you need them, make them in the audio interface's mixer.
-- To let the drummer hear the metronome without it coming out in the room, use **Latency → Metronome outputs**.
+- To let the drummer hear the metronome without it coming out in the room, use **Transport → Latency... → Metronome outputs**.
 - To listen without delay, switch off the track's headphones button and use the interface's direct monitoring.
 - With auto-tune on the track, remove it during the take: it delays the sound by 25 to 50 ms.
 !> **Take safety.** Each take has a 20-second margin if the disk stalls. If something is still lost, that stretch is silent and the rest stays in place. The file is brought up to date every second. If the interface is disconnected, the recording closes itself and keeps what was recorded.
 ### Checklist before recording
-1. Project created with the final tempo and time signature: audio is not stretched if you change them later.
+1. Project created with the final tempo and time signature: if you change them later the audio stretches, and the less it has to, the better it sounds.
 2. ASIO driver, sample rate and buffer chosen; latency measured.
 3. Each track with its input, armed and named.
 4. Level set on the preamp with the loudest passage; no red mark.
@@ -288,6 +296,8 @@ Knowing this order avoids most surprises when mixing. It is the same when playin
 
 ## Freezing
 @ayuda Studio > Freezing a track
+## Mastering the mix or a track
+@ayuda Studio > Mastering from the Studio
 !> Freezing saves processor, not memory. Buses cannot be frozen.
 
 ## Pedalboard

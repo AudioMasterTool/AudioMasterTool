@@ -342,7 +342,7 @@ The rhythm section holds everything up. A simple, steady rhythm works better tha
 - **Half time** (ballad, trap): the snare only on 3; the tempo "feels" halved.
 - **Shuffle / blues**: triplet subdivision, with the middle note silent.
 ## In AudioMasterTool
-- The **Drum machine** has 42 factory rhythms with their tempo, normal, accented and soft hits, swing from 50 to 75 % and any time signature. With **Follow the studio** it plays in sync with the project.
+- The **Drum machine** has 42 factory rhythms with their tempo, normal, accented and soft hits, swing from 50 to 75 % and any time signature. To have it in your song, drag a beat from the Studio's browser, or record it on a *Drum machine* track.
 ## Going deeper
 - A human **groove** is not just swing: the kick is usually dead on, the snare a hair behind ("laid back") and the hi-hat with velocities that rise and fall. Imitate that with the velocities: hi-hat alternating accented and soft, snare always strong.
 - **Ghost notes**: very soft snare hits between the strong ones. They are the difference between a funk rhythm and a flat one.
@@ -477,7 +477,7 @@ Ten minutes of preparation save an afternoon of problems.
 ## Usual order
 - Guide → drums (or drum machine) → bass → guitars and keyboards → lead vocal → backing vocals and ornaments. The rhythm section first, because everything else rests on it.
 ## In AudioMasterTool
-- In the **Studio**: **New**, set tempo and time signature, add one track for each thing you record, arm it and record with **R**. **Latency** is compensated automatically.
+- In the **Studio**: **New**, set tempo and time signature, add one track for each thing you record, arm it and record with **Ctrl+Space**. **Latency** is compensated automatically.
 ## Going deeper
 - If you are going to use the Drum machine, program the drums before recording the rest, even if only provisionally: playing over drums gives a better groove than playing over a click.
 - Record the guide with the final structure. Changing the structure later means moving every track (it can be done with **Remove time** and **Insert silence**, but it is better avoided).
@@ -862,7 +862,7 @@ A static mix sounds flat. Automation makes the controls move by themselves over 
 ## Going deeper
 - Automate at the end, once the overall balance is done: with a curve on, the control can no longer be moved by hand.
 - Raising the last chorus a couple of decibels (or adding an instrument to it) gives a sense of ending without touching the master.
-- The fade-out at the end of a song goes on the master volume: **More... → Master automation**.
+- The fade-out at the end of a song goes on the master volume: **Edit → Master automation** menu.
 ## Practice
 > studio | Automate the vocal volume so that it rises 2 dB only in the chorus. Turn the curve off and on to compare.
 
