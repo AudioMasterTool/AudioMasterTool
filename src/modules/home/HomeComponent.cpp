@@ -86,10 +86,42 @@ namespace amt::modules
     }
 
     // =========================================================================
-    HomeComponent::HomeComponent (std::vector<Entry> entries)
+    HomeComponent::HomeComponent()
     {
+        startButton.setButtonText (ui::utf8 ("Canciones y plantillas"));
+        startButton.setIcon (ui::Icon::studio);
+        startButton.setTooltip (ui::utf8 ("La pantalla de arranque: canción nueva y recientes"));
+        startButton.onClick = [this] { if (onStartScreen) onStartScreen(); };
+        ui::setPrimary (startButton);
+        chooseButton.setButtonText (ui::utf8 ("Elegir herramientas..."));
+        chooseButton.setIcon (ui::Icon::sliders);
+        chooseButton.setTooltip (ui::utf8 ("Qué herramientas se ven en el programa"));
+        chooseButton.onClick = [this] { if (onChooseTools) onChooseTools(); };
+        for (auto* b : { &startButton, &chooseButton })
+        {
+            b->setWantsKeyboardFocus (false);
+            addAndMakeVisible (*b);
+        }
+        viewport.setViewedComponent (&cardHolder, false);
+        viewport.setScrollBarsShown (true, false);
+        addAndMakeVisible (viewport);
+    }
+
+    void HomeComponent::setEntries (std::vector<Entry> entries)
+    {
+        cards.clear();
+        titles.clear();
+        juce::String group;
         for (const auto& e : entries)
         {
+            if (titles.empty() || e.group != group)
+            {
+                group = e.group;
+                auto title = std::make_unique<juce::Label>();
+                ui::styleSectionHeader (*title, group);
+                cardHolder.addAndMakeVisible (*title);
+                titles.push_back (std::move (title));
+            }
             auto card = std::make_unique<Card> (e);
             card->onClick = [this, id = e.id]
             {
@@ -99,10 +131,7 @@ namespace amt::modules
             cardHolder.addAndMakeVisible (*card);
             cards.push_back (std::move (card));
         }
-
-        viewport.setViewedComponent (&cardHolder, false);
-        viewport.setScrollBarsShown (true, false);
-        addAndMakeVisible (viewport);
+        resized();
     }
 
     juce::Rectangle<int> HomeComponent::heroArea() const
@@ -148,15 +177,32 @@ namespace amt::modules
         const int width = area.getWidth() - viewport.getScrollBarThickness();
         const int columns = juce::jlimit (1, 3, (width + gap) / (cardMinWidth + gap));
         const int cardWidth = (width - gap * (columns - 1)) / columns;
-        const int rows = (static_cast<int> (cards.size()) + columns - 1) / columns;
-
-        cardHolder.setSize (width, juce::jmax (area.getHeight(), rows * (cardHeight + gap)));
-
+        int y = 0, column = 0;
+        size_t title = 0;
         for (size_t i = 0; i < cards.size(); ++i)
         {
-            const int col = static_cast<int> (i) % columns;
-            const int row = static_cast<int> (i) / columns;
-            cards[i]->setBounds (col * (cardWidth + gap), row * (cardHeight + gap), cardWidth, cardHeight);
+            if (i == 0 || cards[i]->entry.group != cards[i - 1]->entry.group)
+            {
+                if (i > 0)
+                    y += cardHeight + gap;
+                titles[title++]->setBounds (4, y, width, 26);
+                y += 32;
+                column = 0;
+            }
+            else if (++column == columns)
+            {
+                column = 0;
+                y += cardHeight + gap;
+            }
+            cards[i]->setBounds (column * (cardWidth + gap), y, cardWidth, cardHeight);
         }
+        cardHolder.setSize (width, juce::jmax (area.getHeight(), y + (cards.empty() ? 0 : cardHeight + gap)));
+
+        // A la derecha del título; con la ventana estrecha, los botones van uno sobre otro
+        auto hero = heroArea();
+        auto buttons = hero.removeFromTop (92).removeFromRight (230);
+        startButton.setBounds (buttons.removeFromTop (38));
+        buttons.removeFromTop (8);
+        chooseButton.setBounds (buttons.removeFromTop (34));
     }
 }

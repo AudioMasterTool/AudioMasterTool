@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/LaunchRequest.h"
 #include "core/AudioEngine.h"
 #include "dsp/TapTempo.h"
 #include "library/DownloadManager.h"
@@ -41,7 +42,7 @@ namespace amt::modules
                                   private juce::ScrollBar::Listener
     {
     public:
-        StudioComponent (AudioEngine& engine, library::LibraryManager& library, juce::PropertiesFile& settings);
+        StudioComponent (AudioEngine& engine, library::LibraryManager& library, juce::PropertiesFile& settings, bool reopenLastSong = true);
         ~StudioComponent() override;
 
         void paint (juce::Graphics&) override;
@@ -58,6 +59,11 @@ namespace amt::modules
 
         /** Al cerrar el programa: guarda el proyecto si hay cambios. */
         void saveOnExit();
+
+        /** Desde la pantalla de arranque: crea una canción (si ya hay una abierta, antes la guarda). */
+        void createSong (const app::NewSong& song);
+        /** La carpeta de una canción, su project.xml o un .zip preparado para compartir. */
+        void openSong (const juce::File& file);
 
     private:
         class TrackRow;
@@ -103,7 +109,6 @@ namespace amt::modules
                       std::function<void (const juce::String& name)> onName);
         void confirmReplace (const juce::File& file, std::function<void()> onYes);
         void confirmDelete (const juce::File& file);
-        static juce::File templatesFolder();
         static juce::File trackPresetsFolder();
         /** Hace algo en otro hilo con una ventana de progreso. Mientras, el proyecto no se toca. */
         void runJob (const juce::String& title, std::function<juce::String (const std::function<bool (double)>& keepGoing)> work,
@@ -181,6 +186,10 @@ namespace amt::modules
         void toggleDock (Dock what);
         void toggleEditor();
         void showBrowser (bool visible);
+        // Dónde están: como en el programa elegido en los atajos, o donde se diga en el menú Ver
+        bool isBrowserOnLeft() const;
+        bool isTransportOnTop() const;
+        void showLayoutMenuResult (int result);
         void showBrowserTab (BrowserPanel::Tab tab);
         void updateWorkspace();
         void showFileMenu();
@@ -254,7 +263,7 @@ namespace amt::modules
         void exportClipMidi (int trackIndex, int clipIndex);
         juce::Component::SafePointer<juce::Component> pianoRoll;
         std::unique_ptr<PluginWindow> pluginWindow;
-        std::unique_ptr<PluginWindow> metersWindow, shortcutsWindow, masteringWindow;
+        std::unique_ptr<PluginWindow> metersWindow, masteringWindow;
         void openToolWindow (std::unique_ptr<PluginWindow>& window, std::function<juce::Component*()> create, const juce::String& title,
                              juce::Rectangle<int> limits);
         int pluginWindowTrack = -1;
@@ -271,6 +280,7 @@ namespace amt::modules
         library::LibraryManager& libraryManager;
         juce::PropertiesFile& settings;
         StudioShortcuts shortcuts;
+        keys::Watcher keyTexts;
 
         // Barra de proyecto y transporte
         juce::TextButton menuButtons[5];             // Archivo, Edición, Pista, Transporte y Ver

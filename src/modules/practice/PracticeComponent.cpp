@@ -1,4 +1,5 @@
 #include "modules/practice/PracticeComponent.h"
+#include "keys/Shortcuts.h"
 #include "i18n/I18n.h"
 
 #include "core/Paths.h"
@@ -210,8 +211,7 @@ namespace amt::modules
         timeLabel.setJustificationType (juce::Justification::centredRight);
         hintLabel.setFont (ui::makeFont (13.0f));
         hintLabel.setColour (juce::Label::textColourId, ui::Colours::textDim);
-        hintLabel.setText (u ("Espacio: reproducir · [ y ]: marcar A y B · L: bucle · ←→: 5 s · ↑↓: tempo ±5 % · arrastra sobre la onda para marcar un tramo"),
-                           juce::dontSendNotification);
+        keyTexts.watch ([this] { hintLabel.setText (keys::shortcuts().fill ("practice", u ("{play}: reproducir · {a} y {b}: marcar A y B · {loop}: bucle · {back} {forward}: 5 s · {faster} {slower}: tempo ±5 % · arrastra sobre la onda para marcar un tramo")), juce::dontSendNotification); });
         for (auto* l : { &titleLabel, &timeLabel, &hintLabel })
             addAndMakeVisible (*l);
 
@@ -592,20 +592,19 @@ namespace amt::modules
     // =====================================================================================
     bool PracticeComponent::keyPressed (const juce::KeyPress& key)
     {
-        const int code = key.getKeyCode();
-        const auto ch = juce::CharacterFunctions::toLowerCase (key.getTextCharacter());
-        if (code == juce::KeyPress::spaceKey) { togglePlay(); return true; }
-        if (code == juce::KeyPress::leftKey)  { seekRelative (-5.0); return true; }
-        if (code == juce::KeyPress::rightKey) { seekRelative (5.0); return true; }
-        if (code == juce::KeyPress::upKey)    { applyTempo (player.getTempo() + 0.05); return true; }
-        if (code == juce::KeyPress::downKey)  { applyTempo (player.getTempo() - 0.05); return true; }
-        if (code == juce::KeyPress::homeKey)  { player.seek (loopOn ? loopA : 0.0); return true; }
-        if (ch == '[') { setA(); return true; }
-        if (ch == ']') { setB(); return true; }
-        if (ch == 'l') { loopOn = ! loopOn; applyLoop(); return true; }
-        if (ch == '+') { pitchSlider.setValue (pitchSlider.getValue() + 1.0); return true; }
-        if (ch == '-') { pitchSlider.setValue (pitchSlider.getValue() - 1.0); return true; }
-        if (key.getModifiers().isCommandDown() && code == 'O') { openDialog(); return true; }
+        const auto command = keys::find ("practice", key);
+        if (command == "play")       { togglePlay(); return true; }
+        if (command == "back")       { seekRelative (-5.0); return true; }
+        if (command == "forward")    { seekRelative (5.0); return true; }
+        if (command == "faster")     { applyTempo (player.getTempo() + 0.05); return true; }
+        if (command == "slower")     { applyTempo (player.getTempo() - 0.05); return true; }
+        if (command == "start")      { player.seek (loopOn ? loopA : 0.0); return true; }
+        if (command == "a")          { setA(); return true; }
+        if (command == "b")          { setB(); return true; }
+        if (command == "loop")       { loopOn = ! loopOn; applyLoop(); return true; }
+        if (command == "pitch.up")   { pitchSlider.setValue (pitchSlider.getValue() + 1.0); return true; }
+        if (command == "pitch.down") { pitchSlider.setValue (pitchSlider.getValue() - 1.0); return true; }
+        if (command == "open")       { openDialog(); return true; }
         return false;
     }
 

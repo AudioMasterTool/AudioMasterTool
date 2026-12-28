@@ -2,6 +2,7 @@
 #include "i18n/I18n.h"
 
 #include "core/Paths.h"
+#include "keys/Shortcuts.h"
 #include "drums/DrumPattern.h"
 #include "modules/score/MultiTranscribePanel.h"
 #include "modules/score/TranscribePanel.h"
@@ -516,7 +517,7 @@ namespace amt::modules
             { &saveButton, "Guardar (Ctrl+S). Se guarda en MusicXML, que también abre MuseScore", [this] { saveFile (false); } },
             { &exportButton, "Exportar: PDF, MusicXML, MIDI, WAV o al estudio", [this] { showExportMenu(); } },
             { &importButton, "Importar: MusicXML, MIDI o el ritmo de la caja de ritmos", [this] { showImportMenu(); } },
-            { &playButton, "Reproducir desde el cursor (Espacio). Ctrl+Espacio: desde el principio", [this] { togglePlay (false); } },
+            { &playButton, "Reproducir desde el cursor ({play}). Desde el principio: {play.start}", [this] { togglePlay (false); } },
             { &stopButton, "Parar", [this] { engine.getScorePlayer().stop(); } },
             { &recordButton, "Grabar desde un teclado MIDI en la parte del cursor (con clic y un compás de cuenta previa)", [this] { toggleRecord(); } },
             { &loopButton, "Repetir desde el compás del cursor hasta el final", [this] { loopPlayback = ! loopPlayback; refreshToolbar(); } },
@@ -532,6 +533,8 @@ namespace amt::modules
             addAndMakeVisible (*t.button);
         }
         ui::setPrimary (playButton);
+        std::vector<std::tuple<juce::Button*, const char*, const char*>> withKeys {
+            { &newButton, tools[0].tip, "new" }, { &openButton, tools[1].tip, "open" }, { &saveButton, tools[2].tip, "save" }, { &playButton, tools[5].tip, "play" } };
 
         struct Toggle { juce::TextButton* button; const char* text; const char* tip; std::function<void()> action; };
         const std::vector<Toggle> toggles = {
@@ -541,7 +544,7 @@ namespace amt::modules
             { &tupletButton, "Tresillo", "Tresillo (Ctrl+3)", [this] { tupletMode = ! tupletMode; refreshToolbar(); } },
             { &restButton, "Silencio", "Silencio (tecla 0; en tablatura, X)", [this] { writeRest(); } },
             { &tieButton, "Ligadura", "Ligar con la nota siguiente (tecla +)", [this] { pushUndo(); if (toggleTie (score, cursor)) scoreChanged(); } },
-            { &voice1Button, "Voz 1", "Voz 1 (tecla V para cambiar)", [this] { cursor.voice = 0; refreshToolbar(); updateStatus(); canvas->repaint(); } },
+            { &voice1Button, "Voz 1", "Voz 1. Para cambiar de voz (tecla V)", [this] { cursor.voice = 0; refreshToolbar(); updateStatus(); canvas->repaint(); } },
             { &voice2Button, "Voz 2", "Voz 2: otra línea en el mismo pentagrama (plicas hacia abajo)", [this] { cursor.voice = 1; refreshToolbar(); updateStatus(); canvas->repaint(); } },
             { &flatButton, "\xe2\x99\xad", "Medio tono abajo (flecha abajo)", [this] { pushUndo(); if (transposeEvent (score, cursor, -1)) { scoreChanged(); if (auto* ev = eventAtCursor()) previewEvent (*ev); } } },
             { &sharpButton, "\xe2\x99\xaf", "Medio tono arriba (flecha arriba)", [this] { pushUndo(); if (transposeEvent (score, cursor, 1)) { scoreChanged(); if (auto* ev = eventAtCursor()) previewEvent (*ev); } } },
@@ -566,7 +569,18 @@ namespace amt::modules
             t.button->onClick = t.action;
             t.button->setWantsKeyboardFocus (false);
             addAndMakeVisible (*t.button);
+            for (const auto& [button, command] : { std::pair { &dotButton, "dot" }, std::pair { &tupletButton, "tuplet" }, std::pair { &tieButton, "tie" },
+                                                   std::pair { &voice1Button, "voice" }, std::pair { &respellButton, "respell" }, std::pair { &chordButton, "chord" } })
+                if (t.button == button)
+                    withKeys.push_back ({ button, t.tip, command });
         }
+        keyTexts.watch ([this, withKeys, inputText = toggles[0].text]
+        {
+            const auto& all = keys::shortcuts();
+            for (const auto& [button, tip, command] : withKeys)
+                button->setTooltip (all.fill ("score", all.withKey (u (tip), "score", command)));
+            inputButton.setButtonText (all.withKey (juce::String::fromUTF8 (amt::i18n::trc ("partitura", inputText)), "score", "input"));
+        });
 
         for (int v = 0; v < numNoteValues; ++v)
         {
@@ -1181,33 +1195,48 @@ namespace amt::modules
         const bool tab = part.kind == StaffKind::tablature;
         const bool drums = part.kind == StaffKind::percussion;
 
-        if (mods.isCommandDown())
+        const auto command = keys::find ("score", key);
+        const auto edit = [this] (auto&& change, bool preview)
         {
-            if (code == 'Z') { mods.isShiftDown() ? redo() : undo(); return true; }
-            if (code == 'Y') { redo(); return true; }
-            if (code == 'S') { saveFile (mods.isShiftDown()); return true; }
-            if (code == 'O') { confirmDiscard ([this] { openFile(); }); return true; }
-            if (code == 'N') { confirmDiscard ([this] { newScoreDialog(); }); return true; }
-            if (code == 'K') { chordSymbolDialog(); return true; }
-            if (code == '3') { tupletMode = ! tupletMode; refreshToolbar(); return true; }
-            if (code == juce::KeyPress::spaceKey) { togglePlay (true); return true; }
-            if (code == juce::KeyPress::upKey || code == juce::KeyPress::downKey)
+            pushUndo();
+            if (! change())
             {
-                pushUndo();
-                if (transposeEvent (score, cursor, code == juce::KeyPress::upKey ? 12 : -12))
-                {
-                    scoreChanged();
-                    if (auto* e = eventAtCursor())
-                        previewEvent (*e);
-                }
-                else
-                    undoStack.pop_back();
-                return true;
+                undoStack.pop_back();
+                return;
             }
-            if (code == juce::KeyPress::leftKey)  { moveCursor (-1, true); return true; }
-            if (code == juce::KeyPress::rightKey) { moveCursor (1, true); return true; }
-            return false;
+            scoreChanged();
+            if (preview)
+                if (auto* e = eventAtCursor())
+                    previewEvent (*e);
+        };
+        if (command == "undo")       { undo(); return true; }
+        if (command == "redo")       { redo(); return true; }
+        if (command == "save")       { saveFile (false); return true; }
+        if (command == "save.as")    { saveFile (true); return true; }
+        if (command == "open")       { confirmDiscard ([this] { openFile(); }); return true; }
+        if (command == "new")        { confirmDiscard ([this] { newScoreDialog(); }); return true; }
+        if (command == "chord")      { chordSymbolDialog(); return true; }
+        if (command == "tuplet")     { tupletMode = ! tupletMode; refreshToolbar(); return true; }
+        if (command == "play")       { togglePlay (false); return true; }
+        if (command == "play.start") { togglePlay (true); return true; }
+        if (command == "left")       { moveCursor (-1, false); return true; }
+        if (command == "right")      { moveCursor (1, false); return true; }
+        if (command == "bar.left")   { moveCursor (-1, true); return true; }
+        if (command == "bar.right")  { moveCursor (1, true); return true; }
+        if (command == "up" || command == "down" || command == "octave.up" || command == "octave.down")
+        {
+            const int steps = command == "up" ? 1 : command == "down" ? -1 : command == "octave.up" ? 12 : -12;
+            edit ([this, steps] { return transposeEvent (score, cursor, steps); }, true);
+            return true;
         }
+        if (command == "delete")     { edit ([this] { erase (score, cursor); return true; }, false); return true; }
+        if (command == "tie")        { edit ([this] { toggleTie (score, cursor); return true; }, false); return true; }
+        if (command == "respell" && ! drums) { edit ([this] { return respell (score, cursor); }, false); return true; }
+        if (command == "dot")        { duration.dots = duration.dots == 0 ? 1 : 0; applyDurationToSelection(); refreshToolbar(); updateStatus(); return true; }
+        if (command == "input" && ! drums) { noteInput = ! noteInput; refreshToolbar(); updateStatus(); return true; }
+        if (command == "voice")      { cursor.voice = 1 - cursor.voice; ensureCursorValid(); refreshToolbar(); updateStatus(); canvas->repaint(); return true; }
+        if (mods.isCommandDown())
+            return false;
 
         // Duraciones con Alt+1..7 (en cualquier parte) o 1..7 (salvo en tablatura)
         if (code >= '1' && code <= '7' && (mods.isAltDown() || ! tab))
@@ -1219,7 +1248,6 @@ namespace amt::modules
             return true;
         }
 
-        if (code == juce::KeyPress::spaceKey) { togglePlay (false); return true; }
         if (code == juce::KeyPress::escapeKey)
         {
             if (engine.getScorePlayer().isPlaying())
@@ -1230,49 +1258,22 @@ namespace amt::modules
             updateStatus();
             return true;
         }
-        if (code == juce::KeyPress::leftKey)  { moveCursor (-1, false); return true; }
-        if (code == juce::KeyPress::rightKey) { moveCursor (1, false); return true; }
-        if (code == juce::KeyPress::upKey || code == juce::KeyPress::downKey)
+        // En tablatura: Mayús cambia de cuerda; Alt pasa la nota a otra cuerda
+        if (tab && (code == juce::KeyPress::upKey || code == juce::KeyPress::downKey))
         {
             const int dir = code == juce::KeyPress::upKey ? 1 : -1;
-            if (tab && mods.isShiftDown())
+            if (mods.isShiftDown())
             {
                 tabString = std::clamp (tabString - dir, 0, static_cast<int> (part.tuning.size()) - 1);
                 updateStatus();
                 return true;
             }
-            if (tab && mods.isAltDown())
+            if (mods.isAltDown())
             {
-                pushUndo();
-                if (moveString (score, cursor, -dir))
-                    scoreChanged();
-                else
-                    undoStack.pop_back();
+                edit ([this, dir] { return moveString (score, cursor, -dir); }, false);
                 return true;
             }
-            pushUndo();
-            if (transposeEvent (score, cursor, dir))
-            {
-                scoreChanged();
-                if (auto* e = eventAtCursor())
-                    previewEvent (*e);
-            }
-            else
-                undoStack.pop_back();
-            return true;
         }
-        if (code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey)
-        {
-            pushUndo();
-            erase (score, cursor);
-            scoreChanged();
-            return true;
-        }
-        if (ch == '+') { pushUndo(); toggleTie (score, cursor); scoreChanged(); return true; }
-        if (ch == '.') { duration.dots = duration.dots == 0 ? 1 : 0; applyDurationToSelection(); refreshToolbar(); updateStatus(); return true; }
-        if (ch == 'n' && ! drums) { noteInput = ! noteInput; refreshToolbar(); updateStatus(); return true; }
-        if (ch == 'v') { cursor.voice = 1 - cursor.voice; ensureCursorValid(); refreshToolbar(); updateStatus(); canvas->repaint(); return true; }
-        if (ch == 'j' && ! drums) { pushUndo(); if (respell (score, cursor)) scoreChanged(); else undoStack.pop_back(); return true; }
 
         if (! noteInput)
             return false;

@@ -1,4 +1,5 @@
 #include "modules/metronome/MetronomeComponent.h"
+#include "keys/Shortcuts.h"
 #include "i18n/I18n.h"
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Drawing.h"
@@ -55,7 +56,6 @@ namespace amt::modules
             addAndMakeVisible (b);
         }
 
-        tapButton.setTooltip (ui::utf8 ("Pulsa al ritmo para fijar el tempo (tecla T)"));
         tapButton.setButtonText (ui::utf8 ("Tap tempo"));
         tapButton.onClick = [this] { tap(); };
         tapButton.setWantsKeyboardFocus (false);
@@ -133,8 +133,12 @@ namespace amt::modules
         };
         addAndMakeVisible (beatStrip);
 
-        hintLabel.setText (ui::utf8 ("Espacio: iniciar/parar  ·  ↑/↓: ±1 BPM  ·  Re Pág/Av Pág: ±5 BPM  ·  T: tap  ·  Clic en un tiempo: acento / normal / silencio"),
-                           juce::dontSendNotification);
+        keyTexts.watch ([this]
+        {
+            hintLabel.setText (keys::shortcuts().fill ("metronome", ui::utf8 ("{play}: iniciar/parar  ·  {up} {down}: ±1 BPM  ·  {up.more} {down.more}: ±5 BPM  ·  {tap}: tap  ·  Clic en un tiempo: acento / normal / silencio")),
+                               juce::dontSendNotification);
+            tapButton.setTooltip (keys::shortcuts().withKey (ui::utf8 ("Pulsa al ritmo para fijar el tempo (tecla T)"), "metronome", "tap"));
+        });
         hintLabel.setFont (ui::makeFont (13.0f));
         hintLabel.setColour (juce::Label::textColourId, ui::Colours::textDim);
         hintLabel.setJustificationType (juce::Justification::centred);
@@ -262,12 +266,13 @@ namespace amt::modules
 
     bool MetronomeComponent::keyPressed (const juce::KeyPress& key)
     {
-        if (key == juce::KeyPress::spaceKey)          { toggleRunning(); return true; }
-        if (key == juce::KeyPress::upKey)             { setTempo (metronome.getTempo() + 1.0); return true; }
-        if (key == juce::KeyPress::downKey)           { setTempo (metronome.getTempo() - 1.0); return true; }
-        if (key == juce::KeyPress::pageUpKey)         { setTempo (metronome.getTempo() + 5.0); return true; }
-        if (key == juce::KeyPress::pageDownKey)       { setTempo (metronome.getTempo() - 5.0); return true; }
-        if (key.getTextCharacter() == 't' || key.getTextCharacter() == 'T') { tap(); return true; }
+        const auto command = keys::find ("metronome", key);
+        if (command == "play")      { toggleRunning(); return true; }
+        if (command == "up")        { setTempo (metronome.getTempo() + 1.0); return true; }
+        if (command == "down")      { setTempo (metronome.getTempo() - 1.0); return true; }
+        if (command == "up.more")   { setTempo (metronome.getTempo() + 5.0); return true; }
+        if (command == "down.more") { setTempo (metronome.getTempo() - 5.0); return true; }
+        if (command == "tap")       { tap(); return true; }
         return false;
     }
 

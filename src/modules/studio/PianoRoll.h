@@ -1,5 +1,6 @@
 #pragma once
 
+#include "keys/Shortcuts.h"
 #include "studio/StudioEngine.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -111,6 +112,8 @@ namespace amt::modules
         juce::ToggleButton pencil;
         juce::TextButton quantizeButton, transposeButton, playButton, closeButton, undoButton, redoButton;
         juce::Slider velocitySlider { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
+
+        keys::Watcher keyTexts;              // los textos que enseñan teclas
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PianoRoll)
     };

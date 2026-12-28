@@ -17,6 +17,7 @@ namespace amt::modules
 
         void paint (juce::Graphics&) override;
         void resized() override;
+        void visibilityChanged() override;
 
     private:
         void languageChanged();
@@ -25,8 +26,11 @@ namespace amt::modules
         juce::Label languageCaption, languageNote;
         juce::ComboBox languageBox;
         juce::TextButton restartButton;
+        juce::Label startCaption;
+        juce::ToggleButton startToggle;
+        juce::TextButton shortcutsButton, toolsButton, setupButton;
         juce::Label help;
-        juce::Rectangle<int> languageBounds, plateBounds, helpBounds;
+        juce::Rectangle<int> languageBounds, startBounds, plateBounds, helpBounds;
         juce::AudioDeviceSelectorComponent selector;
         juce::Viewport viewport;
 

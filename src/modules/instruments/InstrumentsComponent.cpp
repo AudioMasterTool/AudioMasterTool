@@ -1,4 +1,5 @@
 #include "modules/instruments/InstrumentsComponent.h"
+#include "keys/Shortcuts.h"
 #include "modules/instruments/KeyMapEditor.h"
 #include "i18n/I18n.h"
 
@@ -1389,8 +1390,9 @@ namespace amt::modules
 
     bool InstrumentsComponent::keyPressed (const juce::KeyPress& key)
     {
-        if (key == juce::KeyPress::leftKey)  { shiftOctave (-1); return true; }
-        if (key == juce::KeyPress::rightKey) { shiftOctave (+1); return true; }
+        const auto command = keys::find ("instruments", key);
+        if (command == "octave.down") { shiftOctave (-1); return true; }
+        if (command == "octave.up")   { shiftOctave (+1); return true; }
         return false;
     }
 

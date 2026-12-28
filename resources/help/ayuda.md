@@ -1,5 +1,21 @@
 # Primeros pasos
 AudioMasterTool reúne en un solo programa las herramientas para tocar, practicar, grabar y escribir música. Cada herramienta tiene su página: se abre desde **Inicio** (una tarjeta por herramienta) o desde la **barra lateral** de la izquierda. El botón de abajo de la barra la pliega para dejar solo los iconos.
+## La primera vez
+El programa hace cuatro preguntas. Puedes saltarlas y volver cuando quieras desde **Ajustes → Configuración inicial**.
+- **Idioma**: español o inglés.
+- **Qué vas a hacer**: grabar, componer, pinchar, practicar o editar audio. Solo se ven las herramientas que hacen falta para eso.
+- **Qué programa conoces**: Studio One, Cubase, Pro Tools, Ableton Live, Logic Pro, FL Studio o REAPER; y para la mesa de DJ, rekordbox o Serato DJ. Se ponen sus atajos de teclado y sus paneles van en el mismo sitio.
+- **Sonido**: tu tarjeta o interfaz de audio.
+## La pantalla de arranque
+Es lo primero que se ve al abrir el programa.
+- **Canción nueva**: elige una plantilla, pon nombre, tempo y compás, y pulsa **Crear canción**. Hay seis incluidas (guitarra, voz y teclado; vacía; producción con instrumentos; grupo con varias entradas; tocar encima de una canción; voz o pódcast) y, detrás, las tuyas.
+- **Canciones recientes**: doble clic para abrir una. Con el botón derecho puedes ver su carpeta o quitarla de la lista, sin borrarla. **Abrir otra** abre un *project.xml* o el *.zip* que te han pasado.
+- **Seguir con...** abre la última canción. **Entrar sin abrir una canción** va directo al programa.
+- **Herramientas**: entra directamente en una.
+- Para volver a ella con el programa abierto: **Inicio → Canciones y plantillas** o **Ctrl+Alt+H**. Para que no salga al abrir, quita la marca de abajo o la de **Ajustes**.
+## Elegir qué herramientas se ven
+- En **Inicio → Elegir herramientas** (también en Ajustes), marca las que quieras. Las demás desaparecen de la barra lateral y de Inicio, y el programa abre antes.
+- No se borra nada: al volver a marcarlas están como las dejaste. Si una herramienta necesita otra que no se ve (por ejemplo, **Practica** desde Descargas), la abre igual.
 ## Lo primero: elegir el sonido
 - Entra en **Ajustes** y elige tu tarjeta o interfaz de audio. Si tiene controlador **ASIO**, elígelo: es el que menos retraso tiene al tocar y grabar.
 - Si no oyes nada, comprueba en esa página la salida y el volumen de Windows.
@@ -34,6 +50,9 @@ Aquí se elige el idioma del programa y por dónde entra y sale el sonido. Los a
 - El programa está en **español** y en **inglés** (menús, ayuda y curso). La primera vez se abre en el idioma de Windows.
 - Al cambiarlo aparece **Reiniciar ahora**: cierra el programa (avisando si hay cambios sin guardar) y lo vuelve a abrir en el idioma nuevo. Si prefieres, ciérralo tú y se aplicará la próxima vez.
 - Tus proyectos, partituras y ajustes no cambian: solo cambia el idioma de la interfaz. Los nombres que ya pusiste (pistas, partes, carpetas) se quedan como estaban.
+## Arranque y atajos
+- **Pantalla de arranque**: marcada, el programa pregunta qué abrir. Sin marcar, abre la última canción en la página donde lo dejaste.
+- **Atajos de teclado**, **Elegir herramientas** y **Configuración inicial** abren esas ventanas.
 ## Tipo de dispositivo
 - **ASIO**: el de menor latencia (retraso). Lo traen las interfaces de audio para músicos; si tu tarjeta no lo tiene, existen controladores genéricos como ASIO4ALL o FlexASIO.
 - **Windows Audio (WASAPI)** y **DirectSound**: funcionan con cualquier tarjeta, pero con algo más de retraso.
@@ -96,6 +115,7 @@ Marca el pulso para practicar a tempo.
 Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos…) y mezcla.
 ## Cómo está colocado
 - **Arriba**, los menús (*Archivo, Edición, Pista, Transporte, Ver*), las herramientas y la rejilla. **En el centro**, las pistas. **A la derecha**, el explorador. **Debajo**, el mezclador, la pedalera o las notas. **Al pie**, el transporte: reproducir, grabar, tempo, compás y volumen general.
+- Con los atajos de Ableton Live, Logic Pro o FL Studio, el explorador va a la izquierda y el transporte, arriba; con los de Pro Tools, solo el transporte arriba. Se cambia en **Ver → Disposición**.
 - **Mezclador** (**F3**), **Pedalera** (**F11**) y **Notas** (**F2**) comparten el hueco de abajo. Arrastra el borde para darle más sitio, o ciérralo con la **✕**. El explorador se esconde con **F5**.
 - El estudio va por su cuenta: su **Reproducir** solo toca la canción. La caja de ritmos, la práctica o la mesa de DJ tienen el suyo.
 ## Explorador: arrastra a la canción
@@ -113,7 +133,7 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 - El piloto de cada efecto lo apaga y lo enciende; su nombre abre la pedalera.
 - El botón del medidor de cada canal **masteriza esa pista**, y **Masterizar**, en el máster, la mezcla entera.
 ## Proyectos
-- **Nuevo** crea una carpeta en *Documentos\AudioMasterTool\Proyectos* con el nombre que pongas, y te deja elegir con qué empezar: las tres pistas de siempre, ninguna o una **plantilla** tuya. **Abrir** abre uno existente, o el **.zip** de una canción que te han pasado.
+- **Nuevo** crea una carpeta en *Documentos\AudioMasterTool\Proyectos* con el nombre que pongas, y te deja elegir con qué empezar: una de las **plantillas** incluidas o una tuya. **Abrir** abre uno existente, o el **.zip** de una canción que te han pasado.
 - Las tomas se guardan solas al terminar de grabar. El resto de cambios, con **Guardar** (y también al cambiar de proyecto o cerrar el programa).
 - Si al abrir un proyecto falta un **plugin** o un **archivo de audio**, se avisa pero no se pierde nada: el plugin queda en su sitio como «No disponible» con sus ajustes, y la toma vuelve cuando el archivo esté otra vez en la carpeta *Audio*.
 - **Autoguardado**: cada 2 minutos, si hay cambios sin guardar, se copian aparte (sin tocar lo guardado). Si el programa se cierra sin guardar, al abrir el proyecto te pregunta si quieres recuperarlos.
@@ -269,7 +289,7 @@ Doble clic en una toma MIDI (o **F2** con ella elegida). Se abre debajo de las p
 - **Pistas por separado (stems)**: cada pista que suena (no las silenciadas) en su propio WAV de 32 bits, en una carpeta nueva de *Exportaciones*. Todas empiezan en el 0 y duran lo mismo, así se colocan alineadas en cualquier otro programa. *Sin el máster* van con sus pedales, volumen y panorama; *con el máster*, además pasan por la pedalera y el volumen del máster. Lo que sale por un bus va en el archivo del bus, junto con el resto del grupo: así la suma de los archivos es la mezcla. Los solos no cuentan.
 - En el menú de exportar, **Volumen del archivo**: *Tal cual*, o ajustado a **-14 LUFS** (Spotify, YouTube), **-16 LUFS** (Apple Music, podcasts) o **-23 LUFS** (televisión y radio). El programa mide la mezcla, ajusta el volumen y limita los picos a -1 dB; al terminar te dice la sonoridad conseguida.
 ## Teclas
-Son las de **Studio One**. En **Ver → Atajos de teclado** puedes poner las de **Pro Tools** o las que tenía AudioMasterTool hasta la v0.37, y cambiarlas una a una: pulsa en ella y después la combinación nueva.
+Estas son las de **Studio One**. Puedes poner las de otro programa o cambiarlas una a una en **Ver → Atajos de teclado** (mira el tema *Atajos de teclado*).
 - **Espacio**: reproducir o parar. **Ctrl+Espacio** (o el asterisco del teclado numérico): grabar o parar. **,** o **Inicio**: ir al principio. **Num /** o **L**: bucle. **Mayús+P**: bucle en lo seleccionado. **C**: metrónomo. **Mayús+T**: tempo a golpes. **Mayús+R**: capturar lo tocado. **Insert**: marcador. **Alt+← / Alt+→**: marcador anterior y siguiente.
 - **1** a **5**: herramientas. **N**: imán. **D** o **Ctrl+D**: duplicar. **Alt+X**: dividir. **Supr**: borrar. **Ctrl+C / X / V**: copiar, cortar y pegar. **Ctrl+Z / Ctrl+Y**: deshacer y rehacer.
 - **T**: añadir una pista. **M**, **S**, **R**, **U**: silencio, solo, armar y escuchar la pista elegida. **A**: su automatización. **K**: escribir automatización. **Ctrl+↓ / Ctrl+↑**: pista más alta o más baja.
@@ -717,10 +737,19 @@ En **Acerca de** se comprueba si hay una versión nueva (y, si lo dejas marcado,
 
 # Atajos de teclado
 Las teclas de cada herramienta funcionan cuando su página está abierta y no estás escribiendo en un cuadro de texto.
+## Cambiarlos
+Abre la ventana de atajos con **Ctrl+Alt+K**, desde **Ajustes** o desde **Ver → Atajos de teclado** en el Estudio.
+- **Como en otro programa**: arriba, elige de quién son las teclas del Estudio (Studio One, Cubase, Pro Tools, Ableton Live, Logic Pro, FL Studio, REAPER o las de AudioMasterTool) y las de la mesa de DJ (rekordbox, Serato DJ o las de AudioMasterTool). Las de Logic Pro son las de Mac con **Ctrl** en lugar de Comando y **Alt** en lugar de Opción.
+- **Una a una**: pulsa en la tecla y después la nueva. **+** añade otra además de la que tiene, **Quitar** la deja sin tecla y **De serie** la devuelve. Si la usaba otra orden de la misma herramienta, se la quita y te lo dice.
+- **Buscar por tecla**: pulsa una y verás qué hace en cada herramienta.
+- **Guardar o abrir**: guarda tus atajos en un archivo para llevarlos a otro ordenador o pasárselos a alguien.
+- **Esc**, **F1** y **Tab** no se pueden cambiar. En Partituras, tampoco las letras de las notas ni los números de las figuras.
+Lo que sigue son las teclas de serie.
 ## En todo el programa
 - **Alt** (mantener) + ratón: ayuda de lo que hay debajo. **F1**: ayuda fija.
+- **Ctrl+Alt+H** pantalla de arranque · **Ctrl+Re Pág / Av Pág** herramienta anterior y siguiente · **Ctrl+,** ajustes · **Ctrl+Alt+K** atajos.
 ## Estudio
-- **Espacio** reproducir o parar · **Ctrl+Espacio** grabar · **Inicio** al principio · **L** bucle · **C** metrónomo · **1**–**5** herramientas · **N** imán · **T** pista nueva · **M / S / R / U** silencio, solo, armar, escuchar · **A** automatización · **K** escribirla · **D** duplicar · **Alt+X** dividir · **Supr** borrar · **Insert** marcador · **Mayús+T** tempo a golpes · **Mayús+R** capturar lo tocado · **F2** notas · **F3** mezclador · **F5** explorador · **F11** pedalera · **E / W** acercar, alejar · **Ctrl+E** exportar · **Ctrl+S** guardar. Lista completa, y las de Pro Tools, en *Ver → Atajos de teclado*.
+- **Espacio** reproducir o parar · **Ctrl+Espacio** grabar · **Inicio** al principio · **L** bucle · **C** metrónomo · **1**–**5** herramientas · **N** imán · **T** pista nueva · **M / S / R / U** silencio, solo, armar, escuchar · **A** automatización · **K** escribirla · **D** duplicar · **Alt+X** dividir · **Supr** borrar · **Insert** marcador · **Mayús+T** tempo a golpes · **Mayús+R** capturar lo tocado · **F2** notas · **F3** mezclador · **F5** explorador · **F11** pedalera · **E / W** acercar, alejar · **Ctrl+E** exportar · **Ctrl+S** guardar. Son las de Studio One.
 ## Metrónomo
 - **Espacio** iniciar o parar · **↑↓** ±1 BPM · **Re Pág / Av Pág** ±5 BPM · **T** tap tempo.
 ## Práctica
@@ -732,7 +761,7 @@ Las teclas de cada herramienta funcionan cuando su página está abierta y no es
 ## Composición
 - **Espacio** escuchar o parar.
 ## Mesa de DJ
-- **Z** / **M** reproducir A / B · **X** / **N** CUE de A / B · **T** mezcla automática.
+- **Z** / **M** reproducir A / B · **X** / **N** CUE de A / B (mantenida, suena mientras la pulsas) · **S** / **K** SYNC · **1–4** / **7–0** memorias · **Q** / **P** bucle de 4 · **Mayús+← / →** cargar la canción elegida · **T** mezcla automática · **Ctrl+F** buscar.
 ## Etiquetas
 - **Ctrl+S** guardar · **Ctrl+A** seleccionar todo · **Supr** quitar de la lista.
 ## Caja de ritmos

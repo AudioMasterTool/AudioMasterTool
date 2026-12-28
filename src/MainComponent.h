@@ -2,10 +2,13 @@
 
 #include "ui/MiniPlayer.h"
 
+#include "app/LaunchRequest.h"
+#include "app/ToolCatalog.h"
 #include "core/AudioEngine.h"
 #include "core/DeviceHub.h"
 #include "library/DownloadManager.h"
 #include "library/LibraryManager.h"
+#include "score/Score.h"
 #include "ui/Help.h"
 #include "ui/Icons.h"
 #include "ui/NavButton.h"
@@ -22,14 +25,25 @@ namespace amt
         Ventana principal: barra lateral plegable con los módulos, cabecera de
         página, contenido y barra de estado. La primera página es el inicio,
         con una tarjeta por herramienta.
+
+        Las páginas salen del catálogo (app/ToolCatalog). Al arrancar se crean las de las herramientas
+        elegidas; las demás, cuando algo las pide.
     */
     class MainComponent final : public juce::Component,
                                 private juce::Timer
     {
     public:
         MainComponent (AudioEngine& engine, DeviceHub& devices, library::LibraryManager& library,
-                       juce::PropertiesFile& settings, const juce::String& startupError);
+                       juce::PropertiesFile& settings, const juce::String& startupError, bool reopenLastSong);
         ~MainComponent() override;
+
+        /** Hace lo que se ha elegido en la pantalla de arranque. */
+        void perform (const app::LaunchRequest& request);
+        /** Han cambiado las herramientas elegidas: se rehacen la barra y el inicio. */
+        void toolsChanged();
+        bool keyPressed (const juce::KeyPress& key) override;
+        /** El teclado, a la página abierta: así sus atajos funcionan sin hacer clic antes dentro. */
+        void focusPage();
 
         void paint (juce::Graphics&) override;
         void resized() override;
@@ -42,7 +56,6 @@ namespace amt
         /** Abre la página de ayuda en un tema (vacío = el de la página actual). */
         void showHelp (const juce::String& topic = {});
         ui::HelpBubble& getHelpBubble() noexcept { return helpBubble; }
-        juce::Component* getPage (const juce::String& id) const;
 
         /** Hay trabajo sin guardar (el editor de audio): hay que preguntar antes de salir. */
         bool hasUnsavedWork() const;
@@ -78,11 +91,32 @@ namespace amt
             juce::String subtitle;
             ui::Icon icon = ui::Icon::none;
             std::unique_ptr<ui::NavButton>   nav;
-            std::unique_ptr<juce::Component> content;
+            std::unique_ptr<juce::Component> content;     // nullptr hasta que hace falta
+            const app::Tool* tool = nullptr;              // nullptr: el inicio
+            bool shown = true;                            // en la barra: elegida, o abierta en esta sesión
         };
+        /** Título de un grupo en la barra lateral; plegada o sin sitio, una raya. */
+        class GroupTitle;
 
-        void addModule (const juce::String& id, const juce::String& title, const juce::String& subtitle,
-                        ui::Icon icon, std::unique_ptr<juce::Component> content);
+        void addModule (const juce::String& id, const juce::String& title, const juce::String& subtitle, ui::Icon icon, const app::Tool* tool);
+        /** Crea la página si aún no lo está (y las que necesita). */
+        void ensure (int index);
+        std::unique_ptr<juce::Component> createPage (const juce::String& id);
+        void refreshHome();
+        /** La página de esa herramienta, creándola si hace falta. */
+        template <typename PageType> PageType* page (const char* id)
+        {
+            ensure (indexOf (id));
+            return existing<PageType> (id);
+        }
+        /** La página, solo si ya está creada. */
+        template <typename PageType> PageType* existing (const char* id) const
+        {
+            const int i = indexOf (id);
+            return i >= 0 ? dynamic_cast<PageType*> (modules[static_cast<size_t> (i)].content.get()) : nullptr;
+        }
+        void openInPractice (const juce::File& file);
+        void openInScore (score::Score score);
         void showModule (int index);
         int  indexOf (const juce::String& id) const;
         void setSidebarCollapsed (bool collapsed, bool remember = true);
@@ -104,20 +138,8 @@ namespace amt
         std::unique_ptr<library::DownloadManager> downloadManager;
 
         std::vector<Module> modules;
-        juce::Component* studioPage = nullptr;
-        juce::Component* drumsPage = nullptr;
-        juce::Component* aboutPage = nullptr;
-        juce::Component* scorePage = nullptr;
-        juce::Component* practicePage = nullptr;
-        juce::Component* separatorPage = nullptr;
-        juce::Component* analysisPage = nullptr;
-        juce::Component* masteringPage = nullptr;
-        juce::Component* editorPage = nullptr;
-        juce::Component* composePage = nullptr;
-        juce::Component* tagsPage = nullptr;
-        juce::Component* instrumentsPage = nullptr;
-        juce::Component* djPage = nullptr;
-        juce::Component* helpPage = nullptr;
+        std::vector<std::unique_ptr<GroupTitle>> groupTitles;
+        const bool reopenLastSong;
         int current = -1;
         bool sidebarCollapsed = false;
         bool audioOk = false;

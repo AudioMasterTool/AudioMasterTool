@@ -1,4 +1,5 @@
 #include "modules/studio/PianoRoll.h"
+#include "keys/Shortcuts.h"
 #include "i18n/I18n.h"
 
 #include "ui/AmtLookAndFeel.h"
@@ -741,9 +742,12 @@ namespace amt::modules
         title.setColour (juce::Label::textColourId, ui::Colours::brassLight);
         hint.setFont (ui::makeFont (12.0f));
         hint.setColour (juce::Label::textColourId, ui::Colours::textDim);
-        hint.setText (u ("Doble clic: añadir o borrar nota · arrastrar: mover (Mayús: sin rejilla) · borde derecho: alargar · "
-                         "abajo: fuerza · Supr · Q cuantizar · ↑↓ semitono (Mayús: octava) · Ctrl+rueda: zoom · Alt+rueda: alto · 0: toda la toma"),
-                      juce::dontSendNotification);
+        keyTexts.watch ([this]
+        {
+            hint.setText (keys::shortcuts().fill ("pianoroll", u ("Doble clic: añadir o borrar nota · arrastrar: mover (Mayús: sin rejilla) · borde derecho: alargar · abajo: fuerza · "
+                                                                 "{pencil}: lápiz · {quantize}: cuantizar · {up} {down}: semitono · {octave.up} {octave.down}: octava · "
+                                                                 "Ctrl+rueda: zoom · Alt+rueda: alto · {zoom.fit}: toda la toma")), juce::dontSendNotification);
+        });
         ui::styleCaption (gridCaption, u ("Rejilla"));
         ui::styleCaption (velocityCaption, u ("Fuerza"));
         for (auto* l : { &title, &hint, &gridCaption, &velocityCaption })
@@ -1261,23 +1265,12 @@ namespace amt::modules
             velocitySlider.setValue (std::round (static_cast<double> (sum) / count), juce::dontSendNotification);
         undoButton.setEnabled (studio.canUndo());
         redoButton.setEnabled (studio.canRedo());
-        undoButton.setTooltip (studio.canUndo() ? u ("Deshacer: ") + studio.getUndoDescription() + " (Ctrl+Z)" : u ("Deshacer (Ctrl+Z)"));
+        undoButton.setTooltip (studio.canUndo() ? u ("Deshacer: ") + studio.getUndoDescription() + " (" + keys::shortcuts().text ("pianoroll", "undo") + ")" : u ("Deshacer"));
     }
 
     bool PianoRoll::keyPressed (const juce::KeyPress& key)
     {
-        const auto code = key.getKeyCode();
-        const auto mods = key.getModifiers();
-        const bool cmd = mods.isCommandDown();
-        if (cmd && code == 'Z') { mods.isShiftDown() ? studio.redo() : studio.undo(); return true; }
-        if (cmd && code == 'Y') { studio.redo(); return true; }
-        if (cmd && code == 'A') { selectAll(); return true; }
-        if (cmd && code == 'C') { copySelected(); return true; }
-        if (cmd && code == 'X') { if (copySelected()) deleteSelected(); return true; }
-        if (cmd && code == 'V') { pasteAt (static_cast<double> (studio.getPosition()) / sampleRate); return true; }
-        if (cmd && code == 'D') { duplicateSelected(); return true; }
-        if (code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey) { deleteSelected(); return true; }
-        if (code == juce::KeyPress::escapeKey)
+        if (key == juce::KeyPress::escapeKey)
         {
             if (numSelected() > 0)
                 clearSelection();
@@ -1285,14 +1278,21 @@ namespace amt::modules
                 onClose();
             return true;
         }
-        if (code == juce::KeyPress::spaceKey) { playButton.triggerClick(); return true; }
-        if (code == juce::KeyPress::upKey || code == juce::KeyPress::downKey)
-        {
-            const int step = mods.isShiftDown() ? 12 : 1;
-            moveSelected (0.0, code == juce::KeyPress::upKey ? step : -step);
-            return true;
-        }
-        if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey)
+        const auto command = keys::find ("pianoroll", key);
+        if (command == "undo")        { studio.undo(); return true; }
+        if (command == "redo")        { studio.redo(); return true; }
+        if (command == "select.all")  { selectAll(); return true; }
+        if (command == "copy")        { copySelected(); return true; }
+        if (command == "cut")         { if (copySelected()) deleteSelected(); return true; }
+        if (command == "paste")       { pasteAt (static_cast<double> (studio.getPosition()) / sampleRate); return true; }
+        if (command == "duplicate")   { duplicateSelected(); return true; }
+        if (command == "delete")      { deleteSelected(); return true; }
+        if (command == "play")        { playButton.triggerClick(); return true; }
+        if (command == "up")          { moveSelected (0.0, 1); return true; }
+        if (command == "down")        { moveSelected (0.0, -1); return true; }
+        if (command == "octave.up")   { moveSelected (0.0, 12); return true; }
+        if (command == "octave.down") { moveSelected (0.0, -12); return true; }
+        if (command == "left" || command == "right")
         {
             double at = 0.0;
             for (const auto& n : notes)
@@ -1302,16 +1302,15 @@ namespace amt::modules
                     break;
                 }
             const double g = stepSeconds (at);
-            moveSelected (code == juce::KeyPress::leftKey ? -g : g, 0);
+            moveSelected (command == "left" ? -g : g, 0);
             return true;
         }
-        const auto ch = juce::CharacterFunctions::toLowerCase (key.getTextCharacter());
-        if (ch == 'q') { quantizeSelected (1.0, false); return true; }
-        if (ch == '0') { fitToClip(); return true; }
-        if (ch == 'p') { pencil.setToggleState (! pencil.getToggleState(), juce::sendNotificationSync); return true; }
-        if (ch == '+' || ch == '-')
+        if (command == "quantize")    { quantizeSelected (1.0, false); return true; }
+        if (command == "zoom.fit")    { fitToClip(); return true; }
+        if (command == "pencil")      { pencil.setToggleState (! pencil.getToggleState(), juce::sendNotificationSync); return true; }
+        if (command == "zoom.in" || command == "zoom.out")
         {
-            canvas->pxPerSecond *= ch == '+' ? 1.25 : 0.8;
+            canvas->pxPerSecond *= command == "zoom.in" ? 1.25 : 0.8;
             canvas->clampView();
             canvas->repaint();
             return true;

@@ -90,7 +90,10 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - Los **presets de pista** y las **plantillas** no incluyen automatización. Poner un preset en una pista MIDI cambia su instrumento, y eso no se deshace.
 - El **zip para compartir** no pasa de 4 GB y no lleva plugins VST3.
 - **Masterizar una pista** la deja congelada con el resultado: para tocar sus tomas o sus pedales hay que descongelarla y masterizarla otra vez. Los buses no se pueden masterizar. El panel recuerda los últimos ajustes usados, no los de cada pista.
-- Los **atajos** que se pueden cambiar son los del Estudio. Los juegos de Studio One y Pro Tools cubren las órdenes que existen aquí, no todas las de esos programas. El piano roll, la mesa de DJ y las demás herramientas tienen los suyos fijos.
+- Los **atajos de otros programas** cubren las órdenes que existen aquí, no todas las suyas, y salen de su documentación: no se han comparado con cada programa abierto. Los de Logic Pro se pasan de Mac a Windows. Los que hacen dos cosas según el contexto (por ejemplo, la barra espaciadora con el ratón encima de una ventana) hacen siempre la misma.
+- **La disposición como en otro programa** es el sitio del explorador y del transporte. Los colores, los iconos y las ventanas son los de AudioMasterTool. No hay vista de sesión como la de Ableton Live ni lista de canales como la de FL Studio.
+- **Elegir herramientas** las esconde y no las carga, pero siguen instaladas y ocupan lo mismo en el disco.
+- Las teclas de la **mesa de DJ** no distinguen el plato activo: cada plato tiene las suyas.
 - Una toma de una grabación cortada se recupera con lo grabado hasta un segundo antes del cierre.
 - Los **cambios de tempo** son a principio de compás y de golpe (sin rampas). El audio se estira para seguirlos, siempre desde la toma original. Con un cambio de tempo dentro de una toma, esta se estira entera en la misma proporción y por dentro puede no casar con cada compás: divídela antes en el punto del cambio. Más allá de un 20 % se nota, sobre todo en batería y voz. La duración que se cuenta por compás es la negra.
 - El **sidechain** es solo para los pedales incluidos: los VST3 no reciben la señal de otra pista. Si después de él hay

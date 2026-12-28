@@ -1,5 +1,9 @@
 #include "MainComponent.h"
+#include "app/Shell.h"
+#include "app/StartComponent.h"
+#include "app/ToolPicker.h"
 #include "i18n/I18n.h"
+#include "keys/ShortcutsPanel.h"
 #include "core/AudioEngine.h"
 #include "core/DeviceHub.h"
 #include "core/Restart.h"
@@ -21,11 +25,11 @@ namespace amt
     {
     public:
         MainWindow (const juce::String& name, AudioEngine& engine, DeviceHub& devices, library::LibraryManager& libraryManager,
-                    juce::PropertiesFile& settings, const juce::String& startupError)
+                    juce::PropertiesFile& settings, const juce::String& startupError, bool reopenLastSong)
             : DocumentWindow (name, ui::Colours::background, DocumentWindow::allButtons)
         {
             setUsingNativeTitleBar (true);
-            setContentOwned (new MainComponent (engine, devices, libraryManager, settings, startupError), true);
+            setContentOwned (new MainComponent (engine, devices, libraryManager, settings, startupError, reopenLastSong), true);
             setResizable (true, true);
             setResizeLimits (980, 660, 8192, 8192);
 
@@ -56,6 +60,39 @@ namespace amt
         juce::PropertiesFile* windowSettings = nullptr;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainWindow)
+    };
+
+    // =========================================================================
+    /** La pantalla de arranque. Se abre antes que el programa y, después, cuando se pide. */
+    class StartWindow final : public juce::DocumentWindow
+    {
+    public:
+        StartWindow (const juce::String& name, std::function<void()> onClose)
+            : DocumentWindow (name, ui::Colours::background, DocumentWindow::closeButton | DocumentWindow::minimiseButton),
+              closed (std::move (onClose))
+        {
+            setUsingNativeTitleBar (true);
+        }
+
+        app::StartComponent* getStart() const { return dynamic_cast<app::StartComponent*> (getContentComponent()); }
+
+        void setStart (std::unique_ptr<app::StartComponent> start)
+        {
+            const bool first = getContentComponent() == nullptr;
+            setContentOwned (start.release(), first);
+            if (! first)
+                return;
+            setResizable (true, true);
+            setResizeLimits (900, 600, 1800, 1300);
+            centreWithSize (getWidth(), getHeight());
+        }
+
+        void closeButtonPressed() override { closed(); }
+
+    private:
+        std::function<void()> closed;
+
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StartWindow)
     };
 
     // =========================================================================
@@ -99,46 +136,50 @@ namespace amt
                 support::AppLog::start (settings.getFile().getParentDirectory(), getApplicationVersion(),
                                         i18n::isEnglish() ? "en" : "es");
 
-            const auto savedAudioState = settings.getXmlValue ("audioDeviceState");
+            shortcuts = std::make_unique<keys::Shortcuts> (settings);
+            keys::setShortcuts (shortcuts.get());
 
-            engine = std::make_unique<AudioEngine>();
-            const auto audioError = engine->initialise (savedAudioState.get());
+            app::shell().showStart = [this] { showStart (false); };
+            app::shell().runSetup = [this] { showStart (true); };
+            app::shell().chooseTools = [this] (juce::Component* parent)
+            {
+                app::ToolPicker::show (app::chosenTools (*properties.getUserSettings()), parent, [this] (const juce::StringArray& ids)
+                {
+                    app::setChosenTools (*properties.getUserSettings(), ids);
+                    toolsChanged();
+                });
+            };
 
-            devices = std::make_unique<DeviceHub> (*engine, settings, savedAudioState.get());
-            libraryManager = std::make_unique<library::LibraryManager> (settings.getFile().getParentDirectory());
-
-            mainWindow = std::make_unique<MainWindow> (getApplicationName(), *engine, *devices, *libraryManager, settings, audioError);
-
-            if (audioError.isNotEmpty())
-                support::AppLog::write ("No se pudo abrir el dispositivo de audio: " + audioError);
-            if (audioError.isNotEmpty())
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
-                                                        "Audio",
-                                                        ui::utf8 ("No se pudo abrir el dispositivo de audio:\n\n")
-                                                            + audioError
-                                                            + ui::utf8 ("\n\nElige otro en \"Ajustes\"."));
+            // La pantalla de arranque, salvo al reiniciar (ya se sabe a qué se viene) o si se ha quitado
+            const bool restarted = args.contains (restartedArgument);
+            if (! toolRun && ! restarted && (app::showStartScreen (settings) || ! app::setupDone (settings)))
+            {
+                showStart (! app::setupDone (settings));
+                // El audio se abre con la pantalla ya a la vista: con algunas tarjetas tarda
+                juce::Timer::callAfterDelay (150, [this] { if (! closing) ensureEngine(); });
+            }
+            else
+                openProgram (true);
 
             handleSnapshotArgument();
-
-            // La sesión anterior se cerró de forma inesperada: se ofrece enviar el informe
-            if (! toolRun && support::AppLog::previous().unexpectedClose)
-                juce::Timer::callAfterDelay (1500, [this]
-                {
-                    if (engine != nullptr && mainWindow != nullptr)
-                        support::ErrorReportDialog::show (*engine, true);
-                });
         }
 
         void shutdown() override
         {
+            closing = true;
+            keys::ShortcutsPanel::destroyWindow();
+            startWindow = nullptr;
             if (devices != nullptr)
                 if (auto state = devices->createPreferredAudioStateXml())
                     properties.getUserSettings()->setValue ("audioDeviceState", state.get());
 
+            app::shell() = {};
             mainWindow = nullptr;   // los módulos guardan sus ajustes y se desconectan del motor
             libraryManager = nullptr;
             devices = nullptr;
             engine = nullptr;       // cierra el dispositivo de audio
+            keys::setShortcuts (nullptr);
+            shortcuts = nullptr;
             properties.saveIfNeeded();
             juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
             juce::LocalisedStrings::setCurrentMappings (nullptr);
@@ -184,11 +225,149 @@ namespace amt
 
         void anotherInstanceStarted (const juce::String&) override
         {
-            if (mainWindow != nullptr)
+            if (startWindow != nullptr && startWindow->isVisible())
+                startWindow->toFront (true);
+            else if (mainWindow != nullptr)
                 mainWindow->toFront (true);
         }
 
     private:
+        /** Enciende el audio y los dispositivos (una vez). */
+        AudioEngine& ensureEngine()
+        {
+            if (engine != nullptr)
+                return *engine;
+            auto& settings = *properties.getUserSettings();
+            const auto savedAudioState = settings.getXmlValue ("audioDeviceState");
+            engine = std::make_unique<AudioEngine>();
+            audioError = engine->initialise (savedAudioState.get());
+            devices = std::make_unique<DeviceHub> (*engine, settings, savedAudioState.get());
+            if (audioError.isNotEmpty())
+                support::AppLog::write ("No se pudo abrir el dispositivo de audio: " + audioError);
+            return *engine;
+        }
+
+        /** Abre la ventana principal si no lo está. */
+        void openProgram (bool reopenLastSong)
+        {
+            if (mainWindow != nullptr)
+                return;
+            auto& settings = *properties.getUserSettings();
+            ensureEngine();
+            // En la configuración inicial se ha podido elegir otra tarjeta
+            if (audioError.isNotEmpty() && engine->getDeviceManager().getCurrentAudioDevice() != nullptr)
+                audioError.clear();
+            libraryManager = std::make_unique<library::LibraryManager> (settings.getFile().getParentDirectory());
+            mainWindow = std::make_unique<MainWindow> (getApplicationName(), *engine, *devices, *libraryManager, settings, audioError, reopenLastSong);
+            if (audioError.isNotEmpty())
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
+                                                        "Audio",
+                                                        ui::utf8 ("No se pudo abrir el dispositivo de audio:\n\n")
+                                                            + audioError
+                                                            + ui::utf8 ("\n\nElige otro en \"Ajustes\"."));
+
+            // La sesión anterior se cerró de forma inesperada: se ofrece enviar el informe
+            if (! toolRun && support::AppLog::previous().unexpectedClose)
+                juce::Timer::callAfterDelay (1500, [this]
+                {
+                    if (engine != nullptr && mainWindow != nullptr)
+                        support::ErrorReportDialog::show (*engine, true);
+                });
+        }
+
+        void toolsChanged()
+        {
+            if (mainWindow != nullptr)
+                if (auto* main = mainWindow->getMainComponent())
+                    main->toolsChanged();
+            if (startWindow != nullptr)
+                if (auto* start = startWindow->getStart())
+                    start->refresh();
+        }
+
+        std::unique_ptr<app::StartComponent> createStart (bool runSetup)
+        {
+            app::StartHost host { *properties.getUserSettings(),
+                                  [this] () -> AudioEngine& { return ensureEngine(); },
+                                  [this] { return mainWindow != nullptr; },
+                                  [this] (const app::LaunchRequest& request) { launch (request); },
+                                  [this] (i18n::Language language) { changeLanguage (language); },
+                                  [this]
+                                  {
+                                      if (mainWindow != nullptr)
+                                          if (auto* main = mainWindow->getMainComponent())
+                                              main->toolsChanged();
+                                  } };
+            return std::make_unique<app::StartComponent> (std::move (host), runSetup);
+        }
+
+        void showStart (bool runSetup)
+        {
+            if (startWindow == nullptr)
+            {
+                startWindow = std::make_unique<StartWindow> (getApplicationName(), [this]
+                {
+                    // Con el programa abierto es una ventana más; antes, cerrarla es salir
+                    if (mainWindow != nullptr) startWindow->setVisible (false);
+                    else                       systemRequestedQuit();
+                });
+                startWindow->setStart (createStart (runSetup));
+            }
+            else if (auto* start = startWindow->getStart())
+            {
+                if (runSetup) start->startSetup();
+                else          start->showSongs();
+            }
+            startWindow->setVisible (true);
+            startWindow->toFront (true);
+        }
+
+        /** Antes de abrir el programa se puede cambiar de idioma sin reiniciar: se rehace la pantalla. */
+        void changeLanguage (i18n::Language language)
+        {
+            if (mainWindow != nullptr)
+                return;
+            // Lo pide un botón de la pantalla que se va a rehacer
+            juce::MessageManager::callAsync ([this, language]
+            {
+                if (closing || startWindow == nullptr || mainWindow != nullptr)
+                    return;
+                auto& settings = *properties.getUserSettings();
+                settings.setValue (i18n::languageSettingKey, juce::String (i18n::languageCode (language)));
+                i18n::applyLanguage (language);
+                juce::LocalisedStrings::setCurrentMappings (nullptr);
+                if (! i18n::isEnglish())
+                    ui::installSpanishTranslations();
+                keys::ShortcutsPanel::destroyWindow();
+                startWindow->setStart (createStart (true));
+            });
+        }
+
+        void launch (const app::LaunchRequest& request)
+        {
+            if (closing)
+                return;
+            if (startWindow != nullptr && mainWindow == nullptr)
+                if (auto* start = startWindow->getStart())
+                    start->setBusy (true);
+            // Que dé tiempo a pintar «Abriendo...»
+            juce::Timer::callAfterDelay (mainWindow == nullptr ? 60 : 1, [this, request]
+            {
+                if (closing)
+                    return;
+                openProgram (request.kind == app::LaunchRequest::Kind::continueLast);
+                if (startWindow != nullptr)
+                {
+                    startWindow->setVisible (false);
+                    if (auto* start = startWindow->getStart())
+                        start->setBusy (false);
+                }
+                mainWindow->toFront (true);
+                if (auto* main = mainWindow->getMainComponent())
+                    main->perform (request);
+            });
+        }
+
         /**
             --export-pedals <archivo.json>: escribe el catálogo de pedales (mandos, rangos, explicación)
             y los presets de fábrica, para generar el manual con los datos reales del programa.
@@ -298,10 +477,14 @@ namespace amt
         bool toolRun = false;            // --snapshot, --export-pedals o --export-icons: sin registro de sesión
         ui::AmtLookAndFeel lookAndFeel;
         juce::ApplicationProperties properties;
+        std::unique_ptr<keys::Shortcuts> shortcuts;      // lo usan todas las ventanas: se destruye después
         std::unique_ptr<AudioEngine> engine;
         std::unique_ptr<DeviceHub> devices;
         std::unique_ptr<library::LibraryManager> libraryManager;
         std::unique_ptr<MainWindow> mainWindow;
+        std::unique_ptr<StartWindow> startWindow;
+        juce::String audioError;
+        bool closing = false;
         bool askingToQuit = false;
     };
 }

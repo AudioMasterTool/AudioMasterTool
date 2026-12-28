@@ -1,4 +1,5 @@
 #include "modules/drums/DrumMachineComponent.h"
+#include "keys/Shortcuts.h"
 #include "i18n/I18n.h"
 
 #include "core/Paths.h"
@@ -388,7 +389,7 @@ namespace amt::modules
         setWantsKeyboardFocus (true);
 
         // --- Transporte
-        playButton.setTooltip (u ("Reproducir / parar (Espacio)"));
+        keyTexts.watch ([this] { playButton.setTooltip (keys::shortcuts().withKey (u ("Reproducir / parar (Espacio)"), "drums", "play")); });
         playButton.onClick = [this] { drums.isPlaying() ? drums.stop() : drums.play(); refreshControls(); };
         ui::setPrimary (playButton);
 
@@ -651,12 +652,10 @@ namespace amt::modules
 
     bool DrumMachineComponent::keyPressed (const juce::KeyPress& key)
     {
-        if (key == juce::KeyPress::spaceKey)
-        {
-            drums.isPlaying() ? drums.stop() : drums.play();
-            return true;
-        }
-        return false;
+        if (keys::find ("drums", key) != "play")
+            return false;
+        drums.isPlaying() ? drums.stop() : drums.play();
+        return true;
     }
 
     // =====================================================================================

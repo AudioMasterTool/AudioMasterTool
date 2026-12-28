@@ -134,6 +134,10 @@ AudioMasterTool's code is its own, but it builds on work published by others:
 
 CMake, Ninja, Visual Studio / MSVC, GCC and Clang, GitHub and GitHub Actions, Python (to generate the manuals), Google Chrome or Microsoft Edge (to print the brochure) and Playwright (to test the manual).
 
+## Trademarks
+
+Studio One, Cubase, Pro Tools, Ableton Live, Logic Pro, FL Studio, REAPER, rekordbox and Serato DJ are trademarks of their owners. AudioMasterTool is not related to them: they are named to say which program the keyboard shortcuts come from.
+
 ---
 
 Is someone missing or is something wrong? Open an issue in the repository and it will be fixed.

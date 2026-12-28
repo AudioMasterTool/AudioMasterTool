@@ -8,6 +8,8 @@
 #include "modules/studio/PianoRoll.h"
 #include "practice/TrackLoader.h"
 #include "studio/MidiSequence.h"
+#include "app/SongTemplates.h"
+#include "keys/Shortcuts.h"
 #include "ui/Help.h"
 
 #include <algorithm>
@@ -27,6 +29,8 @@ namespace amt::modules
         constexpr const char* editorHeightKey = "studio.editorHeight";
         constexpr const char* browserKey = "studio.browserOpen";
         constexpr const char* browserWidthKey = "studio.browserWidth";
+        constexpr const char* browserSideKey = "studio.browserSide";
+        constexpr const char* transportPlaceKey = "studio.transportPlace";
 
         juce::Array<juce::File> xmlFiles (const juce::File& folder)
         {
@@ -97,6 +101,7 @@ namespace amt::modules
             settings.setValue (browserWidthKey, browserWidth);
             resized();
         });
+        browserSplitter->mirrored = [this] { return isBrowserOnLeft(); };
         addChildComponent (*browserSplitter);
 
         // --- Mezclador
@@ -311,6 +316,39 @@ namespace amt::modules
         updateScrollRange();
     }
 
+    bool StudioComponent::isBrowserOnLeft() const
+    {
+        const auto side = settings.getValue (browserSideKey);
+        return side.isEmpty() ? keys::shortcuts().getScheme (keys::Family::daw).browserLeft : side == "left";
+    }
+
+    bool StudioComponent::isTransportOnTop() const
+    {
+        const auto place = settings.getValue (transportPlaceKey);
+        return place.isEmpty() ? keys::shortcuts().getScheme (keys::Family::daw).transportTop : place == "top";
+    }
+
+    void StudioComponent::showLayoutMenuResult (int r)
+    {
+        const auto put = [this] (const char* key, const char* value)
+        {
+            if (juce::String (value).isEmpty()) settings.removeValue (key);
+            else                                settings.setValue (key, value);
+        };
+        if (r == 30) put (browserSideKey, "left");
+        if (r == 31) put (browserSideKey, "right");
+        if (r == 32) put (transportPlaceKey, "top");
+        if (r == 33) put (transportPlaceKey, "bottom");
+        if (r == 34)
+        {
+            put (browserSideKey, "");
+            put (transportPlaceKey, "");
+        }
+        resized();
+        updateScrollRange();
+        repaint();
+    }
+
     void StudioComponent::showBrowserTab (BrowserPanel::Tab tab)
     {
         if (browserOpen && browser->getTab() == tab)
@@ -394,7 +432,7 @@ namespace amt::modules
     void StudioComponent::showFileMenu()
     {
         using C = StudioCommand;
-        const auto templates = xmlFiles (templatesFolder());
+        const auto templates = app::userTemplates();
         juce::PopupMenu m, remove;
         addCommand (m, shortcuts, C::newProject);
         addCommand (m, shortcuts, C::openProject);
@@ -545,6 +583,15 @@ namespace amt::modules
         addCommand (m, shortcuts, C::zoomFull);
         addCommand (m, shortcuts, C::zoomSelection, selection.active || selectedClip >= 0);
         m.addSeparator();
+        juce::PopupMenu layout;
+        layout.addItem (30, u ("Explorador a la izquierda"), true, isBrowserOnLeft());
+        layout.addItem (31, u ("Explorador a la derecha"), true, ! isBrowserOnLeft());
+        layout.addSeparator();
+        layout.addItem (32, u ("Transporte arriba"), true, isTransportOnTop());
+        layout.addItem (33, u ("Transporte abajo"), true, ! isTransportOnTop());
+        layout.addSeparator();
+        layout.addItem (34, u ("Como en el programa de los atajos"), settings.containsKey (browserSideKey) || settings.containsKey (transportPlaceKey));
+        m.addSubMenu (u ("Disposición"), layout);
         m.addItem (1, u ("Atajos de teclado..."));
         std::weak_ptr<bool> weak = alive;
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&menuButtons[viewMenu]), [this, weak] (int r)
@@ -555,6 +602,8 @@ namespace amt::modules
                 perform (command);
             else if (r == 1)
                 showShortcuts();
+            else if (r >= 30)
+                showLayoutMenuResult (r);
         });
     }
 

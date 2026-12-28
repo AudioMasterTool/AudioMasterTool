@@ -3,6 +3,7 @@
 #include <juce_core/juce_core.h>
 
 #include <optional>
+#include <string_view>
 #include <vector>
 
 namespace amt::dj
@@ -30,6 +31,8 @@ namespace amt::dj
     const char* controlName (Control c) noexcept;
     /** Clave estable para guardar. */
     const char* controlKey (Control c) noexcept;
+    /** Mando y plato de una orden de los atajos de teclado: «a.play», «b.hotCue1», «record»... */
+    bool controlFromCommand (std::string_view command, Control& control, int& deck);
 
     /** Una asignación: un mensaje MIDI (nota o CC, canal y número) → un mando. */
     struct Binding
