@@ -1,10 +1,12 @@
 #pragma once
 
 #include "core/AudioEngine.h"
+#include "dsp/TapTempo.h"
 #include "library/DownloadManager.h"
 #include "library/LibraryManager.h"
 #include "modules/studio/AutomationEditor.h"
 #include "modules/studio/PedalboardComponent.h"
+#include "modules/studio/Shortcuts.h"
 #include "ui/Widgets.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -75,7 +77,46 @@ namespace amt::modules
         void newProject();
         void openProject();
         void openProjectFolder (const juce::File& folder);
+        void openPackage (const juce::File& zipFile);
         void saveProject();
+        // --- Menú del proyecto: guardar como, zip, plantillas y presets de pista --------------------
+        void showProjectMenu();
+        void saveProjectAs();
+        void packForSharing();
+        void startPacking (bool includeInstruments);
+        void saveAsTemplate();
+        void saveTrackPreset (int trackIndex);
+        void addTrackFromPreset (const juce::File& file);
+        void applyTrackPreset (int trackIndex, const juce::File& file);
+        /** Pregunta un nombre de archivo válido. 'exists' dice si ya está cogido: entonces pregunta si lo sustituye. */
+        void askName (const juce::String& title, const juce::String& message, const juce::String& initial, const juce::String& accept,
+                      std::function<void (const juce::String& name)> onName);
+        void confirmReplace (const juce::File& file, std::function<void()> onYes);
+        void confirmDelete (const juce::File& file);
+        static juce::File templatesFolder();
+        static juce::File trackPresetsFolder();
+        /** Hace algo en otro hilo con una ventana de progreso. Mientras, el proyecto no se toca. */
+        void runJob (const juce::String& title, std::function<juce::String (const std::function<bool (double)>& keepGoing)> work,
+                     std::function<void (const juce::String& error)> done);
+
+        // --- Atajos, medidores, tempo a golpes, captura y altura de las pistas -----------------------
+        /** Texto traducido con la tecla que tenga ahora esa orden. */
+        juce::String withKey (const char* text, StudioCommand command) const;
+        void updateShortcutTexts();
+        bool perform (StudioCommand command);
+        void showShortcuts();
+        void showMeters();
+        void tapTempo();
+        void finishTapping();
+        dsp::TapTempo tapper;
+        double tappedBpm = 0.0;              // 0: no se está marcando
+        double lastTapSeconds = 0.0;
+        void captureMidi();
+        int heightOf (int trackIndex) const;
+        void setTrackHeight (int trackIndex, int height, bool allTracks);
+        void openStretchPanel (int trackIndex, int clipIndex);
+        void stretchClip (int trackIndex, int clipIndex, double ratio, double semitones);
+        juce::Component::SafePointer<juce::Component> stretchPanel;
         void exportMix();
         /** Si el proyecto abierto tiene un autoguardado más nuevo, pregunta si recuperarlo. */
         void offerAutosave();
@@ -158,6 +199,9 @@ namespace amt::modules
         void exportClipMidi (int trackIndex, int clipIndex);
         juce::Component::SafePointer<juce::Component> pianoRoll;
         std::unique_ptr<PluginWindow> pluginWindow;
+        std::unique_ptr<PluginWindow> metersWindow, shortcutsWindow;
+        void openToolWindow (std::unique_ptr<PluginWindow>& window, std::function<juce::Component*()> create, const juce::String& title,
+                             juce::Rectangle<int> limits);
         int pluginWindowTrack = -1;
         const instruments::Instrument* pluginWindowInstrument = nullptr;
         void toggleRecord();
@@ -171,12 +215,17 @@ namespace amt::modules
         studio::StudioEngine& studio;
         library::LibraryManager& libraryManager;
         juce::PropertiesFile& settings;
+        StudioShortcuts shortcuts;
 
         // Barra de proyecto y transporte
         ui::IconTextButton newButton    { "Nuevo", ui::Icon::plus };
         ui::IconTextButton openButton   { "Abrir", ui::Icon::open };
         ui::IconTextButton saveButton   { "Guardar", ui::Icon::save };
         ui::IconTextButton exportButton { "Exportar", ui::Icon::upload };
+        ui::IconTextButton projectMenuButton { {}, ui::Icon::gear };
+        ui::IconTextButton captureButton { {}, ui::Icon::piano };
+        ui::IconTextButton metersButton { {}, ui::Icon::analysis };
+        juce::TextButton tapButton;
         ui::IconTextButton rewindButton { {}, ui::Icon::chevronLeft };
         ui::IconTextButton playButton   { {}, ui::Icon::play };
         ui::IconTextButton stopButton   { {}, ui::Icon::stop };
@@ -220,6 +269,8 @@ namespace amt::modules
         int selectedTrack = -1;
         int selectedClip = -1;
         float masterPeak[2] {};
+        std::int64_t shownPosition = -1;  // último cursor dibujado (parado, la página se redibuja mucho menos)
+        int idleRefreshTicks = 0, playingRefreshTicks = 0;
         bool exporting = false;
         std::unique_ptr<juce::FileChooser> chooser;
         std::shared_ptr<bool> alive = std::make_shared<bool> (true);

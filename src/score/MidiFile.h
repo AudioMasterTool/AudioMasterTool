@@ -38,7 +38,7 @@ namespace amt::score
     };
 
     /** Lee un archivo MIDI. Devuelve false y el motivo si no es válido. */
-    bool readMidiFile (const std::uint8_t* data, std::size_t size, MidiImport& out, std::string& error);
+    bool readMidiFile (const std::uint8_t* data, std::size_t size, MidiImport& out, std::string& error, bool allowEmpty = false);
 
     /** Monta una partitura a partir del MIDI leído (cuantizado, con tresillos si encajan mejor). */
     Score scoreFromMidi (const MidiImport& midi);

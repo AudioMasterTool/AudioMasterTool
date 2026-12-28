@@ -95,21 +95,29 @@ Keeps the beat so you can practise in time.
 # Studio
 Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum machine…) and mix.
 ## Projects
-- **New** creates a folder in *Documents\AudioMasterTool\Proyectos* with the name you give it. **Open** opens an existing one.
+- **New** creates a folder in *Documents\AudioMasterTool\Proyectos* with the name you give it, and lets you choose what to start with: the three usual tracks, none, or a **template** of yours. **Open** opens an existing one, or the **.zip** of a song someone gave you.
 - Takes are saved automatically when you finish recording. Other changes are saved with **Save** (and also when you change project or close the program).
 - If a **plugin** or an **audio file** is missing when you open a project, you are told but nothing is lost: the plugin stays in its place as “Not available” with its settings, and the take comes back when the file is in the *Audio* folder again.
 - **Autosave**: every 2 minutes, if there are unsaved changes, they are copied aside (without touching what is saved). If the program closes without saving, when you open the project it asks whether you want to recover them.
 - **Backups**: every time you save, the previous version stays in the project's *Copias de seguridad* folder (the last 10). If the project file gets damaged, the most recent backup opens by itself.
+- **Save as** (gear next to *Export*, or **Ctrl+Shift+S**) copies the project with its audio and carries on in the copy. The previous one stays as you last saved it.
+## Templates and track presets
+- **Template**: gear next to *Export* → **Save as template**. It saves the tracks with their input, instrument, pedals, volume, buses and sends, the master, the tempo and the time signature. It does not save takes, markers, automation or tempo changes. You choose it when creating a **New** project.
+- **Track preset**: track gear → **Track preset → Save this track as a preset**. Then, **Track → From a preset** creates an identical one, and **Put on this track** changes the sound of one you already have without touching its takes or its name.
+- If the song has a bus with the same name, the new track connects to it by itself.
+- They are in *Documents\AudioMasterTool*, in *Plantillas* and *Presets de pista*. They are deleted from the same menus.
 ## Sharing a song
-- Copy the **whole folder** of the project. Whoever receives it puts it in *Documents\AudioMasterTool\Proyectos* and opens it with **Open**.
+- Gear next to *Export* → **Prepare for sharing**: makes a **.zip** with what you last saved and only what the song uses. Whoever gets it opens it with **Open**, without unpacking it.
+- Instruments that can be **downloaded from the program** are not included: they will be offered when it is opened. Yours (SFZ and SoundFont) can go in if their license lets you share them. **VST3** plugins cannot be included: when it finishes, it says which ones are needed.
+- The zip cannot be larger than 4 GB. Copying the **whole folder** of the project to *Documents\AudioMasterTool\Proyectos* also works.
 - If instruments are missing, the Studio says which ones and offers to **download them** (with their size and license). Each track switches to its instrument as soon as its download finishes; until then it plays with the built-in sound, and saving loses nothing.
 - The project stores each instrument by its place **inside the library**, not by the path on your computer: it does not carry your user name, and it works even if the library is in another folder.
-- Instruments that are **not in the downloadable library** have to come from you, if their license allows it. The easiest way: put them in a folder inside the project (for example *Instruments*) before choosing them on the track.
 - A project from an earlier version is fixed by **saving it** once. For many at a time: `AudioMasterToolCLI make-portable "C:\folder"` shows what would change, and with `--write` it changes it, backups included.
-- Whoever opens it needs **v0.36.0** or later.
+- Whoever opens it needs **v0.36.0** or later. To open the .zip directly, **v0.37.0**.
 ## Tracks
 - Each track records an **audio input** (microphone, guitar…; mono or a stereo pair), the **virtual instrument** (as audio), the **drum machine** or **MIDI** (notes you edit in the piano roll).
 - Buttons on each track: **red dot** = arm for recording; **headphones** = monitor what comes in (with the effects); **M** = mute; **S** = solo; **FX** = open its pedalboard; **A** = show its automation; **BUS** = where it goes and what it sends to the buses.
+- **Height**: drag the bottom edge of the header (with **Alt**, all of them at once) or use **Ctrl+↓** and **Ctrl+↑**. The shortest one only keeps the name, record, **M** and **S**. Double-click the edge: the normal one.
 - Volume and pan with their knobs. The **pan law** is chosen in **Latency** (the project menu): *constant power with 0 dB at the centre* (used by new projects: a mono source sounds equally loud in any position), *constant power with -3 dB at the centre* or *balance* (used by projects from earlier versions, which keep sounding the same).
 ## Recording
 - Arm the tracks you want to record and press the round button (or the **R** key). It records over what is already there: the new take covers the previous one only where you recorded.
@@ -133,6 +141,9 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - **Split**: **S** key (splits the selected take at the cursor) or right-click → *Split here*.
 - **Fades**: select the take and drag the small amber squares in its top corners. Right-click → *Fades* has ready-made fades, including very short ones to remove clicks at cuts.
 - **Take volume**: right-click → *Take volume* (from +6 to -12 dB).
+- **Stretch**: hold **Ctrl** and drag the right edge. The take gets longer or shorter without changing pitch.
+- **Stretch or transpose**: right-click the take. The length is set as a percentage, in bars or by saying what tempo it was recorded at (to bring it to the song's), and the pitch in semitones and cents. Up to 10 % or 2-3 semitones is barely noticeable.
+- The original is not touched: **Undo** brings it back. Stretching again starts from what is already stretched, so it is better to undo and do it in one go.
 ## Choosing the best take (comping)
 Record the same phrase several times on top: the last one is what you hear, but the earlier ones are kept underneath. Where there are several, "N takes" appears.
 - Right-click on the section → *Choose the take for this section* → choose the pass that went best: *Play in this section*, *Play across the whole loop* or *Play it whole*.
@@ -151,6 +162,9 @@ On the right of the editing bar you choose what the record button does. Both mod
 ## Listening in mono, dimming and checking phase
 - **MONO** sums both sides on the speakers and **DIM** lowers them by 20 dB. They only change what you hear: not the mix, the meters or the export.
 - The dot on the transport display is the **correlation**: on the right, all is well; towards the centre, very wide; on the left (red), some parts cancel out when heard in mono. Try inverting or aligning the track with **Channel utility**.
+- The button with the wave and magnifying glass, next to **MONO**, opens the **master meters**. They measure what comes out after the master pedals and the main volume.
+- **Spectrum**: in amber, what is playing now; in green, the average; in grey, the peaks. With the mouse over it you see the frequency, the note and the level. With the 4.5 dB per octave *slope*, a balanced mix looks almost flat.
+- **Vectorscope**: a vertical line is mono; a wide cloud, stereo. If it leans flat towards the sides, there is phase cancellation. Below are the phase, the balance between both sides and the loudness.
 ## Buses and sends: groups and one reverb for all
 A **bus** is a track without takes: it sums what other tracks send to it and applies its pedalboard, volume and pan. **Track → Bus** creates one.
 - **A shared reverb**: create a bus, put a **Reverb** on it with *Mix* at 100 % and, on each track, press **BUS → Add send** and set how much it sends. They all sound in the same room and you use a single reverb.
@@ -171,6 +185,7 @@ If the processor cannot keep up, track gear → **Freeze**: it renders how the t
 - Volume, pan, mute, solo and sends keep working. Takes and pedals cannot be changed until you **Unfreeze**, which brings everything back as it was.
 - The frozen audio is saved in the project's *Audio* folder. If it is missing when you open the project, the track opens unfrozen.
 ## Tempo and time signature changes
+- **Tap tempo**: press **Tap** (or the **T** key) along with the song, four times or more. It is set when you stop tapping.
 - Right-click the ruler → **Change the tempo or time signature from bar N**. The change applies until the next one, and it is shown in amber on the ruler. The tempo at the top is the initial one.
 - The metronome, the grid, the piano roll and the drum machine follow the changes. There are no tempo ramps: it jumps at the start of the bar.
 - **MIDI notes follow the tempo** (ruler menu): when you change it, the notes, markers, loop and curves stay in their bar. It is on in new projects. **Audio is not stretched**: decide the tempo before recording.
@@ -187,6 +202,7 @@ If the processor cannot keep up, track gear → **Freeze**: it renders how the t
 A **MIDI** track records the **notes** you play on the MIDI keyboard, not the sound: you can then correct them one by one and change instrument without playing again.
 - **Track → MIDI track**, or choose *MIDI (notes)* as the input of an empty track. Each MIDI track has **its own sound**: in the gear → *Sound* choose the built-in synth, the built-in drums or any SFZ, SoundFont or plugin from the library (and its program or preset). *Open the plugin window* shows its controls.
 - **Recording**: arm the track and record as usual. When you stop, what you played becomes notes (the sustain pedal lengthens the ones you release while it is down). The output delay is subtracted, because you react to what you hear.
+- **Capture what was played** (keyboard button, next to record, or **Shift+R**): if you were playing without recording, the last thing you played becomes a take. With the song playing it lands in its place, and if you were repeating a loop there is one take per pass. With the song stopped it goes to the cursor, from the last pause longer than 8 seconds. It goes to the selected MIDI track or to a new one.
 - **Writing without a keyboard**: double-click an empty area of the MIDI track to create an empty 4-bar take and open the **piano roll**. Also in the gear → *New empty MIDI take*.
 - **Importing a .mid**: drag it onto the track or gear → *Import MIDI*. If it is drums (channel 10) and the track is empty, it switches to the built-in drums by itself.
 - MIDI takes are moved, trimmed, split, copied and pasted like audio ones (only between MIDI tracks). *Note velocity* raises or lowers the velocity of the whole take. *Export to MIDI* saves it as a .mid for other programs.
@@ -224,7 +240,8 @@ Double-click a MIDI take (or right-click → *Edit notes*). On the left, the key
 - **Separate tracks (stems)**: every track that plays (not muted ones) to its own 32-bit WAV, in a new folder in *Exportaciones*. They all start at 0 and have the same length, so they line up in any other program. *Without the master* they keep their pedals, volume and pan; *with the master*, they also go through the master pedalboard and volume. Whatever goes out through a bus is in the bus file, together with the rest of the group: that way the files add up to the mix. Solos are ignored.
 - In the export menu, **File volume**: *As it is*, or adjusted to **-14 LUFS** (Spotify, YouTube), **-16 LUFS** (Apple Music, podcasts) or **-23 LUFS** (TV and radio). The program measures the mix, adjusts the volume and limits the peaks to -1 dB; when it finishes it tells you the loudness it reached.
 ## Keys
-- **Space**: play or stop. **R**: record or stop. **Home**: go to the start. **Del**: delete the selected take. **S**: split. **L**: loop. **Ctrl+Z / Ctrl+Y**: undo and redo. **M**: marker at the cursor. **Alt+← / Alt+→**: previous and next marker. **W**: write automation.
+They can be changed in the gear next to *Export* → **Keyboard shortcuts**: click one and then press the new combination. These are the defaults.
+- **Space**: play or stop. **R**: record or stop. **Shift+R**: capture what was played. **T**: tap tempo. **Home**: go to the start. **Del**: delete the selected take. **S**: split. **L**: loop. **Ctrl+Z / Ctrl+Y**: undo and redo. **M**: marker at the cursor. **Alt+← / Alt+→**: previous and next marker. **W**: write automation. **Ctrl+S**: save. **Ctrl+Shift+S**: save as. **Ctrl+↓ / Ctrl+↑**: taller or shorter track.
 
 # Pedalboard and effects
 Each studio track has its pedalboard: a row of pedals the sound goes through, from left to right.
@@ -670,7 +687,7 @@ Each tool's keys work when its page is open and you are not typing in a text box
 ## Throughout the program
 - **Alt** (hold) + mouse: help for what is underneath. **F1**: sticky help.
 ## Studio
-- **Space** play or stop · **R** record · **Home** to the start · **Del** delete the take · **S** split · **L** loop · **Ctrl+Z / Ctrl+Y** undo and redo · **M** marker · **Alt+← / Alt+→** previous and next marker · **W** write automation.
+- **Space** play or stop · **R** record · **Home** to the start · **Del** delete the take · **S** split · **L** loop · **Ctrl+Z / Ctrl+Y** undo and redo · **M** marker · **Alt+← / Alt+→** previous and next marker · **W** write automation · **T** tap tempo · **Shift+R** capture what was played · **Ctrl+S** save · **Ctrl+Shift+S** save as · **Ctrl+↓ / Ctrl+↑** track height. Change them in the gear next to *Export*.
 ## Metronome
 - **Space** start or stop · **↑↓** ±1 BPM · **Page Up / Page Down** ±5 BPM · **T** tap tempo.
 ## Practice
@@ -717,7 +734,7 @@ Solutions to what most often goes wrong. If it is not fixed, also look at the to
 
 # Where everything is saved
 Your files and the program's go into two different folders, so updating or reinstalling does not delete your work.
-- **Documents\AudioMasterTool**: studio projects, scores, beats, pedalboard presets, exports, separations, downloads, library and downloaded plugins. The folder names inside it (*Proyectos*, *Separaciones*, *Exportaciones*...) are the same in both languages.
+- **Documents\AudioMasterTool**: studio projects, templates, scores, beats, pedalboard and track presets, exports, separations, downloads, library and downloaded plugins. The folder names inside it (*Proyectos*, *Separaciones*, *Exportaciones*...) are the same in both languages.
 - **%APPDATA%\AudioMasterTool**: the program settings, the separator model, yt-dlp, downloaded updates and the logs for bug reports (*Registros*).
 - To go back to the initial configuration, just delete the settings file *AudioMasterTool.settings* from that folder.
 

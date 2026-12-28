@@ -175,7 +175,7 @@ namespace amt::score
         return file;
     }
 
-    bool readMidiFile (const std::uint8_t* data, std::size_t size, MidiImport& out, std::string& error)
+    bool readMidiFile (const std::uint8_t* data, std::size_t size, MidiImport& out, std::string& error, bool allowEmpty)
     {
         out = {};
         Reader r { data, data + size };
@@ -311,7 +311,7 @@ namespace amt::score
                 out.tracks.push_back (std::move (tn));
             }
         }
-        if (out.tracks.empty())
+        if (out.tracks.empty() && ! allowEmpty)
         {
             error = amt::i18n::tr (std::string ("El archivo MIDI no tiene notas."));
             return false;

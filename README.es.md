@@ -67,7 +67,7 @@ Usa el trabajo de muchas personas y proyectos libres: JUCE, sfizz, TinySoundFont
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, las tipografías Chakra Petch, Cinzel Decorative, Share Tech Mono y Bravura,
 y los autores de los instrumentos de la biblioteca. La lista completa, con autores y licencias, está en [`CREDITOS.md`](CREDITOS.md).
 
-## Estado actual — v0.36.0
+## Estado actual — v0.37.0
 
 | Módulo | Estado |
 |---|---|
@@ -92,6 +92,7 @@ y los autores de los instrumentos de la biblioteca. La lista completa, con autor
 | Afinador: elección de la entrada de audio donde está el instrumento | ✅ |
 | Estudio: pistas MIDI con su propio instrumento (incluido, SFZ, SoundFont o VST3), grabación de notas desde el teclado MIDI (con pedal de sostenido y compensación de latencia), piano roll (añadir, mover, alargar, fuerza, cuantizar al 100/50 %, transponer, copiar y duplicar), importar y exportar .mid, baterías por el canal 10 con nombres General MIDI | ✅ |
 | Estudio multipista: grabación por capas desde cualquier entrada o el instrumento virtual, metrónomo que no se graba (también solo por las salidas 3-4, 5-6 o 7-8), cuenta previa, grabar solo un tramo o por tomas en bucle, marcadores, buses y envíos con todos los caminos alineados, automatización de volumen, panorama, envíos, pedales y máster (escrita moviendo los mandos o dibujada), congelar pistas, cambios de tempo y de compás, escucha en mono y correlación de fase, compensación de latencia (con medida automática), tomas en WAV de 32 bits coma flotante (o 24) que se recuperan solas si el programa se cierra grabando, fundidos cruzados al grabar encima y sin chasquidos al arrancar, parar, saltar o en el bucle, importación de audio con conversión de frecuencia sin aliasing, recortar, dividir, fundidos, comping, bucle, deshacer, ley de panorama a elegir, máster con medidor LUFS, exportación a WAV de 16 (con tramado), 24 o 32 bits / FLAC / MP3, a otra frecuencia y normalizada, y de cada pista o grupo por separado (stems); autoguardado y copias de seguridad del proyecto | ✅ |
+| Comodidad en el estudio: tempo a golpes, capturar lo que acabas de tocar en el teclado MIDI aunque no estuvieras grabando, estirar y transponer tomas, plantillas de proyecto y presets de pista completos, guardar como, empaquetar la canción en un .zip para compartirla, altura de pista, atajos de teclado configurables, y analizador de espectro y vectorscopio del máster | ✅ |
 | Edición en el estudio: seleccionar tramos en una o varias pistas, copiar, cortar, pegar (encadenado), duplicar, borrar, quitar tiempo, insertar silencio, mover tomas entre pistas, normalizar y dar la vuelta a una toma, rejilla (compás, tiempo, 1/2, 1/4 o libre), barra de edición, menú contextual y atajos (Ctrl+C/X/V/D/A, Supr, Esc) | ✅ |
 | Pedalera por pista y de máster: 30 efectos (puerta, compresor, multibanda, limitador, sidechain que sigue a otra pista, utilidad de canal con fase, anchura y retardo, saturación de cinta, válvula o transistor, recortador, overdrive, distorsión, fuzz, amplificador con pantalla, ecualizador, EQ paramétrico de estudio con curva y espectro, EQ dinámico, EQ centro/lados, filtro de agudos de precisión, wah, chorus, flanger, phaser, trémolo, delay, reverb, afinador automático, armonizador, de-esser, doblador, modulador en anillo y lo-fi), plugins VST3 de efecto, presets | ✅ |
 | Voz: afinación automática (de natural a efecto Cher / robot) y a mano nota a nota, armonizador, de-esser y doblador; 35 presets de voz en cinco apartados y asistente «Voz fácil» en tres pasos con detección de la tonalidad de la toma | ✅ |
@@ -174,7 +175,7 @@ con cifras luminosas tipo nixie y pilotos de colores.
 - **Tomas**: arrástralas para moverlas (se ajustan al tiempo; con Mayús se mueven libres), Supr borra la seleccionada.
   Arrastra un archivo de audio (WAV, AIFF, FLAC, OGG) a una pista para importarlo.
 - **Edición**: recortar arrastrando los bordes (lo recortado se puede recuperar), dividir con S o el botón derecho,
-  fundidos con las asas de arriba de la toma seleccionada y volumen por toma. El audio original nunca se toca.
+  fundidos con las asas de arriba de la toma seleccionada y volumen por toma. Con Ctrl, el borde derecho estira la toma sin cambiar el tono. El audio original nunca se toca.
 - **Varias tomas (comping)**: al grabar encima, las pasadas anteriores quedan debajo. Botón derecho → *Elegir toma para
   este trozo*: suena la pasada elegida en ese trozo, en todo el bucle o entera, con cortes sin chasquidos.
 - **Bucle**: arrastrando sobre la regla; L lo activa. Solo al reproducir (al grabar se graba de corrido).
@@ -202,6 +203,12 @@ con cifras luminosas tipo nixie y pilotos de colores.
 | L | Activar / desactivar el bucle |
 | Ctrl+Z / Ctrl+Y | Deshacer / rehacer |
 | W | Escribir automatización |
+| T | Tempo a golpes |
+| Mayús+R | Capturar lo tocado en el teclado MIDI |
+| Ctrl+S / Ctrl+Mayús+S | Guardar / guardar como |
+| Ctrl+↓ / Ctrl+↑ | Pista más alta / más baja |
+
+Se pueden cambiar en el engranaje junto a *Exportar* → *Atajos de teclado*.
 
 ## Voz
 

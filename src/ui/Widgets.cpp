@@ -13,6 +13,8 @@ namespace amt::ui
 
     void IconTextButton::setIcon (Icon newIcon)
     {
+        if (icon == newIcon)
+            return;                 // las páginas lo ponen en cada refresco: solo se redibuja si cambia
         icon = newIcon;
         repaint();
     }

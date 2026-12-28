@@ -170,7 +170,7 @@ namespace amt::studio
         }
         MidiSequence seq;
         std::string why;
-        if (! readSequenceMidi (static_cast<const std::uint8_t*> (data.getData()), data.getSize(), seq, why))
+        if (! readSequenceMidi (static_cast<const std::uint8_t*> (data.getData()), data.getSize(), seq, why, nullptr, true))
         {
             error = file.getFileName() + ": " + juce::String::fromUTF8 (why.c_str());
             return nullptr;

@@ -1,6 +1,7 @@
 #include "studio/StudioEngine.h"
 #include "i18n/I18n.h"
 
+#include "core/Paths.h"
 #include "dsp/ClickSynth.h"
 #include "dsp/Mastering.h"
 #include "dsp/fx/Effect.h"
@@ -73,6 +74,19 @@ namespace amt::studio
         {
             auto s = juce::File::createLegalFileName (name.trim()).replaceCharacter (' ', '-');
             return s.isEmpty() ? juce::String ("pista") : s.substring (0, 40);
+        }
+
+        void removeChildren (juce::XmlElement& parent, std::initializer_list<const char*> tags)
+        {
+            for (const auto* tag : tags)
+                parent.deleteAllChildElementsWithTagName (tag);
+        }
+
+        /** Un instrumento guardado dentro de este proyecto no estará dentro del que use la plantilla: se guarda dónde está. */
+        void detachFromProject (juce::XmlElement& track, const juce::File& projectFolder)
+        {
+            if (auto* ix = track.getChildByName ("INSTRUMENT"))
+                ix->setAttribute ("location", library::portable::toPortable (library::portable::resolve (ix->getStringAttribute ("location"), projectFolder)));
         }
     }
 
@@ -179,6 +193,8 @@ namespace amt::studio
         switch (static_cast<Command> (command.exchange (static_cast<int> (Command::none))))
         {
             case Command::play:
+                ++captureSession;
+                capturePass = 0;
                 meterReset.store (true);
                 position.store (commandPosition.load());
                 recordingActive = commandRecord.load();
@@ -188,6 +204,7 @@ namespace amt::studio
                 playing.store (true);
                 break;
             case Command::stop:
+                ++captureSession;
                 playing.store (false);
                 position.store (commandPosition.load());
                 recordingActive = false;
@@ -195,6 +212,8 @@ namespace amt::studio
                 clickVoice = nullptr;
                 break;
             case Command::locate:
+                ++captureSession;
+                capturePass = 0;
                 position.store (commandPosition.load());
                 countingIn = false;
                 break;
@@ -248,6 +267,7 @@ namespace amt::studio
                 live.drumsRight != nullptr ? live.drumsRight + offset : nullptr,
                 live.midi, offset, offset + n < numSamples ? offset + n : std::numeric_limits<int>::max()
             };
+            captureLiveMidi (live, offset, n, pos, isPlaying);
             processChunk (arr.get(), session.get(), inputs, numInputs, offset, chunk,
                           left, right, n, pos, isPlaying, false, used);
             processMaster (arr.get(), left, right, n, pos, isPlaying);
@@ -259,6 +279,7 @@ namespace amt::studio
 
             raisePeak (masterPeaks[0], peakOf (left, n));
             raisePeak (masterPeaks[1], peakOf (right, n));
+            masterTap.push (left, right, n);
             processMonitor (left, right, n);
 
             if (numOutputs == 1 && outputs[0] != nullptr)
@@ -279,7 +300,10 @@ namespace amt::studio
                 if (recordingActive && session)
                     session->time += n;
                 if (looping && pos == le)
+                {
                     pos = ls;
+                    ++capturePass;
+                }
             }
             offset += n;
         }
@@ -294,6 +318,21 @@ namespace amt::studio
 
         processing.store (false, std::memory_order_seq_cst);
         return used;
+    }
+
+    void StudioEngine::captureLiveMidi (const LiveSources& live, int from, int count, std::int64_t pos, bool isPlaying) noexcept
+    {
+        // Al grabar ya queda en las tomas
+        if (live.midi != nullptr && ! recordingActive)
+            for (const auto meta : *live.midi)
+            {
+                if (meta.numBytes < 2 || meta.samplePosition < from || meta.samplePosition >= from + count)
+                    continue;
+                const int at = meta.samplePosition - from;
+                midiCapture.push ({ captureClock + at, isPlaying ? pos + at : -1, captureSession, capturePass,
+                                    meta.data[0], meta.data[1], meta.numBytes > 2 ? meta.data[2] : std::uint8_t { 0 } });
+            }
+        captureClock += count;
     }
 
     void StudioEngine::TrackKeys::getKey (int trackId, int, const float*& left, const float*& right) const noexcept
@@ -1332,6 +1371,136 @@ namespace amt::studio
         return dependsOn (sourceTrackId, tracks[static_cast<size_t> (trackIndex)].id);
     }
 
+    std::unique_ptr<juce::XmlElement> StudioEngine::createTrackPreset (int index) const
+    {
+        if (! juce::isPositiveAndBelow (index, getNumTracks()))
+            return nullptr;
+        const auto& t = tracks[static_cast<size_t> (index)];
+        const auto project = createXml();
+        for (auto* tx : project->getChildWithTagNameIterator ("TRACK"))
+        {
+            if (tx->getIntAttribute ("id") != t.id)
+                continue;
+            auto xml = std::make_unique<juce::XmlElement> (*tx);
+            xml->setTagName ("AMTTRACK");
+            xml->setAttribute ("version", projectVersion);
+            for (const auto* name : { "id", "output", "mute", "solo" })
+                xml->removeAttribute (name);
+            removeChildren (*xml, { "CLIP", "FROZEN", "AUTOMATION", "CHAIN" });
+            xml->addChildElement (t.chain->savePreset().release());
+            detachFromProject (*xml, projectFolder);
+            // Los buses, por su nombre: en otra canción tendrán otro número
+            const auto busName = [this] (int id) { const int bus = trackIndexForId (id); return bus >= 0 ? tracks[static_cast<size_t> (bus)].name : juce::String(); };
+            if (t.outputBus != 0)
+                xml->setAttribute ("outputName", busName (t.outputBus));
+            for (auto* sx : xml->getChildWithTagNameIterator ("SEND"))
+            {
+                sx->setAttribute ("busName", busName (sx->getIntAttribute ("bus")));
+                sx->removeAttribute ("bus");
+            }
+            return xml;
+        }
+        return nullptr;
+    }
+
+    int StudioEngine::addTrackFromPreset (const juce::XmlElement& preset, juce::String& error)
+    {
+        if (! preset.hasTagName ("AMTTRACK"))
+            error = u ("No es un preset de pista.");
+        else if (preset.getIntAttribute ("version", 0) > projectVersion)
+            error = u ("El preset se creó con una versión más nueva del programa.");
+        else if (! hasProject())
+            error = u ("Primero crea o abre un proyecto.");
+        else if (structureLocked())
+            error = u ("No se puede añadir mientras se graba o se exporta.");
+        else if (getNumTracks() >= maxTracks)
+            error = u ("El proyecto ya tiene el máximo de pistas.");
+        if (error.isNotEmpty())
+            return -1;
+
+        pushUndo (u ("Añadir pista"));
+        Track t;
+        t.id = ++lastTrackId;
+        PendingLoads pending;
+        readTrackSettings (t, preset, pending);
+        {
+            const juce::ScopedLock sl (prepareLock);
+            tracks.push_back (std::move (t));
+        }
+        const int index = getNumTracks() - 1;
+        // Se conecta a los buses que se llamen igual, si los hay
+        auto& added = tracks.back();
+        const auto busNamed = [this, index] (const juce::String& name)
+        {
+            for (int i = 0; i < index; ++i)
+                if (const auto& bus = tracks[static_cast<size_t> (i)]; bus.isBus() && bus.name == name && ! routeWouldLoop (index, bus.id))
+                    return bus.id;
+            return 0;
+        };
+        if (const auto name = preset.getStringAttribute ("outputName"); name.isNotEmpty())
+            added.outputBus = busNamed (name);
+        for (auto* sx : preset.getChildWithTagNameIterator ("SEND"))
+            if (const int bus = busNamed (sx->getStringAttribute ("busName")); bus != 0 && static_cast<int> (added.sends.size()) < maxSends && findSend (index, bus) == nullptr)
+            {
+                Send send;
+                send.busId = bus;
+                send.controls->level.store (juce::jlimit (0.0f, 1.5f, static_cast<float> (sx->getDoubleAttribute ("level", 0.5))));
+                send.controls->preFader.store (sx->getBoolAttribute ("pre", false));
+                added.sends.push_back (std::move (send));
+            }
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        startLoads (std::move (pending));
+        return index;
+    }
+
+    juce::String StudioEngine::applyTrackPreset (int index, const juce::XmlElement& preset)
+    {
+        if (! preset.hasTagName ("AMTTRACK"))
+            return u ("No es un preset de pista.");
+        if (preset.getIntAttribute ("version", 0) > projectVersion)
+            return u ("El preset se creó con una versión más nueva del programa.");
+        if (! juce::isPositiveAndBelow (index, getNumTracks()) || structureLocked())
+            return u ("No se puede cambiar la pista ahora.");
+        auto& t = tracks[static_cast<size_t> (index)];
+        if (t.isFrozen())
+            return u ("La pista está congelada: descongélala antes.");
+        const bool midi = preset.getStringAttribute ("source") == sourceKey (TrackSource::midi);
+        if (midi != t.isMidi())
+            return midi ? u ("Ese preset es de una pista MIDI y esta es de audio.") : u ("Ese preset es de una pista de audio y esta es MIDI.");
+
+        // Se lee en una pista suelta: así sus valores pasan por los mismos límites que al abrir un proyecto
+        Track loose;
+        loose.id = t.id;
+        PendingLoads pending;
+        readTrackSettings (loose, preset, pending);
+        lastMixerKey.clear();
+        beginMixerChange ({}, u ("Poner un preset de pista"));
+        t.controls->volume.store (loose.controls->volume.load());
+        t.controls->pan.store (loose.controls->pan.load());
+        t.colour = loose.colour;
+        if (const auto* chainXml = preset.getChildByName ("CHAIN"))
+            replaceChain (index, *chainXml);
+        if (midi)
+        {
+            if (! pending.instruments.empty())
+            {
+                // Mientras carga (o si falta) suena el incluido
+                auto& [id, ref, state] = pending.instruments.front();
+                setTrackInstrument (index, nullptr, {}, loose.instrument->drumChannel.load());
+                applyInstrumentGain (*t.instrument, ref);
+                loadTrackInstrument (id, ref, std::move (state));
+            }
+            else
+                setTrackInstrument (index, loose.instrument->host.setInstrument (nullptr), loose.instrument->ref, loose.instrument->drumChannel.load());
+        }
+        dirty = true;
+        rebuildArrangement();
+        sendChangeMessage();
+        return {};
+    }
+
     juce::StringArray StudioEngine::loadChainPreset (int trackIndex, const juce::XmlElement& chainXml)
     {
         if (! juce::isPositiveAndBelow (trackIndex, getNumTracks()) || exporting.load() || tracks[static_cast<size_t> (trackIndex)].isFrozen())
@@ -2275,6 +2444,7 @@ namespace amt::studio
         const auto countIn = start - tempoMap.sampleAtBeat (startBeat - tempoMap.beatsPerBarAtSeconds (static_cast<double> (start) / sr) * countInBars.load(), sr);
         session->time = start - countIn;
         recordStartPos.store (start);
+        midiCapture.discard();
         deviceInterrupted.store (false);
         commandRecordLoop.store (session->mode == RecordMode::loopTakes);
         recordSession.publish (std::move (session));
@@ -2715,7 +2885,7 @@ namespace amt::studio
         sendChangeMessage();
     }
 
-    juce::String StudioEngine::newProject (const juce::File& folder)
+    juce::String StudioEngine::startNewProject (const juce::File& folder)
     {
         if (folder.exists() && ! folder.isDirectory())
             return u ("Ya existe un archivo con ese nombre.");
@@ -2726,19 +2896,95 @@ namespace amt::studio
 
         closeProject();
         projectFolder = folder;
+        return {};
+    }
+
+    juce::String StudioEngine::newProject (const juce::File& folder, bool usualTracks)
+    {
+        if (const auto error = startNewProject (folder); error.isNotEmpty())
+            return error;
         clipsSampleRate = sampleRate.load();
         midiFollowsTempo = true;
         masterVolume.store (1.0f);      // no el del proyecto que hubiera abierto
         recordFloat.store (true);
         panLaw.store (static_cast<int> (PanLaw::constantPowerCentre));
 
-        addTrack (u ("Guitarra"), TrackSource::input, 0, false);
-        addTrack (u ("Voz"), TrackSource::input, 0, false);
-        addTrack (u ("Teclado"), TrackSource::instrument, 0, false);
+        if (usualTracks)
+        {
+            addTrack (u ("Guitarra"), TrackSource::input, 0, false);
+            addTrack (u ("Voz"), TrackSource::input, 0, false);
+            addTrack (u ("Teclado"), TrackSource::instrument, 0, false);
+        }
         undoStack.clear();   // un proyecto nuevo empieza sin nada que deshacer
 
         dirty = true;
         return saveProject();
+    }
+
+    juce::String StudioEngine::newProject (const juce::File& folder, const juce::XmlElement& projectTemplate)
+    {
+        if (! projectTemplate.hasTagName ("AMTPROJECT"))
+            return u ("No es una plantilla de AudioMasterTool.");
+        if (projectTemplate.getIntAttribute ("version", 0) > projectVersion)
+            return u ("La plantilla se creó con una versión más nueva del programa.");
+        if (const auto error = startNewProject (folder); error.isNotEmpty())
+            return error;
+        const auto problems = restoreFromXml (projectTemplate);
+        undoStack.clear();
+        dirty = true;
+        const auto error = saveProject();
+        return error.isNotEmpty() ? error : problems;
+    }
+
+    std::unique_ptr<juce::XmlElement> StudioEngine::createTemplate() const
+    {
+        auto xml = createXml();
+        removeChildren (*xml, { "TEMPO", "MARKER" });
+        for (const auto* name : { "cursor", "loop", "loopStart", "loopEnd", "recordMode" })
+            xml->removeAttribute (name);
+        if (auto* master = xml->getChildByName ("MASTER"))
+            removeChildren (*master, { "AUTOMATION" });
+        for (auto* tx : xml->getChildWithTagNameIterator ("TRACK"))
+        {
+            removeChildren (*tx, { "CLIP", "FROZEN", "AUTOMATION" });
+            detachFromProject (*tx, projectFolder);
+        }
+        return xml;
+    }
+
+    juce::String StudioEngine::continueIn (const juce::File& folder)
+    {
+        if (! hasProject())
+            return u ("No hay ningún proyecto abierto.");
+        if (structureLocked())
+            return u ("Espera a que termine de grabar o de exportar.");
+        if (folder == projectFolder)
+            return saveProject();
+        if (folder.getChildFile ("project.xml").exists())
+            return u ("Ya hay un proyecto en esa carpeta.");
+
+        const auto before = projectFolder;
+        const auto move = [this] (const juce::File& from, const juce::File& to)
+        {
+            for (auto& [id, clip] : clips)
+                if (clip->file.isAChildOf (from))
+                    clip->file = to.getChildFile (clip->file.getRelativePathFrom (from));
+            for (auto& t : tracks)
+                if (t.instrument != nullptr)
+                    if (const auto file = fileFromPath (t.instrument->ref.location); file != juce::File() && file.isAChildOf (from))
+                        if (const auto moved = to.getChildFile (file.getRelativePathFrom (from)); moved.existsAsFile())
+                            t.instrument->ref.location = moved.getFullPathName();
+            projectFolder = to;
+        };
+        move (before, folder);
+        if (const auto error = saveProject(); error.isNotEmpty())
+        {
+            move (folder, before);
+            return error;
+        }
+        // Lo que no estaba guardado allí ya está aquí: que el de antes no ofrezca recuperarlo
+        before.getChildFile ("project.autosave.xml").deleteFile();
+        return {};
     }
 
     std::unique_ptr<juce::XmlElement> StudioEngine::createXml() const
@@ -2835,6 +3081,8 @@ namespace amt::studio
             tx->setAttribute ("mute", t.controls->mute.load());
             tx->setAttribute ("solo", t.controls->solo.load());
             tx->setAttribute ("monitor", t.controls->monitor.load());
+            if (const int height = t.controls->viewHeight.load(); height > 0)
+                tx->setAttribute ("height", height);
             tx->addChildElement (t.chain->saveState().release());
             if (t.outputBus != 0)
                 tx->setAttribute ("output", t.outputBus);
@@ -3097,6 +3345,78 @@ namespace amt::studio
         return error;
     }
 
+    void StudioEngine::readTrackSettings (Track& t, const juce::XmlElement& tx, PendingLoads& pending)
+    {
+        t.name = tx.getStringAttribute ("name", u ("Pista ") + juce::String (t.id)).substring (0, 60);
+        t.colour = juce::Colour::fromString (tx.getStringAttribute ("colour", colourForIndex (getNumTracks()).toString()));
+        t.source = sourceFromKey (tx.getStringAttribute ("source"));
+        t.inputChannel = juce::jlimit (0, 63, tx.getIntAttribute ("input", 0));
+        t.stereoInput = tx.getBoolAttribute ("stereo", false);
+        t.controls->volume.store (juce::jlimit (0.0f, 1.5f, static_cast<float> (tx.getDoubleAttribute ("volume", 0.8))));
+        t.controls->pan.store (juce::jlimit (-1.0f, 1.0f, static_cast<float> (tx.getDoubleAttribute ("pan", 0.0))));
+        t.controls->mute.store (tx.getBoolAttribute ("mute", false));
+        t.controls->solo.store (tx.getBoolAttribute ("solo", false));
+        t.controls->monitor.store (tx.getBoolAttribute ("monitor", true));
+        if (const int height = tx.getIntAttribute ("height", 0); height > 0)
+            t.controls->viewHeight.store (juce::jlimit (TrackControls::minViewHeight, TrackControls::maxViewHeight, height));
+
+        if (sampleRate.load() > 0.0)
+            t.chain->prepare (sampleRate.load(), std::min (blockSize.load(), maxChunk));
+        if (auto* chainXml = tx.getChildByName ("CHAIN"))
+        {
+            auto plugins = t.chain->restoreBuiltins (*chainXml);
+            if (! plugins.empty())
+                pending.plugins.emplace_back (t.id, std::move (plugins));
+        }
+        if (t.isMidi())
+        {
+            t.instrument = createMidiInstrument();
+            if (auto* ix = tx.getChildByName ("INSTRUMENT"))
+            {
+                InstrumentRef ref;
+                ref.kind = ix->getStringAttribute ("kind", "builtin");
+                const auto storedLocation = ix->getStringAttribute ("location");
+                ref.location = library::portable::resolve (storedLocation, projectFolder);
+                if (! library::portable::isPortable (storedLocation) && library::portable::isPortable (library::portable::toPortable (storedLocation, projectFolder)))
+                    fullPathsInBackups = true;
+                ref.name = ix->getStringAttribute ("name");
+                ref.program = ix->getIntAttribute ("program", -1);
+                ref.drumKit = juce::jlimit (-1, 127, ix->getIntAttribute ("drumKit", -1));
+                ref.gainDb = juce::jlimit (-24.0f, 24.0f, static_cast<float> (ix->getDoubleAttribute ("gain", 0.0)));
+                applyInstrumentGain (*t.instrument, ref);
+                t.instrument->drumChannel.store (ix->getBoolAttribute ("drums", false));
+                juce::MemoryBlock state;
+                if (ix->hasAttribute ("state"))
+                    state.fromBase64Encoding (ix->getStringAttribute ("state"));
+                if (ref.kind == "builtin-drums")
+                {
+                    t.instrument->host.setInstrument (instruments::createBuiltinDrumKit()).reset();
+                    t.instrument->ref = ref;
+                }
+                else if (ref.kind == "synth")
+                {
+                    auto synth = instruments::createSynthInstrument();
+                    synth->selectProgram (ref.program);
+                    synth->restoreState (state);
+                    t.instrument->host.setInstrument (std::move (synth)).reset();
+                    t.instrument->ref = ref;
+                }
+                else if (ref.kind != "builtin" && ref.location.isNotEmpty())
+                {
+                    pending.instruments.emplace_back (t.id, ref, std::move (state));
+                }
+            }
+        }
+    }
+
+    void StudioEngine::startLoads (PendingLoads pending)
+    {
+        for (auto& [trackId, plugins] : pending.plugins)
+            restorePlugins (trackId, std::move (plugins));
+        for (auto& [trackId, ref, state] : pending.instruments)
+            loadTrackInstrument (trackId, ref, std::move (state));
+    }
+
     juce::String StudioEngine::restoreFromXml (const juce::XmlElement& xml)
     {
         const double sr = sampleRate.load() > 0.0 ? sampleRate.load() : 48000.0;
@@ -3151,8 +3471,7 @@ namespace amt::studio
         panLaw.store (juce::jlimit (0, 2, xml.getIntAttribute ("panLaw", static_cast<int> (PanLaw::balance))));
         masterVolume.store (juce::jlimit (0.0f, 1.5f, static_cast<float> (xml.getDoubleAttribute ("master", 1.0))));
 
-        std::vector<std::pair<int, std::vector<fx::EffectChain::PendingPlugin>>> pendingPlugins;
-        std::vector<std::tuple<int, InstrumentRef, juce::MemoryBlock>> pendingInstruments;
+        PendingLoads pendingLoads;
         std::map<int, int> newTrackIds;      // identificador guardado -> el de ahora (sidechain)
         std::map<juce::String, std::shared_ptr<ClipData>> loadedFiles;   // un archivo dividido en trozos se carga una vez
         loopEnabled.store (xml.getBoolAttribute ("loop", false));
@@ -3183,16 +3502,7 @@ namespace amt::studio
             lastTrackId = std::max (lastTrackId, t.id);
             if (savedId > 0)
                 newTrackIds.emplace (savedId, t.id);
-            t.name = tx->getStringAttribute ("name", u ("Pista ") + juce::String (t.id)).substring (0, 60);
-            t.colour = juce::Colour::fromString (tx->getStringAttribute ("colour", colourForIndex (getNumTracks()).toString()));
-            t.source = sourceFromKey (tx->getStringAttribute ("source"));
-            t.inputChannel = juce::jlimit (0, 63, tx->getIntAttribute ("input", 0));
-            t.stereoInput = tx->getBoolAttribute ("stereo", false);
-            t.controls->volume.store (juce::jlimit (0.0f, 1.5f, static_cast<float> (tx->getDoubleAttribute ("volume", 0.8))));
-            t.controls->pan.store (juce::jlimit (-1.0f, 1.0f, static_cast<float> (tx->getDoubleAttribute ("pan", 0.0))));
-            t.controls->mute.store (tx->getBoolAttribute ("mute", false));
-            t.controls->solo.store (tx->getBoolAttribute ("solo", false));
-            t.controls->monitor.store (tx->getBoolAttribute ("monitor", true));
+            readTrackSettings (t, *tx, pendingLoads);
             t.outputBus = std::max (0, tx->getIntAttribute ("output", 0));
             for (auto* sx : tx->getChildWithTagNameIterator ("SEND"))
                 if (static_cast<int> (t.sends.size()) < maxSends)
@@ -3204,54 +3514,6 @@ namespace amt::studio
                     t.sends.push_back (std::move (send));
                 }
             readAutomationFrom (*tx, t.automation);
-
-            if (sampleRate.load() > 0.0)
-                t.chain->prepare (sampleRate.load(), std::min (blockSize.load(), maxChunk));
-            if (auto* chainXml = tx->getChildByName ("CHAIN"))
-            {
-                auto pending = t.chain->restoreBuiltins (*chainXml);
-                if (! pending.empty())
-                    pendingPlugins.emplace_back (t.id, std::move (pending));
-            }
-            if (t.isMidi())
-            {
-                t.instrument = createMidiInstrument();
-                if (auto* ix = tx->getChildByName ("INSTRUMENT"))
-                {
-                    InstrumentRef ref;
-                    ref.kind = ix->getStringAttribute ("kind", "builtin");
-                    const auto storedLocation = ix->getStringAttribute ("location");
-                    ref.location = library::portable::resolve (storedLocation, projectFolder);
-                    if (! library::portable::isPortable (storedLocation) && library::portable::isPortable (library::portable::toPortable (storedLocation, projectFolder)))
-                        fullPathsInBackups = true;
-                    ref.name = ix->getStringAttribute ("name");
-                    ref.program = ix->getIntAttribute ("program", -1);
-                    ref.drumKit = juce::jlimit (-1, 127, ix->getIntAttribute ("drumKit", -1));
-                    ref.gainDb = juce::jlimit (-24.0f, 24.0f, static_cast<float> (ix->getDoubleAttribute ("gain", 0.0)));
-                    applyInstrumentGain (*t.instrument, ref);
-                    t.instrument->drumChannel.store (ix->getBoolAttribute ("drums", false));
-                    juce::MemoryBlock state;
-                    if (ix->hasAttribute ("state"))
-                        state.fromBase64Encoding (ix->getStringAttribute ("state"));
-                    if (ref.kind == "builtin-drums")
-                    {
-                        t.instrument->host.setInstrument (instruments::createBuiltinDrumKit()).reset();
-                        t.instrument->ref = ref;
-                    }
-                    else if (ref.kind == "synth")
-                    {
-                        auto synth = instruments::createSynthInstrument();
-                        synth->selectProgram (ref.program);
-                        synth->restoreState (state);
-                        t.instrument->host.setInstrument (std::move (synth)).reset();
-                        t.instrument->ref = ref;
-                    }
-                    else if (ref.kind != "builtin" && ref.location.isNotEmpty())
-                    {
-                        pendingInstruments.emplace_back (t.id, ref, std::move (state));
-                    }
-                }
-            }
 
             for (auto* cx : tx->getChildIterator())
             {
@@ -3358,16 +3620,13 @@ namespace amt::studio
             {
                 auto pending = masterChain->restoreBuiltins (*chainXml);
                 if (! pending.empty())
-                    pendingPlugins.emplace_back (masterId, std::move (pending));
+                    pendingLoads.plugins.emplace_back (masterId, std::move (pending));
                 readAutomationFrom (*master, masterAutomation);
             }
         for (int i = masterIndex; i < getNumTracks(); ++i)
             chainStructureChanged (i);          // quita las curvas de mandos que ya no existen y lo publica todo
 
-        for (auto& [trackId, pending] : pendingPlugins)
-            restorePlugins (trackId, std::move (pending));
-        for (auto& [trackId, ref, state] : pendingInstruments)
-            loadTrackInstrument (trackId, ref, std::move (state));
+        startLoads (std::move (pendingLoads));
 
         warnings.addArray (problems);
         return problems.joinIntoString ("\n");
@@ -4278,6 +4537,80 @@ namespace amt::studio
         dirty = true;
         sendChangeMessage();
         return static_cast<int> (t.clips.size()) - 1;
+    }
+
+    juce::String StudioEngine::captureMidi (int& trackIndex)
+    {
+        if (! hasProject())
+            return u ("Primero crea o abre un proyecto.");
+        if (structureLocked())
+            return u ("Espera a que termine de grabar o de exportar.");
+        const double sr = clipsSampleRate > 0.0 ? clipsSampleRate : (sampleRate.load() > 0.0 ? sampleRate.load() : 48000.0);
+        const auto phrases = midi::lastPerformance (midiCapture.pending(), static_cast<std::int64_t> (capturePauseSeconds * sr), loopEnd.load());
+        if (phrases.empty())
+            return u ("No hay nada que capturar: toca algo en el teclado MIDI y vuelve a pulsar.");
+
+        const bool useTrack = juce::isPositiveAndBelow (trackIndex, getNumTracks()) && tracks[static_cast<size_t> (trackIndex)].isMidi()
+                              && ! tracks[static_cast<size_t> (trackIndex)].isFrozen();
+        if (useTrack)
+            pushUndo (u ("Capturar lo tocado"));
+        else
+        {
+            if (getNumTracks() >= maxTracks)
+                return u ("El proyecto ya tiene el máximo de pistas.");
+            trackIndex = addTrack (u ("MIDI") + " " + juce::String (getNumTracks() + 1), TrackSource::midi, 0, false);
+            if (trackIndex < 0)
+                return u ("No se pudo crear la pista.");
+            undoStack.back().description = u ("Capturar lo tocado");      // pista y tomas, un solo paso
+        }
+        if (clipsSampleRate <= 0.0)
+            clipsSampleRate = sr;
+
+        // Quien toca con la canción reacciona a lo que oye: como al grabar, se resta la latencia de salida
+        const auto latency = static_cast<std::int64_t> (outputLatency.load());
+        for (const auto& phrase : phrases)
+        {
+            std::int64_t start = std::max<std::int64_t> (0, position.load()), end = 0, shift = 0;
+            if (phrase.onSong)
+            {
+                // La toma ocupa compases enteros: empieza en el de la primera nota y acaba en el de lo último
+                shift = latency;
+                const auto firstNote = std::find_if (phrase.messages.begin(), phrase.messages.end(), [] (const auto& m) { return (m.status & 0xf0) == 0x90 && m.data2 > 0; });
+                const auto first = std::max<std::int64_t> (0, firstNote->position - shift);
+                const double firstBar = std::floor (tempoMap.fractionalBar (tempoMap.beatAt (first, sr)) + 1.0e-6);
+                start = std::max<std::int64_t> (0, tempoMap.sampleAtBeat (tempoMap.beatOfFractionalBar (firstBar), sr));
+                const double lastBar = std::ceil (tempoMap.fractionalBar (tempoMap.beatAt (std::max (phrase.end - shift, first + 1), sr)) - 1.0e-6);
+                end = tempoMap.sampleAtBeat (tempoMap.beatOfFractionalBar (std::max (lastBar, firstBar + 1.0)), sr);
+            }
+            else
+                end = start + std::max<std::int64_t> (phrase.end, minClipLength);
+
+            const auto origin = phrase.onSong ? start + shift : 0;
+            std::vector<TimedMidiMessage> messages;
+            messages.reserve (phrase.messages.size());
+            for (const auto& m : phrase.messages)
+                messages.push_back ({ std::max (0.0, static_cast<double> (m.position - origin) / sr), m.status, m.data1, m.data2 });
+            auto seq = sequenceFromMessages (messages, static_cast<double> (phrase.end - origin) / sr);
+            if (seq.notes.empty())
+                continue;
+            seq.length = std::max (seq.length, static_cast<double> (end - start) / sr);
+            auto clip = makeMidiClip (std::move (seq), sr);
+            auto& track = tracks[static_cast<size_t> (trackIndex)];
+            clip->id = nextClipId();
+            clip->file = uniqueMidiFile (track.name);
+            clips[clip->id] = clip;
+            pendingMidi.insert (clip->id);
+            TrackClip tc;
+            tc.clipId = clip->id;
+            tc.start = start;
+            tc.length = clip->length();
+            track.clips.push_back (tc);
+        }
+        midiCapture.discard();
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        return {};
     }
 
     juce::String StudioEngine::importMidi (int trackIndex, const juce::File& file, std::int64_t pos)

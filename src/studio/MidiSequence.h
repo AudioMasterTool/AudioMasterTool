@@ -131,7 +131,8 @@ namespace amt::studio
     /**
         Lee un archivo MIDI (tipo 0 o 1, todas las pistas y canales juntos) con su mapa de tempos.
         Si 'channel10' no es nulo, dice si la mayoría de las notas van por el canal 10 (batería).
+        Con 'allowEmpty', un archivo sin notas vale: es una toma vacía del proyecto, con su largo.
     */
     bool readSequenceMidi (const std::uint8_t* data, std::size_t size, MidiSequence& out, std::string& error,
-                           bool* channel10 = nullptr);
+                           bool* channel10 = nullptr, bool allowEmpty = false);
 }

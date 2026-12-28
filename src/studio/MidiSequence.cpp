@@ -691,11 +691,11 @@ namespace amt::studio
         }
     }
 
-    bool readSequenceMidi (const std::uint8_t* data, std::size_t size, MidiSequence& out, std::string& error, bool* channel10)
+    bool readSequenceMidi (const std::uint8_t* data, std::size_t size, MidiSequence& out, std::string& error, bool* channel10, bool allowEmpty)
     {
         out = {};
         score::MidiImport m;
-        if (! score::readMidiFile (data, size, m, error))
+        if (! score::readMidiFile (data, size, m, error, allowEmpty))
             return false;
         const TickToSeconds toSeconds (m);
         std::size_t drums = 0, total = 0;
@@ -717,7 +717,7 @@ namespace amt::studio
                     return false;
                 }
             }
-        if (out.notes.empty())
+        if (out.notes.empty() && ! allowEmpty)
         {
             error = amt::i18n::tr (std::string ("El archivo MIDI no tiene notas."));
             return false;
