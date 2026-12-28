@@ -508,6 +508,9 @@ if (AMT_BUILD_APP)
         src/modules/tags/TagsComponent.cpp
         src/dj/DjEngine.cpp
     src/dj/DjSampler.cpp
+    src/dj/DjKeys.cpp
+    src/dj/DjLibrary.cpp
+    src/dj/DjWave.cpp
         src/dj/DjMidiMap.cpp
         src/ui/MiniPlayer.cpp
         src/modules/dj/DjComponent.cpp
@@ -826,8 +829,12 @@ if (AMT_BUILD_APP)
         target_sources(amt_dj_tests PRIVATE
             tests/TestMain.cpp
             tests/TestDjEngine.cpp
+            tests/TestDjLibrary.cpp
             src/dj/DjEngine.cpp
     src/dj/DjSampler.cpp
+    src/dj/DjKeys.cpp
+    src/dj/DjLibrary.cpp
+    src/dj/DjWave.cpp
             src/practice/PracticePlayer.cpp)
         target_include_directories(amt_dj_tests PRIVATE src)
         target_include_directories(amt_dj_tests SYSTEM PRIVATE
