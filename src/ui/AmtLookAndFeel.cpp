@@ -167,6 +167,7 @@ namespace amt::ui
         setColour (juce::TextEditor::outlineColourId, outline);
         setColour (juce::TextEditor::focusedOutlineColourId, brass);
         setColour (juce::TextEditor::highlightColourId, brass.withAlpha (0.4f));
+        setColour (juce::TextEditor::highlightedTextColourId, text);     // sobre el latón translúcido, el texto oscuro no se lee
         setColour (juce::CaretComponent::caretColourId, amber);
 
         setColour (juce::ToggleButton::textColourId, text);

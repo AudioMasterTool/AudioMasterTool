@@ -13,6 +13,9 @@ namespace amt::studio
     /** Avance de 0 a 1; devuelve false para cancelar. */
     using KeepGoing = std::function<bool (double progress)>;
 
+    /** La carpeta, si no existe, o la primera libre: "nombre (2)", "nombre (3)"... Un punto en el nombre ("Canción 11.15") no es una extensión. */
+    juce::File freeFolder (const juce::File& wanted);
+
     /**
         Copia a una carpeta nueva todo lo del proyecto menos project.xml (lo escribe después
         StudioEngine::continueIn), los autoguardados y las copias de seguridad. Si falla o se cancela, no deja nada.

@@ -69,6 +69,8 @@ namespace amt::modules
 
         juce::String meterText (int beats) { return juce::String (beats) + (beats >= 6 && beats % 3 == 0 ? "/8" : "/4"); }
 
+        constexpr float silentLevel = 1.0e-3f;     // -60 dB: por debajo, el medidor está vacío
+
         void drawMeter (juce::Graphics& g, juce::Rectangle<float> area, float level)
         {
             ui::drawRecess (g, area, 2.0f);
@@ -337,12 +339,17 @@ namespace amt::modules
             // Armada: el medidor enseña la entrada (lo que se graba), que es lo que hay que vigilar;
             // si llega a 0 dBFS se queda una marca roja unos segundos (la toma estará recortada)
             const bool armed = c.armed.load();
+            const float before = level;
+            const int holdBefore = clipHold;
             level = std::max (level * 0.82f, armed ? in : std::max (l, r));
+            if (level < silentLevel)
+                level = 0.0f;
             if (armed && in >= 0.995f)
                 clipHold = 90;
             else if (clipHold > 0)
                 --clipHold;
-            repaint (meterArea().toNearestInt().expanded (2));
+            if (! juce::exactlyEqual (level, before) || (clipHold > 0) != (holdBefore > 0))
+                repaint (meterArea().toNearestInt().expanded (2));
         }
 
         juce::Rectangle<float> meterArea() const
@@ -1723,11 +1730,24 @@ namespace amt::modules
     public:
         explicit Playhead (StudioComponent& o) : owner (o) { setInterceptsMouseClicks (false, false); }
 
+        /** Redibuja solo la franja entre donde estaba el cursor y donde está (todo el carril, 30 veces por segundo, cansa al procesador). */
+        void repaintMovement()
+        {
+            const double x = headerWidth + owner.secondsToX (static_cast<double> (owner.studio.getPosition()) / owner.sampleRate());
+            const int now = juce::roundToInt (juce::jlimit (0.0, static_cast<double> (getWidth()), x));
+            const int from = std::min (now, drawnFrom), to = std::max (now, drawnTo);
+            drawnFrom = drawnTo = now;
+            repaint (from - markWidth, 0, to - from + 2 * markWidth, getHeight());
+        }
+
         void paint (juce::Graphics& g) override
         {
             const double sr = owner.sampleRate();
             const auto pos = owner.studio.getPosition();
             const auto x = static_cast<float> (headerWidth + owner.secondsToX (static_cast<double> (pos) / sr));
+            const int column = juce::roundToInt (juce::jlimit (0.0f, static_cast<float> (getWidth()), x));
+            drawnFrom = std::min (drawnFrom, column);
+            drawnTo = std::max (drawnTo, column);
 
             g.saveState();
             g.reduceClipRegion (getLocalBounds().withTrimmedLeft (headerWidth));
@@ -1793,7 +1813,9 @@ namespace amt::modules
         }
 
     private:
+        static constexpr int markWidth = 9;       // medio triángulo del cursor, con margen
         StudioComponent& owner;
+        int drawnFrom = 0, drawnTo = 0;           // columnas donde se ha dibujado el cursor desde el último movimiento
     };
 
     void StudioComponent::repaintOverlay()
@@ -2571,7 +2593,11 @@ namespace amt::modules
         }
 
         for (int ch = 0; ch < 2; ++ch)
+        {
             masterPeak[ch] = std::max (masterPeak[ch] * 0.82f, studio.consumeMasterPeak (ch));
+            if (masterPeak[ch] < silentLevel)
+                masterPeak[ch] = 0.0f;
+        }
 
         // Seguir el cursor mientras suena
         if (studio.isPlaying())
@@ -2587,8 +2613,21 @@ namespace amt::modules
 
         playButton.setIcon (studio.isPlaying() ? ui::Icon::stop : ui::Icon::play);
         recordButton.setToggleState (studio.isRecording(), juce::dontSendNotification);
-        playhead->repaint();
-        repaint (0, 0, getWidth(), transportHeight);
+        // Parado y en silencio nada se mueve: basta con repasar los textos unas veces por segundo
+        const auto position = studio.getPosition();
+        const bool lively = studio.isPlaying() || studio.isRecording() || position != shownPosition || masterPeak[0] > 0.0f || masterPeak[1] > 0.0f;
+        shownPosition = position;
+        idleRefreshTicks = lively ? 0 : idleRefreshTicks + 1;
+        if (studio.isPlaying() && ! studio.isRecording() && ++playingRefreshTicks % 6 != 0)
+        {
+            playhead->repaintMovement();
+            repaint (0, 0, getWidth(), transportHeight);
+        }
+        else if (lively || idleRefreshTicks % 6 == 1)
+        {
+            playhead->repaint();
+            repaint (0, 0, getWidth(), transportHeight);
+        }
     }
 
     void StudioComponent::visibilityChanged()
@@ -3069,7 +3108,7 @@ namespace amt::modules
         const auto pos = studio.getPosition();
         const auto& map = studio.getTempoMap();
         const auto bb = map.barBeatAt (pos, sampleRate());
-        auto inner = screen.reduced (12.0f, 6.0f);
+        auto inner = screen.reduced (screen.getWidth() < 220.0f ? 8.0f : 12.0f, 6.0f);
         auto left = inner.removeFromLeft (inner.getWidth() * 0.55f);
         ui::drawGlowText (g, juce::String (studio::formatTime (pos, sampleRate())), left.removeFromTop (left.getHeight() * 0.62f),
                           ui::displayFont (30.0f), studio.isRecording() ? ui::Colours::bad : ui::Colours::amber,
@@ -3138,17 +3177,18 @@ namespace amt::modules
 
         // Línea 1: proyecto, transporte y pantalla
         auto line1 = transport.removeFromTop (44);
-        const int projectWidth = line1.getWidth() >= 940 ? 416 : 4 * 48;
+        const bool tight = line1.getWidth() < 800;      // ventana estrecha: los botones ceden sitio a la pantalla del tiempo
+        const int projectWidth = line1.getWidth() >= 940 ? 416 : 4 * (tight ? 36 : 48);
         auto project = line1.removeFromLeft (projectWidth);
-        projectMenuButton.setBounds (line1.removeFromLeft (40).reduced (2, 4));
+        projectMenuButton.setBounds (line1.removeFromLeft (tight ? 34 : 40).reduced (2, 4));
         const int pw = project.getWidth() / 4;
         for (auto* b : std::initializer_list<juce::Button*> { &newButton, &openButton, &saveButton, &exportButton })
             b->setBounds (project.removeFromLeft (pw).reduced (2, 4));
 
-        line1.removeFromLeft (10);
+        line1.removeFromLeft (tight ? 6 : 10);
         for (auto* b : { &rewindButton, &playButton, &stopButton, &recordButton, &captureButton })
-            b->setBounds (line1.removeFromLeft (line1.getWidth() >= 620 ? 46 : 42).reduced (2, 2));
-        line1.removeFromLeft (10);
+            b->setBounds (line1.removeFromLeft (tight ? 36 : 46).reduced (tight ? 1 : 2, 2));
+        line1.removeFromLeft (tight ? 6 : 10);
         masterMeterBounds = line1.removeFromRight (18).reduced (0, 2);
         line1.removeFromRight (4);
         auto masterArea = line1.removeFromRight (56);
@@ -3159,7 +3199,7 @@ namespace amt::modules
         monoButton.setBounds (monitorArea.removeFromTop (monitorArea.getHeight() / 2).reduced (0, 1));
         dimButton.setBounds (monitorArea.reduced (0, 1));
         line1.removeFromRight (4);
-        metersButton.setBounds (line1.removeFromRight (38).reduced (0, 2));
+        metersButton.setBounds (line1.removeFromRight (tight ? 32 : 38).reduced (0, 2));
         line1.removeFromRight (6);
         displayBounds = line1;
 
@@ -4171,7 +4211,7 @@ namespace amt::modules
             return;
         const auto base = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
                               .getChildFile ("AudioMasterTool").getChildFile ("Exportaciones");
-        const auto folder = base.getChildFile (juce::File::createLegalFileName (studio.getProjectName()) + u (" (pistas)")).getNonexistentSibling (true);
+        const auto folder = studio::freeFolder (base.getChildFile (juce::File::createLegalFileName (studio.getProjectName()) + u (" (pistas)")));
         if (! folder.createDirectory())
         {
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, u ("Exportar"),
@@ -4715,7 +4755,7 @@ namespace amt::modules
             return;
         const auto from = studio.getProjectFolder();
         askName (u ("Guardar como"), u ("Nombre de la copia. Seguirás trabajando en ella; el proyecto de ahora se queda como lo guardaste la última vez."),
-                 from.getNonexistentSibling (true).getFileName(), u ("Guardar"), [this, from] (const juce::String& name)
+                 studio::freeFolder (from).getFileName(), u ("Guardar"), [this, from] (const juce::String& name)
         {
             const auto to = from.getSiblingFile (name);
             if (to.exists())
@@ -4801,7 +4841,9 @@ namespace amt::modules
         {
             if (weak.lock() == nullptr || fc.getResult() == juce::File())
                 return;
-            const auto zip = fc.getResult().withFileExtension ("zip");
+            // Un nombre con hora («Canción 11.15») no tiene extensión: se añade, no se cambia
+            const auto chosen = fc.getResult();
+            const auto zip = chosen.hasFileExtension ("zip") ? chosen : chosen.getSiblingFile (chosen.getFileName() + ".zip").getNonexistentSibling (true);
             const auto report = std::make_shared<studio::PackageReport>();
             studio::PackageOptions options;
             options.includeInstruments = includeInstruments;
@@ -4893,6 +4935,10 @@ namespace amt::modules
         }
         missingOfferedFor = juce::File();       // si le falta su instrumento, se ofrece
         selectTrack (index);
+        // Que se vea: entra la última
+        if (index < static_cast<int> (trackList->rows.size()))
+            if (const int bottom = trackList->rows[static_cast<size_t> (index)]->getBottom(), height = viewport.getMaximumVisibleHeight(); bottom > viewport.getViewPositionY() + height)
+                viewport.setViewPosition (0, bottom - height);
     }
 
     void StudioComponent::applyTrackPreset (int trackIndex, const juce::File& file)

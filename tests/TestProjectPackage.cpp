@@ -189,3 +189,18 @@ TEST_CASE ("Abrir un zip: los que no son una canción o quieren salir de su carp
     REQUIRE (studio::unpackProject (makeZip (b.root.getChildFile ("suelto.zip"), { { "project.xml", emptyProject }, { "Audio/a.txt", "x" } }), parent, {}, folder).isEmpty());
     CHECK (folder.getChildFile ("Audio/a.txt").existsAsFile());
 }
+
+TEST_CASE ("Abrir dos veces el zip de una canción con la hora en el nombre: el punto no es una extensión")
+{
+    Box b;
+    const auto zip = makeZip (b.root.getChildFile (juce::String::fromUTF8 ("Canción 11.15.zip")), { { "project.xml", emptyProject } });
+    const auto projects = b.root.getChildFile ("Proyectos");
+    projects.createDirectory();
+    juce::File first, second, third;
+    REQUIRE (studio::unpackProject (zip, projects, {}, first).isEmpty());
+    REQUIRE (studio::unpackProject (zip, projects, {}, second).isEmpty());
+    REQUIRE (studio::unpackProject (zip, projects, {}, third).isEmpty());
+    REQUIRE (first.getFileName() == juce::String::fromUTF8 ("Canción 11.15"));
+    REQUIRE (second.getFileName() == juce::String::fromUTF8 ("Canción 11.15 (2)"));
+    REQUIRE (third.getFileName() == juce::String::fromUTF8 ("Canción 11.15 (3)"));
+}

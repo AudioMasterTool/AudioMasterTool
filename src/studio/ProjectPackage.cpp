@@ -147,6 +147,14 @@ namespace amt::studio
         }
     }
 
+    juce::File freeFolder (const juce::File& wanted)
+    {
+        auto folder = wanted;
+        for (int n = 2; folder.exists(); ++n)
+            folder = wanted.getSiblingFile (wanted.getFileName() + " (" + juce::String (n) + ")");
+        return folder;
+    }
+
     juce::String copyProjectFiles (const juce::File& from, const juce::File& to, const KeepGoing& keepGoing)
     {
         if (to.exists())
@@ -395,7 +403,7 @@ namespace amt::studio
         auto name = juce::File::createLegalFileName (zipFile.getFileNameWithoutExtension()).trim();
         if (name.isEmpty())
             name = "proyecto";
-        const auto target = parent.getChildFile (name).getNonexistentSibling (true);
+        const auto target = freeFolder (parent.getChildFile (name));
         juce::String error;
         if (! target.createDirectory())
             return u ("No se puede crear la carpeta ") + target.getFullPathName();

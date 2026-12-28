@@ -269,6 +269,8 @@ namespace amt::modules
         int selectedTrack = -1;
         int selectedClip = -1;
         float masterPeak[2] {};
+        std::int64_t shownPosition = -1;  // último cursor dibujado (parado, la página se redibuja mucho menos)
+        int idleRefreshTicks = 0, playingRefreshTicks = 0;
         bool exporting = false;
         std::unique_ptr<juce::FileChooser> chooser;
         std::shared_ptr<bool> alive = std::make_shared<bool> (true);
