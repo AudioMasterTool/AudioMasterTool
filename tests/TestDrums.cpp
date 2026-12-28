@@ -252,6 +252,21 @@ TEST_CASE ("Caja de ritmos: archivo MIDI")
     }
     CHECK (noteOns == 4);                                       // 2 golpes × 2 repeticiones
     CHECK (noteOffs == 4);
+    // La segunda repetición va detrás de la primera: el doble de repeticiones, el doble de pasos ocupados
+    std::vector<long> kicks;
+    long tick = 0;
+    for (size_t i = 22; i < midi.size();)
+    {
+        long delta = 0;
+        while ((midi[i] & 0x80) != 0) delta = (delta << 7) | (midi[i++] & 0x7f);
+        delta = (delta << 7) | midi[i++];
+        tick += delta;
+        if (midi[i] == 0xff) { i += 3u + midi[i + 2]; continue; }
+        if (midi[i] == 0x99 && midi[i + 2] == 100) kicks.push_back (tick);
+        i += (midi[i] & 0xf0) == 0xc0 ? 2 : 3;
+    }
+    REQUIRE (kicks.size() == 2);
+    CHECK (kicks[1] - kicks[0] == 4 * 480);                     // un compás de 4/4
     // Tempo: 500000 µs por negra
     bool tempoFound = false;
     for (size_t i = 22; i + 5 < midi.size(); ++i)

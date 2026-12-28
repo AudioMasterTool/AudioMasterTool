@@ -67,7 +67,7 @@ Usa el trabajo de muchas personas y proyectos libres: JUCE, sfizz, TinySoundFont
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, las tipografías Chakra Petch, Cinzel Decorative, Share Tech Mono y Bravura,
 y los autores de los instrumentos de la biblioteca. La lista completa, con autores y licencias, está en [`CREDITOS.md`](CREDITOS.md).
 
-## Estado actual — v0.37.0
+## Estado actual — v0.38.0
 
 | Módulo | Estado |
 |---|---|
@@ -93,6 +93,7 @@ y los autores de los instrumentos de la biblioteca. La lista completa, con autor
 | Estudio: pistas MIDI con su propio instrumento (incluido, SFZ, SoundFont o VST3), grabación de notas desde el teclado MIDI (con pedal de sostenido y compensación de latencia), piano roll (añadir, mover, alargar, fuerza, cuantizar al 100/50 %, transponer, copiar y duplicar), importar y exportar .mid, baterías por el canal 10 con nombres General MIDI | ✅ |
 | Estudio multipista: grabación por capas desde cualquier entrada o el instrumento virtual, metrónomo que no se graba (también solo por las salidas 3-4, 5-6 o 7-8), cuenta previa, grabar solo un tramo o por tomas en bucle, marcadores, buses y envíos con todos los caminos alineados, automatización de volumen, panorama, envíos, pedales y máster (escrita moviendo los mandos o dibujada), congelar pistas, cambios de tempo y de compás, escucha en mono y correlación de fase, compensación de latencia (con medida automática), tomas en WAV de 32 bits coma flotante (o 24) que se recuperan solas si el programa se cierra grabando, fundidos cruzados al grabar encima y sin chasquidos al arrancar, parar, saltar o en el bucle, importación de audio con conversión de frecuencia sin aliasing, recortar, dividir, fundidos, comping, bucle, deshacer, ley de panorama a elegir, máster con medidor LUFS, exportación a WAV de 16 (con tramado), 24 o 32 bits / FLAC / MP3, a otra frecuencia y normalizada, y de cada pista o grupo por separado (stems); autoguardado y copias de seguridad del proyecto | ✅ |
 | Comodidad en el estudio: tempo a golpes, capturar lo que acabas de tocar en el teclado MIDI aunque no estuvieras grabando, estirar y transponer tomas, plantillas de proyecto y presets de pista completos, guardar como, empaquetar la canción en un .zip para compartirla, altura de pista, atajos de teclado configurables, y analizador de espectro y vectorscopio del máster | ✅ |
+| Estudio con la disposición de un DAW: explorador lateral para arrastrar instrumentos (marcados como audio o MIDI), efectos, ritmos y archivos; mezclador; pedalera y notas debajo de las pistas; herramientas; atajos de Studio One o de Pro Tools; masterizar la mezcla o una pista sin salir; el audio sigue al tempo | ✅ |
 | Edición en el estudio: seleccionar tramos en una o varias pistas, copiar, cortar, pegar (encadenado), duplicar, borrar, quitar tiempo, insertar silencio, mover tomas entre pistas, normalizar y dar la vuelta a una toma, rejilla (compás, tiempo, 1/2, 1/4 o libre), barra de edición, menú contextual y atajos (Ctrl+C/X/V/D/A, Supr, Esc) | ✅ |
 | Pedalera por pista y de máster: 30 efectos (puerta, compresor, multibanda, limitador, sidechain que sigue a otra pista, utilidad de canal con fase, anchura y retardo, saturación de cinta, válvula o transistor, recortador, overdrive, distorsión, fuzz, amplificador con pantalla, ecualizador, EQ paramétrico de estudio con curva y espectro, EQ dinámico, EQ centro/lados, filtro de agudos de precisión, wah, chorus, flanger, phaser, trémolo, delay, reverb, afinador automático, armonizador, de-esser, doblador, modulador en anillo y lo-fi), plugins VST3 de efecto, presets | ✅ |
 | Voz: afinación automática (de natural a efecto Cher / robot) y a mano nota a nota, armonizador, de-esser y doblador; 35 presets de voz en cinco apartados y asistente «Voz fácil» en tres pasos con detección de la tonalidad de la toma | ✅ |
@@ -107,7 +108,7 @@ y los autores de los instrumentos de la biblioteca. La lista completa, con autor
 | Informes de errores: registro que sobrevive a un cierre inesperado; al volver a abrir se ofrece enviarlo por correo o como issue de GitHub, con vista previa, sin datos personales y con los datos del equipo solo si se marcan | ✅ |
 | Protección de salida: nada pasa de 0 dBFS ni sale un valor roto (NaN) hacia los altavoces; aviso de saturación y de cortes de audio en la barra de estado | ✅ |
 | Manual: HTML interactivo (cada herramienta en detalle, referencia de los 30 pedales con sus mandos, rangos y valores, los 56 presets, recetas de uso y el curso completo) y folleto PDF de 12 páginas y manual técnico PDF con el recorrido de la señal y los valores internos (`docs/`), generados desde la ayuda, el curso y el catálogo de pedales del programa | ✅ |
-| Caja de ritmos: 16 patrones con cualquier compás (1–16 / 2, 4, 8, 16), figura de la rejilla, 1–8 compases y swing; modo canción; 42 ritmos de fábrica, cada uno con su tempo; kit sintetizado (acústico, 808, 909) o kits de la biblioteca (SFZ, SoundFont, VST3); sincronía con el estudio; exportación a WAV, MIDI o pista del estudio | ✅ |
+| Caja de ritmos: 16 patrones con cualquier compás (1–16 / 2, 4, 8, 16), figura de la rejilla, 1–8 compases y swing; modo canción; 42 ritmos de fábrica, cada uno con su tempo; kit sintetizado (acústico, 808, 909) o kits de la biblioteca (SFZ, SoundFont, VST3); grabación en el estudio, en sincronía; exportación a WAV, MIDI o pista del estudio | ✅ |
 
 ## Interfaz
 
@@ -155,7 +156,7 @@ con cifras luminosas tipo nixie y pilotos de colores.
 - **Pistas**: cada una graba una entrada de audio (mono o un par estéreo) o el **instrumento virtual** (lo que esté
   cargado en *Instrumentos*, tocado con el teclado MIDI o el de pantalla; sirve también para baterías SFZ).
   Botones: punto rojo = armar para grabar, auriculares = escuchar la entrada con los efectos, M silencio, S solo, FX pedalera.
-- **Grabar** (botón redondo o tecla R): graba en todas las pistas armadas encima de lo ya grabado. La toma nueva tapa a la anterior
+- **Grabar** (botón redondo o Ctrl+Espacio): graba en todas las pistas armadas encima de lo ya grabado. La toma nueva tapa a la anterior
   solo en el tramo grabado y entra y sale con un fundido cruzado de 10 ms. Arrancar, parar, saltar y la vuelta del
   bucle llevan un fundido de 5 ms, sin chasquidos. Con *Cuenta previa* suena 1 o 2 compases de metrónomo antes de
   empezar. Si el disco no da abasto (cada toma tiene 20 s de margen), el trozo perdido queda en silencio y el resto de
@@ -163,7 +164,7 @@ con cifras luminosas tipo nixie y pilotos de colores.
 - **Metrónomo**: se oye mientras reproduces o grabas, pero nunca entra en las tomas ni en la exportación.
   Usa auriculares al grabar con micrófono para que no se cuele por el aire.
 - **Latencia**: se compensa sola con lo que informa la interfaz de audio. Si una toma queda adelantada o retrasada,
-  ajústala en *Latencia* (±5 a ±30 ms) o usa *Latencia → Medir la latencia automáticamente*: con un cable de una
+  ajústala en *Transporte → Latencia...* (±5 a ±30 ms) o usa ahí *Medir la latencia automáticamente*: con un cable de una
   salida a una entrada (o el micrófono delante del altavoz) suenan tres ráfagas de ruido, se mide cuánto tardan en
   volver y se propone el ajuste. El retraso propio de los pedales (el afinador automático y el armonizador, unos
   38 ms con voz media a 48 kHz, y el que declaren los plugins VST3) también se compensa al reproducir y exportar, así
@@ -174,7 +175,7 @@ con cifras luminosas tipo nixie y pilotos de colores.
   de la biblioteca también se pueden poner en la pedalera.
 - **Tomas**: arrástralas para moverlas (se ajustan al tiempo; con Mayús se mueven libres), Supr borra la seleccionada.
   Arrastra un archivo de audio (WAV, AIFF, FLAC, OGG) a una pista para importarlo.
-- **Edición**: recortar arrastrando los bordes (lo recortado se puede recuperar), dividir con S o el botón derecho,
+- **Edición**: recortar arrastrando los bordes (lo recortado se puede recuperar), dividir con la tijera, Alt+X o el botón derecho,
   fundidos con las asas de arriba de la toma seleccionada y volumen por toma. Con Ctrl, el borde derecho estira la toma sin cambiar el tono. El audio original nunca se toca.
 - **Varias tomas (comping)**: al grabar encima, las pasadas anteriores quedan debajo. Botón derecho → *Elegir toma para
   este trozo*: suena la pasada elegida en ese trozo, en todo el bucle o entera, con cortes sin chasquidos.
@@ -182,11 +183,14 @@ con cifras luminosas tipo nixie y pilotos de colores.
 - **Deshacer / rehacer** (Ctrl+Z / Ctrl+Y, 100 pasos): pistas, tomas, mandos, envíos, pedales, automatización y tempo.
 - **Buses y envíos** (*Pista → Bus* y botón **BUS** de cada pista): grupos de pistas y efectos compartidos, con envíos antes o después
   del volumen. Las líneas de retardo igualan los caminos aunque lleven pedales que retrasan.
-- **Automatización**: **Escribir** (W) graba lo que muevas mientras suena; el botón **A** abre carriles debajo de la pista para dibujarla, con rectas,
+- **Automatización**: **Escribir** (K) graba lo que muevas mientras suena; el botón **A** abre carriles debajo de la pista para dibujarla, con rectas,
   curvas y escalones. Igual en directo
   que al exportar.
 - **Congelar** (engranaje de la pista): la pista suena ya calculada y libera procesador; se descongela cuando quieras.
-- **Cambios de tempo y de compás**: botón derecho en la regla. Las notas MIDI pueden seguir al tempo; el audio no se estira.
+- **Cambios de tempo y de compás**: botón derecho en la regla. Las pistas siguen al tempo: las notas
+  se quedan en su compás y el audio se estira sin cambiar de tono, siempre desde la toma original (se elige en *Transporte → Al cambiar el tempo*).
+- **Masterizar** (en el mezclador y en el menú de cada pista): abre el panel de masterización con la mezcla o con una pista. *Poner en la pista*
+  hace que suene el resultado; descongelarla la devuelve a sus tomas y pedales.
 - **Máster**: pedalera de toda la mezcla con presets que terminan en un limitador (techo -1 dB) y medidor de sonoridad
   ITU-R BS.1770 / EBU R128 (LUFS a corto plazo, integrada y pico real).
 - **Exportar**: mezcla todo a WAV 24 bits, FLAC o MP3 320 kbps (con el FFmpeg incluido) en `Documentos\AudioMasterTool\Exportaciones`,
@@ -196,19 +200,27 @@ con cifras luminosas tipo nixie y pilotos de colores.
 | Tecla (Estudio) | Acción |
 |---|---|
 | Espacio | Reproducir / parar |
-| R | Grabar / parar |
-| Inicio | Ir al principio |
-| Supr | Borrar la toma seleccionada |
-| S | Dividir la toma en el cursor |
-| L | Activar / desactivar el bucle |
+| Ctrl+Espacio (o Num *) | Grabar / parar |
+| Inicio (o ,) | Ir al principio |
+| L (o Num /) | Activar / desactivar el bucle |
+| C | Metrónomo |
+| 1, 2, 3, 4, 5 | Flecha, tramo, tijera, goma, lápiz |
+| N | Ajustar a la rejilla |
+| Alt+X | Dividir la toma en el cursor |
+| D (o Ctrl+D) | Duplicar |
+| Supr | Borrar |
 | Ctrl+Z / Ctrl+Y | Deshacer / rehacer |
-| W | Escribir automatización |
-| T | Tempo a golpes |
+| T | Añadir una pista |
+| M, S, R, U | Silencio, solo, armar y escuchar la pista elegida |
+| A / K | Ver / escribir automatización |
+| Mayús+T | Tempo a golpes |
 | Mayús+R | Capturar lo tocado en el teclado MIDI |
+| F2, F3, F11, F5 | Notas, mezclador, pedalera, explorador |
+| E / W | Acercar / alejar |
+| Ctrl+E | Exportar la mezcla |
 | Ctrl+S / Ctrl+Mayús+S | Guardar / guardar como |
-| Ctrl+↓ / Ctrl+↑ | Pista más alta / más baja |
 
-Se pueden cambiar en el engranaje junto a *Exportar* → *Atajos de teclado*.
+Son las de Studio One. En *Ver → Atajos de teclado* se pueden poner las de Pro Tools o las que tenía hasta la v0.37, y cambiarlas una a una.
 
 ## Voz
 
@@ -531,9 +543,9 @@ Se pueden cambiar en el engranaje junto a *Exportar* → *Atajos de teclado*.
   instrumentos reciben las notas por el canal 10 con la numeración General MIDI (36 bombo, 38 caja, 42 charles...),
   la de los SoundFont General MIDI como GeneralUser GS. Si un kit SFZ o un plugin usa otras notas, cámbialas en el
   menú de cada carril (*Nota MIDI*).
-- **Con el estudio**: con *Seguir al estudio*, la caja toca cuando el estudio reproduce o graba, con su tempo y desde
-  el compás 1 (calla durante la cuenta previa). Para grabarla, crea una pista *Caja de ritmos* en el estudio y ármala:
-  la toma queda alineada sin latencia. También puedes usar *Al estudio*, que genera el ritmo y lo añade como pista nueva
+- **Con el estudio**: cada uno tiene su reproductor y su tempo. Para grabarla, crea una pista *Caja de ritmos* en el
+  estudio, ármala y graba: solo entonces toca a la vez, con el tempo del estudio y desde el compás 1 (calla durante la
+  cuenta previa), y la toma queda alineada sin latencia. También puedes usar *Al estudio*, que genera el ritmo y lo añade como pista nueva
   (si el proyecto está vacío, el estudio adopta su tempo).
 - **Archivos**: *Archivo* guarda y abre ritmos (`.amtritmo` en `Documentos\AudioMasterTool\Ritmos`); la sesión se
   guarda sola al cerrar. *Exportar* genera WAV de 24 bits o MIDI (tipo 0, canal 10, con tempo y cambios de compás).

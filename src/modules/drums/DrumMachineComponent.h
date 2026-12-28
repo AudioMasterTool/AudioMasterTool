@@ -58,7 +58,7 @@ namespace amt::modules
         void saveSessionFile() const;
         juce::File sessionFile() const;
         static juce::File rhythmsFolder();
-        void render (int repeats, std::function<void (juce::AudioBuffer<float>&, juce::String)> done);
+        void render (int repeats, std::function<void (juce::AudioBuffer<float>&, juce::String)> done, double tempo = 0.0);
         void showMessage (const juce::String& title, const juce::String& text, bool warning = true);
 
         AudioEngine& engine;
@@ -70,7 +70,7 @@ namespace amt::modules
         ui::IconTextButton playButton { {}, ui::Icon::play };
         juce::Slider tempoSlider { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
         juce::ComboBox modeBox;
-        juce::ToggleButton loopToggle, followToggle;
+        juce::ToggleButton loopToggle;
         ui::IconTextButton soundButton { {}, ui::Icon::piano };
         ui::IconTextButton editorButton { "Interfaz", ui::Icon::window };
         juce::Slider volumeKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };

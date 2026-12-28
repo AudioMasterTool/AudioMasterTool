@@ -94,20 +94,38 @@ Keeps the beat so you can practise in time.
 
 # Studio
 Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum machine…) and mix.
+## How it is laid out
+- **At the top**, the menus (*File, Edit, Track, Transport, View*), the tools and the grid. **In the centre**, the tracks. **On the right**, the browser. **Below**, the mixer, the pedalboard or the notes. **At the bottom**, the transport: play, record, tempo, time signature and master volume.
+- **Mixer** (**F3**), **Pedalboard** (**F11**) and **Notes** (**F2**) share the space below. Drag the edge to give it more room, or close it with the **✕**. **F5** hides the browser.
+- The studio is on its own: its **Play** only plays the song. The drum machine, practice and the DJ decks each have theirs.
+## Browser: drag into the song
+- **Instruments** (**F6**): each one is marked **AUDIO** (real ones: microphone, guitar, line) or **MIDI** (the ones the program plays from notes). Drag one to an empty area and its track is created; onto a MIDI track, it changes its sound. Double-click: new track.
+- **Effects** (**F7**): drag them onto a track or a mixer channel, including the master.
+- **Beats** (**F8**): they go in as MIDI notes, at the song's tempo.
+- **Files** (**F9**): audio and MIDI on your computer. When you select one you can **listen to it** first with the play button.
+- Type in **Search** to find things by name.
+## Tools
+- **Arrow** (**1**): move, trim, stretch and select. **Range** (**2**): select a section. **Split** (**3**): cut where you click. **Eraser** (**4**): delete the take you click. **Pencil** (**5**): draw an empty take on a MIDI track.
+- The **magnet** (**N**) snaps what you drag to the grid. **Shift** does the opposite while you hold it.
+- **Ctrl+wheel** zooms in and out where the mouse is. **Alt+Z** shows the whole song.
+## Mixer
+- One channel per track plus the master: effects, sends, output, pan, **M**, **S**, arm, volume and meter. Double-click the volume: initial value.
+- The light on each effect turns it off and on; its name opens the pedalboard.
+- The meter button on each channel **masters that track**, and **Mastering**, on the master, the whole mix.
 ## Projects
 - **New** creates a folder in *Documents\AudioMasterTool\Proyectos* with the name you give it, and lets you choose what to start with: the three usual tracks, none, or a **template** of yours. **Open** opens an existing one, or the **.zip** of a song someone gave you.
 - Takes are saved automatically when you finish recording. Other changes are saved with **Save** (and also when you change project or close the program).
 - If a **plugin** or an **audio file** is missing when you open a project, you are told but nothing is lost: the plugin stays in its place as “Not available” with its settings, and the take comes back when the file is in the *Audio* folder again.
 - **Autosave**: every 2 minutes, if there are unsaved changes, they are copied aside (without touching what is saved). If the program closes without saving, when you open the project it asks whether you want to recover them.
 - **Backups**: every time you save, the previous version stays in the project's *Copias de seguridad* folder (the last 10). If the project file gets damaged, the most recent backup opens by itself.
-- **Save as** (gear next to *Export*, or **Ctrl+Shift+S**) copies the project with its audio and carries on in the copy. The previous one stays as you last saved it.
+- **Save as** (**File** menu, or **Ctrl+Shift+S**) copies the project with its audio and carries on in the copy. The previous one stays as you last saved it.
 ## Templates and track presets
-- **Template**: gear next to *Export* → **Save as template**. It saves the tracks with their input, instrument, pedals, volume, buses and sends, the master, the tempo and the time signature. It does not save takes, markers, automation or tempo changes. You choose it when creating a **New** project.
+- **Template**: **File → Save as template** menu. It saves the tracks with their input, instrument, pedals, volume, buses and sends, the master, the tempo and the time signature. It does not save takes, markers, automation or tempo changes. You choose it when creating a **New** project.
 - **Track preset**: track gear → **Track preset → Save this track as a preset**. Then, **Track → From a preset** creates an identical one, and **Put on this track** changes the sound of one you already have without touching its takes or its name.
 - If the song has a bus with the same name, the new track connects to it by itself.
 - They are in *Documents\AudioMasterTool*, in *Plantillas* and *Presets de pista*. They are deleted from the same menus.
 ## Sharing a song
-- Gear next to *Export* → **Prepare for sharing**: makes a **.zip** with what you last saved and only what the song uses. Whoever gets it opens it with **Open**, without unpacking it.
+- **File → Prepare for sharing**: makes a **.zip** with what you last saved and only what the song uses. Whoever gets it opens it with **Open**, without unpacking it.
 - Instruments that can be **downloaded from the program** are not included: they will be offered when it is opened. Yours (SFZ and SoundFont) can go in if their license lets you share them. **VST3** plugins cannot be included: when it finishes, it says which ones are needed.
 - The zip cannot be larger than 4 GB. Copying the **whole folder** of the project to *Documents\AudioMasterTool\Proyectos* also works.
 - If instruments are missing, the Studio says which ones and offers to **download them** (with their size and license). Each track switches to its instrument as soon as its download finishes; until then it plays with the built-in sound, and saving loses nothing.
@@ -118,19 +136,19 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - Each track records an **audio input** (microphone, guitar…; mono or a stereo pair), the **virtual instrument** (as audio), the **drum machine** or **MIDI** (notes you edit in the piano roll).
 - Buttons on each track: **red dot** = arm for recording; **headphones** = monitor what comes in (with the effects); **M** = mute; **S** = solo; **FX** = open its pedalboard; **A** = show its automation; **BUS** = where it goes and what it sends to the buses.
 - **Height**: drag the bottom edge of the header (with **Alt**, all of them at once) or use **Ctrl+↓** and **Ctrl+↑**. The shortest one only keeps the name, record, **M** and **S**. Double-click the edge: the normal one.
-- Volume and pan with their knobs. The **pan law** is chosen in **Latency** (the project menu): *constant power with 0 dB at the centre* (used by new projects: a mono source sounds equally loud in any position), *constant power with -3 dB at the centre* or *balance* (used by projects from earlier versions, which keep sounding the same).
+- Volume and pan with their knobs. The **pan law** is chosen in **Transport → Latency...**: *constant power with 0 dB at the centre* (used by new projects: a mono source sounds equally loud in any position), *constant power with -3 dB at the centre* or *balance* (used by projects from earlier versions, which keep sounding the same).
 ## Recording
-- Arm the tracks you want to record and press the round button (or the **R** key). It records over what is already there: the new take covers the previous one only where you recorded.
+- Arm the tracks you want to record and press the round button (or **Ctrl+Space**). It records over what is already there: the new take covers the previous one only where you recorded.
 - **Count-in**: when recording, 1 or 2 bars of metronome before it starts (even if the metronome is off). There is no count-in when playing.
-- The **metronome** is heard when playing and recording, but it never goes into the takes or the export. Use headphones so it does not leak into the microphone. In **Latency → Metronome outputs** you can send it only to outputs 3-4 (or 5-6, 7-8) of the interface, for example to the drummer's headphones, without it coming out of the speakers.
+- The **metronome** is heard when playing and recording, but it never goes into the takes or the export. Use headphones so it does not leak into the microphone. In **Transport → Latency... → Metronome outputs** you can send it only to outputs 3-4 (or 5-6, 7-8) of the interface, for example to the drummer's headphones, without it coming out of the speakers.
 - **It always records dry** (without effects): you can change the effects afterwards as many times as you like.
 - When you **record over** a take, the new one comes in and out with a short crossfade (10 ms), without clicks. Starting, stopping, jumping to another point and the loop going round also get a very short fade.
 - If the disk cannot keep up, the lost piece is left silent but the take does not slip out of place.
 - While you record, each take's file is brought up to date every second. If the program closes suddenly (a power cut, a crash), when you open the project again the takes are **recovered** by themselves on their track and in place, with everything recorded up to a second before.
 - If the audio interface is unplugged or you change its settings while recording, recording stops by itself and what was recorded up to then is saved.
 ## Latency
-- The sound card's delay is compensated automatically. If a take ends up early or late against the rest, adjust it in **Latency**.
-- **Latency → Measure the latency automatically** works it out for you: connect an output to an input with a cable (or put the microphone in front of the speaker) and three short bursts play; the studio measures how long they take to come back and suggests the adjustment.
+- The sound card's delay is compensated automatically. If a take ends up early or late against the rest, adjust it in **Transport → Latency...**
+- Right there, **Measure the latency automatically** works it out for you: connect an output to an input with a cable (or put the microphone in front of the speaker) and three short bursts play; the studio measures how long they take to come back and suggests the adjustment.
 - In the same menu you choose the format of new takes: **WAV 32-bit float** (used by new projects: it never clips in the file even if the signal goes over 0 dB) or **WAV 24-bit** (a quarter smaller).
 - Some effects need a little time to work (auto-tune, the harmonizer and some plugins). When playing back what you recorded, the studio compensates by itself and everything sounds in place. When monitoring live while recording you notice that small delay (about 30-40 ms with auto-tune); if it bothers you, remove the pedal while recording and put it back afterwards.
 ## Takes
@@ -138,7 +156,7 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - Drag an audio file onto a track to import it.
 ## Editing takes
 - **Trim**: drag the left or right edge of a take. What you trim is not deleted: drag the edge again to get it back.
-- **Split**: **S** key (splits the selected take at the cursor) or right-click → *Split here*.
+- **Split**: the **split tool**, **Alt+X** (splits the selected take at the cursor) or right-click → *Split here*.
 - **Fades**: select the take and drag the small amber squares in its top corners. Right-click → *Fades* has ready-made fades, including very short ones to remove clicks at cuts.
 - **Take volume**: right-click → *Take volume* (from +6 to -12 dB).
 - **Stretch**: hold **Ctrl** and drag the right edge. The take gets longer or shorter without changing pitch.
@@ -152,12 +170,12 @@ Record the same phrase several times on top: the last one is what you hear, but 
 - Drag over the bar ruler (above the tracks) to mark the section that repeats. **L** or the **Loop** button turns it on and off; right-click the ruler to remove it or set the loop to the selected take.
 - The same range is used to record only inside it or in loop takes (see *Recording a range or loop takes*). In the normal recording mode, recording runs straight through.
 ## Recording a range or loop takes
-On the right of the editing bar you choose what the record button does. Both modes use the range marked on the ruler.
+On the right of the bottom bar you choose what the record button does (also in **Transport → How to record**). Both modes use the range marked on the ruler.
 - **Range only** (punch in/out): to fix a phrase. Mark the range, put the cursor a little before it and record: before and after it you hear what you already had, and only the range is replaced. If the cursor is past it, playback starts one bar before.
 - **Loop takes**: the range repeats and every pass is kept as a take. When you stop, the last complete pass plays; the others are underneath and you choose them as in *Choosing the best take*.
 - What is recorded beyond the edges is not lost: drag the edge of the take to bring it back.
 ## Markers
-- **M** adds a marker at the cursor, also while playing or recording. Right-click the ruler to add one where you click and name it.
+- **Insert** (or **Y**) adds a marker at the cursor, also while playing or recording. Right-click the ruler to add one where you click and name it.
 - Clicking the flag moves the cursor exactly to it; double-click renames it. **Alt+←** and **Alt+→** jump from one to another. With the right button you can loop up to the next one.
 ## Listening in mono, dimming and checking phase
 - **MONO** sums both sides on the speakers and **DIM** lowers them by 20 dB. They only change what you hear: not the mix, the meters or the export.
@@ -174,26 +192,37 @@ A **bus** is a track without takes: it sums what other tracks send to it and app
 - A bus can go to another bus, but not in a circle. If a pedal delays the sound, the other paths wait the same amount and everything arrives together.
 ## Automation: controls that move by themselves
 Use it to raise the vocal in the chorus, close a filter little by little or finish with a fade-out. You can automate volume, pan, mute, sends, pedal controls (also those of a VST3 plugin) and, on the master, the master volume and its pedals.
-- **Write it by moving the controls**: turn on **Write** (**W** key), play and move the control. Whatever you do is recorded. While stopped, each move places a point at the cursor. Turn **Write** off when you finish.
+- **Write it by moving the controls**: turn on **Write** (**K** key), play and move the control. Whatever you do is recorded. While stopped, each move places a point at the cursor. Turn **Write** off when you finish.
 - **Draw it**: the track's **A** button (or right-click the control) and choose the curve. It opens in its own lane below the track, and you can see several at once. Click: new point; drag: move it (with **Shift**, no grid); double-click: remove it; right-click: type its value, turn the curve off or delete it.
 - **Curves and steps**: the line between two points is straight. Hold **Alt** and drag up or down between them to bend it. With the right button you choose **Straight**, **Curve** or **Step** (it holds its value and jumps on reaching the next point).
-- **Final fade-out**: **More... → Master automation**. Put a point where it starts to go down and another at the very bottom where it ends.
+- **Final fade-out**: **Edit → Master automation** menu. Put a point where it starts to go down and another at the very bottom where it ends.
 - With a curve on and **Write** off, the control follows it and cannot be moved by hand. To move it, turn the curve off.
 - Points stay in their bar if you change the tempo, and they move with the song when you remove or insert time.
 ## Freezing a track
 If the processor cannot keep up, track gear → **Freeze**: it renders how the track sounds with its instrument and pedals, and from then on plays that audio.
 - Volume, pan, mute, solo and sends keep working. Takes and pedals cannot be changed until you **Unfreeze**, which brings everything back as it was.
 - The frozen audio is saved in the project's *Audio* folder. If it is missing when you open the project, the track opens unfrozen.
+## Mastering from the Studio
+It opens the same **Mastering** panel in a window, without exporting first or touching what you have on that page.
+- **The whole mix**: **Mastering** on the mixer's master channel, or **File → Master the mix**. It renders the song as when exporting. When you like it, save it with that window's export button.
+- **One track**: the meter button on its channel, the track gear or **Track → Master the track**. **Put on the track** makes the result play. With *Keep its loudness*, it stays just as loud in the mix.
+- A mastered track works like a frozen one: volume, pan and sends stay live, and **Unfreeze** takes it back to its takes and pedals. You can also undo it.
+- The window works with what was there when you opened it. If you change the song afterwards, open it again.
+- If the master pedalboard already has a limiter, remove it before mastering the mix: two in a row squash the sound.
 ## Tempo and time signature changes
-- **Tap tempo**: press **Tap** (or the **T** key) along with the song, four times or more. It is set when you stop tapping.
-- Right-click the ruler → **Change the tempo or time signature from bar N**. The change applies until the next one, and it is shown in amber on the ruler. The tempo at the top is the initial one.
-- The metronome, the grid, the piano roll and the drum machine follow the changes. There are no tempo ramps: it jumps at the start of the bar.
-- **MIDI notes follow the tempo** (ruler menu): when you change it, the notes, markers, loop and curves stay in their bar. It is on in new projects. **Audio is not stretched**: decide the tempo before recording.
+- **Tap tempo**: press **Tap** (or **Shift+T**) along with the song, four times or more. It is set when you stop tapping.
+- Right-click the ruler → **Change the tempo or time signature from bar N**. The change applies until the next one, and it is shown in amber on the ruler. The tempo in the bottom bar is the initial one: click to type it, or drag it up or down.
+- The metronome, the grid and the piano roll follow the changes; the drum machine, only while you record it onto a track. There are no tempo ramps: it jumps at the start of the bar.
+- **Tracks follow the tempo**: MIDI notes, markers, the loop and curves stay in their bar, and audio stretches or shrinks **without changing pitch**. The first time there is audio, the program asks you; you can change it in **Transport → When the tempo changes**.
+- *Leave them* only moves the grid. Use it to find the tempo of a recording.
+- Stretching always starts from the original take: changing the tempo many times does not damage it, and going back leaves it untouched. Far from the original tempo (more than about 20 %) you can hear it, mostly on drums and vocals.
+- To leave a track out (ambience, an effect): gear → **This track's audio stretches with the tempo**.
+- A frozen or mastered track goes back to its takes to follow the tempo; the program warns you first.
 ## Copy, cut and paste
 - **Select a range**: drag over an empty area of a track (or with **Alt** over a take). Dragging up or down takes several tracks at once. **Ctrl+A** selects everything; **Ctrl+Shift+A**, the whole track; **Esc** clears the selection.
-- **Copy** (Ctrl+C), **Cut** (Ctrl+X), **Paste** (Ctrl+V), **Duplicate** (Ctrl+D) and **Delete** (Del) are in the **Edit** bar, on the right-click menu and on the keyboard. With no range selected, they act on the selected take.
+- **Copy** (Ctrl+C), **Cut** (Ctrl+X), **Paste** (Ctrl+V), **Duplicate** (Ctrl+D) and **Delete** (Del) are in the **Edit** menu, on the right-click menu and on the keyboard. With no range selected, they act on the selected take.
 - **Paste** puts what you copied at the cursor (the white line), on the selected track, replacing whatever was there. The cursor then jumps to the end of what you pasted: press Ctrl+V again to repeat it after (a beat, a chorus…).
-- **More...**: remove the selected time on all tracks (closing the gap), insert silence (the size of the selection or one bar), set the loop to the selection, select the loop.
+- In the same menu: remove the selected time on all tracks (closing the gap), insert silence (the size of the selection or one bar), set the loop to the selection, select the loop.
 - Cuts have a 2 ms fade so they do not click.
 - **Grid**: what takes and ranges snap to when dragging (bar, beat, half or quarter beat, or free). With **Shift** they move freely.
 - Drag a take to **another track** to move it there. Its menu (right-click) also has: move to a track, **normalize** (peak to −1 dB) and **reverse** (backwards, for effects).
@@ -202,7 +231,7 @@ If the processor cannot keep up, track gear → **Freeze**: it renders how the t
 A **MIDI** track records the **notes** you play on the MIDI keyboard, not the sound: you can then correct them one by one and change instrument without playing again.
 - **Track → MIDI track**, or choose *MIDI (notes)* as the input of an empty track. Each MIDI track has **its own sound**: in the gear → *Sound* choose the built-in synth, the built-in drums or any SFZ, SoundFont or plugin from the library (and its program or preset). *Open the plugin window* shows its controls.
 - **Recording**: arm the track and record as usual. When you stop, what you played becomes notes (the sustain pedal lengthens the ones you release while it is down). The output delay is subtracted, because you react to what you hear.
-- **Capture what was played** (keyboard button, next to record, or **Shift+R**): if you were playing without recording, the last thing you played becomes a take. With the song playing it lands in its place, and if you were repeating a loop there is one take per pass. With the song stopped it goes to the cursor, from the last pause longer than 8 seconds. It goes to the selected MIDI track or to a new one.
+- **Capture what was played** (keyboard button, on the bottom bar, or **Shift+R**): if you were playing without recording, the last thing you played becomes a take. With the song playing it lands in its place, and if you were repeating a loop there is one take per pass. With the song stopped it goes to the cursor, from the last pause longer than 8 seconds. It goes to the selected MIDI track or to a new one.
 - **Writing without a keyboard**: double-click an empty area of the MIDI track to create an empty 4-bar take and open the **piano roll**. Also in the gear → *New empty MIDI take*.
 - **Importing a .mid**: drag it onto the track or gear → *Import MIDI*. If it is drums (channel 10) and the track is empty, it switches to the built-in drums by itself.
 - MIDI takes are moved, trimmed, split, copied and pasted like audio ones (only between MIDI tracks). *Note velocity* raises or lowers the velocity of the whole take. *Export to MIDI* saves it as a .mid for other programs.
@@ -215,7 +244,7 @@ MIDI track gear → *Sound* → **Synthesizer with controls**. It is for basses,
 - Every control can be **automated** and undone like those of the pedals.
 - *Single note, legato* with some **Glide** slides from one note to the next when they overlap.
 ## The piano roll
-Double-click a MIDI take (or right-click → *Edit notes*). On the left, the keyboard (click to hear the note) or, for drums, the name of each sound.
+Double-click a MIDI take (or **F2** with it selected). It opens below the tracks; the window button takes it out. On the left, the keyboard (click to hear the note) or, for drums, the name of each sound.
 - **Add**: double-click an empty spot, or turn on the **Pencil** (**P** key) and click; dragging lengthens it.
 - **Delete**: double-click the note, or **Del** with notes selected.
 - **Move**: drag the note (up and down changes the pitch). **Lengthen**: drag its right edge. With **Shift**, without the grid.
@@ -232,7 +261,7 @@ Double-click a MIDI take (or right-click → *Edit notes*). On the left, the key
 - You can undo what changes tracks and takes: recording, importing, moving, deleting, splitting, trimming, fades, take volume, choosing a take, adding, removing or moving tracks. Also the controls: volume, pan, mute, solo, sends, pedals (adding, removing, moving, switching and their settings), automation and tempo. What you touch in a VST3 plugin's own window is not undone.
 - Up to 100 steps; when you close or open another project the history starts again.
 ## Master and final volume
-- **Master** opens the pedalboard for the whole mix. Choose a *Master* preset (gentle, punchy, podcast or limiter only): they all end with a **limiter**, which raises the volume without going over -1 dB.
+- In the mixer, click the **Master** effects to open the pedalboard for the whole mix. Choose a *Master* preset (gentle, punchy, podcast or limiter only): they all end with a **limiter**, which raises the volume without going over -1 dB.
 - While playing, the display shows the **loudness** in LUFS (over the last 3 seconds and the average since you pressed play) and the peak. Music platforms turn down songs louder than about -14 LUFS.
 ## Export
 - Mixes everything down to 24-bit **WAV**, **FLAC** or 320 kbps **MP3** in *Documents\AudioMasterTool\Exportaciones*.
@@ -240,8 +269,12 @@ Double-click a MIDI take (or right-click → *Edit notes*). On the left, the key
 - **Separate tracks (stems)**: every track that plays (not muted ones) to its own 32-bit WAV, in a new folder in *Exportaciones*. They all start at 0 and have the same length, so they line up in any other program. *Without the master* they keep their pedals, volume and pan; *with the master*, they also go through the master pedalboard and volume. Whatever goes out through a bus is in the bus file, together with the rest of the group: that way the files add up to the mix. Solos are ignored.
 - In the export menu, **File volume**: *As it is*, or adjusted to **-14 LUFS** (Spotify, YouTube), **-16 LUFS** (Apple Music, podcasts) or **-23 LUFS** (TV and radio). The program measures the mix, adjusts the volume and limits the peaks to -1 dB; when it finishes it tells you the loudness it reached.
 ## Keys
-They can be changed in the gear next to *Export* → **Keyboard shortcuts**: click one and then press the new combination. These are the defaults.
-- **Space**: play or stop. **R**: record or stop. **Shift+R**: capture what was played. **T**: tap tempo. **Home**: go to the start. **Del**: delete the selected take. **S**: split. **L**: loop. **Ctrl+Z / Ctrl+Y**: undo and redo. **M**: marker at the cursor. **Alt+← / Alt+→**: previous and next marker. **W**: write automation. **Ctrl+S**: save. **Ctrl+Shift+S**: save as. **Ctrl+↓ / Ctrl+↑**: taller or shorter track.
+These are **Studio One**'s. In **View → Keyboard shortcuts** you can use **Pro Tools**' or the ones AudioMasterTool had up to v0.37, and change them one by one: click it and then press the new combination.
+- **Space**: play or stop. **Ctrl+Space** (or the asterisk on the numeric keypad): record or stop. **,** or **Home**: go to the start. **Num /** or **L**: loop. **Shift+P**: loop the selection. **C**: metronome. **Shift+T**: tap tempo. **Shift+R**: capture what was played. **Insert**: marker. **Alt+← / Alt+→**: previous and next marker.
+- **1** to **5**: tools. **N**: magnet. **D** or **Ctrl+D**: duplicate. **Alt+X**: split. **Del**: delete. **Ctrl+C / X / V**: copy, cut and paste. **Ctrl+Z / Ctrl+Y**: undo and redo.
+- **T**: add a track. **M**, **S**, **R**, **U**: mute, solo, arm and monitor the selected track. **A**: its automation. **K**: write automation. **Ctrl+↓ / Ctrl+↑**: taller or shorter track.
+- **F2**: notes. **F3**: mixer. **F11**: pedalboard. **F5**: browser. **F6** to **F9**: its four parts. **E / W**: zoom in and out. **Alt+Z**: the whole song. **Shift+S**: zoom to the selection.
+- **Ctrl+S**: save. **Ctrl+Shift+S**: save as. **Ctrl+N / Ctrl+O**: new project or open. **Ctrl+Shift+O**: import. **Ctrl+E**: export.
 
 # Pedalboard and effects
 Each studio track has its pedalboard: a row of pedals the sound goes through, from left to right.
@@ -352,8 +385,8 @@ In **Song** mode a sequence of blocks plays (pattern × repeats). Click a block 
 ## Sound
 The built-in synthesized kit (acoustic, 808 or 909) or any instrument from the library (SFZ, SoundFont or VST3). If a kit uses other notes, change them in each lane's menu.
 ## With the studio
-- **Follow the studio**: the drum machine plays when the studio plays or records, at its tempo.
-- To record it, create a *Drum machine* track in the studio and arm it. Or use **To the studio**, which adds the beat as a new track.
+- Each has its own player and tempo: the studio's **Play** does not start the drum machine, or the other way round.
+- To record it, create a *Drum machine* track in the studio, arm it and record: only then does it play along, at the studio's tempo. Or use **To the studio**, which adds the beat as a new track.
 ## Files
 **File** saves and opens beats. **Export** produces WAV or MIDI. **Space** plays or stops.
 
@@ -419,7 +452,7 @@ Gets the **tempo**, **time signature**, **key**, **tuning**, **chords** and **lo
 
 # Mastering
 Gets a mix ready to release: final loudness, tone, dynamics and stereo image, always comparing with the original.
-- Open the mix (WAV, FLAC, MP3, M4A…) with the button or by dragging it. Best is a mix without a limiter on the bus and with peaks below 0 dB.
+- Open the mix (WAV, FLAC, MP3, M4A…) with the button or by dragging it. From the **Studio** it opens for the song or for one track (see *Studio → Mastering from the Studio*). Best is a mix without a limiter on the bus and with peaks below 0 dB.
 - **Style**: starting settings (Transparent, Pop / rock, Electronic, Hip hop, Acoustic, Classical, Voice / podcast). Afterwards you can move any knob; changes are applied by themselves in a few seconds.
 - **Final loudness**: the integrated loudness it will reach (LUFS). Streaming platforms usually turn down anything above about −14 LUFS, so going higher does not make it louder there, only more squashed.
 - **Ceiling**: the maximum true peak, measured between samples as in BS.1770. −1 dBTP is recommended so it does not distort when converted to MP3 or AAC.
@@ -687,7 +720,7 @@ Each tool's keys work when its page is open and you are not typing in a text box
 ## Throughout the program
 - **Alt** (hold) + mouse: help for what is underneath. **F1**: sticky help.
 ## Studio
-- **Space** play or stop · **R** record · **Home** to the start · **Del** delete the take · **S** split · **L** loop · **Ctrl+Z / Ctrl+Y** undo and redo · **M** marker · **Alt+← / Alt+→** previous and next marker · **W** write automation · **T** tap tempo · **Shift+R** capture what was played · **Ctrl+S** save · **Ctrl+Shift+S** save as · **Ctrl+↓ / Ctrl+↑** track height. Change them in the gear next to *Export*.
+- **Space** play or stop · **Ctrl+Space** record · **Home** to the start · **L** loop · **C** metronome · **1**–**5** tools · **N** magnet · **T** new track · **M / S / R / U** mute, solo, arm, monitor · **A** automation · **K** write it · **D** duplicate · **Alt+X** split · **Del** delete · **Insert** marker · **Shift+T** tap tempo · **Shift+R** capture what was played · **F2** notes · **F3** mixer · **F5** browser · **F11** pedalboard · **E / W** zoom in, out · **Ctrl+E** export · **Ctrl+S** save. Full list, and Pro Tools', in *View → Keyboard shortcuts*.
 ## Metronome
 - **Space** start or stop · **↑↓** ±1 BPM · **Page Up / Page Down** ±5 BPM · **T** tap tempo.
 ## Practice

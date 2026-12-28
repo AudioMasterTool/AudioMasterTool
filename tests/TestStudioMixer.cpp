@@ -941,3 +941,34 @@ TEST_CASE ("Exportar por grupos: suena lo mismo que dejando esas pistas en solo"
     d.st.getControls (d.synth).mute.store (true);
     CHECK (d.st.exportStems (folder, {}, false, nullptr, { { "Nada", { d.synth } } }).isNotEmpty());
 }
+
+TEST_CASE ("Masterizar una pista: suena el resultado y descongelar la deja como estaba")
+{
+    Desk d;
+    const int a = d.add ("a", 40000, [] (int i) { return 0.3f * noise (i); });
+    d.pedal (d.st.getChain (a), "utility");
+    d.st.chainStructureChanged (a);
+    const auto before = d.mixdown();
+
+    studio::StudioEngine::FrozenRender render;
+    REQUIRE (d.st.renderFrozen (a, {}, render).isEmpty());
+    juce::AudioBuffer<float> louder;
+    louder.makeCopyOf (render.clip->audio);
+    louder.applyGain (2.0f);
+    render.clip->file.deleteFile();
+    // El doble de fuerte, devuelto a su volumen: la mezcla no cambia
+    REQUIRE (d.st.applyMastered (d.id (a), louder, juce::Decibels::gainToDecibels (0.5)).isEmpty());
+    CHECK (d.st.getTrack (a).isMastered());
+    CHECK (worstDifference (before, d.mixdown()) < 2.0e-4f);
+    CHECK (d.st.applyMastered (d.id (a), louder, 0.0).isNotEmpty());        // ya está masterizada
+
+    REQUIRE (d.st.saveProject().isEmpty());
+    REQUIRE (d.st.openProject (d.folder).isEmpty());
+    CHECK (d.st.getTrack (a).isMastered());
+    REQUIRE (d.st.unfreeze (a));
+    CHECK (! d.st.getTrack (a).isMastered() && ! d.st.getTrack (a).isFrozen());
+    CHECK (worstDifference (before, d.mixdown()) < 2.0e-4f);
+    REQUIRE (d.st.undo());
+    CHECK (d.st.getTrack (a).isMastered());
+    CHECK (d.st.applyMastered (12345, louder, 0.0).isNotEmpty());
+}

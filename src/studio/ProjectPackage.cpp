@@ -250,7 +250,11 @@ namespace amt::studio
         {
             for (auto* cx : tx->getChildIterator())
                 if (cx->hasTagName ("CLIP") || cx->hasTagName ("FROZEN"))
+                {
                     addOfProject (cx->getStringAttribute ("file"));
+                    if (cx->hasAttribute ("source"))
+                        addOfProject (cx->getStringAttribute ("source"));       // la original: para estirarla bien si cambia el tempo
+                }
 
             if (const auto* chain = tx->getChildByName ("CHAIN"))
                 for (auto* pedal : chain->getChildIterator())

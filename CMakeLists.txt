@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.37.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.38.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -504,6 +504,9 @@ if (AMT_BUILD_APP)
         src/modules/compose/TheoryViews.cpp
         src/modules/mastering/MasteringAdvancedPanel.cpp
         src/modules/studio/StudioComponent.cpp
+        src/modules/studio/StudioWorkspace.cpp
+        src/modules/studio/BrowserPanel.cpp
+        src/modules/studio/MixerPanel.cpp
         src/modules/content/ContentComponent.cpp
         src/modules/drums/DrumMachineComponent.cpp
         src/modules/about/AboutComponent.cpp
@@ -842,6 +845,7 @@ if (AMT_BUILD_APP)
             tests/TestPortablePath.cpp
             tests/TestProjectPackage.cpp
             tests/TestStudioTemplates.cpp
+            tests/TestTempoAudio.cpp
             src/practice/PracticePlayer.cpp
             src/studio/ClipStretch.cpp
             src/studio/ProjectPackage.cpp

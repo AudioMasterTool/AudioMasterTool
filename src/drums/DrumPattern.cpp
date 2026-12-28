@@ -366,12 +366,14 @@ namespace amt::drums
         double total = 0.0;
         const int repeats = song.songMode ? 1 : std::clamp (patternRepeats, 1, 64);
         for (int r = 0; r < repeats; ++r)
+        {
+            const double from = total;          // cada vez, detrás de la anterior
             for (const auto& s : segments)
             {
-                full.push_back ({ s.pattern, total + s.start, s.length });
+                full.push_back ({ s.pattern, from + s.start, s.length });
+                total = std::max (total, from + s.start + s.length);
             }
-        for (const auto& s : full)
-            total = std::max (total, s.start + s.length);
+        }
 
         // Cambios de compás
         const PatternShape* previous = nullptr;

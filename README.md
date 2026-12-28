@@ -67,7 +67,7 @@ It uses the work of many people and free projects: JUCE, sfizz, TinySoundFont, S
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, the Chakra Petch, Cinzel Decorative, Share Tech Mono and Bravura fonts,
 and the authors of the library instruments. The full list, with authors and licenses, is in [`CREDITS.md`](CREDITS.md).
 
-## Current status — v0.37.0
+## Current status — v0.38.0
 
 | Module | Status |
 |---|---|
@@ -93,6 +93,7 @@ and the authors of the library instruments. The full list, with authors and lice
 | Studio: MIDI tracks with their own instrument (built-in, SFZ, SoundFont or VST3), recording notes from the MIDI keyboard (with sustain pedal and latency compensation), piano roll (add, move, lengthen, velocity, quantize at 100/50 %, transpose, copy and duplicate), importing and exporting .mid, drums on channel 10 with General MIDI names | ✅ |
 | Multitrack studio: layered recording from any input or the virtual instrument, a metronome that is never recorded (also only on outputs 3-4, 5-6 or 7-8), count-in, punch in/out or loop takes, markers, buses and sends with every path aligned, automation of volume, pan, sends, pedals and master (written by moving the controls or drawn), track freezing, tempo and time signature changes, mono monitoring and phase correlation, latency compensation (with automatic measurement), takes in 32-bit floating-point WAV (or 24-bit) that are recovered by themselves if the program closes while recording, crossfades when recording over and no clicks when starting, stopping, jumping or looping, audio import with alias-free sample-rate conversion, trim, split, fades, comping, loop, undo, selectable pan law, master with LUFS meter, export to 16-bit (dithered), 24-bit or 32-bit WAV / FLAC / MP3, at another sample rate and normalized, and of each track or group separately (stems); project autosave and backups | ✅ |
 | Studio workflow: tap tempo, capturing what you just played on the MIDI keyboard even if you were not recording, stretching and transposing takes, project templates and full track presets, save as, packing the song into a .zip to share it, track height, configurable keyboard shortcuts, and a spectrum analyzer and vectorscope for the master | ✅ |
+| Studio laid out like a DAW: side browser to drag instruments (marked as audio or MIDI), effects, beats and files; mixer; pedalboard and notes below the tracks; tools; Studio One or Pro Tools shortcuts; mastering the mix or a track without leaving; audio follows the tempo | ✅ |
 | Editing in the studio: selecting ranges on one or several tracks, copy, cut, paste (chained), duplicate, delete, remove time, insert silence, move takes between tracks, normalize and reverse a take, grid (bar, beat, 1/2, 1/4 or free), edit bar, context menu and shortcuts (Ctrl+C/X/V/D/A, Del, Esc) | ✅ |
 | Pedalboard per track and on the master: 30 effects (gate, compressor, multiband, limiter, sidechain that follows another track, channel utility with phase, width and delay, tape, tube or transistor saturation, clipper, overdrive, distortion, fuzz, amplifier with cabinet, equalizer, studio parametric EQ with curve and spectrum, dynamic EQ, mid/side EQ, precision treble filter, wah, chorus, flanger, phaser, tremolo, delay, reverb, auto-tune, harmonizer, de-esser, doubler, ring modulator and lo-fi), VST3 effect plugins, presets | ✅ |
 | Vocals: auto-tune (from natural to the Cher / robot effect) and manual note-by-note tuning, harmonizer, de-esser and doubler; 35 vocal presets in five sections and the three-step "Easy voice" assistant with key detection from the take | ✅ |
@@ -107,7 +108,7 @@ and the authors of the library instruments. The full list, with authors and lice
 | Bug reports: a log that survives an unexpected close; on reopening, the program offers to send it by email or as a GitHub issue, with a preview, no personal data and the computer details only if ticked | ✅ |
 | Output protection: nothing goes over 0 dBFS and no broken value (NaN) goes out to the speakers; clipping and audio dropout warnings in the status bar | ✅ |
 | Manual: interactive HTML (every tool in detail, a reference of the 30 pedals with their controls, ranges and values, the 56 presets, usage recipes and the full course) a 12-page PDF brochure and a technical PDF manual with the signal path and the internal values (`docs/`), in English and Spanish, generated from the program's help, course and pedal catalogue | ✅ |
-| Drum machine: 16 patterns in any time signature (1–16 / 2, 4, 8, 16), grid note value, 1–8 bars and swing; song mode; 42 factory beats, each with its tempo; synthesized kit (acoustic, 808, 909) or library kits (SFZ, SoundFont, VST3); sync with the studio; export to WAV, MIDI or a studio track | ✅ |
+| Drum machine: 16 patterns in any time signature (1–16 / 2, 4, 8, 16), grid note value, 1–8 bars and swing; song mode; 42 factory beats, each with its tempo; synthesized kit (acoustic, 808, 909) or library kits (SFZ, SoundFont, VST3); recording into the studio, in sync; export to WAV, MIDI or a studio track | ✅ |
 
 ## Interface
 
@@ -155,14 +156,14 @@ with glowing nixie-style digits and coloured pilot lights.
 - **Tracks**: each one records an audio input (mono or a stereo pair) or the **virtual instrument** (whatever is
   loaded in *Instruments*, played with the MIDI keyboard or the on-screen one; it also works for SFZ drums).
   Buttons: red dot = arm for recording, headphones = monitor the input with the effects, M mute, S solo, FX pedalboard.
-- **Recording** (round button or R key): records on all the armed tracks over what is already recorded. The new take covers the previous one
+- **Recording** (round button or Ctrl+Space): records on all the armed tracks over what is already recorded. The new take covers the previous one
   only in the recorded section, coming in and out with a 10 ms crossfade. Starting, stopping, jumping and the loop
   wrap use a 5 ms fade, with no clicks. With *Count-in*, 1 or 2 bars of metronome play before it starts. If the disk
   cannot keep up (each take has a 20 s buffer), the lost section is left silent and the rest of the take stays in place.
 - **Metronome**: heard while you play back or record, but it never goes into the takes or the export.
   Use headphones when recording with a microphone so it does not leak in through the air.
 - **Latency**: compensated automatically with what the audio interface reports. If a take ends up early or late,
-  adjust it in *Latency* (±5 to ±30 ms) or use *Latency → Measure latency automatically*: with a cable from an
+  adjust it in *Transport → Latency...* (±5 to ±30 ms) or use *Measure the latency automatically* there: with a cable from an
   output to an input (or the microphone in front of the speaker) three noise bursts play, the time they take to come
   back is measured and the adjustment is proposed. The pedals' own delay (auto-tune and the harmonizer, about
   38 ms with a medium voice at 48 kHz, and whatever VST3 plugins declare) is also compensated on playback and export, so
@@ -173,7 +174,7 @@ with glowing nixie-style digits and coloured pilot lights.
   from the library can also go on the pedalboard.
 - **Takes**: drag them to move them (they snap to the beat; with Shift they move freely), Del deletes the selected one.
   Drag an audio file (WAV, AIFF, FLAC, OGG) onto a track to import it.
-- **Editing**: trim by dragging the edges (what is trimmed can be recovered), split with S or right-click,
+- **Editing**: trim by dragging the edges (what is trimmed can be recovered), split with the split tool, Alt+X or right-click,
   fades with the handles at the top of the selected take and per-take volume. With Ctrl, the right edge stretches the take without changing its pitch. The original audio is never touched.
 - **Several takes (comping)**: when recording on top, the earlier passes stay underneath. Right-click → *Choose the
   take for this section*: the chosen pass plays in that section, across the whole loop or whole, with click-free cuts.
@@ -181,11 +182,14 @@ with glowing nixie-style digits and coloured pilot lights.
 - **Undo / redo** (Ctrl+Z / Ctrl+Y, 100 steps): tracks, takes, controls, sends, pedals, automation and tempo.
 - **Buses and sends** (*Track → Bus* and each track's **BUS** button): track groups and shared effects, with pre- or post-fader sends.
   Delay lines keep the paths aligned even when they carry pedals that delay the sound.
-- **Automation**: **Write** (W) records whatever you move while it plays; the **A** button opens lanes below the track so you can draw it, with
+- **Automation**: **Write** (K) records whatever you move while it plays; the **A** button opens lanes below the track so you can draw it, with
   straight lines, curves and steps. Live
   playback and export are the same.
 - **Freeze** (track gear): the track plays already rendered and frees the processor; unfreeze it whenever you like.
-- **Tempo and time signature changes**: right-click the ruler. MIDI notes can follow the tempo; audio is not stretched.
+- **Tempo and time signature changes**: right-click the ruler. Tracks follow the tempo: notes stay in their bar and
+  audio stretches without changing pitch, always from the original take (chosen in *Transport → When the tempo changes*).
+- **Mastering** (on the mixer and in each track's menu): opens the mastering panel with the mix or with one track. *Put on the track*
+  makes the result play; unfreezing takes it back to its takes and pedals.
 - **Master**: pedalboard for the whole mix with presets that end in a limiter (ceiling -1 dB) and an
   ITU-R BS.1770 / EBU R128 loudness meter (short-term, integrated LUFS and true peak).
 - **Export**: mixes everything down to 24-bit WAV, FLAC or 320 kbps MP3 (with the included FFmpeg) in `Documents\AudioMasterTool\Exportaciones`,
@@ -195,19 +199,27 @@ with glowing nixie-style digits and coloured pilot lights.
 | Key (Studio) | Action |
 |---|---|
 | Space | Play / stop |
-| R | Record / stop |
-| Home | Go to the start |
-| Del | Delete the selected take |
-| S | Split the take at the cursor |
-| L | Turn the loop on / off |
+| Ctrl+Space (or Num *) | Record / stop |
+| Home (or ,) | Go to the start |
+| L (or Num /) | Turn the loop on / off |
+| C | Metronome |
+| 1, 2, 3, 4, 5 | Arrow, range, split, eraser, pencil |
+| N | Snap to grid |
+| Alt+X | Split the take at the cursor |
+| D (or Ctrl+D) | Duplicate |
+| Del | Delete |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
-| W | Write automation |
-| T | Tap tempo |
+| T | Add a track |
+| M, S, R, U | Mute, solo, arm and monitor the selected track |
+| A / K | Show / write automation |
+| Shift+T | Tap tempo |
 | Shift+R | Capture what was played on the MIDI keyboard |
+| F2, F3, F11, F5 | Notes, mixer, pedalboard, browser |
+| E / W | Zoom in / out |
+| Ctrl+E | Export the mix |
 | Ctrl+S / Ctrl+Shift+S | Save / save as |
-| Ctrl+↓ / Ctrl+↑ | Taller / shorter track |
 
-They can be changed in the gear next to *Export* → *Keyboard shortcuts*.
+These are Studio One's. *View → Keyboard shortcuts* can switch to Pro Tools' or the ones used up to v0.37, and change them one by one.
 
 ## Vocals
 
@@ -533,9 +545,8 @@ They can be changed in the gear next to *Export* → *Keyboard shortcuts*.
   instruments receive the notes on channel 10 with General MIDI numbering (36 bass drum, 38 snare, 42 hi-hat...),
   that of General MIDI SoundFonts such as GeneralUser GS. If an SFZ kit or a plugin uses other notes, change them in the
   menu of each lane (*MIDI note*).
-- **With the studio**: with *Follow the studio*, the drum machine plays when the studio plays or records, at its tempo and from
-  bar 1 (silent during the count-in). To record it, create a *Drum machine* track in the studio and arm it:
-  the take ends up aligned with no latency. You can also use *To the studio*, which renders the beat and adds it as a new track
+- **With the studio**: each has its own player and tempo. To record it, create a *Drum machine* track in the studio,
+  arm it and record: only then does it play along, at the studio's tempo and from bar 1 (silent during the count-in), and the take ends up aligned with no latency. You can also use *To the studio*, which renders the beat and adds it as a new track
   (if the project is empty, the studio takes its tempo).
 - **Files**: *File* saves and opens beats (`.amtritmo` in `Documents\AudioMasterTool\Ritmos`); the session is
   saved automatically when closing. *Export* produces 24-bit WAV or MIDI (type 0, channel 10, with tempo and time signature changes).

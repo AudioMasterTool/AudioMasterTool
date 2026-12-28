@@ -54,8 +54,12 @@ namespace amt
         practice::PracticePlayer&    getPracticePlayer() noexcept { return practicePlayer; }
         /** Reproductor de la página de análisis (independiente del de práctica). */
         practice::PracticePlayer&    getAnalysisPlayer() noexcept { return analysisPlayer; }
+        /** Para escuchar un archivo del explorador del Estudio antes de usarlo. */
+        practice::PracticePlayer&    getPreviewPlayer() noexcept { return previewPlayer; }
         /** Comparador original / masterizada de la página de masterización. */
         practice::ABPlayer&          getMasteringPlayer() noexcept { return masteringPlayer; }
+        /** El de la ventana Masterizar que se abre desde el Estudio (no toca lo que haya en la página Masterizar). */
+        practice::ABPlayer&          getStudioMasteringPlayer() noexcept { return studioMasteringPlayer; }
         /** Reproductor del editor de audio (lee directo; con tempo, tono o velocidad, pasa por el estirador). */
         practice::PracticePlayer&    getEditorPlayer() noexcept { return editorPlayer; }
 
@@ -152,7 +156,9 @@ namespace amt
         juce::AudioBuffer<float> scoreScratch { 2, studio::StudioEngine::maxChunk };
         practice::PracticePlayer practicePlayer;
         practice::PracticePlayer analysisPlayer;
+        practice::PracticePlayer previewPlayer;
         practice::ABPlayer masteringPlayer;
+        practice::ABPlayer studioMasteringPlayer;
         practice::PracticePlayer editorPlayer;
         fx::EffectChain editorChain;
         std::atomic<bool> editorPreview { false }, editorChainOffline { false }, editorChainBusy { false };

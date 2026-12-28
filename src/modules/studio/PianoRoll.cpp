@@ -86,16 +86,19 @@ namespace amt::modules
         float rowHeight = 12.0f;
         float topPitch = 84.0f;          // nota de la fila de arriba
 
+        bool moved = false;              // ya la ha movido el usuario: al cambiar de tamaño no se vuelve a centrar
+        int velocityLane() const { return getHeight() < 260 ? velocityHeight / 2 + 8 : velocityHeight; }
+
         bool isDragging() const noexcept { return mode != Mode::none; }
 
         int keysWidth() const { return owner.studio.isDrumTrack (owner.track) ? 150 : 56; }
         juce::Rectangle<int> gridArea() const
         {
-            return { keysWidth(), rulerHeight, getWidth() - keysWidth(), getHeight() - rulerHeight - velocityHeight - laneGap };
+            return { keysWidth(), rulerHeight, getWidth() - keysWidth(), getHeight() - rulerHeight - velocityLane() - laneGap };
         }
         juce::Rectangle<int> velocityArea() const
         {
-            return { keysWidth(), getHeight() - velocityHeight, getWidth() - keysWidth(), velocityHeight };
+            return { keysWidth(), getHeight() - velocityLane(), getWidth() - keysWidth(), velocityLane() };
         }
 
         float xOf (double projectSeconds) const
@@ -278,10 +281,10 @@ namespace amt::modules
             g.setColour (ui::Colours::panelRaised);
             g.fillRect (0, 0, keysWidth(), rulerHeight);
             g.setColour (ui::Colours::panelRaised);
-            g.fillRect (0, getHeight() - velocityHeight - laneGap, keysWidth(), velocityHeight + laneGap);
+            g.fillRect (0, getHeight() - velocityLane() - laneGap, keysWidth(), velocityLane() + laneGap);
             g.setColour (ui::Colours::textDim);
             g.setFont (ui::makeFont (11.0f));
-            g.drawText (u ("Fuerza"), juce::Rectangle<int> (0, getHeight() - velocityHeight, keysWidth() - 6, 18), juce::Justification::centredRight);
+            g.drawText (u ("Fuerza"), juce::Rectangle<int> (0, getHeight() - velocityLane(), keysWidth() - 6, 18), juce::Justification::centredRight);
         }
 
         void paintKeys (juce::Graphics& g, bool drums)
@@ -598,6 +601,7 @@ namespace amt::modules
 
         void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
         {
+            moved = true;
             const float delta = std::abs (w.deltaX) > std::abs (w.deltaY) ? w.deltaX : w.deltaY;
             if (e.mods.isCommandDown())
             {
@@ -1353,9 +1357,8 @@ namespace amt::modules
 
         hint.setBounds (r.removeFromBottom (20));
         r.removeFromBottom (4);
-        const bool first = canvas->getWidth() == 0;
         canvas->setBounds (r);
-        if (first)
+        if (! canvas->moved)
             canvas->fitToClip();
         canvas->clampView();
     }

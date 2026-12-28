@@ -2,6 +2,8 @@
 // (El transporte, las tomas, el proyecto y la exportación están en StudioEngine.cpp.)
 #include "studio/StudioEngine.h"
 
+#include "studio/ClipStretch.h"
+
 #include "i18n/I18n.h"
 
 #include <algorithm>
@@ -1004,14 +1006,262 @@ namespace amt::studio
         setTempoMap (tempoMap.withInitial (tempoMap.getInitialBpm(), beats), u ("Cambiar el compás"));
     }
 
+    double StudioEngine::projectSampleRate() const noexcept
+    {
+        return clipsSampleRate > 0.0 ? clipsSampleRate : (sampleRate.load() > 0.0 ? sampleRate.load() : 48000.0);
+    }
+
+    namespace
+    {
+        /** Adónde va cada momento de la canción al cambiar el tempo: cada posición se queda en su pulso. */
+        struct TempoMove
+        {
+            const TempoMap& from;
+            const TempoMap& to;
+            double sampleRate;
+
+            double seconds (double t) const
+            {
+                // Las que ya caían en la rejilla (a menos de una muestra) se clavan en ella: así cambiar el tempo
+                // muchas veces no las va moviendo.
+                constexpr double grid = 960.0;
+                const double beat = from.beatAtSeconds (t);
+                const double snapped = std::round (beat * grid) / grid;
+                return to.secondsAtBeat (std::abs (from.secondsAtBeat (snapped) - t) * sampleRate < 0.75 ? snapped : beat);
+            }
+            std::int64_t sample (std::int64_t s) const
+            {
+                return static_cast<std::int64_t> (std::llround (seconds (static_cast<double> (s) / sampleRate) * sampleRate));
+            }
+        };
+
+        std::int64_t scaled (std::int64_t samples, double ratio) { return static_cast<std::int64_t> (std::llround (static_cast<double> (samples) * ratio)); }
+    }
+
+    juce::String StudioEngine::planTempoAudio (const TempoMap& map, TempoAudioPlan& plan) const
+    {
+        plan = TempoAudioPlan();
+        plan.map = map;
+        plan.sampleRate = projectSampleRate();
+        if (! hasProject() || map == tempoMap)
+            return {};
+        const TempoMove move { tempoMap, map, plan.sampleRate };
+        std::vector<juce::File> taken;
+        for (const auto& t : tracks)
+        {
+            if (t.isMidi() || t.isBus() || ! t.followTempo)
+                continue;
+            for (size_t k = 0; k < t.clips.size(); ++k)
+            {
+                const auto& tc = t.clips[k];
+                const auto found = clips.find (tc.clipId);
+                if (found == clips.end() || found->second->isMidi() || tc.length <= 0)
+                    continue;
+                const auto start = move.sample (tc.start), end = std::max (start + 1, move.sample (tc.end()));
+                if (start == tc.start && std::abs (end - tc.end()) <= 1)
+                    continue;
+                if (t.isFrozen())
+                    return u ("La pista «") + t.name + u ("» está congelada: descongélala para que su audio siga al tempo.");
+
+                const auto& data = found->second;
+                const double local = static_cast<double> (end - start) / static_cast<double> (tc.length);
+                double total = data->stretchRatio * local;
+                if (std::abs (total - 1.0) < 1.0e-5)
+                    total = 1.0;
+                if (total < minStretchRatio || total > maxStretchRatio)
+                    return u ("El audio de «") + t.name + u ("» tendría que durar menos de la cuarta parte o más de cuatro veces lo que dura el original: no se puede estirar tanto.");
+                const bool stretched = data->stretchSource != juce::File() && data->stretchSource.existsAsFile();
+                const auto original = stretched ? data->stretchSource : data->file;
+                const double ratio = stretched ? total : local;
+
+                // Varios trozos de la misma toma comparten el audio estirado
+                size_t render = 0;
+                while (render < plan.renders.size() && ! (plan.renders[render].sourceFile == original && std::abs (plan.renders[render].ratio - ratio) < 1.0e-5))
+                    ++render;
+                if (render == plan.renders.size())
+                {
+                    TempoAudioPlan::Render r;
+                    r.sourceFile = original;
+                    r.ratio = ratio;
+                    if (! stretched)
+                        r.source = data;
+                    else
+                        for (const auto& [id, other] : clips)
+                            if (other->file == original)
+                                r.source = other;
+                    r.result = std::make_shared<ClipData>();
+                    r.result->sampleRate = plan.sampleRate;
+                    if (juce::exactlyEqual (ratio, 1.0))
+                        r.result->file = original;
+                    else
+                    {
+                        // El nombre, el de la original sin su fecha
+                        auto base = original.getFileNameWithoutExtension();
+                        if (base.length() > 16 && base[base.length() - 16] == '-' && base.substring (base.length() - 15).removeCharacters ("-").containsOnly ("0123456789"))
+                            base = base.dropLastCharacters (16);
+                        r.result->file = uniqueAudioFile (base + "-tempo");
+                        for (int i = 2; std::find (taken.begin(), taken.end(), r.result->file) != taken.end() || r.result->file.exists(); ++i)
+                            r.result->file = uniqueAudioFile (base + "-tempo" + juce::String (i));
+                        taken.push_back (r.result->file);
+                        r.result->stretchSource = original;
+                        r.result->stretchRatio = ratio;
+                    }
+                    plan.renders.push_back (std::move (r));
+                }
+
+                TempoAudioPlan::Placement p;
+                p.trackId = t.id;
+                p.clip = k;
+                p.render = render;
+                p.before = p.after = tc;
+                p.after.start = start;
+                p.after.length = end - start;
+                p.after.offset = scaled (tc.offset, local);
+                p.after.fadeIn = scaled (tc.fadeIn, local);
+                p.after.fadeOut = scaled (tc.fadeOut, local);
+                plan.placements.push_back (p);
+            }
+        }
+        return {};
+    }
+
+    juce::String StudioEngine::renderTempoAudio (TempoAudioPlan& plan, const std::function<bool (double)>& keepGoing)
+    {
+        const auto discard = [&plan]
+        {
+            for (auto& r : plan.renders)
+                if (r.result->stretchSource != juce::File())
+                    r.result->file.deleteFile();
+        };
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+        for (size_t i = 0; i < plan.renders.size(); ++i)
+        {
+            if (keepGoing != nullptr && ! keepGoing (static_cast<double> (i) / static_cast<double> (plan.renders.size())))
+            {
+                discard();
+                return u ("Cancelado.");
+            }
+            auto& r = plan.renders[i];
+            juce::String error;
+            if (r.source == nullptr)
+                r.source = loadClip (formats, r.sourceFile, plan.sampleRate, 0, error);
+            if (r.source == nullptr)
+            {
+                discard();
+                return error;
+            }
+            if (juce::exactlyEqual (r.ratio, 1.0))
+                r.result->audio = r.source->audio;
+            else
+            {
+                PlacedClip whole;
+                whole.length = r.source->length();
+                r.result->audio = std::move (stretchClip (r.source->audio, plan.sampleRate, whole, r.ratio, 0.0).audio);
+                error = r.result->file.getParentDirectory().createDirectory().failed() ? u ("No se puede crear la carpeta del audio.")
+                                                                                        : writeWav (r.result->file, r.result->audio, plan.sampleRate, true);
+                if (error.isNotEmpty())
+                {
+                    discard();
+                    return error;
+                }
+            }
+            computePeaks (*r.result);
+        }
+        // Que ningún trozo se salga del audio calculado (el redondeo puede dejarlo una muestra más largo)
+        for (auto& p : plan.placements)
+        {
+            const auto available = plan.renders[p.render].result->length();
+            p.after.offset = std::clamp<std::int64_t> (p.after.offset, 0, std::max<std::int64_t> (0, available - 1));
+            p.after.length = std::clamp<std::int64_t> (p.after.length, 1, available - p.after.offset);
+            static_cast<PlacedClip&> (p.after) = clampFades (p.after);
+        }
+        return {};
+    }
+
     juce::String StudioEngine::setTempoMap (const TempoMap& map, const juce::String& description)
+    {
+        TempoAudioPlan none;
+        return changeTempoMap (map, description, none);
+    }
+
+    juce::String StudioEngine::setTempoMap (const TempoMap& map, const juce::String& description, TempoAudioPlan plan)
+    {
+        // Por si algo ha cambiado mientras se calculaba
+        bool valid = plan.map == map && std::abs (plan.sampleRate - projectSampleRate()) < 0.5;
+        for (const auto& p : plan.placements)
+        {
+            const int index = trackIndexForId (p.trackId);
+            valid = valid && index >= 0 && p.clip < tracks[static_cast<size_t> (index)].clips.size()
+                    && tracks[static_cast<size_t> (index)].clips[p.clip] == p.before && plan.renders[p.render].result->length() > 0;
+        }
+        auto error = valid ? changeTempoMap (map, description, plan) : u ("La canción ha cambiado mientras se estiraba el audio. Vuelve a poner el tempo.");
+        if (error.isNotEmpty())
+            for (auto& r : plan.renders)
+                if (r.result->stretchSource != juce::File())
+                    r.result->file.deleteFile();
+        return error;
+    }
+
+    void StudioEngine::setTrackFollowsTempo (int index, bool follows)
+    {
+        if (! juce::isPositiveAndBelow (index, getNumTracks()) || tracks[static_cast<size_t> (index)].followTempo == follows)
+            return;
+        tracks[static_cast<size_t> (index)].followTempo = follows;
+        dirty = true;
+        sendChangeMessage();
+    }
+
+    void StudioEngine::dropLooseAudio()
+    {
+        // Lo estirado para un tempo que ya no está y que no llegó a guardarse no se queda ocupando disco. Si se vuelve
+        // a él (deshacer), sigue en memoria y se escribe al guardar.
+        for (auto it = looseAudio.begin(); it != looseAudio.end();)
+        {
+            const bool used = std::any_of (tracks.begin(), tracks.end(), [id = *it] (const Track& t)
+            { return std::any_of (t.clips.begin(), t.clips.end(), [id] (const TrackClip& c) { return c.clipId == id; }); });
+            if (used)
+            {
+                ++it;
+                continue;
+            }
+            if (const auto clip = clips.find (*it); clip != clips.end())
+            {
+                clip->second->file.deleteFile();
+                pendingAudio.insert (*it);
+            }
+            it = looseAudio.erase (it);
+        }
+    }
+
+    juce::String StudioEngine::writePendingAudio()
+    {
+        for (auto it = pendingAudio.begin(); it != pendingAudio.end();)
+        {
+            const auto clip = clips.find (*it);
+            const bool used = std::any_of (tracks.begin(), tracks.end(), [id = *it] (const Track& t)
+            { return std::any_of (t.clips.begin(), t.clips.end(), [id] (const TrackClip& c) { return c.clipId == id; }); });
+            if (clip != clips.end() && ! used)
+            {
+                ++it;
+                continue;
+            }
+            if (clip != clips.end())
+                if (const auto error = writeWav (clip->second->file, clip->second->audio, clip->second->sampleRate, true); error.isNotEmpty())
+                    return error;
+            it = pendingAudio.erase (it);
+        }
+        return {};
+    }
+
+    juce::String StudioEngine::changeTempoMap (const TempoMap& map, const juce::String& description, TempoAudioPlan& plan)
     {
         if (map == tempoMap)
             return {};
         if (structureLocked())
             return u ("No se puede cambiar mientras se graba o se exporta.");
-        const bool move = midiFollowsTempo && hasProject();
-        if (move)
+        const bool move = (midiFollowsTempo || ! plan.isEmpty()) && hasProject();
+        if (move && midiFollowsTempo)
             for (const auto& t : tracks)
                 if (t.isMidi() && t.isFrozen())
                     return u ("La pista «") + t.name + u ("» está congelada: descongélala para que sus notas sigan al tempo.");
@@ -1021,21 +1271,10 @@ namespace amt::studio
         const auto old = std::exchange (tempoMap, map);
         if (move)
         {
-            const double sr = clipsSampleRate > 0.0 ? clipsSampleRate : (sampleRate.load() > 0.0 ? sampleRate.load() : 48000.0);
-            // Cada posición se queda en su pulso. Las que ya caían en la rejilla (a menos de una muestra) se
-            // clavan en ella: así cambiar el tempo muchas veces no las va moviendo.
-            auto beatOf = [&] (double seconds)
-            {
-                constexpr double grid = 960.0;
-                const double beat = old.beatAtSeconds (seconds);
-                const double snapped = std::round (beat * grid) / grid;
-                return std::abs (old.secondsAtBeat (snapped) - seconds) * sr < 0.75 ? snapped : beat;
-            };
-            auto movedSeconds = [&] (double seconds) { return tempoMap.secondsAtBeat (beatOf (seconds)); };
-            auto moved = [&] (std::int64_t sample)
-            {
-                return static_cast<std::int64_t> (std::llround (movedSeconds (static_cast<double> (sample) / sr) * sr));
-            };
+            const TempoMove tempo { old, tempoMap, projectSampleRate() };
+            const double sr = tempo.sampleRate;
+            auto movedSeconds = [&tempo] (double seconds) { return tempo.seconds (seconds); };
+            auto moved = [&tempo] (std::int64_t sample) { return tempo.sample (sample); };
             auto moveLanes = [&moved] (std::vector<AutomationLane>& lanes)
             {
                 for (auto& lane : lanes)
@@ -1050,10 +1289,13 @@ namespace amt::studio
             {
                 if (! t.isMidi())
                 {
-                    if (t.clips.empty() && ! t.isFrozen())      // con audio, sus curvas van con el audio
+                    // Con audio, sus curvas van con el audio
+                    if ((t.clips.empty() && ! t.isFrozen()) || std::any_of (plan.placements.begin(), plan.placements.end(), [&t] (const auto& p) { return p.trackId == t.id; }))
                         moveLanes (t.automation);
                     continue;
                 }
+                if (! midiFollowsTempo)
+                    continue;
                 moveLanes (t.automation);
                 for (auto& tc : t.clips)
                 {
@@ -1093,6 +1335,26 @@ namespace amt::studio
                     tc.length = std::clamp<std::int64_t> (end - start, 1, clip->length() - tc.offset);
                 }
             }
+            for (auto& render : plan.renders)
+            {
+                auto known = std::find_if (clips.begin(), clips.end(), [&render] (const auto& c) { return c.second->file == render.result->file; });
+                if (known != clips.end())
+                {
+                    render.result = known->second;        // vuelve a durar lo que la original, que sigue aquí
+                    continue;
+                }
+                render.result->id = nextClipId();
+                clips[render.result->id] = render.result;
+                if (render.result->stretchSource != juce::File())
+                    looseAudio.insert (render.result->id);
+            }
+            for (const auto& p : plan.placements)
+            {
+                auto& target = tracks[static_cast<size_t> (trackIndexForId (p.trackId))].clips[p.clip];
+                target = p.after;
+                target.clipId = plan.renders[p.render].result->id;
+            }
+            dropLooseAudio();
             moveLanes (masterAutomation);
             for (auto& m : markers)
                 m.position = moved (m.position);
@@ -1237,17 +1499,42 @@ namespace amt::studio
             return u ("La pista no tiene ninguna toma que congelar.");
         render.clip->id = nextClipId();
         clips[render.clip->id] = render.clip;
-        pushUndo (u ("Congelar pista"));
+        pushUndo (render.mastered ? u ("Masterizar pista") : u ("Congelar pista"));
         auto& t = tracks[static_cast<size_t> (index)];
         TrackClip placed;
         placed.clipId = render.clip->id;
         placed.length = render.clip->length();
         t.frozenClips = { placed };
+        t.mastered = render.mastered;
         t.controls->armed.store (false);
         rebuildArrangement();
         dirty = true;
         sendChangeMessage();
         return {};
+    }
+
+    juce::String StudioEngine::applyMastered (int trackId, const juce::AudioBuffer<float>& audio, double gainDb)
+    {
+        const int index = trackIndexForId (trackId);
+        if (index < 0)
+            return u ("La pista ya no existe.");
+        if (const auto problem = canFreeze (index); problem.isNotEmpty())
+            return problem;
+        FrozenRender render;
+        render.trackId = trackId;
+        render.mastered = true;
+        render.clip = std::make_shared<ClipData>();
+        render.clip->audio.makeCopyOf (audio);
+        render.clip->audio.applyGain (static_cast<float> (std::pow (10.0, gainDb / 20.0)));
+        render.clip->sampleRate = projectSampleRate();
+        render.clip->file = uniqueAudioFile (tracks[static_cast<size_t> (index)].name + u (" masterizada"));
+        computePeaks (*render.clip);
+        if (const auto error = writeWav (render.clip->file, render.clip->audio, render.clip->sampleRate, true); error.isNotEmpty())
+            return error;
+        const auto error = applyFrozen (render);
+        if (error.isNotEmpty())
+            render.clip->file.deleteFile();
+        return error;
     }
 
     bool StudioEngine::unfreeze (int trackIndex)
@@ -1256,6 +1543,7 @@ namespace amt::studio
             return false;
         pushUndo (u ("Descongelar pista"));
         tracks[static_cast<size_t> (trackIndex)].frozenClips.clear();
+        tracks[static_cast<size_t> (trackIndex)].mastered = false;
         rebuildArrangement();
         dirty = true;
         sendChangeMessage();

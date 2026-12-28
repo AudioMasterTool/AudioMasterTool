@@ -401,7 +401,7 @@ namespace amt::modules
         tempoSlider.setSkewFactorFromMidPoint (120.0);
         tempoSlider.setTextValueSuffix (" BPM");
         tempoSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 78, 22);
-        tempoSlider.setTooltip (u ("Tempo en negras por minuto. Si sigue al estudio, manda el tempo del estudio"));
+        tempoSlider.setTooltip (u ("Tempo en negras por minuto. Es el de la caja: el del Estudio va aparte"));
         tempoSlider.onValueChange = [this] { drums.setTempo (tempoSlider.getValue()); };
 
         modeBox.addItem (u ("Repetir el patrón"), 1);
@@ -410,9 +410,6 @@ namespace amt::modules
 
         loopToggle.setButtonText (u ("Repetir canción"));
         loopToggle.onClick = [this] { drums.setLoop (loopToggle.getToggleState()); };
-        followToggle.setButtonText (u ("Seguir al estudio"));
-        followToggle.setTooltip (u ("Cuando el estudio reproduce o graba, la caja toca a la vez, con el tempo del estudio, desde el compás 1"));
-        followToggle.onClick = [this] { drums.setFollowStudio (followToggle.getToggleState()); };
 
         soundButton.setTooltip (u ("Kit sintetizado incluido o un instrumento de la biblioteca (kits SFZ, SoundFont General MIDI, VST3)"));
         soundButton.onClick = [this] { showSoundMenu(); };
@@ -430,7 +427,7 @@ namespace amt::modules
         studioButton.setTooltip (u ("Añadir el ritmo como pista nueva en el proyecto abierto del estudio"));
         studioButton.onClick = [this] { sendToStudio(); };
 
-        for (auto* c : std::initializer_list<juce::Component*> { &playButton, &tempoSlider, &modeBox, &loopToggle, &followToggle,
+        for (auto* c : std::initializer_list<juce::Component*> { &playButton, &tempoSlider, &modeBox, &loopToggle,
                                                                  &soundButton, &editorButton, &volumeKnob, &fileButton, &exportButton,
                                                                  &studioButton, &tempoCaption, &modeCaption, &soundCaption, &volumeCaption })
             addAndMakeVisible (*c);
@@ -571,7 +568,6 @@ namespace amt::modules
         modeBox.setSelectedId (song.songMode ? 2 : 1, juce::dontSendNotification);
         loopToggle.setToggleState (song.loop, juce::dontSendNotification);
         loopToggle.setEnabled (song.songMode);
-        followToggle.setToggleState (drums.getFollowStudio(), juce::dontSendNotification);
         volumeKnob.setValue (drums.getVolume(), juce::dontSendNotification);
 
         beatsBox.setSelectedId (shape.beatsPerBar, juce::dontSendNotification);
@@ -731,8 +727,7 @@ namespace amt::modules
             modeCaption.setBounds (captions.removeFromLeft (190));
             modeBox.setBounds (line2.removeFromLeft (190).reduced (2, 0));
             line2.removeFromLeft (14);
-            loopToggle.setBounds (line2.removeFromLeft (std::min (150, line2.getWidth() / 2)));
-            followToggle.setBounds (line2.removeFromLeft (std::min (170, line2.getWidth())));
+            loopToggle.setBounds (line2.removeFromLeft (std::min (170, line2.getWidth())));
             volumeCaption.setVisible (false);
             soundCaption.setVisible (false);
             volumeKnob.setTooltip (u ("Volumen de la caja de ritmos (doble clic: valor inicial)"));
@@ -1120,9 +1115,9 @@ namespace amt::modules
         class RenderJob final : public juce::ThreadWithProgressWindow
         {
         public:
-            RenderJob (drums::DrumEngine& d, double sr, int r, std::function<void (juce::AudioBuffer<float>&, juce::String)> f)
+            RenderJob (drums::DrumEngine& d, double sr, int r, double bpm, std::function<void (juce::AudioBuffer<float>&, juce::String)> f)
                 : juce::ThreadWithProgressWindow (juce::String::fromUTF8 (amt::i18n::tr ("Generando el ritmo...")), true, true),
-                  drumEngine (d), sampleRate (sr), repeats (r), done (std::move (f)) {}
+                  drumEngine (d), sampleRate (sr), repeats (r), tempo (bpm), done (std::move (f)) {}
 
             void run() override
             {
@@ -1130,7 +1125,7 @@ namespace amt::modules
                 {
                     setProgress (p);
                     return ! threadShouldExit();
-                });
+                }, tempo);
             }
 
             void threadComplete (bool cancelled) override
@@ -1146,13 +1141,14 @@ namespace amt::modules
             drums::DrumEngine& drumEngine;
             double sampleRate;
             int repeats;
+            double tempo;
             std::function<void (juce::AudioBuffer<float>&, juce::String)> done;
             juce::AudioBuffer<float> buffer;
             juce::String error;
         };
     }
 
-    void DrumMachineComponent::render (int repeats, std::function<void (juce::AudioBuffer<float>&, juce::String)> done)
+    void DrumMachineComponent::render (int repeats, std::function<void (juce::AudioBuffer<float>&, juce::String)> done, double tempo)
     {
         const double sr = engine.getStudio().getSampleRate();
         if (sr <= 0.0 || busy)
@@ -1164,7 +1160,7 @@ namespace amt::modules
         drums.stop();
         refreshControls();
         std::weak_ptr<bool> weak = alive;
-        auto* job = new RenderJob (drums, sr, repeats, [this, weak, done] (juce::AudioBuffer<float>& buffer, juce::String error)
+        auto* job = new RenderJob (drums, sr, repeats, tempo, [this, weak, done] (juce::AudioBuffer<float>& buffer, juce::String error)
         {
             if (weak.lock() == nullptr)
                 return;
@@ -1282,10 +1278,12 @@ namespace amt::modules
         {
             if (weak.lock() == nullptr)
                 return;
-            render (repeats, [this] (juce::AudioBuffer<float>& buffer, juce::String error)
+            // En una canción con algo dentro, el ritmo se calcula ya con el tempo de la canción
+            const bool emptyProject = engine.getStudio().getProjectLength() <= 0;
+            const double tempo = emptyProject ? drums.getSong().tempo : engine.getStudio().getTempo();
+            render (repeats, [this, emptyProject, tempo] (juce::AudioBuffer<float>& buffer, juce::String error)
             {
                 auto& studioEngine = engine.getStudio();
-                const bool emptyProject = studioEngine.getProjectLength() <= 0;
                 if (error.isEmpty())
                     error = studioEngine.addRenderedClip (u ("Batería"), buffer, 0);
                 if (error.isNotEmpty())
@@ -1297,7 +1295,7 @@ namespace amt::modules
                 // Si el proyecto estaba vacío, el estudio adopta el tempo y el compás del ritmo.
                 const auto& song = drums.getSong();
                 const auto& shape = song.patterns[static_cast<size_t> (song.currentPattern)].shape;
-                const bool sameTempo = std::abs (studioEngine.getTempo() - song.tempo) < 0.01;
+                const bool sameTempo = std::abs (tempo - song.tempo) < 0.01;
                 if (emptyProject)
                 {
                     studioEngine.setTempo (song.tempo);
@@ -1308,11 +1306,9 @@ namespace amt::modules
                 showMessage (u ("Al estudio"),
                              u ("Añadida la pista \"Batería\" al proyecto, desde el compás 1.")
                                  + (emptyProject || sameTempo ? juce::String()
-                                                              : u ("\nEl estudio tiene otro tempo (") + juce::String (studioEngine.getTempo(), 0)
-                                                                    + u (" BPM): cámbialo a ") + juce::String (song.tempo, 0)
-                                                                    + u (" para que la rejilla coincida.")),
+                                                              : u ("\nVa al tempo de la canción: ") + juce::String (tempo, 0) + " BPM."),
                              false);
-            });
+            }, tempo);
         });
     }
 }

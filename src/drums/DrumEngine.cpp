@@ -156,7 +156,7 @@ namespace amt::drums
             if (const int lane = auditionLane.exchange (-1); lane >= 0 && lane < snap->numLanes)
                 trigger (*snap, lane, auditionVelocity.load(), 0, 0.25, sr * 60.0 / snap->tempo);
 
-            const bool synced = followStudio.load() && sync.studioPlaying;
+            const bool synced = sync.recording;
             const bool own = playing.load() && ! synced;
             double spq = 0.0, q0 = 0.0, q1 = 0.0;
 
@@ -624,7 +624,7 @@ namespace amt::drums
     // Render
     // =====================================================================================
     juce::String DrumEngine::renderOffline (juce::AudioBuffer<float>& out, double requestedRate, int patternRepeats,
-                                           const std::function<bool (double)>& keepGoing)
+                                           const std::function<bool (double)>& keepGoing, double tempo)
     {
         const double sr = sampleRate.load();
         if (sr <= 0.0)
@@ -661,7 +661,7 @@ namespace amt::drums
                 const double quarters = songMode ? snap->songLength
                                                  : snap->shapes[static_cast<size_t> (activePattern)].lengthQuarters()
                                                        * juce::jlimit (1, 64, patternRepeats);
-                const double spq = sr * 60.0 / snap->tempo;
+                const double spq = sr * 60.0 / (tempo > 0.0 ? tempo : snap->tempo);
                 const auto musicSamples = static_cast<std::int64_t> (std::ceil (quarters * spq));
                 const auto total = musicSamples + static_cast<std::int64_t> (sr * 2.0);   // cola del último golpe
                 if (total > static_cast<std::int64_t> (sr * 60.0 * 30.0))
@@ -740,7 +740,6 @@ namespace amt::drums
         xml->setAttribute ("current", song.currentPattern);
         xml->setAttribute ("kit", static_cast<int> (kitStyle));
         xml->setAttribute ("volume", static_cast<double> (volume.load()));
-        xml->setAttribute ("follow", followStudio.load());
 
         if (source.load() == static_cast<int> (Source::instrument) && instrumentRef.location.isNotEmpty())
         {
@@ -858,7 +857,6 @@ namespace amt::drums
 
         kitStyle = static_cast<dsp::KitStyle> (juce::jlimit (0, static_cast<int> (dsp::KitStyle::count) - 1, xml.getIntAttribute ("kit", 0)));
         setVolume (static_cast<float> (xml.getDoubleAttribute ("volume", 0.9)));
-        followStudio.store (xml.getBoolAttribute ("follow", true));
 
         instrumentRef = {};
         if (auto* ix = xml.getChildByName ("INSTRUMENT"))

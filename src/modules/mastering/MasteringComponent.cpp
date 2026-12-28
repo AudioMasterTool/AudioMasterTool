@@ -373,8 +373,8 @@ namespace amt::modules
     }
 
     // =====================================================================================
-    MasteringComponent::MasteringComponent (AudioEngine& e, juce::PropertiesFile& s)
-        : engine (e), player (e.getMasteringPlayer()), settings (s)
+    MasteringComponent::MasteringComponent (AudioEngine& e, juce::PropertiesFile& s, Place p)
+        : engine (e), place (p), player (p != Place::page ? e.getStudioMasteringPlayer() : e.getMasteringPlayer()), settings (s)
     {
         setWantsKeyboardFocus (true);
         std::weak_ptr<bool> weak = alive;
@@ -516,6 +516,28 @@ namespace amt::modules
         addAndMakeVisible (modeButton);
         ui::setHelp (modeButton, u ("Modo avanzado\nPara quien sabe de masterización: cada etapa con todos sus parámetros. «Partir del modo sencillo» copia lo que hace el modo sencillo, con los umbrales que calculó para esta canción."));
 
+        applyButton.setWantsKeyboardFocus (false);
+        applyButton.onClick = [this]
+        {
+            if (processed != nullptr && ! rendering && ! stale && onApply)
+            {
+                player.pause();
+                const bool measured = report.inLufs > -70.0 && report.outLufs > -70.0;
+                onApply (processed, keepLevelToggle.getToggleState() && measured ? report.inLufs - report.outLufs : 0.0);
+            }
+        };
+        keepLevelToggle.setButtonText (u ("Con el volumen que tenía"));
+        keepLevelToggle.setTooltip (u ("Masterizar sube el volumen. Con esto, la pista sigue igual de fuerte que antes y no se descoloca en la mezcla"));
+        keepLevelToggle.setToggleState (true, juce::dontSendNotification);
+        keepLevelToggle.setWantsKeyboardFocus (false);
+        addChildComponent (applyButton);
+        addChildComponent (keepLevelToggle);
+        if (place != Place::page)
+        {
+            openButton.setVisible (false);
+            batchButton.setVisible (false);
+        }
+
         loadState();
         player.setMatchLoudness (matchToggle.getToggleState());
         player.setListenProcessed (true);
@@ -550,11 +572,11 @@ namespace amt::modules
         for (double v : values)
             list.add (v);
         obj->setProperty ("controls", list);
-        settings.setValue (Keys::state, juce::JSON::toString (juce::var (obj), true));
-        settings.setValue (Keys::match, matchToggle.getToggleState());
-        settings.setValue (Keys::advanced, juce::JSON::toString (MasteringAdvancedPanel::toVar (advancedPanel->getAdvanced(), advancedPanel->getNormalize(),
+        settings.setValue (key (Keys::state), juce::JSON::toString (juce::var (obj), true));
+        settings.setValue (key (Keys::match), matchToggle.getToggleState());
+        settings.setValue (key (Keys::advanced), juce::JSON::toString (MasteringAdvancedPanel::toVar (advancedPanel->getAdvanced(), advancedPanel->getNormalize(),
                                                                                            advancedPanel->getTargetLufs(), advancedPanel->getCeiling()), true));
-        settings.setValue (Keys::advancedMode, advancedMode);
+        settings.setValue (key (Keys::advancedMode), advancedMode);
     }
 
     void MasteringComponent::loadState()
@@ -563,14 +585,14 @@ namespace amt::modules
             ms::Advanced a;
             bool normalize = true;
             double target = -14.0, ceiling = -1.0;
-            if (MasteringAdvancedPanel::fromVar (juce::JSON::parse (settings.getValue (Keys::advanced)), a, normalize, target, ceiling))
+            if (MasteringAdvancedPanel::fromVar (juce::JSON::parse (settings.getValue (key (Keys::advanced))), a, normalize, target, ceiling))
             {
                 advancedPanel->setAdvanced (a);
                 advancedPanel->setLoudness (normalize, target, ceiling);
             }
         }
-        matchToggle.setToggleState (settings.getBoolValue (Keys::match, true), juce::dontSendNotification);
-        const auto state = juce::JSON::parse (settings.getValue (Keys::state));
+        matchToggle.setToggleState (settings.getBoolValue (key (Keys::match), true), juce::dontSendNotification);
+        const auto state = juce::JSON::parse (settings.getValue (key (Keys::state)));
         if (auto* list = state["controls"].getArray(); list != nullptr && (list->size() == numControls || list->size() == clip))     // sin «Recorte»: guardado con una versión anterior
         {
             for (int i = 0; i < list->size(); ++i)
@@ -586,7 +608,7 @@ namespace amt::modules
             ceilingBox.setSelectedId (1, juce::dontSendNotification);
             applyPreset (1);   // Pop / rock
         }
-        if (settings.getBoolValue (Keys::advancedMode, false))
+        if (settings.getBoolValue (key (Keys::advancedMode), false))
             setAdvancedMode (true);
     }
 
@@ -627,7 +649,7 @@ namespace amt::modules
     {
         if (advancedMode == shouldBeAdvanced)
             return;
-        if (shouldBeAdvanced && ! settings.containsKey (Keys::advanced) && ! hasSimpleEffective)
+        if (shouldBeAdvanced && ! settings.containsKey (key (Keys::advanced)) && ! hasSimpleEffective)
         {
             // Primera vez: parte de lo que hace el modo sencillo
             const auto s = currentSettings();
@@ -754,7 +776,7 @@ namespace amt::modules
 
     bool MasteringComponent::isInterestedInFileDrag (const juce::StringArray& files)
     {
-        return ! loading && files.size() == 1 && juce::File (files[0]).existsAsFile();
+        return place == Place::page && ! loading && files.size() == 1 && juce::File (files[0]).existsAsFile();
     }
 
     void MasteringComponent::filesDropped (const juce::StringArray& files, int, int)
@@ -767,49 +789,88 @@ namespace amt::modules
     {
         if (loading || ! file.existsAsFile())
             return;
+        settings.setValue (Keys::folder, file.getParentDirectory().getFullPathName());
+        currentFile = file;
+        const auto ffmpeg = fileFromPath (settings.getValue ("converter.ffmpegFolder"));
+        openWith (file.getFileNameWithoutExtension(), [file, ffmpeg] (FileJob& j, std::shared_ptr<const juce::AudioBuffer<float>>& audio, double& rate)
+        {
+            juce::String error;
+            j.status (u ("Leyendo ") + file.getFileName() + "...");
+            const auto track = practice::loadTrack (file, ffmpeg, error, [&j] { return ! j.keepGoing (0.3); });
+            if (track == nullptr)
+                return error.isNotEmpty() ? error : u ("Cancelado.");
+            rate = track->sampleRate;
+            audio = std::make_shared<const juce::AudioBuffer<float>> (std::move (track->audio));
+            return juce::String();
+        });
+    }
+
+    void MasteringComponent::openAudio (std::shared_ptr<const juce::AudioBuffer<float>> given, double givenRate, const juce::String& name)
+    {
+        if (loading || given == nullptr || given->getNumSamples() == 0)
+            return;
+        openWith (name, [given, givenRate] (FileJob&, std::shared_ptr<const juce::AudioBuffer<float>>& audio, double& rate)
+        {
+            audio = given;
+            rate = givenRate;
+            return juce::String();
+        });
+    }
+
+    void MasteringComponent::setApply (const juce::String& buttonText, std::function<void (std::shared_ptr<const juce::AudioBuffer<float>>, double)> action)
+    {
+        onApply = std::move (action);
+        applyButton.setButtonText (buttonText);
+        applyButton.setVisible (onApply != nullptr);
+        keepLevelToggle.setVisible (onApply != nullptr);
+        ui::setPrimary (applyButton);
+        resized();
+        refreshAll();
+    }
+
+    void MasteringComponent::openWith (const juce::String& name, std::function<juce::String (FileJob&, std::shared_ptr<const juce::AudioBuffer<float>>&, double&)> load)
+    {
         loading = true;
         player.pause();
-        settings.setValue (Keys::folder, file.getParentDirectory().getFullPathName());
         refreshAll();
-        const auto ffmpeg = fileFromPath (settings.getValue ("converter.ffmpegFolder"));
-        auto loaded = std::make_shared<std::unique_ptr<practice::Track>>();
-        auto spectrum = std::make_shared<ms::Spectrum>();
-        auto inputReport = std::make_shared<ms::Report>();
+        struct Loaded
+        {
+            std::shared_ptr<const juce::AudioBuffer<float>> audio;
+            double rate = 0.0;
+            ms::Spectrum spectrum;
+            ms::Report report;
+        };
+        const auto loaded = std::make_shared<Loaded>();
         std::weak_ptr<bool> weak = alive;
         auto* job = new FileJob (u ("Abriendo la mezcla..."),
-            [file, ffmpeg, loaded, spectrum, inputReport] (FileJob& j)
+            [load = std::move (load), loaded] (FileJob& j)
             {
-                juce::String error;
-                j.status (u ("Leyendo ") + file.getFileName() + "...");
-                *loaded = practice::loadTrack (file, ffmpeg, error, [&j] { return ! j.keepGoing (0.3); });
-                if (*loaded == nullptr)
-                    return error.isNotEmpty() ? error : u ("Cancelado.");
+                if (const auto error = load (j, loaded->audio, loaded->rate); error.isNotEmpty())
+                    return error;
                 j.status (u ("Midiendo la sonoridad y el espectro..."));
-                const auto& audio = (*loaded)->audio;
+                const auto& audio = *loaded->audio;
                 std::vector<const float*> ch { audio.getReadPointer (0), audio.getReadPointer (std::min (1, audio.getNumChannels() - 1)) };
-                *spectrum = ms::averageSpectrum (ch.data(), audio.getNumChannels(), static_cast<std::size_t> (audio.getNumSamples()), (*loaded)->sampleRate);
+                loaded->spectrum = ms::averageSpectrum (ch.data(), audio.getNumChannels(), static_cast<std::size_t> (audio.getNumSamples()), loaded->rate);
                 j.keepGoing (0.7);
-                ms::measure (ch.data(), audio.getNumChannels(), static_cast<std::size_t> (audio.getNumSamples()), (*loaded)->sampleRate,
-                             inputReport->inLufs, inputReport->inTruePeak, inputReport->inRange);
+                ms::measure (ch.data(), audio.getNumChannels(), static_cast<std::size_t> (audio.getNumSamples()), loaded->rate,
+                             loaded->report.inLufs, loaded->report.inTruePeak, loaded->report.inRange);
                 return juce::String();
             },
-            [this, weak, file, loaded, spectrum, inputReport] (juce::String error, bool cancelled)
+            [this, weak, name, loaded] (juce::String error, bool cancelled)
             {
                 if (weak.lock() == nullptr)
                     return;
                 loading = false;
-                if (*loaded != nullptr && error.isEmpty() && ! cancelled)
+                if (loaded->audio != nullptr && error.isEmpty() && ! cancelled)
                 {
-                    auto& track = **loaded;
-                    sampleRate = track.sampleRate;
-                    original = std::make_shared<const juce::AudioBuffer<float>> (std::move (track.audio));
+                    sampleRate = loaded->rate;
+                    original = loaded->audio;
                     originalPeaks = peaksOf (*original, peakBin);
                     processed.reset();
                     processedPeaks.clear();
-                    currentFile = file;
-                    songName = file.getFileNameWithoutExtension();
-                    sourceSpectrum = *spectrum;
-                    report = *inputReport;
+                    songName = name;
+                    sourceSpectrum = loaded->spectrum;
+                    report = loaded->report;
                     if (! referenceSpectrum.empty())
                         matchDb = ms::matchCurve (sourceSpectrum, referenceSpectrum);
                     player.seek (0.0);
@@ -817,7 +878,7 @@ namespace amt::modules
                     startRender();
                 }
                 else if (! cancelled && error != u ("Cancelado."))
-                    showMessage (u ("Masterizar"), file.getFileName() + ": " + error, true);
+                    showMessage (u ("Masterizar"), name + ": " + error, true);
                 refreshAll();
             });
         job->launchThread();
@@ -1101,7 +1162,8 @@ namespace amt::modules
     {
         if (original == nullptr)
         {
-            openDialog();
+            if (place == Place::page)
+                openDialog();
             return;
         }
         if (player.isPlaying())
@@ -1113,6 +1175,8 @@ namespace amt::modules
                 showMessage (u ("Masterizar"), u ("No hay dispositivo de audio activo. Elige uno en «Ajustes»."));
                 return;
             }
+            if (place != Place::page && engine.getStudio().isPlaying() && ! engine.getStudio().isRecording())
+                engine.getStudio().stop();
             player.play();
         }
         refreshAll();
@@ -1128,7 +1192,7 @@ namespace amt::modules
     {
         const auto code = key.getKeyCode();
         const auto ch = juce::CharacterFunctions::toLowerCase (key.getTextCharacter());
-        if (key.getModifiers().isCommandDown() && code == 'O') { openDialog(); return true; }
+        if (place == Place::page && key.getModifiers().isCommandDown() && code == 'O') { openDialog(); return true; }
         if (code == juce::KeyPress::spaceKey) { togglePlay(); return true; }
         if (ch == 'a') { setListenProcessed (! player.isListeningProcessed()); return true; }
         if (original != nullptr && (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey))
@@ -1170,6 +1234,7 @@ namespace amt::modules
         if (! has)
             timeLabel.setText ("0:00 / 0:00", juce::dontSendNotification);
         exportButton.setEnabled (has);
+        applyButton.setEnabled (has && processed != nullptr && ! rendering && ! stale);
         playButton.setEnabled (has);
         backButton.setEnabled (has);
         openButton.setEnabled (! loading);
@@ -1221,11 +1286,21 @@ namespace amt::modules
         auto area = getLocalBounds().reduced (32, 24);
 
         auto top = area.removeFromTop (36);
-        openButton.setBounds (top.removeFromLeft (40));
-        top.removeFromLeft (6);
+        if (place == Place::page)
+        {
+            openButton.setBounds (top.removeFromLeft (40));
+            top.removeFromLeft (6);
+        }
         exportButton.setBounds (top.removeFromLeft (40));
         top.removeFromLeft (6);
-        batchButton.setBounds (top.removeFromLeft (90));
+        if (place == Place::page)
+            batchButton.setBounds (top.removeFromLeft (90));
+        if (applyButton.isVisible())
+        {
+            applyButton.setBounds (top.removeFromLeft (190));
+            top.removeFromLeft (8);
+            keepLevelToggle.setBounds (top.removeFromLeft (220));
+        }
         top.removeFromLeft (12);
         timeLabel.setBounds (top.removeFromRight (160));
         titleLabel.setBounds (top);
@@ -1236,35 +1311,35 @@ namespace amt::modules
 
         // Fila de estilo (modo sencillo) o de la referencia (avanzado)
         auto styleRow = area.removeFromTop (30);
-        auto place = [] (juce::Rectangle<int>& r, juce::Component& c, int w, int after = 8) { c.setBounds (r.removeFromLeft (w)); r.removeFromLeft (after); };
+        auto put = [] (juce::Rectangle<int>& r, juce::Component& c, int w, int after = 8) { c.setBounds (r.removeFromLeft (w)); r.removeFromLeft (after); };
         modeButton.setBounds (styleRow.removeFromRight (110));
         styleRow.removeFromRight (12);
         if (! advancedMode)
         {
-            place (styleRow, presetCaption, 46, 2);
-            place (styleRow, presetBox, 190, 16);
-            place (styleRow, targetCaption, 100, 2);
-            place (styleRow, targetBox, juce::jlimit (150, 290, styleRow.getWidth() - 250), 16);
-            place (styleRow, ceilingCaption, 46, 2);
+            put (styleRow, presetCaption, 46, 2);
+            put (styleRow, presetBox, 190, 16);
+            put (styleRow, targetCaption, 100, 2);
+            put (styleRow, targetBox, juce::jlimit (150, 290, styleRow.getWidth() - 250), 16);
+            put (styleRow, ceilingCaption, 46, 2);
             ceilingBox.setBounds (styleRow.removeFromLeft (std::min (220, std::max (0, styleRow.getWidth()))));
         }
         else
         {
-            place (styleRow, referenceButton, 110, 6);
-            place (styleRow, referenceClear, 70, 8);
-            place (styleRow, controls[match]->caption, 70, 2);
-            place (styleRow, controls[match]->slider, juce::jlimit (120, 220, styleRow.getWidth() / 3), 8);
+            put (styleRow, referenceButton, 110, 6);
+            put (styleRow, referenceClear, 70, 8);
+            put (styleRow, controls[match]->caption, 70, 2);
+            put (styleRow, controls[match]->slider, juce::jlimit (120, 220, styleRow.getWidth() / 3), 8);
             referenceLabel.setBounds (styleRow);
         }
         area.removeFromTop (10);
 
         // Abajo: transporte
         auto transport = area.removeFromBottom (36);
-        place (transport, backButton, 40, 6);
-        place (transport, playButton, 56, 16);
-        place (transport, originalButton, 110, 4);
-        place (transport, masteredButton, 120, 12);
-        place (transport, matchToggle, 220, 12);
+        put (transport, backButton, 40, 6);
+        put (transport, playButton, 56, 16);
+        put (transport, originalButton, 110, 4);
+        put (transport, masteredButton, 120, 12);
+        put (transport, matchToggle, 220, 12);
         statusLabel.setBounds (transport);
         area.removeFromBottom (8);
 

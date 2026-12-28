@@ -163,10 +163,13 @@ namespace amt::studio
         int outputBus = 0;                       // Track::id del bus por el que sale (0 = máster)
         std::vector<Send> sends;
         std::vector<AutomationLane> automation;
+        bool followTempo = true;                 // sus tomas de audio se estiran al cambiar el tempo (si el proyecto lo hace)
         std::vector<TrackClip> frozenClips;      // congelada: suena este audio en vez de tomas, instrumento y pedales
 
         bool isBus() const noexcept { return source == TrackSource::bus; }
+        bool mastered = false;                   // congelada con el resultado de masterizarla
         bool isFrozen() const noexcept { return ! frozenClips.empty(); }
+        bool isMastered() const noexcept { return isFrozen() && mastered; }
         bool isMidi() const noexcept { return source == TrackSource::midi; }
     };
 
@@ -226,6 +229,7 @@ namespace amt::studio
             std::int64_t position = 0;
             TempoMap::Span beats;          // pulsos de este trozo
             double beatEnd = 0.0;          // pulso con el que empezará el siguiente
+            bool recordsDrums = false;     // se está grabando una pista cuya entrada es la caja de ritmos
         };
 
         /** Hilo de audio, al principio de cada trozo: aplica las órdenes pendientes y dice dónde está el transporte. */
@@ -328,6 +332,45 @@ namespace amt::studio
             mueven ni se estiran. Devuelve por qué no se ha podido, o vacío.
         */
         juce::String setTempoMap (const TempoMap& map, const juce::String& undoDescription);
+
+        /**
+            Las tomas de audio también pueden seguir al tempo, estirándose sin cambiar de tono. Son tres pasos, porque
+            estirar tarda: planTempoAudio (hilo de interfaz) dice qué hay que estirar, renderTempoAudio lo calcula (hilo
+            de trabajo, sin tocar el proyecto) y setTempoMap con el plan lo pone todo a la vez (un paso de deshacer).
+            Siempre se parte de la toma original: cambiar el tempo muchas veces no pierde calidad.
+        */
+        struct TempoAudioPlan
+        {
+            struct Render
+            {
+                std::shared_ptr<const ClipData> source;     // nullptr: se lee de sourceFile
+                juce::File sourceFile;                      // la toma original
+                double ratio = 1.0;                         // lo que dura respecto a la original
+                std::shared_ptr<ClipData> result;           // con su archivo ya elegido; tras el cálculo, con el audio
+            };
+            struct Placement
+            {
+                int trackId = 0;
+                size_t clip = 0;
+                TrackClip before, after;                    // after.clipId se pone al aplicarlo
+                size_t render = 0;
+            };
+            std::vector<Render> renders;
+            std::vector<Placement> placements;
+            TempoMap map;
+            double sampleRate = 0.0;
+            bool isEmpty() const noexcept { return placements.empty(); }
+        };
+        juce::String planTempoAudio (const TempoMap& map, TempoAudioPlan& plan) const;
+        static juce::String renderTempoAudio (TempoAudioPlan& plan, const std::function<bool (double)>& keepGoing);
+        juce::String setTempoMap (const TempoMap& map, const juce::String& undoDescription, TempoAudioPlan plan);
+
+        /** Qué hacer con el audio al cambiar el tempo (se guarda en el proyecto): preguntarlo la primera vez, estirarlo o dejarlo. */
+        enum class AudioTempo { ask, follow, stay };
+        void       setAudioTempo (AudioTempo a) noexcept { if (audioTempo != a) { audioTempo = a; dirty = true; } }
+        AudioTempo getAudioTempo() const noexcept        { return audioTempo; }
+        /** Una pista de audio que no se estira aunque las demás sí (una voz ya cantada a su tempo, un efecto...). */
+        void setTrackFollowsTempo (int index, bool follows);
         /** Las notas MIDI siguen al tempo al cambiarlo (se guarda en el proyecto; los nuevos nacen con ello puesto). */
         void   setMidiFollowsTempo (bool f) noexcept { if (midiFollowsTempo != f) { midiFollowsTempo = f; dirty = true; } }
         bool   getMidiFollowsTempo() const noexcept  { return midiFollowsTempo; }
@@ -495,9 +538,15 @@ namespace amt::studio
         {
             int trackId = 0;
             std::shared_ptr<ClipData> clip;
+            bool mastered = false;
         };
         juce::String renderFrozen (int trackIndex, const std::function<bool (double progress)>& keepGoing, FrozenRender& result);
         juce::String applyFrozen (const FrozenRender& render);
+        /**
+            La pista pasa a sonar con este audio, ya masterizado a partir de lo que dio renderFrozen(). Es una pista
+            congelada: sus tomas y pedales siguen ahí, y descongelar la deja como estaba. Se puede deshacer.
+        */
+        juce::String applyMastered (int trackId, const juce::AudioBuffer<float>& audio, double gainDb);
         bool unfreeze (int trackIndex);
         /** Por qué no se pueden cambiar las tomas de esa pista (es un bus, está congelada), o vacío. */
         juce::String clipsLocked (int trackIndex) const;
@@ -1019,6 +1068,7 @@ namespace amt::studio
         void startLoads (PendingLoads pending);
         juce::String startNewProject (const juce::File& folder);
         std::unique_ptr<juce::XmlElement> createXml() const;
+        double projectSampleRate() const noexcept;
         int  nextClipId() { return ++lastClipId; }
         juce::File audioFolder() const { return projectFolder.getChildFile ("Audio"); }
         juce::File uniqueAudioFile (const juce::String& baseName) const;
@@ -1074,6 +1124,8 @@ namespace amt::studio
         std::vector<AutomationLane> masterAutomation;
         TempoMap tempoMap;                            // hilo de interfaz (el audio usa tempoMapRt)
         bool midiFollowsTempo = false;
+        AudioTempo audioTempo = AudioTempo::ask;
+        std::atomic<bool> recordsDrums { false };
         void publishTempoMap();
 
         std::vector<AutomationLane>* automationOf (int trackIndex) noexcept;
@@ -1107,6 +1159,11 @@ namespace amt::studio
         PluginLoader pluginLoader;
         InstrumentLoader instrumentLoader;
         bool fullPathsInBackups = false;      // al abrir había rutas completas: al guardar se quitan también de las copias
+        std::set<int> pendingAudio;         // tomas estiradas por el tempo sin su WAV: se escribe al guardar, si se usan
+        std::set<int> looseAudio;           // las que tienen WAV pero aún no están en un proyecto guardado
+        juce::String writePendingAudio();
+        void dropLooseAudio();
+        juce::String changeTempoMap (const TempoMap& map, const juce::String& description, TempoAudioPlan& plan);
         std::set<int> pendingMidi;          // tomas MIDI cuyo .mid aún no se ha escrito
         std::shared_ptr<bool> alive = std::make_shared<bool> (true);
 
