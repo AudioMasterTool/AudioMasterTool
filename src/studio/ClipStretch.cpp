@@ -9,12 +9,12 @@ namespace amt::studio
 {
     juce::AudioBuffer<float> soundingAudio (const ClipData& data, const PlacedClip& placement)
     {
-        const auto total = static_cast<std::int64_t> (data.audio.getNumSamples());
+        const auto total = data.isMidi() ? 0 : data.length();
         const auto from = std::clamp<std::int64_t> (placement.offset, 0, total);
         const auto length = std::clamp<std::int64_t> (placement.length, 0, total - from);
-        juce::AudioBuffer<float> audio (data.audio.getNumChannels(), static_cast<int> (length));
-        for (int c = 0; c < audio.getNumChannels(); ++c)
-            audio.copyFrom (c, 0, data.audio, c, static_cast<int> (from), static_cast<int> (length));
+        juce::AudioBuffer<float> audio;
+        if (! data.read (audio, from, static_cast<int> (length)))
+            audio.setSize (data.numChannels(), 0);
         return audio;
     }
 

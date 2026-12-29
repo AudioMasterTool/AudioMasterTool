@@ -110,41 +110,60 @@ namespace amt::dsp
 
     void Resampler::process (const float* in, std::int64_t inLength, float* out, std::int64_t outLength) const noexcept
     {
+        processPart (in, 0, inLength, 0, out, outLength);
+    }
+
+    Resampler::Range Resampler::inputFor (std::int64_t outFirst, std::int64_t outCount) const noexcept
+    {
+        if (outCount <= 0)
+            return { outFirst, outFirst };
+        if (identity)
+            return { outFirst, outFirst + outCount };
+        const auto margin = static_cast<std::int64_t> (std::ceil (halfWidth)) + 2;
+        return { static_cast<std::int64_t> (std::floor (static_cast<double> (outFirst) * step)) - margin,
+                 static_cast<std::int64_t> (std::ceil (static_cast<double> (outFirst + outCount - 1) * step)) + margin + 1 };
+    }
+
+    void Resampler::processPart (const float* in, std::int64_t inFirst, std::int64_t inCount, std::int64_t outFirst, float* out, std::int64_t outCount) const noexcept
+    {
         if (identity)
         {
-            for (std::int64_t k = 0; k < outLength; ++k)
-                out[k] = k < inLength ? in[k] : 0.0f;
+            for (std::int64_t k = 0; k < outCount; ++k)
+            {
+                const auto i = outFirst + k - inFirst;
+                out[k] = i >= 0 && i < inCount ? in[i] : 0.0f;
+            }
             return;
         }
 
         if (up > 0)
         {
-            processPolyphase (in, inLength, out, outLength);
+            processPolyphase (in, inFirst, inCount, outFirst, out, outCount);
             return;
         }
 
-        for (std::int64_t k = 0; k < outLength; ++k)
+        for (std::int64_t k = 0; k < outCount; ++k)
         {
-            const double pos = static_cast<double> (k) * step;
-            const auto first = std::max<std::int64_t> (0, static_cast<std::int64_t> (std::ceil (pos - halfWidth)));
-            const auto last = std::min<std::int64_t> (inLength - 1, static_cast<std::int64_t> (std::floor (pos + halfWidth)));
+            const double pos = static_cast<double> (outFirst + k) * step;
+            const auto first = std::max (inFirst, static_cast<std::int64_t> (std::ceil (pos - halfWidth)));
+            const auto last = std::min (inFirst + inCount - 1, static_cast<std::int64_t> (std::floor (pos + halfWidth)));
             double sum = 0.0;
             for (auto i = first; i <= last; ++i)
-                sum += static_cast<double> (in[i]) * static_cast<double> (kernel ((pos - static_cast<double> (i)) * scale));
+                sum += static_cast<double> (in[i - inFirst]) * static_cast<double> (kernel ((pos - static_cast<double> (i)) * scale));
             out[k] = static_cast<float> (sum * scale);
         }
     }
 
-    void Resampler::processPolyphase (const float* in, std::int64_t inLength, float* out, std::int64_t outLength) const noexcept
+    void Resampler::processPolyphase (const float* in, std::int64_t inFirst, std::int64_t inCount, std::int64_t outFirst, float* out, std::int64_t outCount) const noexcept
     {
-        std::int64_t base = 0, phase = 0;           // (k·down) / up y (k·down) % up, sin multiplicar
+        std::int64_t base = outFirst * down / up, phase = outFirst * down % up;     // después, sin multiplicar
         const auto whole = down / up, rest = down % up;
-        for (std::int64_t k = 0; k < outLength; ++k)
+        for (std::int64_t k = 0; k < outCount; ++k)
         {
             const float* c = phases.data() + phase * taps;
-            const auto start = base + firstTap;
+            const auto start = base + firstTap - inFirst;
             float sum = 0.0f;
-            if (start >= 0 && start + taps <= inLength)
+            if (start >= 0 && start + taps <= inCount)
             {
                 const float* x = in + start;
                 for (int j = 0; j < taps; ++j)
@@ -155,7 +174,7 @@ namespace amt::dsp
                 for (int j = 0; j < taps; ++j)
                 {
                     const auto i = start + j;
-                    if (i >= 0 && i < inLength)
+                    if (i >= 0 && i < inCount)
                         sum += in[i] * c[j];
                 }
             }

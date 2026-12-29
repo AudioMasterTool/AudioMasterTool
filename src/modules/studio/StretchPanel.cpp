@@ -133,7 +133,7 @@ namespace amt::modules
         const bool allowed = ratio >= studio::minStretchRatio - 1.0e-9 && ratio <= studio::maxStretchRatio + 1.0e-9;
         const bool fits = after <= studio::maxClipMinutes * 60.0;
         result.setText (! allowed ? u ("Solo se puede dejar entre la cuarta parte y el cuádruple.")
-                        : ! fits ? u ("Una toma no puede pasar de 30 minutos.")
+                        : ! fits ? u ("Una toma no puede pasar de ") + juce::String (studio::maxClipMinutes, 0) + u (" minutos.")
                         : number (seconds, 2) + " s  " + juce::String::fromUTF8 ("→") + "  " + number (after, 2) + " s  ("
                               + number (barsFor (after), 2) + u (" compases)"),
                         juce::dontSendNotification);

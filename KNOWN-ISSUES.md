@@ -5,7 +5,7 @@
 What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
 release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
 
-Last reviewed: 29-12-2026 (v0.43.0).
+Last reviewed: 29-12-2026 (v0.44.0).
 
 ## Not yet tested on real hardware
 
@@ -80,7 +80,10 @@ set of annotated real recordings. With real music the figures will be lower.
 - **Songs from another computer**: only the instruments in the catalog are offered for download. Those found with *Search the Internet* and your
   own are named, but you have to get them separately. An instrument outside the library, the project and your personal folder (another drive)
   is saved with its full path. Missing VST3 effects are reported, but not offered.
-- All of a project's audio is held in memory (each stereo minute takes about 23 MB): projects with many long tracks need a lot of RAM.
+- Long takes are **read from disk**, but some commands need the whole take in memory while they work (about 23 MB per stereo minute): reverse, stretch or transpose, manual tuning and mastering. With takes of one or two hours that needs a lot of RAM.
+- Takes stretched when **changing the tempo** stay whole in memory until the project is opened again.
+- Importing or opening a very long take for the first time takes a while: it has to be read through to draw it (and converted, if it is at another sample rate). After that it is immediate.
+- Reading from disk has been tested on Linux with an SSD. A mechanical, USB or network drive may not keep up with many tracks.
 - **Loop takes** stack in the same track for comping: there are no take folders or playlists. On a MIDI track, a note held across the
   loop point is cut there.
 - **Stretching and transposing** are for audio takes (MIDI notes are transposed in the piano roll). Each time, a new file is calculated from what
@@ -147,7 +150,7 @@ set of annotated real recordings. With real music the figures will be lower.
 ## Files and memory
 
 - Practice, Analyze, Mastering and the Editor open files of **up to 20 minutes** (everything is loaded into memory).
-- A Studio take can last up to 30 minutes.
+- A Studio take can last up to 2 hours.
 - Some formats (M4A, videos…) need FFmpeg, which is included in the Windows package.
 
 ## Writing songs with an AI

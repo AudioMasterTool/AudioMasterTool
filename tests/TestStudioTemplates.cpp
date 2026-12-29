@@ -355,7 +355,7 @@ TEST_CASE ("Toma MIDI vacía: al volver a abrir el proyecto sigue ahí, con su l
 TEST_CASE ("Estirar y transponer: cambia lo pedido y nada más")
 {
     studio::ClipData data;
-    data.audio = sine (440.0, 3.0);
+    data.setAudio (sine (440.0, 3.0));
     data.sampleRate = rate;
     studio::PlacedClip placed;
     placed.start = 1000;

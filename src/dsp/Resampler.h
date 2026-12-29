@@ -32,6 +32,16 @@ namespace amt::dsp
         /** Convierte un canal. 'out' debe tener sitio para 'outLength' muestras. */
         void process (const float* in, std::int64_t inLength, float* out, std::int64_t outLength) const noexcept;
 
+        /**
+            Un trozo de la conversión, para señales que no caben en memoria: escribe las muestras de salida desde
+            'outFirst'. 'in' son las muestras de entrada desde 'inFirst' ('inCount'); lo que quede fuera cuenta como
+            silencio, así que deben estar todas las de inputFor(). El resultado es idéntico al de convertir la señal entera.
+        */
+        void processPart (const float* in, std::int64_t inFirst, std::int64_t inCount, std::int64_t outFirst, float* out, std::int64_t outCount) const noexcept;
+        struct Range { std::int64_t first = 0, end = 0; };
+        /** Entrada que hace falta para 'outCount' muestras de salida desde 'outFirst' (puede salirse de la señal). */
+        Range inputFor (std::int64_t outFirst, std::int64_t outCount) const noexcept;
+
         /** Atajo: convierte un canal entero (longitud según outputLength). */
         std::vector<float> process (const float* in, std::int64_t inLength) const;
 
@@ -54,6 +64,6 @@ namespace amt::dsp
         std::int64_t up = 0, down = 0;             // 0: sin polifase
         int taps = 0, firstTap = 0;                // coeficientes por fase y desplazamiento del primero
         std::vector<float> phases;                 // up × taps, ya multiplicados por 'scale'
-        void processPolyphase (const float* in, std::int64_t inLength, float* out, std::int64_t outLength) const noexcept;
+        void processPolyphase (const float* in, std::int64_t inFirst, std::int64_t inCount, std::int64_t outFirst, float* out, std::int64_t outCount) const noexcept;
     };
 }

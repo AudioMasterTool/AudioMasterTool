@@ -68,7 +68,7 @@ It uses the work of many people and free projects: JUCE, sfizz, TinySoundFont, S
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, the Chakra Petch, Cinzel Decorative, Share Tech Mono and Bravura fonts,
 and the authors of the library instruments. The full list, with authors and licenses, is in [`CREDITS.md`](CREDITS.md).
 
-## Current status — v0.43.0
+## Current status — v0.44.0
 
 | Module | Status |
 |---|---|
@@ -197,7 +197,7 @@ with glowing nixie-style digits and coloured pilot lights.
   ITU-R BS.1770 / EBU R128 loudness meter (short-term, integrated LUFS and true peak).
 - **Export**: mixes everything down to 24-bit WAV, FLAC or 320 kbps MP3 (with the included FFmpeg) in `Documents\AudioMasterTool\Exportaciones`,
   as it is or adjusted to -14, -16 or -23 LUFS (two passes: it measures, adjusts the volume and limits to -1 dB).
-- Takes are loaded into memory (about 23 MB per minute in stereo at 48 kHz); each take can be up to 30 minutes.
+- Up to 256 tracks. Takes longer than 30 seconds are read from disk as they play (about 4 MB per stereo track); each take can be up to 2 hours.
 
 | Key (Studio) | Action |
 |---|---|
@@ -854,7 +854,7 @@ src/library/    Library catalogue (with tests) and scanning and loading manager
 src/instruments/ Instruments (built-in, SFZ, SoundFont, VST3) and their hosting in the engine
 src/dsp/fx/     Pedal effects and presets (pure C++, with tests)
 src/fx/         Per-track effects chain (built-in and VST3), changes without blocking the audio
-src/studio/     Studio: timeline (with tests), in-memory takes, recording, project and export
+src/studio/     Studio: timeline (with tests), takes (in memory and from disk), recording, project and export
 src/drums/      Drum machine: patterns, song, factory beats and MIDI (pure C++, with tests) and its engine
 src/practice/   Practice player (tempo and pitch with Signalsmith Stretch) and song loading
 src/separation/ Stem separator (HT-Demucs with ONNX Runtime) and verified model download

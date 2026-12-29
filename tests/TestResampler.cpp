@@ -1,6 +1,7 @@
 #include "TestFramework.h"
 #include "dsp/Resampler.h"
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <vector>
@@ -115,4 +116,30 @@ TEST_CASE ("Resampler: los bordes cuentan silencio fuera de la señal")
     const auto out = r.process (one.data(), 1);
     CHECK (out.size() == 1);
     CHECK (std::abs (out[0] - 44100.0f / 48000.0f * 0.95f) < 0.01f);   // pico del núcleo: la ganancia del filtro estrechado
+}
+
+TEST_CASE ("Resampler: por trozos da exactamente lo mismo que de una vez")
+{
+    std::vector<float> in (60000);
+    for (size_t i = 0; i < in.size(); ++i)
+        in[i] = static_cast<float> ((i * 2654435761u >> 7) % 2001u) / 1000.0f - 1.0f;
+    const double rates[][2] { { 44100.0, 48000.0 }, { 48000.0, 44100.0 }, { 96000.0, 44100.0 }, { 48000.0, 48000.0 }, { 48000.0, 44099.5 } };
+    for (const auto& pair : rates)
+    {
+        const Resampler r (pair[0], pair[1]);
+        const auto length = static_cast<std::int64_t> (in.size());
+        const auto whole = r.process (in.data(), length);
+        const auto total = static_cast<std::int64_t> (whole.size());
+        std::vector<float> parts (whole.size());
+        for (std::int64_t at = 0; at < total; at += 7001)
+        {
+            const auto n = std::min<std::int64_t> (7001, total - at);
+            const auto needed = r.inputFor (at, n);
+            const auto from = std::clamp<std::int64_t> (needed.first, 0, length), to = std::clamp<std::int64_t> (needed.end, from, length);
+            // Copia del tamaño justo: leer fuera lo vería el sanitizador
+            const std::vector<float> piece (in.begin() + from, in.begin() + to);
+            r.processPart (piece.data(), from, to - from, at, parts.data() + at, n);
+        }
+        CHECK (parts == whole);
+    }
 }

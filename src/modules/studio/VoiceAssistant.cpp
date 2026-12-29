@@ -455,17 +455,20 @@ namespace amt::modules
             const int limit = static_cast<int> (sr * 90.0);
             int total = 0;
             for (const auto& c : clips)
-                total += c->audio.getNumSamples();
+                total += static_cast<int> (std::min<std::int64_t> (c->length(), limit));
             juce::AudioBuffer<float> audio (1, std::max (1, std::min (total, limit)));
             audio.clear();
             int pos = 0;
             for (const auto& c : clips)
             {
-                const int n = std::min (c->audio.getNumSamples(), audio.getNumSamples() - pos);
+                const int n = static_cast<int> (std::min<std::int64_t> (c->length(), audio.getNumSamples() - pos));
                 if (n <= 0)
                     break;
-                for (int ch = 0; ch < c->audio.getNumChannels(); ++ch)
-                    audio.addFrom (0, pos, c->audio, ch, 0, n, 1.0f / static_cast<float> (c->audio.getNumChannels()));
+                juce::AudioBuffer<float> part;
+                if (! c->read (part, 0, n))
+                    continue;
+                for (int ch = 0; ch < part.getNumChannels(); ++ch)
+                    audio.addFrom (0, pos, part, ch, 0, n, 1.0f / static_cast<float> (part.getNumChannels()));
                 pos += n;
             }
             double voiced = 0.0;

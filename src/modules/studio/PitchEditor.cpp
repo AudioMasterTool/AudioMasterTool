@@ -405,7 +405,10 @@ namespace amt::modules
         if (source == nullptr)
             return;
         // Mezcla mono para analizar
-        const auto& audio = source->audio;
+        const auto whole = source->samples();
+        if (whole == nullptr)
+            return;
+        const auto& audio = *whole;
         std::vector<float> mono (static_cast<size_t> (audio.getNumSamples()), 0.0f);
         for (int c = 0; c < audio.getNumChannels(); ++c)
             for (int i = 0; i < audio.getNumSamples(); ++i)
@@ -527,7 +530,10 @@ namespace amt::modules
             return u ("La pista ya no existe.");
 
         // Cada canal con las mismas notas (analizadas en la mezcla mono)
-        const auto& audio = source->audio;
+        const auto whole = source->samples();
+        if (whole == nullptr)
+            return u ("Error al leer el audio: ") + source->file.getFileName();
+        const auto& audio = *whole;
         juce::AudioBuffer<float> rendered (audio.getNumChannels(), audio.getNumSamples());
         for (int c = 0; c < audio.getNumChannels(); ++c)
         {

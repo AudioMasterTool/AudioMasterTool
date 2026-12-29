@@ -159,6 +159,7 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - A project from an earlier version is fixed by **saving it** once. For many at a time: `AudioMasterToolCLI make-portable "C:\folder"` shows what would change, and with `--write` it changes it, backups included.
 - Whoever opens it needs **v0.36.0** or later. To open the .zip directly, **v0.37.0**.
 ## Tracks
+- A song can have up to **256 tracks**, buses included.
 - Each track records an **audio input** (microphone, guitar…; mono or a stereo pair), the **virtual instrument** (as audio), the **drum machine** or **MIDI** (notes you edit in the piano roll).
 - Buttons on each track: **red dot** = arm for recording; **headphones** = monitor what comes in (with the effects); **M** = mute; **S** = solo; **FX** = open its pedalboard; **A** = show its automation; **BUS** = where it goes and what it sends to the buses.
 - **Height**: drag the bottom edge of the header (with **Alt**, all of them at once) or use **Ctrl+↓** and **Ctrl+↑**. The shortest one only keeps the name, record, **M** and **S**. Double-click the edge: the normal one.
@@ -180,6 +181,7 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 ## Takes
 - Drag them to move them (they snap to the beat; with **Shift** they move freely). **Delete** removes the selected one.
 - Drag an audio file onto a track to import it.
+- Each take can last up to **2 hours**. Takes longer than 30 seconds are not loaded whole: they are **read from disk** as they play, so a long song uses little memory. Keep the project on a fast disk (SSD); if it cannot keep up, a piece is missing when listening and you are told, but the export comes out complete. It can be turned off in **Transport → Latency...**
 ## Editing takes
 - **Trim**: drag the left or right edge of a take. What you trim is not deleted: drag the edge again to get it back.
 - **Split**: the **split tool**, **Alt+X** (splits the selected take at the cursor) or right-click → *Split here*.

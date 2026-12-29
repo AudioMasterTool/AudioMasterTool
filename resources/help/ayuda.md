@@ -159,6 +159,7 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 - Un proyecto de una versión anterior se arregla al **guardarlo** una vez. Para muchos a la vez: `AudioMasterToolCLI make-portable "C:\carpeta"` enseña qué cambiaría, y con `--write` lo cambia, también en las copias de seguridad.
 - Quien lo abra necesita la **v0.36.0** o posterior. Para abrir directamente el .zip, la **v0.37.0**.
 ## Pistas
+- Una canción puede tener hasta **256 pistas**, buses incluidos.
 - Cada pista graba una **entrada de audio** (micrófono, guitarra…; mono o un par estéreo), el **instrumento virtual** (como audio), la **caja de ritmos** o **MIDI** (notas que se editan en el piano roll).
 - Botones de cada pista: **punto rojo** = armar para grabar; **auriculares** = escuchar lo que entra (con los efectos); **M** = silencio; **S** = solo; **FX** = abrir su pedalera; **A** = ver su automatización; **BUS** = por dónde sale y qué manda a los buses.
 - **Altura**: arrastra el borde de abajo de la cabecera (con **Alt**, todas a la vez) o usa **Ctrl+↓** y **Ctrl+↑**. En la más baja solo quedan el nombre, grabar, **M** y **S**. Doble clic en el borde: la normal.
@@ -180,6 +181,7 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 ## Tomas
 - Arrástralas para moverlas (se ajustan al tiempo; con **Mayús** se mueven libres). **Supr** borra la seleccionada.
 - Arrastra un archivo de audio a una pista para importarlo.
+- Cada toma puede durar hasta **2 horas**. Las de más de 30 segundos no se cargan enteras: se **leen del disco** según suenan, así que una canción larga ocupa poca memoria. Conviene tener el proyecto en un disco rápido (SSD); si no llega a tiempo, falta un trozo al escucharlo y se avisa, pero la exportación sale completa. Se puede quitar en **Transporte → Latencia...**
 ## Editar tomas
 - **Recortar**: arrastra el borde izquierdo o derecho de una toma. Lo recortado no se borra: vuelve a arrastrar el borde para recuperarlo.
 - **Dividir**: la **tijera**, **Alt+X** (divide la toma seleccionada donde está el cursor) o botón derecho → *Dividir aquí*.

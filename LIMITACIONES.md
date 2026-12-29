@@ -5,7 +5,7 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 29-12-2026 (v0.43.0).
+Última revisión: 29-12-2026 (v0.44.0).
 
 ## Sin probar en un equipo real
 
@@ -80,7 +80,10 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - **Canciones de otro ordenador**: solo se ofrecen para descargar los instrumentos del catálogo. Los encontrados con *Buscar en Internet* y los tuyos
   propios se nombran, pero hay que conseguirlos aparte. Un instrumento fuera de la biblioteca, del proyecto y de tu carpeta personal (otro disco)
   se guarda con su ruta completa. Los efectos VST3 que falten se avisan, pero no se ofrecen.
-- Todo el audio de un proyecto está en memoria (cada minuto estéreo ocupa unos 23 MB): proyectos con muchas pistas largas necesitan mucha RAM.
+- Las tomas largas se **leen del disco**, pero algunas órdenes necesitan la toma entera en memoria mientras trabajan (unos 23 MB por minuto estéreo): dar la vuelta, estirar o transponer, afinar a mano y masterizar. Con tomas de una o dos horas hace falta mucha RAM.
+- Las que se estiran al **cambiar el tempo** siguen enteras en memoria hasta volver a abrir el proyecto.
+- Importar o abrir por primera vez una toma muy larga tarda: hay que recorrerla entera para dibujarla (y convertirla, si está a otra frecuencia). Las veces siguientes es inmediato.
+- La lectura desde el disco se ha probado en Linux con un SSD. Con un disco duro mecánico, uno USB o uno de red puede no llegar a tiempo si hay muchas pistas.
 - **Grabar por tomas** usa las tomas incluidas del comping: no hay carpetas de tomas ni varias pistas de alternativas. En una pista MIDI, una nota que cruza la
   vuelta del bucle se corta ahí.
 - **Estirar y transponer** sirve para las tomas de audio (las notas MIDI se transponen en el piano roll). Cada vez se calcula un archivo nuevo a partir de lo
@@ -147,7 +150,7 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 ## Archivos y memoria
 
 - Práctica, Analizar, Masterizar y el Editor abren archivos de **hasta 20 minutos** (todo se carga en memoria).
-- Una toma del Estudio puede durar hasta 30 minutos.
+- Una toma del Estudio puede durar hasta 2 horas.
 - Algunos formatos (M4A, vídeos…) necesitan FFmpeg, incluido en el paquete de Windows.
 
 ## Componer con una IA

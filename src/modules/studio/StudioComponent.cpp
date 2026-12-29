@@ -21,6 +21,7 @@
 #include "modules/studio/StudioControls.h"
 #include "modules/studio/MidiEffectsPanel.h"
 #include "modules/studio/SynthPanel.h"
+#include "studio/ClipCache.h"
 #include "studio/ClipStretch.h"
 #include "studio/ProjectPackage.h"
 #include "ui/AmtLookAndFeel.h"
@@ -38,6 +39,8 @@ namespace amt::modules
         juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
 
         constexpr const char* zoomKey = "studio.zoom";
+        constexpr const char* streamKey = "studio.streamFromDisk";
+        constexpr int firstMoveItem = 10000;               // «Mover a la pista»: una entrada por pista, lejos de las demás
         constexpr int markerLane = 15;                     // franja de los marcadores, arriba de la regla
         constexpr int rulerHeight = 26 + markerLane;
         constexpr int toolbarHeight = 44, transportHeight = 62, dockBarHeight = 30;
@@ -1039,7 +1042,7 @@ namespace amt::modules
             m.addItem (43, owner.withKey ("Pegar en el cursor (Ctrl+V)", StudioCommand::paste), ! st.getClipboard().isEmpty());
             juce::PopupMenu moveTo;
             for (int t = 0; t < st.getNumTracks(); ++t)
-                moveTo.addItem (60 + t, st.getTrack (t).name, t != index);
+                moveTo.addItem (firstMoveItem + t, st.getTrack (t).name, t != index);
             m.addSubMenu (u ("Mover a la pista"), moveTo, st.getNumTracks() > 1);
             m.addSeparator();
             m.addItem (44, u ("Normalizar (pico a -1 dB)"));
@@ -1122,9 +1125,9 @@ namespace amt::modules
                     if (const auto error = s.reverseClip (trackIndex, k); error.isNotEmpty())
                         safe->owner.showWarnings ({ error });
                 }
-                else if (r >= 60 && r < 60 + studio::StudioEngine::maxTracks)
+                else if (r >= firstMoveItem && r < firstMoveItem + studio::StudioEngine::maxTracks)
                 {
-                    const int target = r - 60;
+                    const int target = r - firstMoveItem;
                     const int newIndex = static_cast<int> (s.getTrack (target).clips.size());
                     if (s.moveClipToTrack (trackIndex, k, target, tc.start))
                         safe->owner.selectClip (target, newIndex);
@@ -1169,7 +1172,7 @@ namespace amt::modules
             m.addItem (43, owner.withKey ("Pegar en el cursor (Ctrl+V)", StudioCommand::paste), ! st.getClipboard().isEmpty());
             juce::PopupMenu moveTo;
             for (int t = 0; t < st.getNumTracks(); ++t)
-                moveTo.addItem (60 + t, st.getTrack (t).name, t != index && st.getTrack (t).isMidi());
+                moveTo.addItem (firstMoveItem + t, st.getTrack (t).name, t != index && st.getTrack (t).isMidi());
             m.addSubMenu (u ("Mover a la pista MIDI"), moveTo, st.getNumTracks() > 1);
             m.addSeparator();
             juce::PopupMenu strength;
@@ -1204,9 +1207,9 @@ namespace amt::modules
                     edited.gainDb = choices[r - 10];
                     s.setClipEdit (trackIndex, k, edited, u ("Fuerza de la toma"));
                 }
-                else if (r >= 60 && r < 60 + studio::StudioEngine::maxTracks)
+                else if (r >= firstMoveItem && r < firstMoveItem + studio::StudioEngine::maxTracks)
                 {
-                    const int target = r - 60;
+                    const int target = r - firstMoveItem;
                     const int newIndex = static_cast<int> (s.getTrack (target).clips.size());
                     if (s.moveClipToTrack (trackIndex, k, target, tc.start))
                         safe->owner.selectClip (target, newIndex);
@@ -2037,6 +2040,8 @@ namespace amt::modules
         addTrackButton.setTooltip (u ("Añadir una pista"));
         addTrackButton.onClick = [this] { addTrack(); };
         studio.setLatencyOffsetMs (settings.getDoubleValue ("studio.latencyOffsetMs", 0.0));
+        studio.setStreamFromDisk (settings.getBoolValue (streamKey, true));
+        juce::Thread::launch ([] { studio::ClipCache::clean(); });
         studio.setClickOutputPair (settings.getIntValue ("studio.clickOutputs", 0));
         loopButton.setClickingTogglesState (false);
         undoButton.onClick = [this] { if (studio.undo()) selectedClip = -1; };
@@ -2740,6 +2745,13 @@ namespace amt::modules
         if (++diskCheckTicks >= 30)    // una vez por segundo
         {
             diskCheckTicks = 0;
+            // Lo mismo, una vez por minuto como mucho: un disco lento no puede llenar la pantalla de avisos
+            if (const auto slow = studio.takeDiskWarning(); slow.isNotEmpty())
+                if (const auto now = juce::Time::getMillisecondCounter(); lastDiskWarning == 0 || now - lastDiskWarning > 60000)
+                {
+                    lastDiskWarning = std::max<juce::uint32> (1, now);
+                    showWarnings ({ slow });
+                }
             libraryManager.refreshFromDisk();
             checkProjectOnDisk();
             checkMissingInstruments();
@@ -3661,6 +3673,9 @@ namespace amt::modules
         m.addItem (101, u ("WAV 24 bits"), true, ! studio.isRecordFloat());
         m.addItem (102, u ("WAV 32 bits coma flotante (nunca recorta en el archivo)"), true, studio.isRecordFloat());
         m.addSeparator();
+        m.addSectionHeader (u ("Tomas de más de 30 segundos"));
+        m.addItem (110, u ("Leer las tomas largas desde el disco (ocupa mucha menos memoria)"), true, studio.streamsFromDisk());
+        m.addSeparator();
         m.addSectionHeader (u ("Panorama de las pistas (ley de panorama del proyecto)"));
         const auto law = studio.getPanLaw();
         m.addItem (201, u ("Potencia constante, 0 dB en el centro (recomendado)"), true, law == studio::PanLaw::constantPowerCentre);
@@ -3686,6 +3701,14 @@ namespace amt::modules
             if (r == 100)
             {
                 measureLatency();
+                return;
+            }
+            if (r == 110)
+            {
+                studio.setStreamFromDisk (! studio.streamsFromDisk());
+                settings.setValue (streamKey, studio.streamsFromDisk());
+                if (studio.hasProject())
+                    showWarnings ({ u ("Las tomas que ya están abiertas cambian al volver a abrir el proyecto.") });
                 return;
             }
             if (r == 101 || r == 102)
@@ -4042,10 +4065,33 @@ namespace amt::modules
 
     void StudioComponent::importAudio (int trackIndex, const juce::File& file, std::int64_t position)
     {
-        const auto error = studio.importAudio (trackIndex, file, position);
-        if (error.isNotEmpty())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
-                                                    file.hasFileExtension (".mid;.midi") ? u ("Importar MIDI") : u ("Importar audio"), error);
+        const auto report = [file] (const juce::String& error)
+        {
+            if (error.isNotEmpty() && error != u ("Cancelado."))
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
+                                                        file.hasFileExtension (".mid;.midi") ? u ("Importar MIDI") : u ("Importar audio"), error);
+        };
+        // Un archivo grande tarda segundos en convertirse: aparte, con su barra de progreso
+        constexpr std::int64_t largeFile = 40 * 1024 * 1024;
+        const auto size = file.getSize() * (file.hasFileExtension ("wav;aif;aiff") ? 1 : 6);       // comprimido, ocupa varias veces más
+        if (file.hasFileExtension (".mid;.midi;.smf") || size < largeFile)
+        {
+            report (studio.importAudio (trackIndex, file, position));
+            return;
+        }
+        const auto incoming = std::make_shared<studio::StudioEngine::AudioImport>();
+        if (const auto error = studio.startAudioImport (trackIndex, file, *incoming); error.isNotEmpty())
+        {
+            report (error);
+            return;
+        }
+        const int trackId = studio.getTrack (trackIndex).id;
+        runJob (u ("Importando el audio..."), [incoming] (const std::function<bool (double)>& keepGoing)
+                { return studio::StudioEngine::convertAudioImport (*incoming, keepGoing); },
+                [this, incoming, trackId, position, report] (const juce::String& error)
+        {
+            report (error.isNotEmpty() ? error : studio.finishAudioImport (studio.trackIndexForId (trackId), *incoming, position));
+        });
     }
 
     // =====================================================================================
@@ -5491,8 +5537,8 @@ namespace amt::modules
                 const auto error = studio.renderFrozen (trackIndex, keepGoing, render);
                 if (render.clip != nullptr)
                 {
+                    rendered->audio = render.clip->samples();
                     render.clip->file.deleteFile();         // solo hacía falta el audio
-                    rendered->audio = std::shared_ptr<const juce::AudioBuffer<float>> (render.clip, &render.clip->audio);
                 }
                 return error;
             }
@@ -5505,7 +5551,7 @@ namespace amt::modules
             formats.registerBasicFormats();
             juce::String error;
             if (const auto clip = studio::loadClip (formats, temp.getFile(), rate, 0, error))
-                rendered->audio = std::shared_ptr<const juce::AudioBuffer<float>> (clip, &clip->audio);
+                rendered->audio = clip->memory;
             return error;
         }, [this, rendered, trackId] (const juce::String& error)
         {
@@ -5752,13 +5798,16 @@ namespace amt::modules
             return;
         if (static_cast<double> (placed.length) * ratio / sampleRate() > studio::maxClipMinutes * 60.0)
         {
-            showWarnings ({ u ("Una toma no puede pasar de 30 minutos.") });
+            showWarnings ({ u ("Una toma no puede pasar de ") + juce::String (studio::maxClipMinutes, 0) + u (" minutos.") });
             return;
         }
         const auto result = std::make_shared<studio::StretchedClip>();
         runJob (u ("Estirando la toma..."), [data, placed, ratio, semitones, result] (const auto&)
                 {
-                    *result = studio::stretchClip (studio::soundingAudio (*data, placed), data->sampleRate, placed, ratio, semitones);
+                    const auto audio = studio::soundingAudio (*data, placed);
+                    if (audio.getNumSamples() == 0)
+                        return u ("Error al leer el audio: ") + data->file.getFileName();
+                    *result = studio::stretchClip (audio, data->sampleRate, placed, ratio, semitones);
                     return juce::String();
                 },
                 [this, trackIndex, clipIndex, placed, result] (const juce::String& error)
@@ -5767,6 +5816,8 @@ namespace amt::modules
             const bool same = juce::isPositiveAndBelow (trackIndex, studio.getNumTracks())
                               && juce::isPositiveAndBelow (clipIndex, static_cast<int> (studio.getTrack (trackIndex).clips.size()))
                               && studio.getTrack (trackIndex).clips[static_cast<size_t> (clipIndex)] == placed;
+            if (error.isNotEmpty())
+                showWarnings ({ error });
             if (error.isNotEmpty() || ! same)
                 return;
             if (const auto problem = studio.setClipAudio (trackIndex, clipIndex, std::move (result->audio), result->placement, u ("-editada"),

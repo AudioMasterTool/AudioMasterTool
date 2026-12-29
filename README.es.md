@@ -67,7 +67,7 @@ Usa el trabajo de muchas personas y proyectos libres: JUCE, sfizz, TinySoundFont
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, las tipografías Chakra Petch, Cinzel Decorative, Share Tech Mono y Bravura,
 y los autores de los instrumentos de la biblioteca. La lista completa, con autores y licencias, está en [`CREDITOS.md`](CREDITOS.md).
 
-## Estado actual — v0.43.0
+## Estado actual — v0.44.0
 
 | Módulo | Estado |
 |---|---|
@@ -197,7 +197,7 @@ con cifras luminosas tipo nixie y pilotos de colores.
   ITU-R BS.1770 / EBU R128 (LUFS a corto plazo, integrada y pico real).
 - **Exportar**: mezcla todo a WAV 24 bits, FLAC o MP3 320 kbps (con el FFmpeg incluido) en `Documentos\AudioMasterTool\Exportaciones`,
   tal cual o ajustada a -14, -16 o -23 LUFS (dos pasadas: mide, ajusta el volumen y limita a -1 dB).
-- Las tomas se cargan en memoria (unos 23 MB por minuto en estéreo a 48 kHz); cada toma admite hasta 30 minutos.
+- Hasta 256 pistas. Las tomas de más de 30 segundos se leen del disco según suenan (unos 4 MB por pista estéreo); cada toma admite hasta 2 horas.
 
 | Tecla (Estudio) | Acción |
 |---|---|
@@ -849,7 +849,7 @@ src/library/    Catálogo de la biblioteca (con tests) y gestor de escaneo y car
 src/instruments/ Instrumentos (incluido, SFZ, SoundFont, VST3) y su alojamiento en el motor
 src/dsp/fx/     Efectos de pedal y presets (C++ puro, con tests)
 src/fx/         Cadena de efectos por pista (incluidos y VST3), cambios sin bloquear el audio
-src/studio/     Estudio: línea de tiempo (con tests), tomas en memoria, grabación, proyecto y exportación
+src/studio/     Estudio: línea de tiempo (con tests), tomas (en memoria y desde el disco), grabación, proyecto y exportación
 src/drums/      Caja de ritmos: patrones, canción, ritmos de fábrica y MIDI (C++ puro, con tests) y su motor
 src/practice/   Reproductor de práctica (tempo y tono con Signalsmith Stretch) y carga de canciones
 src/separation/ Separador de pistas (HT-Demucs con ONNX Runtime) y descarga verificada del modelo

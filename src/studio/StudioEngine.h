@@ -14,7 +14,9 @@
 #include "studio/Automation.h"
 #include "studio/MidiEffects.h"
 #include "studio/TempoMap.h"
+#include "studio/DiskStreamer.h"
 #include "studio/Timeline.h"
+#include "studio/TrackSet.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -384,6 +386,20 @@ namespace amt::studio
         void   setRecordFloat (bool f) noexcept { recordFloat.store (f); }
         bool   isRecordFloat() const noexcept   { return recordFloat.load(); }
         /**
+            Leer las tomas largas del disco según suenan, en vez de cargarlas enteras. Cambia las que se abran a partir de
+            entonces (las del proyecto abierto, al volver a abrirlo). Es de este equipo, no del proyecto.
+        */
+        void   setStreamFromDisk (bool f) noexcept { streamFromDisk.store (f); }
+        bool   streamsFromDisk() const noexcept    { return streamFromDisk.load(); }
+        /** Veces que un trozo no ha llegado del disco a tiempo (ha sonado silencio). */
+        int    getDiskMisses() const noexcept      { return disk.getMisses(); }
+        /** Espera a que esté leído lo que viene ahora (para calcular más deprisa que el tiempo real: las pruebas). */
+        bool   waitForDisk (int timeoutMs)         { return disk.prepare (position.load(), timeoutMs); }
+        /** Memoria ocupada ahora por lo leído del disco. */
+        std::int64_t getDiskBufferBytes() const noexcept { return disk.getBytes(); }
+        /** Aviso si algo del disco ha fallado desde la última vez (vacío si no). */
+        juce::String takeDiskWarning();
+        /**
             Salidas por las que suena el metrónomo: 0 = 1-2 (con la mezcla), 1 = 3-4, 2 = 5-6, 3 = 7-8 (para
             mandarlo solo a los auriculares del batería o a un directo). Si el dispositivo no tiene esas
             salidas, suena por la 1-2.
@@ -413,7 +429,7 @@ namespace amt::studio
         TrackControls& getControls (int index) { return *tracks[static_cast<size_t> (index)].controls; }
         fx::EffectChain& getChain (int index) { return *tracks[static_cast<size_t> (index)].chain; }
 
-        static constexpr int maxTracks = 32;
+        static constexpr int maxTracks = TrackSet::capacity;
         int  addTrack (const juce::String& name, TrackSource source, int inputChannel, bool stereo);
         void removeTrack (int index);
         /**
@@ -699,6 +715,21 @@ namespace amt::studio
 
         /** Importa un archivo de audio a una pista (se copia como WAV dentro del proyecto). */
         juce::String importAudio (int trackIndex, const juce::File& file, std::int64_t position);
+        /**
+            Lo mismo en tres pasos, para que un archivo largo no pare la interfaz: startAudioImport() y finishAudioImport()
+            en el hilo de interfaz; entre los dos, convertAudioImport() en cualquier otro.
+        */
+        struct AudioImport
+        {
+            juce::File source, destination;
+            double sampleRate = 0.0;
+            bool floatingPoint = true, fromDisk = true;
+            std::shared_ptr<ClipData> clip;
+        };
+        juce::String startAudioImport (int trackIndex, const juce::File& file, AudioImport& incoming) const;
+        static juce::String convertAudioImport (AudioImport& incoming, const std::function<bool (double)>& keepGoing);
+        /** Si no se puede poner, borra el archivo que se había creado. */
+        juce::String finishAudioImport (int trackIndex, const AudioImport& incoming, std::int64_t position);
 
         /**
             Añade audio ya generado (p. ej. la caja de ritmos) como toma en una pista nueva,
@@ -975,21 +1006,20 @@ namespace amt::studio
             TrackKeys (const Arrangement& a, const juce::AudioBuffer<float>& b, const std::vector<float>& zeros) noexcept
                 : arrangement (a), buffer (b), silence (zeros) {}
             void getKey (int trackId, int numSamples, const float*& left, const float*& right) const noexcept override;
-            std::uint32_t ready = 0;     // pistas (por posición) cuya señal ya está en 'buffer'
+            TrackSet ready;              // pistas (por posición) cuya señal ya está en 'buffer'
         private:
             const Arrangement& arrangement;
             const juce::AudioBuffer<float>& buffer;
             const std::vector<float>& silence;
         };
-        static_assert (maxTracks <= 32, "TrackKeys usa un bit por pista");
 
         /** Orden de proceso de las pistas: las que mandan en un sidechain, antes que las que las siguen. */
         struct ProcessOrder
         {
             std::array<int, maxTracks> index {};
             int count = 0;
-            std::uint32_t keys = 0;      // pistas a las que sigue alguien
-            std::uint32_t wanted = 0;    // las que se procesan
+            TrackSet keys;               // pistas a las que sigue alguien
+            TrackSet wanted;             // las que se procesan
         };
         /**
             Retardo entre la salida de los pedales de cada pista y el máster, por el camino más lento (los pedales
@@ -997,26 +1027,25 @@ namespace amt::studio
             la diferencia: todo llega a la vez.
         */
         using PathDelays = std::array<int, maxTracks>;
-        static PathDelays pathDelays (const Arrangement& arrangement) noexcept;
+        static PathDelays pathDelays (const Arrangement& arrangement, const ProcessOrder& all) noexcept;
         /** Lo más que lee adelantada una pista (muestras). */
         static std::int64_t longestTrackLatency (const Arrangement* arrangement) noexcept;
-        static ProcessOrder processOrder (const Arrangement& arrangement, int onlyTrack, std::uint32_t onlyMask = 0) noexcept;
+        static ProcessOrder processOrder (const Arrangement& arrangement, int onlyTrack, const TrackSet& onlyThese = {}) noexcept;
         /** Con alguna pista en solo: qué pistas llevan algo en solo desde arriba y cuáles van a un bus en solo. */
-        struct SoloFlow { std::uint32_t fromAbove = 0, below = 0; };
-        /** 'soloMask': qué pistas están en solo (por posición). */
-        static SoloFlow soloFlow (const Arrangement& arrangement, std::uint32_t soloMask) noexcept;
+        struct SoloFlow { TrackSet fromAbove, below; };
+        static SoloFlow soloFlow (const Arrangement& arrangement, const ProcessOrder& all, const TrackSet& soloed) noexcept;
 
         /** Lo particular de una exportación por separado. */
         struct OfflineScope
         {
             bool ignoreSolo = false;
-            std::uint32_t soloMask = 0;                     // en vez de los solos de las pistas
-            std::uint32_t wanted = 0;                       // pistas que hacen falta (0: todas)
-            std::uint32_t keyBuses = 0;                     // buses que solo hacen falta para un sidechain
+            TrackSet soloed;                                // en vez de los solos de las pistas
+            TrackSet wanted;                                // pistas que hacen falta (vacío: todas)
+            TrackSet keyBuses;                              // buses que solo hacen falta para un sidechain
             juce::AudioBuffer<float>* split = nullptr;      // lo que cada pista o bus manda al máster, aparte
             bool splitAll = false;                          // también lo que va a un bus
         };
-        OfflineScope scopeFor (const Arrangement& arrangement, std::uint32_t soloMask) const noexcept;
+        OfflineScope scopeFor (const Arrangement& arrangement, const TrackSet& soloed) const noexcept;
 
         // Calcular pistas a la vez (solo al exportar): su instrumento, sus tomas y sus pedales
         struct SongPlace { double bpm, beat; };
@@ -1028,11 +1057,11 @@ namespace amt::studio
         std::atomic<double> clipsSampleRateRt { 48000.0 };
         void renderTrackSource (const RtTrack& track, const TempoMap& tempo, const fx::KeySource& keys, float* left, float* right, int n,
                                 std::int64_t pos, int ahead) noexcept;
-        std::uint32_t renderAhead (const Arrangement& arrangement, const ProcessOrder& order, const PathDelays& ahead,
+        TrackSet renderAhead (const Arrangement& arrangement, const ProcessOrder& order, const PathDelays& ahead,
                                    const fx::KeySource& keys, int n, std::int64_t pos) noexcept;
         int renderThreads = 0;
         std::unique_ptr<WorkerPool> renderPool;
-        std::uint32_t independentTracks = 0;                // las que no dependen de otra ni llevan plugins
+        TrackSet independentTracks;                         // las que no dependen de otra ni llevan plugins
         juce::AudioBuffer<float> aheadBuffer;
         void applyAutomation (const RtTrack& track, std::int64_t pos, int numSamples) noexcept;
         /** Pedales y volumen general, con su automatización. */
@@ -1040,7 +1069,7 @@ namespace amt::studio
         /** Pone a cero la mezcla antes y después de calcularla sin tiempo real (audio en pausa). */
         void resetForRender() noexcept;
         bool pauseForRender();
-        void resumeAfterRender();
+        juce::String resumeAfterRender();         // un error si alguna toma no se pudo leer
 
         void rebuildArrangement();
         juce::StringArray replaceChain (int trackIndex, const juce::XmlElement& chainXml);
@@ -1051,7 +1080,10 @@ namespace amt::studio
                            float* left, float* right, int n, std::int64_t pos, bool isPlaying,
                            bool forExport, int& used, int onlyTrack = -1, bool beforeFader = false,
                            const OfflineScope* scope = nullptr) noexcept;
-        void readSegments (const RtTrack& t, float* left, float* right, int destOffset, std::int64_t readPos, int n) noexcept;
+        void readSegments (const RtTrack& t, float* left, float* right, int destOffset, std::int64_t readPos, int n, bool canWait) noexcept;
+        /** Suma un trozo seguido de una toma: 'source', posición en 'audio'; 'from', en la canción. */
+        static void mixSegment (const RtSegment& s, const juce::AudioBuffer<float>& audio, std::int64_t source, float* left, float* right,
+                                std::int64_t from, int count) noexcept;
         /** Lee las tomas de una pista con fundidos donde la lectura arranca, se para o salta. */
         void readTrackDeclicked (const RtTrack& t, float* left, float* right, int n, std::int64_t pos, int ahead, bool reading) noexcept;
         /** Pasa las notas del bloque (mi.buffer) por los efectos MIDI de la pista. Devuelve el búfer con el resultado. */
@@ -1206,6 +1238,7 @@ namespace amt::studio
         std::atomic<double> latencyOffsetMs { 0.0 };
 
         std::atomic<bool> clickEnabled { true };
+        std::atomic<bool> streamFromDisk { true };
         std::atomic<bool> recordFloat { true };          // tomas en coma flotante de 32 bits (no se recortan por encima de 0 dB)
         std::atomic<bool> deviceInterrupted { false };   // el dispositivo se paró (se mira al grabar)
         std::atomic<int> panLaw { static_cast<int> (PanLaw::balance) };
@@ -1224,6 +1257,8 @@ namespace amt::studio
 
         std::atomic<bool> playing { false };
         std::atomic<std::int64_t> position { 0 };
+        std::atomic<bool> recordSessionLoops { false };          // se está grabando por tomas en bucle
+        static constexpr int diskWaitMs = 250;                   // lo más que se espera al disco antes de sonar
         std::atomic<std::int64_t> playStart { 0 };
         std::atomic<std::int64_t> recordStartPos { 0 };
         bool recordingActive = false;     // hilo de audio
@@ -1271,6 +1306,15 @@ namespace amt::studio
         juce::AudioBuffer<float> busBuffer { 2 * maxTracks, maxChunk };   // lo que va llegando a cada bus
         juce::AudioBuffer<float> sendBuffer { 2, maxChunk };
         std::vector<float> zeroBlock = std::vector<float> (static_cast<size_t> (maxChunk), 0.0f);
+
+        // Tomas largas, desde el disco. Lo último: su hilo consulta dónde va la canción, así que se para lo primero
+        int missesReported = 0;
+        void updateDiskSpans();
+        void keepOnDisk (ClipData& clip) const;
+        /** Los archivos que no se han podido leer desde la última vez, o vacío. */
+        juce::String takeDiskFailures();
+        void trimDiskReserve();
+        DiskStreamer disk;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioEngine)
     };
