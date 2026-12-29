@@ -245,6 +245,9 @@ Desde la v0.42 también se compensa el sobremuestreo ×2 de Overdrive, Distorsi�
 ### Recortar, dividir y fundidos
 @ayuda Estudio > Editar tomas
 !> **Edición no destructiva.** Recortes, fundidos y volumen no tocan el archivo. El volumen de toma admite de -24 a +12 dB (el menú ofrece de +6 a -12, y **Normalizar** puede usar todo el margen). Los fundidos son de potencia constante. **Dar la vuelta** y **Afinar a mano** crean un WAV nuevo y dejan el original en su sitio.
+### Audio elástico
+@ayuda Estudio > Audio elástico: cuantizar lo tocado
+!> Los golpes se buscan por la subida de energía en cuatro bandas y se afinan hasta donde la onda empieza a crecer. Entre dos marcas el audio se estira como mucho cuatro veces. Con **Conservar los ataques**, los primeros 45 ms de cada golpe y los 40 ms de antes son los originales.
 ### Elegir la mejor toma
 @ayuda Estudio > Elegir la mejor toma (comping)
 ### Carriles de tomas
@@ -284,6 +287,8 @@ Desde la v0.42 también se compensa el sobremuestreo ×2 de Overdrive, Distorsi�
 ## Editor de audio
 @ayuda Editor de audio
 !> **Quitar ruido** es una resta espectral con ganancia de Wiener (ventana de 2048 muestras, solape del 75 %). Necesita un perfil de ruido constante.
+!> **Espectro** trabaja con ventanas de 512, 2048 u 8192 muestras y solape del 75 %. Solo se suma al audio la diferencia: lo que queda fuera de lo elegido es idéntico, muestra a muestra.
+!> **Quitar la reverberación** combina una predicción lineal por frecuencias (WPE) con una resta de la cola según lo que tarda en apagarse la sala.
 !> **Quitar la continua** resta la media y aplica un paso alto de 5 Hz en las dos direcciones, sin desfase. **Normalizar a sonoridad** solo aplica ganancia y el limitador de pico real.
 !! El editor trabaja con archivos de hasta 20 minutos. Guardar encima de un MP3 lo vuelve a comprimir: trabaja en WAV y convierte al final.
 

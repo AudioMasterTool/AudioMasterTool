@@ -245,6 +245,9 @@ Since v0.42 the ×2 oversampling of Overdrive, Distortion, Fuzz and Amplifier is
 ### Trimming, splitting and fades
 @ayuda Studio > Editing takes
 !> **Non-destructive editing.** Trims, fades and volume do not touch the file. The take volume accepts -24 to +12 dB (the menu offers +6 to -12, and **Normalize** can use the full range). Fades are constant power. **Reverse** and **Manual tuning** create a new WAV and leave the original in place.
+### Elastic audio
+@ayuda Studio > Elastic audio: quantizing what was played
+!> Hits are found by the rise in energy in four bands and refined to the point where the wave starts to grow. Between two markers the audio is stretched four times at most. With **Keep the attacks**, the first 45 ms of each hit and the 40 ms before it are the original ones.
 ### Choosing the best take
 @ayuda Studio > Choosing the best take (comping)
 ### Take lanes
@@ -284,6 +287,8 @@ Since v0.42 the ×2 oversampling of Overdrive, Distortion, Fuzz and Amplifier is
 ## Audio editor
 @ayuda Audio editor
 !> **Noise removal** is spectral subtraction with Wiener gain (2048-sample window, 75 % overlap). It needs a constant noise profile.
+!> **Spectrum** works with windows of 512, 2048 or 8192 samples and 75 % overlap. Only the difference is added to the audio: what is outside the selection is identical, sample by sample.
+!> **Remove the reverb** combines a linear prediction per frequency (WPE) with a subtraction of the tail according to how long the room takes to fade out.
 !> **Removing DC offset** subtracts the average and applies a 5 Hz high-pass in both directions, with no phase shift. **Normalizing to loudness** only applies gain and the true peak limiter.
 !! The editor works with files of up to 20 minutes. Saving over an MP3 compresses it again: work in WAV and convert at the end.
 

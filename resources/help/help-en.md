@@ -197,6 +197,15 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - **Stretch or transpose**: right-click the take. The length is set as a percentage, in bars or by saying what tempo it was recorded at (to bring it to the song's), and the pitch in semitones and cents. Up to 10 % or 2-3 semitones is barely noticeable.
 - **Strip silence**: right-click the take. It cuts it up and leaves only what sounds, each piece in its place. Move the level until the pieces you want are amber on the waveform; the margins keep the start and the tail of each sound. If there were other takes underneath, they do not play in the gaps either.
 - The original is not touched: **Undo** brings it back. Stretching again starts from what is already stretched, so it is better to undo and do it in one go.
+## Elastic audio: quantizing what was played
+Right-click an audio take → **Elastic audio and quantize...**. It finds the hits (drums, a rhythm guitar, the syllables of a voice) and moves them in time without changing the pitch.
+- **Quantize**: in **Grid**, choose the fastest note that is played and press **Quantize**. With **Strength** at 50-80 % it is corrected without sounding like a machine, and **Swing** delays the even eighth or sixteenth notes.
+- **By hand**: drag one of the lines at the bottom (a hit) or the triangle of a marker. What is on both sides stretches in green or shrinks in orange. **Double-click** adds or removes a marker; **Shift** moves it without the grid.
+- If it marks hits that are not there, lower the **Sensitivity**; if it misses any, raise it.
+- **Keep the attacks** preserves the punch of the hits. Turn it off with long, tied sounds.
+- **Split at the hits** cuts the take into parts without stretching anything.
+- **Drums with several microphones**: group the takes first (**Ctrl+G**). Those that start and end together move in the same way and stay in phase.
+- **Apply** saves a new take and can be undone. When you open the window again it starts from what was recorded, not from what was already stretched.
 ## Choosing the best take (comping)
 Record the same phrase several times on top: the last one is what you hear, but the earlier ones are kept underneath. Where there are several, "N takes" appears.
 - Right-click on the section → *Choose the take for this section* → choose the pass that went best: *Play in this section*, *Play across the whole loop* or *Play it whole*.
@@ -617,6 +626,13 @@ The **Repair...** button works on the selection or, if there is none, on the who
 - **Rebuild the selection**: zoom in, select a dropout of up to 20 ms and it is reconstructed from what plays on both sides.
 - **Remove mains hum**: finds the 50 or 60 Hz and their harmonics and shows what it found before removing them. It needs at least two seconds.
 - **Remove the reverb**: measures how long the room takes to fade out and lowers its tail without touching the direct sound. It works better on a single voice or instrument. Start at 70 %: higher may leave the voice a little dry or metallic.
+## Spectrum: changing only some frequencies
+The **Spectrum** button shows the sound by frequency: across, time; from bottom to top, from low to high; brighter is louder. Use it to remove something that plays at the same time as the music: a cough, a chair, a whistle, a bump on the microphone.
+- **Select**: with **Rectangle**, **Lasso** or **Brush**. With **Shift** it is added to what was already selected.
+- **Heal** leaves it like what plays just before and after: it is the first thing to try with a bump or a cough. **Delete** (or **Del**) removes it completely, and **Change volume** raises or lowers it.
+- **And its harmonics** does the same at two, three... times the selected frequencies: for a whistle, select only its bottom line.
+- **Keep only this** removes the rest so you can hear what you selected. Then, **Undo**.
+- **Detail**: *hits* is sharper in time and *notes* in frequency. Always select as tightly as you can: what is outside stays identical.
 ## Saving and batches
 - **Save** (Ctrl+S) overwrites the open file, in its format. It is first written to a temporary file and replaced at the end, so if something fails the original is not damaged. Note: saving over an MP3 compresses it again and loses some quality each time.
 - **Save as...**: 24-bit WAV, 16-bit WAV with dither, 24-bit FLAC or 320 kbps MP3 (with FFmpeg).

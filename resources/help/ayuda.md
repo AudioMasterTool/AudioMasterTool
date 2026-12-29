@@ -197,6 +197,15 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 - **Estirar o transponer**: botón derecho sobre la toma. La duración se pone en porcentaje, en compases o diciendo a qué tempo se grabó (para llevarla al de la canción), y el tono en semitonos y cents. Hasta un 10 % o 2-3 semitonos apenas se nota.
 - **Quitar silencios**: botón derecho sobre la toma. La trocea y deja solo lo que suena, cada trozo en su sitio. Mueve el nivel hasta que en la onda queden en ámbar los trozos que quieres; los márgenes evitan que se pierda el principio o la cola de cada sonido. Si había otras tomas debajo, tampoco suenan en los huecos.
 - El original no se toca: **Deshacer** lo recupera. Estirar otra vez parte de lo ya estirado, así que es mejor deshacer y hacerlo de una vez.
+## Audio elástico: cuantizar lo tocado
+Botón derecho sobre una toma de audio → **Audio elástico y cuantizar...**. Busca los golpes (una batería, una guitarra rítmica, las sílabas de una voz) y los mueve en el tiempo sin cambiar el tono.
+- **Cuantizar**: elige en **Rejilla** la figura más rápida que se toque y pulsa **Cuantizar**. Con **Fuerza** al 50-80 % se corrige sin que suene a máquina, y **Swing** retrasa las corcheas o semicorcheas pares.
+- **A mano**: arrastra una raya de abajo (un golpe) o el triángulo de una marca. Lo de los lados se estira en verde o se encoge en naranja. **Doble clic** pone o quita una marca; **Mayús** la mueve sin rejilla.
+- Si marca golpes que no son, baja la **Sensibilidad**; si se deja alguno, súbela.
+- **Conservar los ataques** mantiene la pegada de los golpes. Quítalo con sonidos largos y ligados.
+- **Dividir en los golpes** parte la toma en trozos sin estirar nada.
+- **Batería con varios micrófonos**: agrupa antes las tomas (**Ctrl+G**). Las que empiezan y acaban a la vez se mueven igual y no se desfasan.
+- **Aplicar** guarda una toma nueva y se puede deshacer. Al volver a abrir la ventana se parte de lo grabado, no de lo ya estirado.
 ## Elegir la mejor toma (comping)
 Graba la misma frase varias veces encima: la última es la que suena, pero las anteriores se guardan debajo. Donde hay varias aparece «N tomas».
 - Botón derecho sobre el trozo → *Elegir toma para este trozo* → elige la pasada que mejor te salió: *Que suene en este trozo*, *en todo el bucle* o *entera*.
@@ -617,6 +626,13 @@ El botón **Reparar...** actúa en la selección o, si no hay, en todo el archiv
 - **Rehacer la selección**: acerca la vista, selecciona un corte de hasta 20 ms y lo reconstruye con lo que suena a los dos lados.
 - **Quitar el zumbido de la red**: busca los 50 o 60 Hz y sus armónicos y enseña lo que ha encontrado antes de quitarlos. Necesita al menos dos segundos.
 - **Quitar la reverberación**: mide cuánto tarda en apagarse la sala y baja su cola sin tocar el sonido directo. Va mejor con una voz o un instrumento solos. Empieza con el 70 %: más alto puede dejar la voz algo seca o metálica.
+## Espectro: cambiar solo unas frecuencias
+El botón **Espectro** enseña el sonido por frecuencias: a lo ancho, el tiempo; de abajo arriba, de grave a agudo; más claro, más fuerte. Sirve para quitar algo que suena a la vez que la música: una tos, una silla, un pitido, un golpe en el micrófono.
+- **Elegir**: con **Rectángulo**, **Lazo** o **Pincel**. Con **Mayús** se añade a lo que ya había.
+- **Rellenar** lo deja como lo que suena justo antes y después: es lo primero que hay que probar con un golpe o una tos. **Borrar** (o **Supr**) lo quita del todo, y **Cambiar volumen** lo sube o lo baja.
+- **Y sus armónicos** hace lo mismo en el doble, el triple... de las frecuencias elegidas: para un pitido, elige solo su raya de abajo.
+- **Dejar solo esto** quita lo demás para oír qué has elegido. Luego, **Deshacer**.
+- **Detalle**: *golpes* afina en el tiempo y *notas* en la frecuencia. Elige siempre lo más ajustado que puedas: lo de fuera se queda idéntico.
 ## Guardar y lotes
 - **Guardar** (Ctrl+S) escribe encima del archivo abierto, en su formato. Se escribe primero en un archivo temporal y se sustituye al final, así que si algo falla no se estropea el original. Ojo: guardar encima de un MP3 lo vuelve a comprimir y pierde algo de calidad cada vez.
 - **Guardar como...**: WAV 24 bits, WAV 16 bits con tramado, FLAC 24 bits o MP3 320 kbps (con FFmpeg).

@@ -233,14 +233,15 @@ namespace amt::studio
             }
             add (file, relative);
             // Los datos para volver a afinarla, a cantarla o a generarla, y el audio del que salió
-            for (const auto* extension : { ".amtpitch", ".amtvoz", ".amtia" })
+            for (const auto* extension : { ".amtpitch", ".amtvoz", ".amtia", ".amtwarp" })
                 add (file.withFileExtension (extension), file.withFileExtension (extension).getRelativePathFrom (projectFolder));
-            if (const auto pitch = juce::XmlDocument::parse (file.withFileExtension (".amtpitch")); pitch != nullptr)
-            {
-                const auto source = projectFolder.getChildFile (pitch->getStringAttribute ("source"));
-                if (source.isAChildOf (projectFolder))
-                    add (source, source.getRelativePathFrom (projectFolder));
-            }
+            for (const auto* extension : { ".amtpitch", ".amtwarp" })
+                if (const auto edits = juce::XmlDocument::parse (file.withFileExtension (extension)); edits != nullptr)
+                {
+                    const auto source = projectFolder.getChildFile (edits->getStringAttribute ("source"));
+                    if (source.isAChildOf (projectFolder))
+                        add (source, source.getRelativePathFrom (projectFolder));
+                }
         };
 
         sfzfile::FileCache cache;

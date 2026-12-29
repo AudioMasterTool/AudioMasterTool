@@ -4,6 +4,7 @@
 #include "core/AudioEngine.h"
 #include "dsp/AudioEdit.h"
 #include "dsp/Dereverb.h"
+#include "modules/editor/SpectralPanel.h"
 #include "dsp/Repair.h"
 #include "modules/editor/EditorProcessPanel.h"
 #include "media/AudioFileWriter.h"
@@ -100,6 +101,12 @@ namespace amt::modules
         bool removeHum (const dsp::repair::HumSettings& settings, bool background = true);
         /** Quitar la reverberación de la selección (o de todo). */
         bool removeReverb (const dsp::DereverbSettings& settings, bool background = true);
+
+        // --- Espectro ---------------------------------------------------------------------
+        bool isSpectralShown() const noexcept { return spectral != nullptr && spectral->isVisible(); }
+        void showSpectral (bool show);
+        /** Cambia solo lo elegido en el espectro. */
+        bool applySpectral (const std::vector<dsp::spectral::Shape>& shapes, const dsp::spectral::Settings& settings, bool background = true);
 
         // --- Panel «Procesar» ------------------------------------------------------------
         editorfx::Settings getProcessSettings() const;
@@ -235,6 +242,8 @@ namespace amt::modules
         // Interfaz
         juce::Label titleLabel, infoLabel, timeLabel, selectionLabel, statusLabel, hintLabel;
         std::unique_ptr<Waveform> waveform;
+        std::unique_ptr<SpectralPanel> spectral;
+        bool fromSpectral = false;             // la selección viene de elegir en el espectro
         juce::ScrollBar scrollBar { false };
         std::unique_ptr<juce::ScrollBar::Listener> scrollListener;
         ui::IconTextButton openButton { {}, ui::Icon::open }, saveButton { {}, ui::Icon::save };
@@ -242,7 +251,7 @@ namespace amt::modules
         ui::IconTextButton undoButton { {}, ui::Icon::undo }, redoButton { {}, ui::Icon::redo };
         juce::TextButton saveAsButton, batchButton, playSelectionButton;
         juce::TextButton cutButton, copyButton, pasteButton, deleteButton, cropButton, silenceButton;
-        juce::TextButton fadeInButton, fadeOutButton, normalizeButton, noiseButton, repairButton, effectsButton;
+        juce::TextButton fadeInButton, fadeOutButton, normalizeButton, noiseButton, repairButton, spectralButton, effectsButton;
         juce::TextButton zoomInButton, zoomOutButton, zoomFitButton, zoomSelButton;
         juce::Label monitorLabel;
         juce::Slider monitorSlider { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };

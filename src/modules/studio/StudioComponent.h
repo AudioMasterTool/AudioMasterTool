@@ -202,6 +202,7 @@ namespace amt::modules
         void setTrackHeight (int trackIndex, int height, bool allTracks);
         void openStretchPanel (int trackIndex, int clipIndex);
         void openStripPanel (int trackIndex, int clipIndex);
+        void openElasticEditor (int trackIndex, int clipIndex);
         void stretchClip (int trackIndex, int clipIndex, double ratio, double semitones);
         juce::Component::SafePointer<juce::Component> stretchPanel;
         studio::StripSettings stripSettings;                 // los últimos usados: una sesión suele tener varias tomas parecidas
@@ -338,6 +339,7 @@ namespace amt::modules
         int trackIndexAtScreen (juce::Point<int> screenPoint) const;
         void openPitchEditor (int trackIndex, int clipIndex);
         juce::Component::SafePointer<juce::Component> pitchEditor;
+        juce::Component::SafePointer<juce::Component> elasticEditor;
         /** Cantar la melodía de una toma MIDI con una letra, o cambiar la letra de una toma ya cantada. */
         void openSingPanel (int trackIndex, int clipIndex);
         juce::Component::SafePointer<juce::Component> singPanel;

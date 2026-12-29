@@ -5,7 +5,7 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 29-12-2026 (v0.47.0).
+Última revisión: 29-12-2026 (v0.48.0).
 
 ## Sin probar en un equipo real
 
@@ -92,6 +92,8 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - **Ripple**: los cambios de tempo y de compás no se mueven con las tomas, salvo al borrar un tramo en todas las pistas.
 - Con varias tomas elegidas se mueven, copian, borran, dividen y cambian de volumen todas; recortar, estirar y los fundidos son de una en una.
 - Un proyecto que use carpetas, VCA, grupos, carriles o pedales de toma necesita la 0.45.0. Los demás se siguen abriendo en la 0.44.0.
+- **Audio elástico**: mover mucho un golpe se nota en lo que suena sostenido (platos, acordes). En una mezcla entera, los golpes de un instrumento arrastran a los demás. Tomas de hasta 20 minutos.
+- **Espectro** (Editor): lo que comparte frecuencias y momento con la música no se puede separar del todo. **Rellenar** imita el nivel de los lados, no inventa la nota que tapaba el ruido.
 - **Estirar y transponer** sirve para las tomas de audio (las notas MIDI se transponen en el piano roll). Cada vez se calcula un archivo nuevo a partir de lo
   que suena en ese momento, así que repetirlo pierde algo de calidad. La duración va de la cuarta parte al cuádruple.
 - **Capturar lo tocado** guarda las notas, su fuerza y el pedal de sostenido, no la rueda de tono ni otros controladores. Recuerda los últimos 32 768 mensajes desde que se abrió el

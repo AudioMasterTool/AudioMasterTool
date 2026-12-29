@@ -5,7 +5,7 @@
 What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
 release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
 
-Last reviewed: 29-12-2026 (v0.47.0).
+Last reviewed: 29-12-2026 (v0.48.0).
 
 ## Not yet tested on real hardware
 
@@ -92,6 +92,8 @@ set of annotated real recordings. With real music the figures will be lower.
 - **Ripple**: tempo and meter changes do not move with the takes, except when you delete a range on all tracks.
 - With several takes selected, moving, copying, deleting, splitting and volume act on all of them; trimming, stretching and fades are one at a time.
 - A project that uses folders, VCAs, groups, lanes or take pedals needs 0.45.0. The rest still open in 0.44.0.
+- **Elastic audio**: moving a hit a lot is noticeable in what is sustained (cymbals, chords). In a full mix, the hits of one instrument drag the others along. Takes of up to 20 minutes.
+- **Spectrum** (Editor): what shares frequencies and moment with the music cannot be fully separated. **Heal** imitates the level on both sides, it does not invent the note the noise was covering.
 - **Stretching and transposing** are for audio takes (MIDI notes are transposed in the piano roll). Each time, a new file is calculated from what
   is playing at that moment, so repeating it loses some quality. The length goes from a quarter to four times the original.
 - **Capture what was played** keeps the notes, their velocity and the sustain pedal, not the pitch wheel or other controllers. It remembers the last 32,768 messages since the

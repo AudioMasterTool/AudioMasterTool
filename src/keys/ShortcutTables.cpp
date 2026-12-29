@@ -127,6 +127,12 @@ namespace amt::keys
             { "undo", "Deshacer", "Edición", { "Ctrl+Z" } },
             { "select.all", "Seleccionar todo", "Edición", { "Ctrl+A" } },
         } },
+        { "elastic", "Audio elástico", Family::none, {
+            { "play", "Escuchar desde el principio de la toma", "Transporte", { "Space" } },
+            { "quantize", "Cuantizar", "Edición", { "Q" } },
+            { "remove", "Quitar la marca", "Edición", { "Del|Back" } },
+            { "undo", "Deshacer", "Edición", { "Ctrl+Z" } },
+        } },
         //                                                     rekordbox            Serato          AudioMasterTool
         { "dj", "Mesa de DJ", Family::dj, {
             { "a.play", "Reproducir / pausa", "Plato A",        { "Z",               "W",            "Z" }, "Z" },
