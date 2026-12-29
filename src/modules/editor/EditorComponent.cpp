@@ -32,6 +32,7 @@ namespace amt::modules
             constexpr const char* clicks = "editor.clickSensitivity";
             constexpr const char* humReduction = "editor.humReduction";
             constexpr const char* reverbAmount = "editor.reverbAmount";
+            constexpr const char* spectralShown = "editor.spectral";
             constexpr const char* fadeCurve = "editor.fadeCurve";
             constexpr const char* monitorDb = "editor.monitorDb";
             constexpr const char* processOpen = "editor.processOpen";
@@ -362,6 +363,26 @@ namespace amt::modules
         setWantsKeyboardFocus (true);
         waveform = std::make_unique<Waveform> (*this);
         addAndMakeVisible (*waveform);
+        spectral = std::make_unique<SpectralPanel> (settings);
+        spectral->onApply = [this] (dsp::spectral::Settings o) { applySpectral (spectral->getShapes(), o); };
+        spectral->onSelection = [this] (double from, double to)
+        {
+            const juce::ScopedValueSetter<bool> scoped (fromSpectral, true);
+            if (to > from)
+                setSelection (static_cast<juce::int64> (from), static_cast<juce::int64> (to));
+            else
+                clearSelection();
+        };
+        spectral->onCursor = [this] (double sample) { setCursor (static_cast<juce::int64> (sample)); };
+        spectral->onZoom = [this] (double factor, double anchor) { zoom (factor, anchor); };
+        spectral->onScroll = [this] (double samples)
+        {
+            waveform->viewStart += samples;
+            waveform->clampView();
+            refreshAll();
+        };
+        addChildComponent (*spectral);
+        spectral->setVisible (settings.getBoolValue (Keys::spectralShown, false));
         scrollBar.setAutoHide (false);
         scrollBar.setColour (juce::ScrollBar::thumbColourId, ui::Colours::brassDark);
         addAndMakeVisible (scrollBar);
@@ -375,6 +396,7 @@ namespace amt::modules
                     owner.waveform->viewStart = start;
                     owner.waveform->clampView();
                     owner.waveform->repaint();
+                    owner.spectral->setView (owner.waveform->viewStart, owner.waveform->samplesPerPixel);
                 }
             }
             EditorComponent& owner;
@@ -428,6 +450,7 @@ namespace amt::modules
             { &normalizeButton, "Normalizar...", "Llevar el pico o la sonoridad a un valor (la selección o todo)", [this] { askNormalize(); } },
             { &noiseButton, "Quitar ruido...", "Aprende el ruido de un tramo donde solo haya ruido y quítalo del resto", [this] { askDenoise(); } },
             { &repairButton, "Reparar...", "Quitar clics y crujidos, rehacer un corte, quitar el zumbido de la red eléctrica y quitar la reverberación", [this] { showRepairMenu(); } },
+            { &spectralButton, "Espectro", "Ver las frecuencias y cambiar solo unas durante un rato: una tos, un pitido, un golpe en el micro", [this] { showSpectral (! isSpectralShown()); } },
             { &effectsButton, "Más...", "Volumen, dar la vuelta, polaridad, continua, mono/estéreo, insertar silencio y curva de los fundidos", [this] { showEffectsMenu(); } },
             { &zoomInButton, "+", "Acercar (+ o Ctrl+rueda)", [this] { zoom (0.5, waveform->viewStart + waveform->visibleSamples() * 0.5); } },
             { &zoomOutButton, "-", "Alejar (- o Ctrl+rueda)", [this] { zoom (2.0, waveform->viewStart + waveform->visibleSamples() * 0.5); } },
@@ -605,12 +628,16 @@ namespace amt::modules
         selection.end = juce::jlimit (juce::int64 (0), length, std::max (start, end));
         if (! selection.isEmpty())
             cursor = selection.start;
+        if (! fromSpectral)
+            spectral->forgetShapes();
         refreshAll();
     }
 
     void EditorComponent::clearSelection()
     {
         selection = {};
+        if (! fromSpectral)
+            spectral->forgetShapes();
         refreshAll();
     }
 
@@ -1090,6 +1117,33 @@ namespace amt::modules
             {
                 if (! applied && ! cancelled)
                     statusLabel.setText (u ("La selección es demasiado corta para quitarle la reverberación."), juce::dontSendNotification);
+            });
+    }
+
+    void EditorComponent::showSpectral (bool show)
+    {
+        if (show == isSpectralShown())
+            return;
+        spectral->setVisible (show);
+        settings.setValue (Keys::spectralShown, show);
+        if (! show)
+            spectral->clearShapes();
+        resized();
+    }
+
+    bool EditorComponent::applySpectral (const std::vector<dsp::spectral::Shape>& shapes, const dsp::spectral::Settings& s, bool background)
+    {
+        if (audio == nullptr || busy || shapes.empty())
+            return false;
+        using dsp::spectral::Operation;
+        const auto actionName = s.operation == Operation::heal ? u ("Rellenar en el espectro") : s.operation == Operation::isolate ? u ("Dejar solo lo elegido")
+                                : s.gainDb <= -80.0 ? u ("Borrar en el espectro") : u ("Volumen en el espectro");
+        return runLongEdit (actionName, u ("Cambiando el espectro..."), background,
+            [shapes, s, sr = sampleRate] (edit::Channels& a, const auto& keepGoing) { return dsp::spectral::apply (a, sr, shapes, s, keepGoing); },
+            [this, s] (bool applied, bool cancelled)
+            {
+                if (! applied && ! cancelled)
+                    statusLabel.setText (s.operation == Operation::heal ? u ("Para rellenar, elige como mucho 20 segundos.") : u ("Ahí no hay nada que cambiar."), juce::dontSendNotification);
             });
     }
 
@@ -1841,7 +1895,19 @@ namespace amt::modules
         if (command == "select.all")          { setSelection (0, getLength()); return true; }
         if (command == "crop")                { cropToSelection(); return true; }
         if (command == "silence")             { silenceSelection(); return true; }
-        if (command == "delete")              { deleteSelection(); return true; }
+        if (command == "delete")
+        {
+            // Con algo elegido en el espectro, se borra eso y no el rato entero
+            if (isSpectralShown() && ! spectral->getShapes().empty())
+            {
+                auto o = spectral->getSettings (dsp::spectral::Operation::gain);
+                o.gainDb = -100.0;
+                applySpectral (spectral->getShapes(), o);
+            }
+            else
+                deleteSelection();
+            return true;
+        }
         if (command == "start")               { setCursor (0); return true; }
         if (command == "end")                 { setCursor (getLength()); return true; }
         if (command == "zoom.in")             { zoom (0.5, static_cast<double> (cursor)); return true; }
@@ -1888,6 +1954,8 @@ namespace amt::modules
                     scrollBar.setCurrentRange (waveform->viewStart, waveform->visibleSamples(), juce::dontSendNotification);
                 }
                 waveform->repaint();
+                spectral->setView (waveform->viewStart, waveform->samplesPerPixel);
+                spectral->setPositions (static_cast<double> (cursor), x);
                 timeLabel.setText (timeText (static_cast<juce::int64> (x)), juce::dontSendNotification);
             }
         }
@@ -1955,6 +2023,11 @@ namespace amt::modules
         }
         scrollBar.setVisible (has);
         waveform->repaint();
+        spectralButton.setToggleState (isSpectralShown(), juce::dontSendNotification);
+        spectral->setAudio (audio, sampleRate);
+        spectral->setView (waveform->viewStart, waveform->samplesPerPixel);
+        spectral->setBusy (busy);
+        spectral->setPositions (static_cast<double> (cursor), player.isPlaying() ? player.getPosition() * sampleRate : -1.0);
         refreshProcessPanel();
     }
 
@@ -2274,7 +2347,7 @@ namespace amt::modules
         // Barra de edición (se reparte el ancho; en pantallas estrechas pasa a dos filas)
         const std::vector<std::pair<juce::Button*, int>> editButtons = {
             { &cutButton, 70 }, { &copyButton, 70 }, { &pasteButton, 64 }, { &deleteButton, 64 }, { &cropButton, 76 }, { &silenceButton, 72 },
-            { &fadeInButton, 118 }, { &fadeOutButton, 110 }, { &normalizeButton, 104 }, { &noiseButton, 112 }, { &repairButton, 88 }, { &effectsButton, 70 },
+            { &fadeInButton, 118 }, { &fadeOutButton, 110 }, { &normalizeButton, 104 }, { &noiseButton, 112 }, { &repairButton, 88 }, { &spectralButton, 84 }, { &effectsButton, 70 },
         };
         int total = 0;
         for (const auto& [b, w] : editButtons)
@@ -2303,6 +2376,13 @@ namespace amt::modules
         r.removeFromBottom (2);
         // Si se veía el archivo entero, se sigue viendo entero con el nuevo tamaño
         const bool wasFit = audio != nullptr && waveform->getWidth() > 0 && waveform->visibleSamples() >= static_cast<double> (getLength()) - 1.0;
+        if (isSpectralShown())
+        {
+            auto below = r;
+            r = below.removeFromTop (std::clamp (below.getHeight() / 5, 56, 130));
+            below.removeFromTop (6);
+            spectral->setBounds (below);
+        }
         waveform->setBounds (r);
         if (wasFit)
             waveform->samplesPerPixel = 1e12;

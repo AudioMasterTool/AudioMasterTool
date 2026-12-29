@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.47.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.48.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -43,7 +43,9 @@ add_library(amt_dsp STATIC
     src/dsp/NoteUtils.cpp
     src/dsp/TunerPresets.cpp
     src/dsp/TestSynth.cpp
+    src/dsp/SpectralEdit.cpp
     src/dsp/SubSynth.cpp
+    src/dsp/Transients.cpp
     src/dsp/MixMeter.cpp
     src/dsp/OnsetAlign.cpp
     src/dsp/fx/Bands.cpp
@@ -201,7 +203,9 @@ if (AMT_BUILD_TESTS)
         tests/TestAnalysis.cpp
         tests/TestMastering.cpp
         tests/TestEditing.cpp
+        tests/TestSpectralEdit.cpp
         tests/TestStripSilence.cpp
+        tests/TestTransients.cpp
         tests/TestDereverb.cpp
         tests/TestRepair.cpp
         tests/TestConvolver.cpp
@@ -508,6 +512,7 @@ if (AMT_BUILD_APP)
         src/modules/converter/ConverterComponent.cpp
         src/modules/studio/PedalboardComponent.cpp
         src/modules/studio/VoiceAssistant.cpp
+        src/modules/studio/ElasticEditor.cpp
         src/modules/studio/PitchEditor.cpp
         src/modules/studio/PianoRoll.cpp
         src/modules/studio/AutomationEditor.cpp
@@ -520,6 +525,7 @@ if (AMT_BUILD_APP)
         src/modules/studio/StretchPanel.cpp
         src/modules/studio/StripPanel.cpp
         src/modules/studio/MidiEffectsPanel.cpp
+        src/studio/AudioWarp.cpp
         src/studio/ClipStretch.cpp
         src/studio/ProjectPackage.cpp
         src/modules/analysis/AnalysisComponent.cpp
@@ -527,6 +533,7 @@ if (AMT_BUILD_APP)
         src/modules/editor/EditorComponent.cpp
         src/modules/editor/EditorProcessing.cpp
         src/modules/editor/EditorProcessPanel.cpp
+        src/modules/editor/SpectralPanel.cpp
         src/tags/AudioTags.cpp
         src/modules/tags/TagsComponent.cpp
         src/dj/DjEngine.cpp
@@ -785,6 +792,7 @@ if (AMT_BUILD_APP)
         src/ai/McpServer.cpp
         src/ai/MixTools.cpp
         src/ai/ToolSupport.cpp
+        src/studio/AudioWarp.cpp
         src/studio/ClipStretch.cpp
         src/library/PortablePath.cpp
         src/library/SampleScan.cpp
@@ -911,6 +919,7 @@ if (AMT_BUILD_APP)
             tests/TestDiskStreaming.cpp
             tests/TestStudioMixer.cpp
             tests/TestStudioTracks.cpp
+            tests/TestAudioWarp.cpp
             tests/TestInstrumentHost.cpp
             tests/TestLayerRack.cpp
             tests/TestSfzFile.cpp
@@ -934,6 +943,7 @@ if (AMT_BUILD_APP)
             src/app/SongTemplates.cpp
             src/core/ErrorText.cpp
             src/practice/PracticePlayer.cpp
+            src/studio/AudioWarp.cpp
             src/studio/ClipStretch.cpp
             src/studio/ProjectPackage.cpp
             src/ml/OrtRuntime.cpp

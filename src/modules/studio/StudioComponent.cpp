@@ -17,6 +17,7 @@
 #include "modules/studio/RoutePanel.h"
 #include "modules/instruments/InstrumentControlsPanel.h"
 #include "modules/studio/StretchPanel.h"
+#include "modules/studio/ElasticEditor.h"
 #include "modules/studio/StripPanel.h"
 #include "modules/studio/StudioControls.h"
 #include "modules/studio/MidiEffectsPanel.h"
@@ -1239,6 +1240,7 @@ namespace amt::modules
             m.addItem (44, u ("Normalizar (pico a -1 dB)"));
             m.addItem (45, u ("Dar la vuelta (al revés)"));
             m.addItem (47, u ("Estirar o transponer..."));
+            m.addItem (51, u ("Audio elástico y cuantizar..."));
             m.addItem (48, u ("Quitar silencios..."));
             m.addItem (4, u ("Afinar a mano..."));
             m.addItem (50, u ("Rehacer un trozo con IA..."), tc.length >= static_cast<std::int64_t> (generation::shortestMusic * sr));
@@ -1315,6 +1317,7 @@ namespace amt::modules
                 else if (r == 46)  safe->owner.openSingPanel (trackIndex, k);
                 else if (r == 47)  safe->owner.openStretchPanel (trackIndex, k);
                 else if (r == 48)  safe->owner.openStripPanel (trackIndex, k);
+                else if (r == 51)  safe->owner.openElasticEditor (trackIndex, k);
                 else if (r == 50)  safe->owner.openMusicPanel (trackIndex, k, true);
                 else if (r == 40)  safe->owner.copySelection();
                 else if (r == 41)  safe->owner.cutSelection();
@@ -3704,6 +3707,47 @@ namespace amt::modules
         if (auto* window = options.create())
         {
             window->setResizeLimits (720, 480, 2400, 1600);
+            window->setVisible (true);
+            window->enterModalState (false, nullptr, true);   // no modal: se puede escuchar en el estudio
+        }
+    }
+
+    void StudioComponent::openElasticEditor (int trackIndex, int clipIndex)
+    {
+        if (exporting || studio.isRecording())
+            return;
+        if (elasticEditor != nullptr)
+            if (auto* dw = elasticEditor->findParentComponentOfClass<juce::DialogWindow>())
+                dw->exitModalState (0);   // una a la vez
+
+        auto* editor = new ElasticEditor (studio, trackIndex, clipIndex, [this] (const juce::String& jobTitle, ElasticEditor::Work work, std::function<void (const juce::String&)> done)
+        { runJob (jobTitle, std::move (work), std::move (done)); });
+        if (editor->getError().isNotEmpty())
+        {
+            showWarnings ({ editor->getError() });
+            delete editor;
+            return;
+        }
+        juce::Component::SafePointer<juce::Component> safeEditor (editor);
+        editor->onClose = [safeEditor]
+        {
+            if (safeEditor != nullptr)
+                if (auto* dw = safeEditor->findParentComponentOfClass<juce::DialogWindow>())
+                    dw->exitModalState (0);
+        };
+        elasticEditor = editor;
+
+        juce::DialogWindow::LaunchOptions options;
+        options.content.setOwned (editor);
+        options.dialogTitle = u ("Audio elástico");
+        options.dialogBackgroundColour = ui::Colours::background;
+        options.escapeKeyTriggersCloseButton = true;
+        options.useNativeTitleBar = true;
+        options.resizable = true;
+        options.componentToCentreAround = getTopLevelComponent();
+        if (auto* window = options.create())
+        {
+            window->setResizeLimits (860, 360, 3200, 1400);
             window->setVisible (true);
             window->enterModalState (false, nullptr, true);   // no modal: se puede escuchar en el estudio
         }
