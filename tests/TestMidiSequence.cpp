@@ -149,3 +149,42 @@ TEST_CASE ("MIDI del estudio: un trozo que empieza a media nota lleva los contro
     CHECK_NEAR (last, 200, 3);
     CHECK (controls > 20);
 }
+
+TEST_CASE ("MIDI: dibujar controladores e inflexiones a mano")
+{
+    std::vector<ControlPoint> c { { 0.0, 1, 10.0, false }, { 1.0, 11, 50.0, false }, { 2.0, 1, 30.0, true }, { 4.0, 1, 50.0, false } };
+    CHECK_NEAR (controlAt (c, 1, 1.0), 10.0, 1e-9);
+    CHECK_NEAR (controlAt (c, 1, 3.0), 40.0, 1e-9);
+    CHECK_NEAR (controlAt (c, 1, 9.0), 50.0, 1e-9);
+    CHECK_NEAR (controlAt (c, 11, 0.5), 127.0, 1e-9);       // antes de su primer punto, a tope
+    auto curve = controlCurve (c, 1);
+    REQUIRE (curve.size() == 3);
+    // Un trazo de derecha a izquierda, en dos tramos: queda en recta y lo de después no cambia
+    drawStroke (curve, { 3.0, 1, 100.0 }, { 2.5, 1, 80.0 });
+    drawStroke (curve, { 2.5, 1, 80.0 }, { 1.0, 1, 20.0 });
+    setControlCurve (c, 1, curve);
+    CHECK (c.size() == 6);                                 // 0, 1 (el 11), 1, 2.5, 3 y 4
+    CHECK_NEAR (controlAt (c, 1, 0.9), 10.0, 1e-9);
+    CHECK_NEAR (controlAt (c, 1, 1.75), 50.0, 1e-9);
+    CHECK_NEAR (controlAt (c, 1, 2.75), 90.0, 1e-9);
+    CHECK_NEAR (controlAt (c, 1, 3.5), 100.0, 1e-9);
+    CHECK_NEAR (controlAt (c, 1, 4.0), 50.0, 1e-9);
+    CHECK_NEAR (controlAt (c, 11, 2.0), 50.0, 1e-9);
+
+    std::vector<PitchPoint> bend;
+    drawStroke (bend, { 0.2, 1.0 }, { 0.2, 1.0 });
+    drawStroke (bend, { 0.2, 1.0 }, { 0.6, 2.0 });
+    CHECK (bend.size() == 2);
+    CHECK_NEAR (bendAt (bend, 0.4), 1.5, 1e-9);
+    for (const auto shape : { BendShape::slideUp, BendShape::slideDown, BendShape::fall, BendShape::vibrato })
+        for (const double length : { 0.02, 0.5, 3.0 })
+        {
+            MidiSequence seq;
+            seq.notes = { { 0.0, length, 60, 100, bendShape (shape, length) } };
+            const auto points = seq.notes[0].bend.size();
+            seq.normalise();
+            for (const auto& p : seq.notes[0].bend)
+                CHECK (p.seconds <= length + 1e-9 && std::abs (p.semitones) <= 4.0);
+            CHECK (seq.notes[0].bend.empty() || seq.notes[0].bend.size() == points);
+        }
+}

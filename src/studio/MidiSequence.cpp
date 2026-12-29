@@ -4,6 +4,8 @@
 #include "score/MidiFile.h"
 
 #include <algorithm>
+#include <numbers>
+#include <iterator>
 #include <array>
 #include <charconv>
 #include <cmath>
@@ -92,6 +94,91 @@ namespace amt::studio
             case 11: return 127;        // expresión
             default: return 0;
         }
+    }
+
+    std::vector<ControlPoint> controlCurve (const std::vector<ControlPoint>& controls, int number)
+    {
+        std::vector<ControlPoint> curve;
+        std::copy_if (controls.begin(), controls.end(), std::back_inserter (curve), [number] (const ControlPoint& c) { return c.number == number; });
+        std::stable_sort (curve.begin(), curve.end(), [] (const ControlPoint& a, const ControlPoint& b) { return a.seconds < b.seconds; });
+        return curve;
+    }
+
+    double controlAt (const std::vector<ControlPoint>& controls, int number, double seconds) noexcept
+    {
+        const ControlPoint* from = nullptr;
+        for (const auto& c : controls)              // ordenados por tiempo
+        {
+            if (c.number != number)
+                continue;
+            if (c.seconds > seconds)
+                return from == nullptr ? defaultControlValue (number)
+                     : from->ramp ? from->value + (c.value - from->value) * (seconds - from->seconds) / (c.seconds - from->seconds) : from->value;
+            from = &c;
+        }
+        return from != nullptr ? from->value : defaultControlValue (number);
+    }
+
+    void setControlCurve (std::vector<ControlPoint>& controls, int number, const std::vector<ControlPoint>& curve)
+    {
+        std::erase_if (controls, [number] (const ControlPoint& c) { return c.number == number; });
+        for (auto c : curve)
+        {
+            c.number = number;
+            controls.push_back (c);
+        }
+        std::stable_sort (controls.begin(), controls.end(), [] (const ControlPoint& a, const ControlPoint& b) { return a.seconds < b.seconds; });
+    }
+
+    void drawStroke (std::vector<ControlPoint>& curve, ControlPoint a, ControlPoint b)
+    {
+        if (b.seconds < a.seconds)
+            std::swap (a, b);
+        // Dentro de un trazo más largo, el extremo que enlaza con lo ya dibujado sigue en recta
+        const auto next = std::find_if (curve.begin(), curve.end(), [&b] (const ControlPoint& c) { return std::abs (c.seconds - b.seconds) < 1.0e-9; });
+        const bool joined = next != curve.end() && next->ramp;
+        std::erase_if (curve, [&] (const ControlPoint& c) { return c.seconds >= a.seconds - 1.0e-9 && c.seconds <= b.seconds + 1.0e-9; });
+        a.ramp = true;
+        b.ramp = joined;
+        const auto at = std::find_if (curve.begin(), curve.end(), [&a] (const ControlPoint& c) { return c.seconds > a.seconds; });
+        if (b.seconds - a.seconds < 1.0e-9)
+            curve.insert (at, b);
+        else
+            curve.insert (at, { a, b });
+    }
+
+    void drawStroke (std::vector<PitchPoint>& bend, PitchPoint a, PitchPoint b)
+    {
+        if (b.seconds < a.seconds)
+            std::swap (a, b);
+        std::erase_if (bend, [&] (const PitchPoint& p) { return p.seconds >= a.seconds - 1.0e-9 && p.seconds <= b.seconds + 1.0e-9; });
+        const auto at = std::find_if (bend.begin(), bend.end(), [&a] (const PitchPoint& p) { return p.seconds > a.seconds; });
+        if (b.seconds - a.seconds < 1.0e-9)
+            bend.insert (at, b);
+        else
+            bend.insert (at, { a, b });
+    }
+
+    std::vector<PitchPoint> bendShape (BendShape shape, double length)
+    {
+        const double quick = std::min (0.18, length * 0.4);
+        switch (shape)
+        {
+            case BendShape::slideUp:   return { { 0.0, -2.0 }, { quick, 0.0 } };
+            case BendShape::slideDown: return { { 0.0, 2.0 }, { quick, 0.0 } };
+            case BendShape::fall:      return { { std::max (0.0, length - std::min (0.35, length * 0.5)), 0.0 }, { length, -4.0 } };
+            case BendShape::vibrato:
+            {
+                // Entra cuando la nota ya está puesta y va creciendo, como al cantar
+                constexpr double rate = 5.5, depth = 0.35, step = 1.0 / (rate * 8.0);
+                const double start = std::min (0.3, length * 0.35);
+                std::vector<PitchPoint> bend { { start, 0.0 } };
+                for (int i = 1; start + i * step <= std::min (length, start + 60.0); ++i)
+                    bend.push_back ({ start + i * step, depth * std::min (1.0, i * step / 0.4) * std::sin (2.0 * std::numbers::pi * i / 8.0) });
+                return bend;
+            }
+        }
+        return {};
     }
 
     void MidiSequence::normalise()

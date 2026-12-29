@@ -98,6 +98,25 @@ namespace amt::studio
     /** Fuerza (velocity): multiplica y suma, y limita a 1..127. */
     void changeVelocity (MidiSequence& seq, const std::vector<std::size_t>& indices, double scale, int add);
 
+    // --- Curvas dibujadas a mano (controladores e inflexiones) -----------------------------------
+    /** Valor de un controlador en ese momento de la toma (el de por defecto antes de su primer punto). */
+    double controlAt (const std::vector<ControlPoint>& controls, int number, double seconds) noexcept;
+    /** Los puntos de un controlador, por orden. */
+    std::vector<ControlPoint> controlCurve (const std::vector<ControlPoint>& controls, int number);
+    /** Cambia todos los puntos de un controlador por estos. */
+    void setControlCurve (std::vector<ControlPoint>& controls, int number, const std::vector<ControlPoint>& curve);
+    /**
+        Trazo a mano entre dos puntos (en cualquier sentido): sustituye lo que hubiera en medio por una recta. Lo de
+        después no se mueve: el trazo acaba donde acaba y desde ahí el valor se queda hasta el punto siguiente.
+    */
+    void drawStroke (std::vector<ControlPoint>& curve, ControlPoint a, ControlPoint b);
+    /** Lo mismo con la inflexión de una nota (siempre en rectas). */
+    void drawStroke (std::vector<PitchPoint>& bend, PitchPoint a, PitchPoint b);
+
+    /** Inflexiones hechas, para una nota de ese largo. */
+    enum class BendShape { slideUp, slideDown, fall, vibrato };
+    std::vector<PitchPoint> bendShape (BendShape shape, double length);
+
     // --- Para el reproductor --------------------------------------------------------------------
     /** Evento ya colocado en muestras del proyecto. */
     struct ScheduledMidi

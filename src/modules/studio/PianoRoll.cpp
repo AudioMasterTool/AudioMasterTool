@@ -18,6 +18,7 @@ namespace amt::modules
         constexpr int rulerHeight = 22;
         constexpr int velocityHeight = 70;
         constexpr int laneGap = 6;
+        constexpr int minLaneHeight = 36;
 
         bool isBlackKey (int pitch)
         {
@@ -88,7 +89,9 @@ namespace amt::modules
         float topPitch = 84.0f;          // nota de la fila de arriba
 
         bool moved = false;              // ya la ha movido el usuario: al cambiar de tamaño no se vuelve a centrar
-        int velocityLane() const { return getHeight() < 260 ? velocityHeight / 2 + 8 : velocityHeight; }
+        int laneHeight = velocityHeight;         // se cambia arrastrando el borde de arriba del carril
+        int velocityLane() const { return juce::jlimit (minLaneHeight, std::max (minLaneHeight, getHeight() / 2), getHeight() < 260 ? std::min (laneHeight, velocityHeight / 2 + 8) : laneHeight); }
+        double bendRange = 2.0;                  // semitonos de arriba abajo en el carril de inflexión
 
         bool isDragging() const noexcept { return mode != Mode::none; }
 
@@ -206,6 +209,11 @@ namespace amt::modules
                 }
             }
 
+            // La inflexión, encima de su nota: por dónde va el tono de verdad
+            for (const auto& n : owner.notes)
+                if (! n.note.bend.empty())
+                    paintBendOnNote (g, n, grid);
+
             // Selección con recuadro
             if (mode == Mode::rubberBand)
             {
@@ -223,7 +231,427 @@ namespace amt::modules
 
             paintRuler (g);
             paintKeys (g, drums);
-            paintVelocity (g, colour);
+            if (owner.lane == laneVelocity)
+                paintVelocity (g, colour);
+            else
+                paintCurveLane (g, colour);
+        }
+
+        void paintBendOnNote (juce::Graphics& g, const EditNote& n, juce::Rectangle<int> grid) const
+        {
+            const auto r = noteRect (n.note);
+            if (r.getRight() < static_cast<float> (grid.getX()) || r.getX() > static_cast<float> (grid.getRight()))
+                return;
+            const auto at = [&] (double seconds)
+            {
+                return juce::Point<float> (xOf (owner.projectSeconds (n.note.start + seconds)),
+                                           r.getCentreY() - static_cast<float> (studio::bendAt (n.note.bend, seconds)) * rowHeight);
+            };
+            juce::Path path;
+            path.startNewSubPath (at (0.0));
+            for (const auto& p : n.note.bend)
+                if (p.seconds > 0.0 && p.seconds < n.note.length)
+                    path.lineTo (at (p.seconds));
+            path.lineTo (at (n.note.length));
+            g.setColour (juce::Colours::black.withAlpha (0.6f));
+            g.strokePath (path, juce::PathStrokeType (3.5f));
+            g.setColour (ui::Colours::verdigris.brighter (0.5f));
+            g.strokePath (path, juce::PathStrokeType (1.8f));
+        }
+
+        // --- Curvas: controladores e inflexión ------------------------------------------------------
+        bool isBendLane() const { return owner.lane == laneBend; }
+        double laneMin() const { return isBendLane() ? -bendRange : 0.0; }
+        double laneMax() const { return isBendLane() ? bendRange : 127.0; }
+        juce::Rectangle<float> curveArea() const { return velocityArea().toFloat().reduced (0.0f, 5.0f); }
+        float laneY (double value) const
+        {
+            const auto a = curveArea();
+            return a.getBottom() - static_cast<float> ((juce::jlimit (laneMin(), laneMax(), value) - laneMin()) / (laneMax() - laneMin())) * a.getHeight();
+        }
+        double laneValueAt (float y, bool free) const
+        {
+            const auto a = curveArea();
+            const double v = laneMin() + static_cast<double> (juce::jlimit (0.0f, 1.0f, (a.getBottom() - y) / a.getHeight())) * (laneMax() - laneMin());
+            if (isBendLane())
+                return free ? std::round (v * 100.0) / 100.0 : std::round (v * 2.0) / 2.0;      // de medio en medio semitono
+            return std::round (v);
+        }
+
+        /** Nota cuya inflexión se edita en ese momento: la seleccionada que suene ahí o, si no, la más aguda. */
+        int bendNoteAt (double projectTime) const
+        {
+            int best = -1;
+            const double t = owner.sourceSeconds (projectTime);
+            for (int i = 0; i < static_cast<int> (owner.notes.size()); ++i)
+            {
+                const auto& n = owner.notes[static_cast<size_t> (i)];
+                if (t < n.note.start || t > n.note.start + n.note.length)
+                    continue;
+                if (best < 0 || (n.selected && ! owner.notes[static_cast<size_t> (best)].selected)
+                    || (n.selected == owner.notes[static_cast<size_t> (best)].selected && n.note.pitch > owner.notes[static_cast<size_t> (best)].note.pitch))
+                    best = i;
+            }
+            return best;
+        }
+
+        /** Punto bajo el ratón: su índice en la curva del controlador o de la nota 'curveNote'. */
+        int curvePointAt (juce::Point<float> p, int note) const
+        {
+            const auto near = [&] (double projectTime, double value)
+            {
+                return p.getDistanceFrom ({ xOf (projectTime), laneY (value) }) < 7.0f;
+            };
+            if (isBendLane())
+            {
+                if (note < 0)
+                    return -1;
+                const auto& n = owner.notes[static_cast<size_t> (note)].note;
+                for (int i = 0; i < static_cast<int> (n.bend.size()); ++i)
+                    if (near (owner.projectSeconds (n.start + n.bend[static_cast<size_t> (i)].seconds), n.bend[static_cast<size_t> (i)].semitones))
+                        return i;
+                return -1;
+            }
+            const auto curve = studio::controlCurve (owner.controls, owner.lane);
+            for (int i = 0; i < static_cast<int> (curve.size()); ++i)
+                if (near (owner.projectSeconds (curve[static_cast<size_t> (i)].seconds), curve[static_cast<size_t> (i)].value))
+                    return i;
+            return -1;
+        }
+
+        void paintCurveLane (juce::Graphics& g, juce::Colour colour)
+        {
+            const auto area = velocityArea();
+            g.setColour (ui::Colours::panel.withAlpha (0.6f));
+            g.fillRect (area);
+
+            // Escala
+            g.setFont (ui::makeFont (10.0f));
+            const auto mark = [&] (double value, const juce::String& text)
+            {
+                const float y = laneY (value);
+                g.setColour (ui::Colours::outline.withAlpha (0.5f));
+                g.fillRect (static_cast<float> (area.getX()), y, static_cast<float> (area.getWidth()), 1.0f);
+                g.setColour (ui::Colours::textDim);
+                g.drawText (text, juce::Rectangle<float> (0.0f, juce::jlimit (static_cast<float> (area.getY()), static_cast<float> (area.getBottom()) - 12.0f, y - 6.0f), static_cast<float> (keysWidth()) - 4.0f, 12.0f).toNearestInt(),
+                            juce::Justification::centredRight);
+            };
+            if (isBendLane())
+            {
+                mark (bendRange, "+" + juce::String (juce::roundToInt (bendRange)));
+                mark (0.0, "0");
+                mark (-bendRange, juce::String (-juce::roundToInt (bendRange)));
+            }
+            else
+            {
+                mark (127.0, "127");
+                mark (64.0, "64");
+                mark (0.0, "0");
+            }
+
+            g.saveState();
+            g.reduceClipRegion (area);
+            paintTimeLines (g, area);
+            const auto dot = [&] (double projectTime, double value, bool strong)
+            {
+                const float x = xOf (projectTime), y = laneY (value);
+                g.setColour (strong ? ui::Colours::amber : colour.brighter (0.3f));
+                g.fillEllipse (x - 3.5f, y - 3.5f, 7.0f, 7.0f);
+                g.setColour (juce::Colours::black.withAlpha (0.6f));
+                g.drawEllipse (x - 3.5f, y - 3.5f, 7.0f, 7.0f, 1.0f);
+            };
+            if (isBendLane())
+            {
+                for (const auto& n : owner.notes)
+                {
+                    const float a = xOf (owner.projectSeconds (n.note.start)), b = xOf (owner.projectSeconds (n.note.start + n.note.length));
+                    if (b < static_cast<float> (area.getX()) || a > static_cast<float> (area.getRight()))
+                        continue;
+                    g.setColour (colour.withAlpha (n.selected ? 0.28f : 0.12f));
+                    g.fillRect (a, static_cast<float> (area.getY()), std::max (1.0f, b - a), static_cast<float> (area.getHeight()));
+                    const auto at = [&] (double seconds) { return juce::Point<float> (xOf (owner.projectSeconds (n.note.start + seconds)), laneY (studio::bendAt (n.note.bend, seconds))); };
+                    juce::Path path;
+                    path.startNewSubPath (at (0.0));
+                    for (const auto& p : n.note.bend)
+                        if (p.seconds > 0.0 && p.seconds < n.note.length)
+                            path.lineTo (at (p.seconds));
+                    path.lineTo (at (n.note.length));
+                    g.setColour (n.selected ? ui::Colours::amber : colour.brighter (0.3f).withAlpha (n.note.bend.empty() ? 0.5f : 1.0f));
+                    g.strokePath (path, juce::PathStrokeType (n.note.bend.empty() ? 1.0f : 1.8f));
+                    for (const auto& p : n.note.bend)
+                        dot (owner.projectSeconds (n.note.start + p.seconds), p.semitones, n.selected);
+                }
+            }
+            else
+            {
+                const auto curve = studio::controlCurve (owner.controls, owner.lane);
+                juce::Path path;
+                float y = laneY (studio::defaultControlValue (owner.lane));
+                path.startNewSubPath (static_cast<float> (area.getX()), y);
+                for (size_t i = 0; i < curve.size(); ++i)
+                {
+                    const float x = xOf (owner.projectSeconds (curve[i].seconds));
+                    if (i == 0 || ! curve[i - 1].ramp)
+                        path.lineTo (x, y);
+                    y = laneY (curve[i].value);
+                    path.lineTo (x, y);
+                }
+                path.lineTo (static_cast<float> (area.getRight()), y);
+                g.setColour (curve.empty() ? ui::Colours::textDim.withAlpha (0.5f) : colour.brighter (0.3f));
+                g.strokePath (path, juce::PathStrokeType (1.8f));
+                for (const auto& p : curve)
+                    dot (owner.projectSeconds (p.seconds), p.value, false);
+            }
+            if (mode == Mode::curvePoint || mode == Mode::curveStroke)
+            {
+                // Lo que se está poniendo
+                const auto text = isBendLane() ? (lastCurveValue > 0.0 ? "+" : "") + juce::String (lastCurveValue, 2).replaceCharacter ('.', ',') + " st"
+                                               : juce::String (juce::roundToInt (lastCurveValue));
+                g.setColour (ui::Colours::text);
+                g.setFont (ui::makeFont (12.0f, true));
+                g.drawText (text, juce::Rectangle<float> (xOf (lastCurveTime) + 8.0f, juce::jlimit (static_cast<float> (area.getY()), static_cast<float> (area.getBottom()) - 16.0f, laneY (lastCurveValue) - 18.0f), 80.0f, 16.0f).toNearestInt(),
+                            juce::Justification::centredLeft);
+            }
+            g.restoreState();
+        }
+
+        void curveDown (const juce::MouseEvent& e)
+        {
+            const auto p = e.position;
+            const double t = secondsAt (p.x);
+            curveNote = isBendLane() ? bendNoteAt (t) : -1;
+            curvePoint = curvePointAt (p, curveNote);
+            if (e.mods.isPopupMenu())
+            {
+                showCurveMenu (curveNote, curvePoint);
+                return;
+            }
+            if (isBendLane() && curveNote < 0)
+                return;                                          // ahí no suena ninguna nota
+            const double value = laneValueAt (p.y, e.mods.isAltDown());
+            if (owner.pencil.getToggleState())
+            {
+                mode = Mode::curveStroke;
+                strokeTo (t, laneValueAt (p.y, true), true);
+                return;
+            }
+            mode = Mode::curvePoint;
+            addedBefore = addedByClick;
+            addedByClick = curvePoint < 0;
+            if (addedByClick)
+            {
+                // En hueco: un punto nuevo, que se puede seguir arrastrando
+                if (isBendLane())
+                {
+                    auto& n = owner.notes[static_cast<size_t> (curveNote)].note;
+                    const studio::PitchPoint point { std::max (0.0, owner.sourceSeconds (t) - n.start), value };
+                    const auto at = std::find_if (n.bend.begin(), n.bend.end(), [&point] (const auto& x) { return x.seconds > point.seconds; });
+                    curvePoint = static_cast<int> (at - n.bend.begin());
+                    n.bend.insert (at, point);
+                }
+                else
+                {
+                    auto curve = studio::controlCurve (owner.controls, owner.lane);
+                    studio::ControlPoint point { std::max (0.0, owner.sourceSeconds (owner.snapProject (t, e.mods.isShiftDown() || e.mods.isAltDown()))), owner.lane, value, ! isSwitch() };
+                    const auto at = std::find_if (curve.begin(), curve.end(), [&point] (const auto& x) { return x.seconds > point.seconds; });
+                    if (at != curve.begin())
+                        point.ramp = std::prev (at)->ramp;
+                    curvePoint = static_cast<int> (at - curve.begin());
+                    curve.insert (at, point);
+                    studio::setControlCurve (owner.controls, owner.lane, curve);
+                }
+                changed = true;
+            }
+            lastCurveTime = t;
+            lastCurveValue = value;
+            repaint();
+        }
+
+        /** Pedales: o pisado o suelto, nunca en recta. */
+        bool isSwitch() const { return owner.lane >= 64 && owner.lane <= 69; }
+
+        void movePoint (const juce::MouseEvent& e)
+        {
+            const bool free = e.mods.isShiftDown() || e.mods.isAltDown();
+            const double value = laneValueAt (e.position.y, e.mods.isAltDown());
+            const double wanted = secondsAt (e.position.x);
+            const auto between = [] (double t, double before, double after) { return after < before ? before : juce::jlimit (before, after, t); };
+            constexpr double gap = 0.001;
+            if (isBendLane())
+            {
+                auto& n = owner.notes[static_cast<size_t> (curveNote)].note;
+                if (! juce::isPositiveAndBelow (curvePoint, static_cast<int> (n.bend.size())))
+                    return;
+                const auto i = static_cast<size_t> (curvePoint);
+                const double low = i > 0 ? n.bend[i - 1].seconds + gap : 0.0, high = i + 1 < n.bend.size() ? n.bend[i + 1].seconds - gap : n.length;
+                n.bend[i] = { between (owner.sourceSeconds (wanted) - n.start, low, high), value };
+                lastCurveTime = owner.projectSeconds (n.start + n.bend[i].seconds);
+            }
+            else
+            {
+                auto curve = studio::controlCurve (owner.controls, owner.lane);
+                if (! juce::isPositiveAndBelow (curvePoint, static_cast<int> (curve.size())))
+                    return;
+                const auto i = static_cast<size_t> (curvePoint);
+                const double low = i > 0 ? curve[i - 1].seconds + gap : 0.0, high = i + 1 < curve.size() ? curve[i + 1].seconds - gap : studio::maxSequenceSeconds;
+                curve[i].seconds = between (owner.sourceSeconds (owner.snapProject (wanted, free)), low, high);
+                curve[i].value = value;
+                lastCurveTime = owner.projectSeconds (curve[i].seconds);
+                studio::setControlCurve (owner.controls, owner.lane, curve);
+            }
+            lastCurveValue = value;
+            changed = true;
+            repaint();
+        }
+
+        /** Lápiz: la curva sigue al ratón, con un punto cada pocos píxeles. */
+        void strokeTo (double projectTime, double value, bool first)
+        {
+            if (! first && std::abs (projectTime - lastCurveTime) * pxPerSecond < 4.0)
+                return;
+            const double from = first ? projectTime : lastCurveTime, fromValue = first ? value : lastCurveValue;
+            if (isBendLane())
+            {
+                auto& n = owner.notes[static_cast<size_t> (curveNote)].note;
+                const auto inside = [&] (double t) { return juce::jlimit (0.0, n.length, owner.sourceSeconds (t) - n.start); };
+                studio::drawStroke (n.bend, studio::PitchPoint { inside (from), fromValue }, studio::PitchPoint { inside (projectTime), value });
+            }
+            else
+            {
+                auto curve = studio::controlCurve (owner.controls, owner.lane);
+                const auto inside = [&] (double t) { return std::max (0.0, owner.sourceSeconds (t)); };
+                studio::drawStroke (curve, studio::ControlPoint { inside (from), owner.lane, fromValue }, studio::ControlPoint { inside (projectTime), owner.lane, value });
+                if (isSwitch())
+                    for (auto& c : curve)
+                        c.ramp = false;
+                studio::setControlCurve (owner.controls, owner.lane, curve);
+            }
+            lastCurveTime = projectTime;
+            lastCurveValue = value;
+            changed = true;
+            repaint();
+        }
+
+        void removePoint (int note, int point)
+        {
+            if (isBendLane())
+            {
+                if (! juce::isPositiveAndBelow (note, static_cast<int> (owner.notes.size())))
+                    return;
+                auto& bend = owner.notes[static_cast<size_t> (note)].note.bend;
+                if (! juce::isPositiveAndBelow (point, static_cast<int> (bend.size())))
+                    return;
+                bend.erase (bend.begin() + point);
+                owner.commit (u ("Inflexión de las notas"));
+                return;
+            }
+            auto curve = studio::controlCurve (owner.controls, owner.lane);
+            if (! juce::isPositiveAndBelow (point, static_cast<int> (curve.size())))
+                return;
+            curve.erase (curve.begin() + point);
+            studio::setControlCurve (owner.controls, owner.lane, curve);
+            owner.commit (controlName (owner.lane));
+        }
+
+        void showCurveMenu (int note, int point)
+        {
+            juce::PopupMenu m;
+            const auto curve = studio::controlCurve (owner.controls, isBendLane() ? -1 : owner.lane);
+            m.addItem (1, u ("Quitar el punto (doble clic)"), point >= 0);
+            if (isBendLane())
+            {
+                m.addSeparator();
+                if (note >= 0 && ! owner.notes[static_cast<size_t> (note)].selected)
+                    owner.selectNote (note, false);
+                addBendItems (m, note >= 0 || owner.numSelected() > 0);
+                m.addSeparator();
+                juce::PopupMenu ranges;
+                for (const int r : { 2, 5, 12, 24 })
+                    ranges.addItem (100 + r, juce::String::fromUTF8 ("±") + juce::String (r) + u (" semitonos"), true, std::abs (bendRange - r) < 0.5);
+                m.addSubMenu (u ("Escala"), ranges);
+            }
+            else
+            {
+                const bool ramp = point >= 0 && curve[static_cast<size_t> (point)].ramp;
+                m.addItem (2, u ("Ir en recta hasta el siguiente"), point >= 0 && ! isSwitch(), ramp);
+                m.addItem (3, u ("Escribir el valor..."), point >= 0);
+                m.addSeparator();
+                m.addItem (4, u ("Borrar toda la curva: ") + controlName (owner.lane), ! curve.empty());
+            }
+            juce::Component::SafePointer<Canvas> safe (this);
+            const int lane = owner.lane;
+            m.showMenuAsync (juce::PopupMenu::Options(), [safe, note, point, lane] (int r)
+            {
+                if (safe == nullptr || r <= 0 || safe->owner.lane != lane)
+                    return;
+                auto& o = safe->owner;
+                if (r == 1)
+                    safe->removePoint (note, point);
+                else if (r >= 100)
+                {
+                    safe->bendRange = r - 100;
+                    safe->repaint();
+                }
+                else if (r >= 50)
+                    safe->applyBendItem (r);
+                else if (r == 4)
+                {
+                    studio::setControlCurve (o.controls, lane, {});
+                    o.commit (controlName (lane));
+                }
+                else
+                {
+                    auto points = studio::controlCurve (o.controls, lane);
+                    if (! juce::isPositiveAndBelow (point, static_cast<int> (points.size())))
+                        return;
+                    if (r == 2)
+                    {
+                        auto& target = points[static_cast<size_t> (point)];
+                        target.ramp = ! target.ramp;
+                        studio::setControlCurve (o.controls, lane, points);
+                        o.commit (controlName (lane));
+                    }
+                    else
+                        safe->askValue (point);
+                }
+            });
+        }
+
+        void askValue (int point)
+        {
+            const int lane = owner.lane;
+            const auto curve = studio::controlCurve (owner.controls, lane);
+            auto* w = new juce::AlertWindow (controlName (lane), u ("Valor (0-127):"), juce::MessageBoxIconType::NoIcon, &owner);
+            w->addTextEditor ("value", juce::String (juce::roundToInt (curve[static_cast<size_t> (point)].value)));
+            w->getTextEditor ("value")->setInputRestrictions (3, "0123456789");
+            w->addButton (u ("Aceptar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+            w->addButton (u ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            juce::Component::SafePointer<Canvas> safe (this);
+            const auto time = curve[static_cast<size_t> (point)].seconds;
+            w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, lane, time] (int result)
+            {
+                if (safe == nullptr || result != 1 || w->getTextEditorContents ("value").isEmpty())
+                    return;
+                auto points = studio::controlCurve (safe->owner.controls, lane);
+                for (auto& p : points)
+                    if (std::abs (p.seconds - time) < 1.0e-9)
+                        p.value = juce::jlimit (0, 127, w->getTextEditorContents ("value").getIntValue());
+                studio::setControlCurve (safe->owner.controls, lane, points);
+                safe->owner.commit (controlName (lane));
+            }), true);
+        }
+
+        static void addBendItems (juce::PopupMenu& m, bool enabled)
+        {
+            m.addItem (50, u ("Inflexión: entrar desde abajo"), enabled);
+            m.addItem (51, u ("Inflexión: entrar desde arriba"), enabled);
+            m.addItem (52, u ("Inflexión: caída al final"), enabled);
+            m.addItem (53, u ("Inflexión: vibrato"), enabled);
+            m.addItem (54, u ("Quitar la inflexión"), enabled);
+        }
+        void applyBendItem (int r)
+        {
+            owner.bendSelected (r == 54 ? std::nullopt : std::optional<studio::BendShape> (static_cast<studio::BendShape> (r - 50)));
         }
 
         void paintTimeLines (juce::Graphics& g, juce::Rectangle<int> area)
@@ -285,7 +713,8 @@ namespace amt::modules
             g.fillRect (0, getHeight() - velocityLane() - laneGap, keysWidth(), velocityLane() + laneGap);
             g.setColour (ui::Colours::textDim);
             g.setFont (ui::makeFont (11.0f));
-            g.drawText (u ("Fuerza"), juce::Rectangle<int> (0, getHeight() - velocityLane(), keysWidth() - 6, 18), juce::Justification::centredRight);
+            if (owner.lane == laneVelocity)
+                g.drawText (u ("Fuerza"), juce::Rectangle<int> (0, getHeight() - velocityLane(), keysWidth() - 6, 18), juce::Justification::centredRight);
         }
 
         void paintKeys (juce::Graphics& g, bool drums)
@@ -357,6 +786,18 @@ namespace amt::modules
         void mouseMove (const juce::MouseEvent& e) override
         {
             const auto p = e.position;
+            if (onLaneEdge (p))
+            {
+                setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+                return;
+            }
+            if (owner.lane != laneVelocity && velocityArea().toFloat().contains (p))
+            {
+                const int note = isBendLane() ? bendNoteAt (secondsAt (p.x)) : -1;
+                setMouseCursor (curvePointAt (p, note) >= 0 ? juce::MouseCursor::DraggingHandCursor
+                                : isBendLane() && note < 0  ? juce::MouseCursor::NormalCursor : juce::MouseCursor::CrosshairCursor);
+                return;
+            }
             if (! gridArea().toFloat().contains (p))
             {
                 setMouseCursor (juce::MouseCursor::NormalCursor);
@@ -388,6 +829,16 @@ namespace amt::modules
                 owner.studio.playTrackNote (owner.track, heldKey, 100);
                 mode = Mode::keys;
                 repaint();
+                return;
+            }
+            if (onLaneEdge (p))
+            {
+                mode = Mode::laneEdge;
+                return;
+            }
+            if (owner.lane != laneVelocity && velocityArea().toFloat().contains (p))
+            {
+                curveDown (e);
                 return;
             }
             // Fuerza
@@ -488,6 +939,19 @@ namespace amt::modules
                 case Mode::velocity:
                     velocityDrag (p);
                     return;
+                case Mode::laneEdge:
+                    laneHeight = std::max (minLaneHeight, getHeight() - static_cast<int> (p.y) - laneGap / 2);
+                    laneHeight = std::min (laneHeight, std::max (minLaneHeight, getHeight() / 2));
+                    clampView();
+                    repaint();
+                    return;
+                case Mode::curvePoint:
+                    if (changed || e.getDistanceFromDragStart() >= 3)
+                        movePoint (e);
+                    return;
+                case Mode::curveStroke:
+                    strokeTo (secondsAt (juce::jlimit (static_cast<float> (keysWidth()), static_cast<float> (getWidth()), p.x)), laneValueAt (p.y, true), false);       // a mano alzada, sin escalones
+                    return;
                 case Mode::rubberBand:
                 {
                     rubber = juce::Rectangle<float> (rubberStart, p);
@@ -577,6 +1041,8 @@ namespace amt::modules
                 owner.commit (description);
             else if (finished == Mode::velocity && changed)
                 owner.commit (u ("Fuerza de las notas"));
+            else if ((finished == Mode::curvePoint || finished == Mode::curveStroke) && changed)
+                owner.commit (isBendLane() ? u ("Inflexión de las notas") : controlName (owner.lane));
             changed = false;
             description.clear();
             repaint();
@@ -585,6 +1051,14 @@ namespace amt::modules
 
         void mouseDoubleClick (const juce::MouseEvent& e) override
         {
+            if (owner.lane != laneVelocity && velocityArea().toFloat().contains (e.position))
+            {
+                // El primer clic pudo poner el punto: el doble clic en hueco lo deja puesto y en uno que ya estaba lo quita
+                const int note = isBendLane() ? bendNoteAt (secondsAt (e.position.x)) : -1;
+                if (const int point = curvePointAt (e.position, note); point >= 0 && ! addedBefore && ! owner.pencil.getToggleState())
+                    removePoint (note, point);
+                return;
+            }
             if (! gridArea().toFloat().contains (e.position) || owner.pencil.getToggleState())
                 return;
             const int i = noteAt (e.position);
@@ -631,7 +1105,14 @@ namespace amt::modules
         double lastLength = 0.0;
 
     private:
-        enum class Mode { none, keys, velocity, rubberBand, move, resize };
+        enum class Mode { none, keys, velocity, rubberBand, move, resize, laneEdge, curvePoint, curveStroke };
+
+        /** El borde de arriba del carril, que se arrastra para darle más o menos sitio. */
+        bool onLaneEdge (juce::Point<float> p) const
+        {
+            const float edge = static_cast<float> (getHeight() - velocityLane());
+            return p.y >= edge - static_cast<float> (laneGap) && p.y < edge;
+        }
 
         /** Apaga la nota que suena mientras se pulsa (tecla del piano roll o nota que se arrastra o se dibuja). */
         void releasePreview()
@@ -684,11 +1165,20 @@ namespace amt::modules
             m.addItem (6, u ("Subir una octava"), any);
             m.addItem (7, u ("Bajar una octava"), any);
             m.addItem (8, u ("Seleccionar todo (Ctrl+A)"));
+            m.addSeparator();
+            juce::PopupMenu bends;
+            addBendItems (bends, any);
+            m.addSubMenu (u ("Inflexión"), bends, any);
             juce::Component::SafePointer<Canvas> safe (this);
             m.showMenuAsync (juce::PopupMenu::Options(), [safe] (int r)
             {
                 if (safe == nullptr)
                     return;
+                if (r >= 50)
+                {
+                    safe->applyBendItem (r);
+                    return;
+                }
                 auto& o = safe->owner;
                 switch (r)
                 {
@@ -711,6 +1201,9 @@ namespace amt::modules
         int heldKey = -1;
         int lastPreviewPitch = -1;
         bool changed = false;
+        bool addedByClick = false, addedBefore = false;     // el último clic en la curva, y el anterior, pusieron un punto
+        int curveNote = -1, curvePoint = -1;         // lo que se arrastra en el carril de curvas
+        double lastCurveTime = 0.0, lastCurveValue = 0.0;
         juce::String description;
         std::vector<EditNote> origin;
         juce::Point<float> rubberStart;
@@ -744,7 +1237,7 @@ namespace amt::modules
         hint.setColour (juce::Label::textColourId, ui::Colours::textDim);
         keyTexts.watch ([this]
         {
-            hint.setText (keys::shortcuts().fill ("pianoroll", u ("Doble clic: añadir o borrar nota · arrastrar: mover (Mayús: sin rejilla) · borde derecho: alargar · abajo: fuerza · "
+            hint.setText (keys::shortcuts().fill ("pianoroll", u ("Doble clic: añadir o borrar nota · arrastrar: mover (Mayús: sin rejilla) · borde derecho: alargar · abajo: fuerza o curvas · "
                                                                  "{pencil}: lápiz · {quantize}: cuantizar · {up} {down}: semitono · {octave.up} {octave.down}: octava · "
                                                                  "Ctrl+rueda: zoom · Alt+rueda: alto · {zoom.fit}: toda la toma")), juce::dontSendNotification);
         });
@@ -806,9 +1299,27 @@ namespace amt::modules
         };
         addAndMakeVisible (velocitySlider);
 
+        ui::styleCaption (laneCaption, u ("Debajo"));
+        addAndMakeVisible (laneCaption);
+        ui::setHelp (laneBox, u ("Debajo de las notas\nQué se ve y se dibuja en el carril de abajo: la fuerza, la inflexión del tono de cada nota o un controlador MIDI "
+                                 "(modulación, expresión, pedal...). Los que ya tienen puntos en esta toma llevan un punto delante."));
+        laneBox.setWantsKeyboardFocus (false);
+        laneBox.onChange = [this]
+        {
+            const int id = laneBox.getSelectedId();
+            if (id == 3)
+                askControlNumber();
+            else if (id > 0)
+                setLane (id == 1 ? laneVelocity : id == 2 ? laneBend : id - 10);
+        };
+        addAndMakeVisible (laneBox);
+        fillLaneBox();
+
         ui::setHelp (*canvas, u ("Piano roll\nCada fila es una nota (a la izquierda, el teclado: haz clic para oírla). Doble clic en un hueco pone una nota; "
                                  "doble clic en una nota la borra. Arrastra una nota para moverla y su borde derecho para alargarla. "
-                                 "Abajo, la fuerza de cada nota: arrástrala arriba o abajo. Lo sombreado queda fuera del trozo que suena."));
+                                 "Abajo, la fuerza de cada nota: arrástrala arriba o abajo. Lo sombreado queda fuera del trozo que suena.\n"
+                                 "Con «Debajo» se cambia la fuerza por la inflexión o un controlador: clic para poner un punto, arrastrar para moverlo, "
+                                 "doble clic para quitarlo y, con el lápiz, dibujar a mano alzada (Alt al arrastrar un punto: valor sin redondear). El borde de arriba del carril se arrastra."));
 
         studio.addChangeListener (this);
         setSize (1100, 640);
@@ -1142,6 +1653,109 @@ namespace amt::modules
         return changed && commit (u ("Fuerza de las notas"));
     }
 
+    bool PianoRoll::bendSelected (std::optional<studio::BendShape> shape)
+    {
+        bool any = false;
+        for (auto& n : notes)
+            if (n.selected)
+            {
+                n.note.bend = shape ? studio::bendShape (*shape, n.note.length) : std::vector<studio::PitchPoint> {};
+                any = true;
+            }
+        return any && commit (u ("Inflexión de las notas"));
+    }
+
+    juce::String PianoRoll::controlName (int number)
+    {
+        const auto name = [number]() -> juce::String
+        {
+            switch (number)
+            {
+                case 1:  return u ("Modulación");
+                case 2:  return u ("Soplido");
+                case 7:  return u ("Volumen");
+                case 10: return u ("Panorama");
+                case 11: return u ("Expresión");
+                case 64: return u ("Pedal de sostenido");
+                case 71: return u ("Resonancia");
+                case 74: return u ("Brillo del filtro");
+                default: return u ("Controlador");
+            }
+        }();
+        return name + " (CC " + juce::String (number) + ")";
+    }
+
+    void PianoRoll::setLane (int newLane)
+    {
+        lane = newLane == laneBend || newLane == laneVelocity ? newLane : juce::jlimit (0, 119, newLane);
+        if (canvas != nullptr)
+        {
+            if (lane == laneBend)
+            {
+                // Que quepa lo que ya hay
+                double most = canvas->bendRange;
+                for (const auto& n : notes)
+                    for (const auto& p : n.note.bend)
+                        most = std::max (most, std::abs (p.semitones));
+                canvas->bendRange = most <= 2.0 ? 2.0 : most <= 5.0 ? 5.0 : most <= 12.0 ? 12.0 : 24.0;
+            }
+            if (lane != laneVelocity)
+                canvas->laneHeight = std::max (canvas->laneHeight, 110);
+            canvas->clampView();
+            canvas->repaint();
+        }
+        fillLaneBox();
+    }
+
+    void PianoRoll::fillLaneBox()
+    {
+        std::set<int> used, numbers { 1, 11, 7, 10, 64, 74, 71, 2 };
+        for (const auto& c : controls)
+            used.insert (c.number);
+        numbers.insert (used.begin(), used.end());
+        if (lane >= 0)
+            numbers.insert (lane);
+        const bool bends = std::any_of (notes.begin(), notes.end(), [] (const EditNote& n) { return ! n.note.bend.empty(); });
+        const auto mark = [] (bool on) { return on ? juce::String::fromUTF8 ("\xe2\x97\x8f ") : juce::String(); };
+        juce::StringArray names { u ("Fuerza"), mark (bends) + u ("Inflexión del tono") };
+        juce::Array<int> ids { 1, 2 };
+        for (const int n : numbers)
+        {
+            names.add (mark (used.count (n) > 0) + controlName (n));
+            ids.add (10 + n);
+        }
+        names.add (u ("Otro controlador..."));
+        ids.add (3);
+        bool same = laneBox.getNumItems() == names.size();
+        for (int i = 0; same && i < names.size(); ++i)
+            same = laneBox.getItemText (i) == names[i] && laneBox.getItemId (i) == ids[i];
+        if (! same)
+        {
+            laneBox.clear (juce::dontSendNotification);
+            for (int i = 0; i < names.size(); ++i)
+                laneBox.addItem (names[i], ids[i]);
+        }
+        laneBox.setSelectedId (lane == laneVelocity ? 1 : lane == laneBend ? 2 : 10 + lane, juce::dontSendNotification);
+    }
+
+    void PianoRoll::askControlNumber()
+    {
+        fillLaneBox();                      // la lista vuelve a lo que se está viendo
+        auto* w = new juce::AlertWindow (u ("Otro controlador"), u ("Número del controlador MIDI (0-119). Los instrumentos SFZ y los plugins dicen cuáles usan."),
+                                         juce::MessageBoxIconType::NoIcon, this);
+        w->addTextEditor ("number", {});
+        w->getTextEditor ("number")->setInputRestrictions (3, "0123456789");
+        w->addButton (u ("Aceptar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton (u ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        juce::Component::SafePointer<PianoRoll> safe (this);
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w] (int result)
+        {
+            const auto text = w->getTextEditorContents ("number");
+            if (safe != nullptr && result == 1 && text.isNotEmpty())
+                safe->setLane (text.getIntValue());
+        }), true);
+    }
+
     bool PianoRoll::copySelected()
     {
         double first = 1.0e9;
@@ -1263,6 +1877,7 @@ namespace amt::modules
             }
         if (count > 0 && ! velocitySlider.isMouseButtonDown())
             velocitySlider.setValue (std::round (static_cast<double> (sum) / count), juce::dontSendNotification);
+        fillLaneBox();
         undoButton.setEnabled (studio.canUndo());
         redoButton.setEnabled (studio.canRedo());
         undoButton.setTooltip (studio.canUndo() ? u ("Deshacer: ") + studio.getUndoDescription() + " (" + keys::shortcuts().text ("pianoroll", "undo") + ")" : u ("Deshacer"));
@@ -1350,8 +1965,11 @@ namespace amt::modules
         tools.removeFromLeft (6);
         transposeButton.setBounds (tools.removeFromLeft (110));
         tools.removeFromLeft (14);
+        const auto laneCell = tools.removeFromRight (juce::jlimit (0, 250, tools.getWidth() - 190));
         velocityCaption.setBounds (tools.removeFromLeft (56));
-        velocitySlider.setBounds (tools.removeFromLeft (std::min (260, tools.getWidth())));
+        velocitySlider.setBounds (tools.removeFromLeft (juce::jlimit (0, 260, tools.getWidth() - 14)));
+        laneCaption.setBounds (laneCell.withWidth (60));
+        laneBox.setBounds (laneCell.withTrimmedLeft (64));
         r.removeFromTop (6);
 
         hint.setBounds (r.removeFromBottom (20));

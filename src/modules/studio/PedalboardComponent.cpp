@@ -330,7 +330,10 @@ namespace amt::modules
                             owner.moveParam (slot, p, static_cast<float> (box.getSelectedId() - 1));
                         };
                         if (p == 0 && slot.usesFile())
+                        {
                             fileBox = &box;
+                            firstColumnExtra = 64;            // sitio para el nombre de la sala o del archivo
+                        }
                         addAndMakeVisible (box);
                     }
                     else if (info.toggle)
@@ -647,10 +650,10 @@ namespace amt::modules
         void refreshFile()
         {
             shownFile = slot.getFile();
+            const int selected = fileBox->getSelectedId();        // antes de cambiar el texto: después no coincide y da 0
             const auto name = shownFile.replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false);
             const bool missing = slot.getFileError().isNotEmpty();
             fileBox->changeItemText (fileBox->getNumItems(), name.isEmpty() ? u ("Archivo propio") : (missing ? u ("Falta: ") : juce::String()) + name);
-            const int selected = fileBox->getSelectedId();
             fileBox->setSelectedId (0, juce::dontSendNotification);          // para que vuelva a escribir el nombre
             fileBox->setSelectedId (selected, juce::dontSendNotification);
             fileBox->setTooltip (missing ? slot.getFileError() + "\n" + shownFile : shownFile);
