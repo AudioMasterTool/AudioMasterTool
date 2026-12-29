@@ -5,11 +5,11 @@
 What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
 release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
 
-Last reviewed: 29-12-2026 (v0.48.0).
+Last reviewed: 29-12-2026 (v0.49.0).
 
 ## Not yet tested on real hardware
 
-The program is developed and tested automatically on Linux (more than 190 tests) and built on Windows with GitHub
+The program is developed and tested automatically on Linux (more than 200 tests) and built on Windows with GitHub
 Actions, but these parts **have not yet been tested with real hardware or real content**:
 
 - Real ASIO audio interfaces, and the DJ decks with headphones on outputs 3-4, booth on 5-6 and a microphone.
@@ -109,7 +109,10 @@ set of annotated real recordings. With real music the figures will be lower.
 - **Tempo changes** happen at the start of a bar and at once (no ramps). Audio stretches to follow them, always from the original take. When a tempo change falls inside a take, the whole take is stretched by the same ratio and may not line up with each bar inside: split it at the change first. Beyond about 20 % you can hear it, mostly on drums and vocals. The beat that is counted is the quarter note.
 - The **sidechain** is only for the built-in pedals: VST3 plugins do not receive another track's signal. If pedals that
   delay the sound come after it (auto-tune, about 38 ms), it acts late by that same amount: put it last.
-- Undo does not cover what is changed in a VST3 plugin's own window, nor the sound chosen for a MIDI track.
+- Undo does not cover what is changed in a VST3 plugin's own window.
+- **Plugins in a separate process**: tested with a test plugin of our own (closing, hanging, being slow) on Linux and in the automatic Windows build, not with commercial plugins or by hand. If one closes while exporting, that part comes out without it: export again. What was changed in the last two seconds may be lost. There is one process per plugin: with many, memory use goes up.
+- **DAWproject**: what is written complies with the official schema, but it has not been opened in Bitwig, Studio One or Cubase. Our own pedals (except parametric EQ, compressor, gate and limiter), SFZ, SoundFont and synthesizer instruments, single-take pedals and take lanes are not included. When importing, VST2, CLAP and AU plugins, the other program's effects, VCAs, scenes and tempo ramps (they go bar by bar) are not brought in.
+- **AAF**: checked against 65 files from Pro Tools, Resolve, Premiere and Media Composer and with two independent readers, but not opened in those programs. Audio only; crossfades are imported as a cut and MXF is not read. Tempo and markers are not exported.
 - The automatic fades (10 ms when recording over, 5 ms when starting, stopping or jumping) have a fixed length.
 - Automatic latency measurement needs an input that receives the signal (cable or microphone) and adjusts microphone
   and guitar tracks, not virtual-instrument tracks.

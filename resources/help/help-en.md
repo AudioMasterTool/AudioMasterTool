@@ -58,6 +58,11 @@ This is where you choose the program language and where the sound comes in and g
 ## Startup and shortcuts
 - **Start screen**: ticked, the program asks what to open. Unticked, it opens the last song on the page where you left off.
 - **Keyboard shortcuts**, **Choose tools** and **Initial setup** open those windows.
+## VST3 plugins
+- **In a separate process**: each plugin runs outside the program. If one fails or hangs, the program goes on: the sound passes without it, you are told, and it is reopened with its last settings. If it fails twice within a minute, it stays off until you open the song again.
+- The plugin's window is its own: if it ends up behind, press **Show the plugin's window**.
+- Each plugin uses a little more memory this way. Turn it off only if one gives you trouble; it applies to the ones you open afterwards.
+- When **scanning**, a plugin that fails is set aside and the search goes on.
 ## Device type
 - **ASIO**: the lowest latency (delay). Audio interfaces for musicians include it; if your card does not have it, there are generic drivers such as ASIO4ALL or FlexASIO.
 - **Windows Audio (WASAPI)** and **DirectSound**: they work with any card, but with somewhat more delay.
@@ -163,6 +168,13 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - The project stores each instrument by its place **inside the library**, not by the path on your computer: it does not carry your user name, and it works even if the library is in another folder.
 - A project from an earlier version is fixed by **saving it** once. For many at a time: `AudioMasterToolCLI make-portable "C:\folder"` shows what would change, and with `--write` it changes it, backups included.
 - Whoever opens it needs **v0.36.0** or later. To open the .zip directly, **v0.37.0**.
+## Taking a song to another program, or bringing one in
+- **File → Export to another program → DAWproject**: for Bitwig, Studio One, Cubase and others that open it. It carries tracks, folders, buses and sends, takes with their fades, notes, volume, pan, automation, tempo and markers. **VST3** plugins go with their settings. The parametric EQ, the compressor, the gate and the limiter become the other program's equivalent.
+- **Export to another program → AAF**: for Pro Tools, Premiere, DaVinci Resolve, Media Composer or Logic. It only carries the **audio**: takes, fades, gain, volume and pan. A stereo track comes out as two, left and right.
+- What only exists here (the other pedals, the synthesizer, SFZ and SoundFonts) cannot go. To make it sound the same, **freeze** those tracks before exporting: the finished audio is included. For AAF, freeze the MIDI tracks too.
+- **File → Import from another program**, or **Open** with a **.dawproject** or an **.aaf**: it creates a new project and does not touch the file. The VST3 plugins you have installed are loaded with their settings.
+- When it finishes it says what could not be carried over. Read it: no format carries everything.
+- If an AAF is missing audio, its takes stay in place. Copy the files into the project's **Audio** folder and open it again. MXF audio cannot be read.
 ## Tracks
 - A song can have up to **256 tracks**, buses included.
 - Each track records an **audio input** (microphone, guitar…; mono or a stereo pair), the **virtual instrument** (as audio), the **drum machine** or **MIDI** (notes you edit in the piano roll).

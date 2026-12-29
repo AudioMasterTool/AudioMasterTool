@@ -5,11 +5,11 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 29-12-2026 (v0.48.0).
+Última revisión: 29-12-2026 (v0.49.0).
 
 ## Sin probar en un equipo real
 
-El programa se desarrolla y se prueba de forma automática en Linux (más de 190 pruebas) y se compila en Windows con
+El programa se desarrolla y se prueba de forma automática en Linux (más de 200 pruebas) y se compila en Windows con
 GitHub Actions, pero estas partes **no se han probado todavía con el hardware o el contenido de verdad**:
 
 - Interfaces de audio ASIO reales, y la mesa de DJ con auriculares por las salidas 3-4, cabina por las 5-6 y micrófono.
@@ -109,7 +109,10 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - Los **cambios de tempo** son a principio de compás y de golpe (sin rampas). El audio se estira para seguirlos, siempre desde la toma original. Con un cambio de tempo dentro de una toma, esta se estira entera en la misma proporción y por dentro puede no casar con cada compás: divídela antes en el punto del cambio. Más allá de un 20 % se nota, sobre todo en batería y voz. La duración que se cuenta por compás es la negra.
 - El **sidechain** es solo para los pedales incluidos: los VST3 no reciben la señal de otra pista. Si después de él hay
   pedales que retrasan el sonido (el afinador automático, unos 38 ms), actúa tarde esa misma cantidad: ponlo al final.
-- Deshacer no cubre lo que se cambia en la ventana de un plugin VST3, ni el sonido elegido en una pista MIDI.
+- Deshacer no cubre lo que se cambia en la ventana de un plugin VST3.
+- **Plugins en un proceso aparte**: probado con un plugin de prueba propio (cerrarse, colgarse, ir lento) en Linux y en la compilación automática de Windows, no con plugins comerciales ni a mano. Si uno se cierra mientras se exporta, ese trozo sale sin él: hay que exportar otra vez. Lo cambiado en los últimos dos segundos puede perderse. Se añade un plugin por proceso: con muchos sube el uso de memoria.
+- **DAWproject**: la escritura cumple el esquema oficial, pero no se ha abierto en Bitwig, Studio One ni Cubase. Los pedales propios (salvo EQ paramétrico, compresor, puerta y limitador), los instrumentos SFZ, SoundFont y sintetizador, los pedales de una toma y los carriles de tomas no van. Al importar, no se traen plugins VST2, CLAP ni AU, los efectos del otro programa, los VCA, las escenas ni las rampas de tempo (van por compases).
+- **AAF**: contrastado con 65 archivos de Pro Tools, Resolve, Premiere y Media Composer y con dos lectores independientes, pero no se ha abierto en esos programas. Solo audio; los fundidos cruzados se importan como un corte y no se lee MXF. El tempo y los marcadores no se exportan.
 - Los fundidos automáticos (10 ms al grabar encima, 5 ms al arrancar, parar o saltar) tienen una duración fija.
 - La medida automática de latencia necesita una entrada que reciba la señal (cable o micrófono) y ajusta las pistas de
   micrófono y guitarra, no las del instrumento virtual.

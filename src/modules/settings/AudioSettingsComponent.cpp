@@ -4,6 +4,7 @@
 #include "app/StartComponent.h"
 #include "core/Restart.h"
 #include "keys/ShortcutsPanel.h"
+#include "plugins/RemotePlugin.h"
 #include "i18n/LanguageSetup.h"
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Drawing.h"
@@ -93,6 +94,21 @@ namespace amt::modules
             addAndMakeVisible (*b);
         visibilityChanged();
 
+        ui::styleCaption (pluginsCaption, "Plugins VST3");
+        pluginsToggle.setButtonText (ui::utf8 ("En un proceso aparte"));
+        pluginsToggle.setTooltip (ui::utf8 ("Si un plugin falla, el programa sigue abierto y el plugin se vuelve a abrir. Quítalo solo si alguno te da problemas así"));
+        pluginsToggle.setToggleState (plugins::RemotePlugin::isWanted(), juce::dontSendNotification);
+        pluginsToggle.onClick = [this]
+        {
+            plugins::RemotePlugin::setWanted (pluginsToggle.getToggleState());
+            settings.setValue (plugins::separateProcessSetting, pluginsToggle.getToggleState());
+        };
+        pluginsNote.setText (ui::utf8 ("Vale para los que abras a partir de ahora."), juce::dontSendNotification);
+        pluginsNote.setFont (ui::makeFont (13.5f));
+        pluginsNote.setColour (juce::Label::textColourId, ui::Colours::textDim);
+        for (auto* c : std::initializer_list<juce::Component*> { &pluginsCaption, &pluginsToggle, &pluginsNote })
+            addAndMakeVisible (*c);
+
         help.setText (ui::utf8 ("• Usa \"Windows Audio\" (WASAPI). El modo \"Exclusive\" da menos latencia, pero bloquea la tarjeta para otros programas.\n• Un búfer de 128–256 muestras es un buen equilibrio. Si oyes cortes o chasquidos, súbelo.\n• Para el afinador activa la entrada donde esté conectado el micrófono o la guitarra.\n• Si el afinador no recibe señal: Configuración de Windows > Privacidad y seguridad > Micrófono > permitir que las aplicaciones de escritorio accedan al micrófono."),
                       juce::dontSendNotification);
         help.setFont (ui::makeFont (14.5f));
@@ -160,6 +176,7 @@ namespace amt::modules
         ui::drawPlate (g, languageBounds.toFloat(), true, 12.0f);
         ui::drawPlate (g, sizeBounds.toFloat(), true, 12.0f);
         ui::drawPlate (g, startBounds.toFloat(), true, 12.0f);
+        ui::drawPlate (g, pluginsBounds.toFloat(), true, 12.0f);
         ui::drawPlate (g, plateBounds.toFloat(), true, 12.0f);
         ui::drawRecess (g, helpBounds.toFloat(), 10.0f);
     }
@@ -200,6 +217,14 @@ namespace amt::modules
         startToggle.setBounds (start.removeFromLeft (w));
         for (auto* b : { &shortcutsButton, &toolsButton, &setupButton })
             b->setBounds (start.removeFromLeft (w).withTrimmedLeft (8));
+        area.removeFromTop (8);
+
+        pluginsBounds = area.removeFromTop (58);
+        auto pluginRow = pluginsBounds.reduced (24, 12);
+        pluginsCaption.setBounds (pluginRow.removeFromLeft (180));
+        pluginsToggle.setBounds (pluginRow.removeFromLeft (std::min (260, pluginRow.getWidth() / 3)));
+        pluginRow.removeFromLeft (12);
+        pluginsNote.setBounds (pluginRow);
         area.removeFromTop (10);
 
         helpBounds = area.removeFromBottom (juce::roundToInt (112.0f * std::max (1.0f, ui::scaling::textFactor())));

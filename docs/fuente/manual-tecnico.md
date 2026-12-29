@@ -150,6 +150,8 @@ Desde la v0.42 también se compensa el sobremuestreo ×2 de Overdrive, Distorsi�
 
 ### Compartir una canción
 @ayuda Estudio > Compartir una canción
+### Pasar una canción a otro programa, o traerla
+@ayuda Estudio > Pasar una canción a otro programa, o traerla
 ### Cómo se guarda la ubicación de un instrumento
 | En project.xml | Dónde se busca al abrir |
 |---|---|

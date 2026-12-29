@@ -136,29 +136,33 @@ namespace amt::studio
             xml.setAttribute ("latch", s.latch);
         }
 
-        MidiEffectSettings readMidiEffects (const juce::XmlElement& xml)
-        {
-            const MidiEffectSettings d;
-            MidiEffectSettings s;
-            s.key = xml.getIntAttribute ("key", d.key);
-            s.scale = xml.getIntAttribute ("scale", d.scale);
-            s.scaleOn = xml.getBoolAttribute ("scaleOn", false);
-            s.chordOn = xml.getBoolAttribute ("chordOn", false);
-            s.chord = static_cast<ChordShape> (juce::jlimit (0, numChordShapes - 1, xml.getIntAttribute ("chord", static_cast<int> (d.chord))));
-            s.inversion = xml.getIntAttribute ("inversion", d.inversion);
-            s.bass = xml.getBoolAttribute ("bass", false);
-            s.strumMs = xml.getDoubleAttribute ("strum", d.strumMs);
-            s.arpOn = xml.getBoolAttribute ("arpOn", false);
-            s.pattern = static_cast<ArpPattern> (juce::jlimit (0, numArpPatterns - 1, xml.getIntAttribute ("pattern", static_cast<int> (d.pattern))));
-            s.rate = xml.getIntAttribute ("rate", d.rate);
-            s.octaves = xml.getIntAttribute ("octaves", d.octaves);
-            s.gate = xml.getDoubleAttribute ("gate", d.gate);
-            s.swing = xml.getDoubleAttribute ("swing", d.swing);
-            s.latch = xml.getBoolAttribute ("latch", false);
-            s.clamp();
-            return s;
-        }
+    }
 
+    MidiEffectSettings readMidiEffects (const juce::XmlElement& xml)
+    {
+        const MidiEffectSettings d;
+        MidiEffectSettings s;
+        s.key = xml.getIntAttribute ("key", d.key);
+        s.scale = xml.getIntAttribute ("scale", d.scale);
+        s.scaleOn = xml.getBoolAttribute ("scaleOn", false);
+        s.chordOn = xml.getBoolAttribute ("chordOn", false);
+        s.chord = static_cast<ChordShape> (juce::jlimit (0, numChordShapes - 1, xml.getIntAttribute ("chord", static_cast<int> (d.chord))));
+        s.inversion = xml.getIntAttribute ("inversion", d.inversion);
+        s.bass = xml.getBoolAttribute ("bass", false);
+        s.strumMs = xml.getDoubleAttribute ("strum", d.strumMs);
+        s.arpOn = xml.getBoolAttribute ("arpOn", false);
+        s.pattern = static_cast<ArpPattern> (juce::jlimit (0, numArpPatterns - 1, xml.getIntAttribute ("pattern", static_cast<int> (d.pattern))));
+        s.rate = xml.getIntAttribute ("rate", d.rate);
+        s.octaves = xml.getIntAttribute ("octaves", d.octaves);
+        s.gate = xml.getDoubleAttribute ("gate", d.gate);
+        s.swing = xml.getDoubleAttribute ("swing", d.swing);
+        s.latch = xml.getBoolAttribute ("latch", false);
+        s.clamp();
+        return s;
+    }
+
+    namespace
+    {
         /** Pedales que una versión anterior a la 0.43 no conoce (los perdería al guardar). */
         bool usesImpulses (const fx::EffectChain& chain)
         {
@@ -3689,6 +3693,8 @@ namespace amt::studio
                     const auto state = inst->saveState();
                     if (state.getSize() > 0)
                         ix->setAttribute ("state", state.toBase64Encoding());
+                    if (const auto id = inst->pluginClassId(); id.isNotEmpty())
+                        ix->setAttribute ("class", id);
                 }
                 else if (t.instrument->pendingState.getSize() > 0)
                 {

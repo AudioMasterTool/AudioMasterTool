@@ -1,5 +1,6 @@
 #include "instruments/Instrument.h"
 #include "i18n/I18n.h"
+#include "plugins/Vst3Preset.h"
 
 #include <atomic>
 
@@ -23,6 +24,12 @@ namespace amt::instruments
 
             Kind kind() const noexcept override { return Kind::plugin; }
             juce::String name() const override  { return plugin->getName(); }
+            juce::String pluginClassId() override
+            {
+                if (classId.isEmpty())
+                    classId = plugins::vst3ClassIdOf (*plugin);
+                return classId;
+            }
 
             void prepare (double sampleRate, int maxBlockSize) override
             {
@@ -145,6 +152,7 @@ namespace amt::instruments
 
         private:
             std::unique_ptr<juce::AudioPluginInstance> plugin;
+            juce::String classId;               // se pregunta una vez
             juce::AudioBuffer<float> buffer;
             juce::MidiBuffer heldMidi;          // MIDI pendiente de un bloque que no se pudo procesar (hilo de audio)
             juce::MidiBuffer midiCopy;
