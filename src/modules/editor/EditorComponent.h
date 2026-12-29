@@ -3,6 +3,7 @@
 #include "keys/Shortcuts.h"
 #include "core/AudioEngine.h"
 #include "dsp/AudioEdit.h"
+#include "dsp/Repair.h"
 #include "modules/editor/EditorProcessPanel.h"
 #include "media/AudioFileWriter.h"
 #include "ui/Widgets.h"
@@ -91,6 +92,11 @@ namespace amt::modules
         /** Quitar ruido (en segundo plano si 'background'; las pruebas lo llaman en primer plano). */
         bool denoise (const dsp::edit::DenoiseSettings& settings, bool background = true);
         bool normalizeLoudness (double targetLufs, double ceilingDbTp, bool background = true);
+        /** Quitar clics y crujidos. Si no encuentra ninguno, el audio (y Deshacer) se quedan como estaban. */
+        bool removeClicks (const dsp::repair::ClickSettings& settings, bool background = true);
+        /** Rehace la selección (un corte muy corto) a partir de lo de los lados. */
+        bool rebuildSelection();
+        bool removeHum (const dsp::repair::HumSettings& settings, bool background = true);
 
         // --- Panel «Procesar» ------------------------------------------------------------
         editorfx::Settings getProcessSettings() const;
@@ -150,6 +156,13 @@ namespace amt::modules
 
         using EditFn = std::function<bool (dsp::edit::Channels&, Selection&, juce::int64& cursorSample)>;
         bool applyEdit (const juce::String& name, const EditFn& fn);
+        /**
+            Edición larga con su ventana de progreso. 'work' corre en otro hilo y devuelve false si se cancela o no hay nada
+            que cambiar; 'finished' (hilo de mensajes) dice si se ha aplicado. Con background = false, todo en primer plano.
+        */
+        using LongEdit = std::function<bool (dsp::edit::Channels&, const std::function<bool (double)>& keepGoing)>;
+        bool runLongEdit (const juce::String& name, const juce::String& title, bool background, LongEdit work,
+                          std::function<void (bool applied, bool cancelled)> finished = {});
         void commit (const juce::String& name, dsp::edit::Channels&& channels, Selection newSelection, juce::int64 newCursor);
         void pushUndo (const juce::String& name);
         void trimUndo();
@@ -172,6 +185,10 @@ namespace amt::modules
         void askNormalize();
         void askInsertSilence();
         void askDenoise();
+        void showRepairMenu();
+        void askClicks();
+        void findHumThenAsk();
+        void askHum (const dsp::repair::Hum& found);
         void askBatch();
         void togglePlay();
         void playSelection();
@@ -220,7 +237,7 @@ namespace amt::modules
         ui::IconTextButton undoButton { {}, ui::Icon::undo }, redoButton { {}, ui::Icon::redo };
         juce::TextButton saveAsButton, batchButton, playSelectionButton;
         juce::TextButton cutButton, copyButton, pasteButton, deleteButton, cropButton, silenceButton;
-        juce::TextButton fadeInButton, fadeOutButton, normalizeButton, noiseButton, effectsButton;
+        juce::TextButton fadeInButton, fadeOutButton, normalizeButton, noiseButton, repairButton, effectsButton;
         juce::TextButton zoomInButton, zoomOutButton, zoomFitButton, zoomSelButton;
         juce::Label monitorLabel;
         juce::Slider monitorSlider { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };

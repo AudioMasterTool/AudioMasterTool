@@ -257,7 +257,7 @@ It opens the same **Mastering** panel in a window, without exporting first or to
 ## MIDI tracks and piano roll
 A **MIDI** track records the **notes** you play on the MIDI keyboard, not the sound: you can then correct them one by one and change instrument without playing again.
 - **Track → MIDI track**, or choose *MIDI (notes)* as the input of an empty track. Each MIDI track has **its own sound**: in the gear → *Sound* choose the built-in synth, the built-in drums or any SFZ, SoundFont or plugin from the library (and its program or preset). *Open the plugin window* shows its controls.
-- **Recording**: arm the track and record as usual. When you stop, what you played becomes notes (the sustain pedal lengthens the ones you release while it is down). The output delay is subtracted, because you react to what you hear.
+- **Recording**: arm the track and record as usual. When you stop, what you played becomes notes (the sustain pedal lengthens the ones you release while it is down; the pitch wheel and modulation are stored too). The output delay is subtracted, because you react to what you hear.
 - **Capture what was played** (keyboard button, on the bottom bar, or **Shift+R**): if you were playing without recording, the last thing you played becomes a take. With the song playing it lands in its place, and if you were repeating a loop there is one take per pass. With the song stopped it goes to the cursor, from the last pause longer than 8 seconds. It goes to the selected MIDI track or to a new one.
 - **Writing without a keyboard**: double-click an empty area of the MIDI track to create an empty 4-bar take and open the **piano roll**. Also in the gear → *New empty MIDI take*.
 - **Importing a .mid**: drag it onto the track or gear → *Import MIDI*. If it is drums (channel 10) and the track is empty, it switches to the built-in drums by itself.
@@ -265,6 +265,12 @@ A **MIDI** track records the **notes** you play on the MIDI keyboard, not the so
 - **Play on channel 10**: for General MIDI drums (a SoundFont with a drum kit).
 - **SoundFont drum kit**: on a channel 10 track, the *Sound* menu lets you choose the kit (TR-808, for example), if the SoundFont has several.
 - SFZ and SoundFont instruments chosen from *Sound* are level-matched automatically, so none gets buried.
+## Arpeggiator, chords and scale
+MIDI track gear → **Arpeggiator, chords and scale** (also in its *Sound* menu). They work between the notes and the instrument, on what is recorded and on what you play. The notes in the takes don't change.
+- **Scale**: moves each note to the nearest one in the scale, so there are no wrong notes.
+- **Chords**: each key plays a chord. Those *from the scale* come out major, minor or diminished depending on the key. They can be inverted, strummed and given a bass note an octave below.
+- **Arpeggiator**: plays the held notes one by one, in time with the song (or from the first key, if it is stopped). With **Hold on release** it goes on by itself until the next key or until you stop. The sustain pedal holds it too.
+- Recording keeps what you play, not the arpeggio: you can change it afterwards. **Write into the notes** leaves what you hear in the takes, to edit it in the piano roll.
 ## Synthesizer with controls
 MIDI track gear → *Sound* → **Synthesizer with controls**. It is for basses, 808s, leads, pads and risers, and it opens with its controls in view (also from the gear → *Synthesizer controls*).
 - Start from a **sound** in the list and change it: three oscillators, sub and noise, unison, filter with its own envelope, an LFO that can follow the tempo, and glide.
@@ -277,6 +283,8 @@ Double-click a MIDI take (or **F2** with it selected). It opens below the tracks
 - **Move**: drag the note (up and down changes the pitch). **Lengthen**: drag its right edge. With **Shift**, without the grid.
 - **Select**: click; **Shift+click** to add; drag over an empty spot to select with a box; **Ctrl+A** everything.
 - **Velocity**: in the strip at the bottom, drag each note's stick (if it is selected, all the selected ones change). The *Velocity* slider at the top does it too.
+- **Below**: swaps the strip at the bottom for the **pitch bend** or a **controller** (modulation, expression, pedal…). Click adds a point, dragging moves it and double-click removes it. With the **Pencil** you draw freehand. Drag its top edge to give it more room.
+- **Pitch bend**: it belongs to each note, and it is shown as a line over it. Right-click the selected notes: slide in from below or above, fall at the end or vibrato. In the lane, values go in half semitones; with **Alt**, freely.
 - **Quantize** (**Q** key): moves the notes to the **Grid** (1/4, 1/8, 1/16, triplets…). At 50 % it moves them halfway, so it does not sound robotic.
 - **Transpose**: **↑ / ↓** one semitone, with **Shift** one octave. **← / →** move one grid step.
 - **Ctrl+C / Ctrl+V / Ctrl+D**: copy, paste at the cursor and duplicate after. **Ctrl+Z / Ctrl+Y** undo in the studio. **Space**: listen from the start of the take.
@@ -334,6 +342,9 @@ Each studio track has its pedalboard: a row of pedals the sound goes through, fr
 - **Reverb**: room ambience (size, brightness, width and mix).
 - **Tempo sync**: the delay, tremolo, chorus, flanger and phaser can follow the song. Choose a note value (1/8, dotted 1/8, 1/4...) and they follow tempo changes.
 - The reverb has **Pre-delay**, **Decay time** in seconds and **Low cut**. **Effect only** (also in the delay) is for placing it on a bus and sending several tracks to it.
+- **Convolution reverb**: sounds like a particular place from its **impulse response** (IR). It includes six computed spaces (from a room to a cathedral, a plate and a spring) and **Open...** loads your own in WAV, AIFF, FLAC or Ogg, up to 12 seconds long. **Size** stretches it and **Decay time** shortens it. It does not delay the sound.
+- **Cabinet (IR)**: the speaker and microphone of a guitar or a bass. It includes five computed ones and **Open...** loads any cabinet IR in WAV. Place it after the **Amplifier** and turn off that pedal's *Cabinet*.
+- A response's file is not copied into the project: if you move it, the pedal warns you and the sound goes through without it. *Share* does put it in the zip.
 - **Auto-tune**, **Harmonizer**, **De-esser** and **Doubler**: for vocals, explained in the next topic.
 - **Ring modulator**: multiplies the sound by a tone; with low frequencies it gives the robot voice, and with high ones metallic or otherworldly sounds. **Movement** makes the frequency rise and fall slowly.
 - **Lo-fi**: lowers the quality on purpose (**Bits** and **Sample rate**): telephone, walkie-talkie or old video game.
@@ -556,6 +567,11 @@ The panel at the bottom changes the sound without touching the file until you pr
 2. **Remove noise... → Learn the noise from the selection**.
 3. Select what you want to clean (or nothing, for everything) and **Remove noise...**. **Reduction** is the most the noise is brought down; **Sensitivity**, how much it trusts the profile.
 Better too little than too much: if you overdo it, the voice sounds "watery". It works well with constant noise; with changing noise (traffic, people talking) it does little.
+## Repair: clicks, dropouts and hum
+The **Repair...** button works on the selection or, if there is none, on the whole file.
+- **Remove clicks and crackle**: pops from a record, a cable or a digital dropout. It only changes the broken samples; the rest stays identical. Start with sensitivity 5: higher removes fine crackle, but it may touch some attacks.
+- **Rebuild the selection**: zoom in, select a dropout of up to 20 ms and it is reconstructed from what plays on both sides.
+- **Remove mains hum**: finds the 50 or 60 Hz and their harmonics and shows what it found before removing them. It needs at least two seconds.
 ## Saving and batches
 - **Save** (Ctrl+S) overwrites the open file, in its format. It is first written to a temporary file and replaced at the end, so if something fails the original is not damaged. Note: saving over an MP3 compresses it again and loses some quality each time.
 - **Save as...**: 24-bit WAV, 16-bit WAV with dither, 24-bit FLAC or 320 kbps MP3 (with FFmpeg).

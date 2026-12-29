@@ -267,6 +267,9 @@ namespace amt::modules
         void exportClipMidi (int trackIndex, int clipIndex);
         juce::Component::SafePointer<juce::Component> pianoRoll;
         std::unique_ptr<PluginWindow> pluginWindow;
+        std::unique_ptr<PluginWindow> midiEffectsWindow;        // arpegiador, acordes y escala de una pista
+        int midiEffectsTrack = 0;                               // Track::id
+        void openMidiEffects (int trackIndex);
         std::unique_ptr<PluginWindow> metersWindow, masteringWindow;
         void openToolWindow (std::unique_ptr<PluginWindow>& window, std::function<juce::Component*()> create, const juce::String& title,
                              juce::Rectangle<int> limits);

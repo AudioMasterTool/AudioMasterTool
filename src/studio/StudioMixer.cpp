@@ -34,6 +34,7 @@ namespace amt::studio
                 info.min = p.min;
                 info.max = p.max;
                 info.unit = p.unit;
+                info.fixed = p.fixed;
                 for (const auto& c : p.choices)
                     info.choices.add (u (c.toRawUTF8()));
                 info.shape = p.stepped ? AutomationShape::stepped
@@ -236,7 +237,7 @@ namespace amt::studio
         if (t.midi != nullptr)
             t.midi->host.setTransport (place.bpm, place.beat);
         if (t.midi != nullptr)
-            processMidiTrack (t, nullptr, {}, left, right, n, pos, ahead, pos, true, true);
+            processMidiTrack (t, nullptr, {}, left, right, n, pos, ahead, pos, true, true, tempoMapOf, true);
         else
             readSegments (t, left, right, 0, pos + t.latency() + ahead, n);
         if (! t.frozen)
@@ -302,6 +303,7 @@ namespace amt::studio
         {
             for (const auto& t : a->tracks)
             {
+                t.chain->settle();
                 t.chain->reset();
                 t.controls->gainLeft = t.controls->gainRight = -1.0f;   // sin rampa al empezar
                 if (t.controls->outputDelay != nullptr)
@@ -312,6 +314,7 @@ namespace amt::studio
                     t.midi->host.panic();
                     t.midi->sounding.fill (false);
                     t.midi->resetLive();
+                    t.midi->effects.reset();
                     t.midi->expectedPosition = -1;
                 }
             }
@@ -321,6 +324,7 @@ namespace amt::studio
                 send->delay.reset();
             }
         }
+        masterChain->settle();
         masterChain->reset();
         masterGain = -1.0f;
     }
@@ -622,6 +626,7 @@ namespace amt::studio
         if (const auto* chain = chainOf (trackIndex))
             for (int i = 0; i < chain->size(); ++i)
                 appendPedalInfo (list, *chain->getSlot (i), i, nullptr);
+        std::erase_if (list, [] (const AutomationInfo& info) { return info.fixed; });
         return list;
     }
 
@@ -691,7 +696,7 @@ namespace amt::studio
             else
             {
                 const auto info = describeAutomation (trackIndex, id);
-                if (! info)
+                if (! info || info->fixed)
                     return false;
                 lane.id = id;
                 lane.min = info->min;
@@ -829,7 +834,7 @@ namespace amt::studio
             return;
         value = std::clamp (value, info->min, info->max);
         // Grabando tomas no se escribe automatización: la estructura está cerrada
-        const bool writing = automationWrite && ! structureLocked();
+        const bool writing = automationWrite && ! structureLocked() && ! info->fixed;
         if (isAutomated (trackIndex, id) && ! writing)
             return;
         const int trackId = trackIndex == masterIndex ? 0 : tracks[static_cast<size_t> (trackIndex)].id;

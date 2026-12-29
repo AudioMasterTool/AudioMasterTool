@@ -219,14 +219,18 @@ Desde la v0.42 también se compensa el sobremuestreo ×2 de Overdrive, Distorsi�
 
 ## Pistas MIDI y piano roll
 @ayuda Estudio > Pistas MIDI y piano roll
+### Arpegiador, acordes y escala
+@captura tec-arpegio | Efectos MIDI de una pista: acordes de la escala y arpegio a semicorcheas
+@ayuda Estudio > Arpegiador, acordes y escala
+!> El orden es escala, acordes y arpegiador. El dibujo «Al azar» depende del sitio de la canción: al exportar suena lo mismo que al escuchar.
 ### Sintetizador con mandos
 @captura tec-sinte | Los mandos del sintetizador, con el sonido «Bajo Reese»
 @ayuda Estudio > Sintetizador con mandos
 !> Osciladores sin aliasing (PolyBLEP) y filtro de estado variable de 12 o 24 dB por octava. Hasta 16 voces de 7 osciladores al unísono. Cada nota arranca con la misma fase: el grave pega igual en todos los golpes.
 ### El piano roll
-@captura tec-piano | Piano roll: teclado, notas y, abajo, la fuerza de cada nota
+@captura tec-piano | Piano roll: teclado, notas con su inflexión y, abajo, la curva de modulación
 @ayuda Estudio > El piano roll
-!> Una toma MIDI guarda notas: altura, fuerza, principio y duración. El pedal de sostenido se convierte en duración. La rueda de tono, la modulación y los demás controles se oyen al tocar, pero **no se guardan en la toma**. Si los necesitas, graba el instrumento como audio.
+!> Una toma MIDI guarda notas: altura, fuerza, principio y duración. El pedal de sostenido se convierte en duración. La rueda de tono se guarda como inflexión de cada nota y la modulación, la expresión y los demás controles, como curvas: se ven y se cambian en el carril de abajo (*Debajo*).
 !> Los archivos se exportan en formato 0, a 960 partes por negra, con los cambios de tempo y de compás del proyecto.
 
 ## Caja de ritmos

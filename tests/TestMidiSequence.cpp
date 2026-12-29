@@ -149,3 +149,62 @@ TEST_CASE ("MIDI del estudio: un trozo que empieza a media nota lleva los contro
     CHECK_NEAR (last, 200, 3);
     CHECK (controls > 20);
 }
+
+TEST_CASE ("MIDI: dibujar controladores e inflexiones a mano")
+{
+    std::vector<ControlPoint> c { { 0.0, 1, 10.0, false }, { 1.0, 11, 50.0, false }, { 2.0, 1, 30.0, true }, { 4.0, 1, 50.0, false } };
+    CHECK_NEAR (controlAt (c, 1, 1.0), 10.0, 1e-9);
+    CHECK_NEAR (controlAt (c, 1, 3.0), 40.0, 1e-9);
+    CHECK_NEAR (controlAt (c, 1, 9.0), 50.0, 1e-9);
+    CHECK_NEAR (controlAt (c, 11, 0.5), 127.0, 1e-9);       // antes de su primer punto, a tope
+    auto curve = controlCurve (c, 1);
+    REQUIRE (curve.size() == 3);
+    // Un trazo de derecha a izquierda, en dos tramos: queda en recta y lo de después no cambia
+    drawStroke (curve, { 3.0, 1, 100.0 }, { 2.5, 1, 80.0 });
+    drawStroke (curve, { 2.5, 1, 80.0 }, { 1.0, 1, 20.0 });
+    setControlCurve (c, 1, curve);
+    CHECK (c.size() == 6);                                 // 0, 1 (el 11), 1, 2.5, 3 y 4
+    CHECK_NEAR (controlAt (c, 1, 0.9), 10.0, 1e-9);
+    CHECK_NEAR (controlAt (c, 1, 1.75), 50.0, 1e-9);
+    CHECK_NEAR (controlAt (c, 1, 2.75), 90.0, 1e-9);
+    CHECK_NEAR (controlAt (c, 1, 3.5), 100.0, 1e-9);
+    CHECK_NEAR (controlAt (c, 1, 4.0), 50.0, 1e-9);
+    CHECK_NEAR (controlAt (c, 11, 2.0), 50.0, 1e-9);
+
+    std::vector<PitchPoint> bend;
+    drawStroke (bend, { 0.2, 1.0 }, { 0.2, 1.0 });
+    drawStroke (bend, { 0.2, 1.0 }, { 0.6, 2.0 });
+    CHECK (bend.size() == 2);
+    CHECK_NEAR (bendAt (bend, 0.4), 1.5, 1e-9);
+    for (const auto shape : { BendShape::slideUp, BendShape::slideDown, BendShape::fall, BendShape::vibrato })
+        for (const double length : { 0.02, 0.5, 3.0 })
+        {
+            MidiSequence seq;
+            seq.notes = { { 0.0, length, 60, 100, bendShape (shape, length) } };
+            const auto points = seq.notes[0].bend.size();
+            seq.normalise();
+            for (const auto& p : seq.notes[0].bend)
+                CHECK (p.seconds <= length + 1e-9 && std::abs (p.semitones) <= 4.0);
+            CHECK (seq.notes[0].bend.empty() || seq.notes[0].bend.size() == points);
+        }
+}
+
+TEST_CASE ("MIDI: grabar guarda la rueda de tono en las notas y los controladores")
+{
+    const auto wheel = [] (double t, double semitones) -> TimedMidiMessage
+    {
+        const int v = std::min (16383, static_cast<int> (std::lround (8192.0 + semitones / 2.0 * 8192.0)));
+        return { t, 0xe0, static_cast<std::uint8_t> (v & 0x7f), static_cast<std::uint8_t> (v >> 7) };
+    };
+    const auto s = sequenceFromMessages ({ { 0.0, 0x90, 60, 100 }, { 0.2, 0xb0, 1, 40 }, { 0.3, 0xb0, 1, 40 }, { 0.4, 0xb0, 1, 90 }, wheel (0.5, 1.0), wheel (0.51, 2.0), { 1.0, 0x80, 60, 0 },
+                                           { 1.0, 0x90, 64, 100 }, { 1.2, 0xb0, 64, 127 }, { 1.2, 0xb0, 0, 3 }, wheel (1.5, 0.0), { 2.0, 0xb0, 64, 0 }, { 2.0, 0x80, 64, 0 }, { 2.5, 0x90, 67, 90 }, { 2.8, 0x80, 67, 0 } }, 3.0);
+    REQUIRE (s.notes.size() == 3);
+    CHECK_NEAR (bendAt (s.notes[0].bend, 0.4), 0.0, 0.01);          // quieta hasta que se mueve
+    CHECK_NEAR (bendAt (s.notes[0].bend, 0.9), 2.0, 0.01);
+    CHECK_NEAR (bendAt (s.notes[1].bend, 0.0), 2.0, 0.01);          // la siguiente nace con la rueda subida
+    CHECK_NEAR (bendAt (s.notes[1].bend, 0.45), 2.0, 0.01);
+    CHECK_NEAR (bendAt (s.notes[1].bend, 0.8), 0.0, 0.01);
+    CHECK (s.notes[2].bend.empty());
+    REQUIRE (s.controls.size() == 2);                              // sin repetidos, sin pedal ni banco
+    CHECK (s.controls[0].number == 1 && s.controls[1].value > 89.0);
+}

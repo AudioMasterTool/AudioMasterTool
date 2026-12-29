@@ -1,4 +1,7 @@
 #include "modules/studio/PedalboardComponent.h"
+
+#include "core/Paths.h"
+#include "fx/ImpulseFile.h"
 #include "i18n/I18n.h"
 
 #include "modules/studio/VoiceAssistant.h"
@@ -315,7 +318,22 @@ namespace amt::modules
                         box.setSelectedId (static_cast<int> (std::lround (effect.getParam (p))) + 1, juce::dontSendNotification);
                         box.setTooltip (fxText (info.name));
                         ui::setHelp (box, controlHelp);
-                        box.onChange = [this, p, &box] { owner.moveParam (slot, p, static_cast<float> (box.getSelectedId() - 1)); };
+                        box.onChange = [this, p, &box]
+                        {
+                            // «Archivo propio» sin archivo: se pide, y la lista vuelve donde estaba si se cancela
+                            if (&box == fileBox && box.getSelectedId() == box.getNumItems() && slot.getFile().isEmpty())
+                            {
+                                sync();
+                                owner.chooseFile (keep);
+                                return;
+                            }
+                            owner.moveParam (slot, p, static_cast<float> (box.getSelectedId() - 1));
+                        };
+                        if (p == 0 && slot.usesFile())
+                        {
+                            fileBox = &box;
+                            firstColumnExtra = 64;            // sitio para el nombre de la sala o del archivo
+                        }
                         addAndMakeVisible (box);
                     }
                     else if (info.toggle)
@@ -371,6 +389,16 @@ namespace amt::modules
                 if (auto* utility = dynamic_cast<dsp::fx::Utility*> (&effect))
                     addMeter (u ("Correlación"), u ("Correlación (Utilidad de canal)\nCuánto se parecen los dos lados: +1 es mono, cerca de 0 muy abierto y, por debajo de 0 (en rojo), parte del sonido se pierde al escucharlo en mono."),
                               std::make_unique<CorrelationMeter> (*utility, slot));
+
+                // Respuesta al impulso propia
+                if (slot.usesFile())
+                {
+                    fileButton.setTooltip (u ("Abre una respuesta al impulso (IR) tuya: WAV, AIFF, FLAC u OGG"));
+                    fileButton.onClick = [this] { owner.chooseFile (keep); };
+                    fileButton.setWantsKeyboardFocus (false);
+                    addAndMakeVisible (fileButton);
+                    refreshFile();
+                }
 
                 // EQ paramétrico: ventana con la curva y el espectro
                 if (auto* peq = dynamic_cast<dsp::fx::ParametricEq*> (&effect))
@@ -477,6 +505,8 @@ namespace amt::modules
             leftButton.setBounds (sw.getX() - 34, sw.getCentreY() - 12, 26, 24);
             rightButton.setBounds (sw.getRight() + 8, sw.getCentreY() - 12, 26, 24);
             removeButton.setBounds (getWidth() - 34, 8, 24, 22);
+            if (fileButton.isVisible())
+                fileButton.setBounds (getWidth() - 34 - 68, 7, 64, 24);
             if (curveButton.isVisible())
                 curveButton.setBounds (getWidth() - 34 - 84, 7, 80, 24);
 
@@ -556,6 +586,8 @@ namespace amt::modules
                 }
             }
             refreshKeySelection();
+            if (fileBox != nullptr && shownFile != slot.getFile())
+                refreshFile();
         }
 
         void setIndex (int i, int count)
@@ -613,6 +645,19 @@ namespace amt::modules
         int column = knobColumn;
         bool shownBypass = false;
         int firstColumnExtra = 0;       // la primera columna es más ancha si lleva nombres de pistas
+
+        /** La última opción de la lista lleva el nombre del archivo; si falta, se avisa. */
+        void refreshFile()
+        {
+            shownFile = slot.getFile();
+            const int selected = fileBox->getSelectedId();        // antes de cambiar el texto: después no coincide y da 0
+            const auto name = shownFile.replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false);
+            const bool missing = slot.getFileError().isNotEmpty();
+            fileBox->changeItemText (fileBox->getNumItems(), name.isEmpty() ? u ("Archivo propio") : (missing ? u ("Falta: ") : juce::String()) + name);
+            fileBox->setSelectedId (0, juce::dontSendNotification);          // para que vuelva a escribir el nombre
+            fileBox->setSelectedId (selected, juce::dontSendNotification);
+            fileBox->setTooltip (missing ? slot.getFileError() + "\n" + shownFile : shownFile);
+        }
 
         struct Control
         {
@@ -775,6 +820,8 @@ namespace amt::modules
         int index;
         juce::Colour colour;
         std::vector<std::unique_ptr<Control>> controls;
+        juce::ComboBox* fileBox = nullptr;           // el que elige la respuesta al impulso (dentro de controls)
+        juce::String shownFile;
         juce::ComboBox* keyBox = nullptr;            // el del sidechain (dentro de controls)
         static constexpr int noKeyItem = 1, ownKeyItem = 2, firstTrackItem = 10;
         juce::Label missingLabel;                    // plugin que no está
@@ -783,6 +830,7 @@ namespace amt::modules
         ui::IconTextButton rightButton { {}, ui::Icon::chevronRight };
         ui::IconTextButton removeButton { {}, ui::Icon::remove };
         ui::IconTextButton curveButton { "Curva", ui::Icon::sliders };
+        juce::TextButton fileButton { u ("Abrir...") };
         std::unique_ptr<PluginWindow> window;
         std::unique_ptr<CurveWindow> curveWindow;
     };
@@ -885,6 +933,44 @@ namespace amt::modules
     {
         if (! isExternal())
             studio.beginMixerChange ({}, description);
+    }
+
+    void PedalboardComponent::chooseFile (std::shared_ptr<fx::ChainSlot> slot)
+    {
+        if (isLocked())
+            return;
+        auto folder = fileFromPath (slot->getFile()).getParentDirectory();
+        if (! folder.isDirectory())
+            folder = lastFileFolder.isDirectory() ? lastFileFolder : juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+        fileChooser = std::make_unique<juce::FileChooser> (u ("Respuesta al impulso (IR)"), folder, fx::impulsePatterns());
+        std::weak_ptr<bool> weak = alive;
+        fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [this, weak, slot] (const juce::FileChooser& fc)
+            {
+                const auto file = fc.getResult();
+                if (weak.lock() == nullptr || file == juce::File())
+                    return;
+                bool exists = false;                    // el pedal puede haberse quitado mientras
+                for (int i = 0; chain != nullptr && i < chain->size(); ++i)
+                    exists = exists || chain->getSlot (i) == slot.get();
+                if (! exists || isLocked())
+                    return;
+                lastFileFolder = file.getParentDirectory();
+                juce::String error;
+                const auto impulse = fx::loadImpulse (file, error);      // se queda leído: setFile no lo lee otra vez
+                if (impulse == nullptr)
+                {
+                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, slot->getName(), error);
+                    return;
+                }
+                beforeChange (u ("Abrir una respuesta al impulso"));
+                slot->setFile (file.getFullPathName());
+                if (const auto params = slot->getAutomatableParams(); ! params.empty())
+                    slot->setAutomatable (0, params.front().max);       // «Archivo propio», la última
+                chainChanged();
+                for (auto& p : pedals)
+                    p->sync();
+            });
     }
 
     void PedalboardComponent::structureChanged()

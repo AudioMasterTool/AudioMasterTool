@@ -246,6 +246,42 @@ namespace amt::studio
         sfzfile::FileCache cache;
         std::map<juce::String, juce::String> placedInstruments;      // archivo de aquí -> su ruta en el zip
         std::set<juce::String> usedFolders;
+
+        // Las respuestas al impulso de los pedales viajan siempre: son pequeñas y sin ellas la mezcla cambia
+        std::map<juce::String, juce::String> placedImpulses;
+        const auto addChain = [&] (juce::XmlElement& chain)
+        {
+            for (auto* pedal : chain.getChildIterator())
+            {
+                if (pedal->hasTagName ("PLUGIN"))
+                    report.notIncluded.addIfNotAlreadyThere (pedal->getStringAttribute ("name") + " (VST3)");
+                const auto stored = pedal->getStringAttribute ("file");
+                if (stored.isEmpty())
+                    continue;
+                const auto file = fileFromPath (portable::resolve (stored, projectFolder));
+                if (file == juce::File() || ! file.existsAsFile())
+                {
+                    report.missing.addIfNotAlreadyThere (stored.fromLastOccurrenceOf ("/", false, false));
+                    continue;
+                }
+                if (file.isAChildOf (projectFolder))
+                {
+                    add (file, file.getRelativePathFrom (projectFolder));
+                    pedal->setAttribute ("file", portable::toPortable (file.getFullPathName(), projectFolder));
+                    continue;
+                }
+                auto& placed = placedImpulses[file.getFullPathName()];
+                for (int i = 1; placed.isEmpty(); ++i)
+                {
+                    const auto path = "Respuestas/" + file.getFileNameWithoutExtension() + (i > 1 ? " " + juce::String (i) : juce::String()) + file.getFileExtension();
+                    if (paths.count (path.toLowerCase()) != 0 || projectFolder.getChildFile (path).exists())
+                        continue;
+                    add (file, path);
+                    placed = "project:" + path;
+                }
+                pedal->setAttribute ("file", placed);
+            }
+        };
         for (auto* tx : xml->getChildWithTagNameIterator ("TRACK"))
         {
             for (auto* cx : tx->getChildIterator())
@@ -256,10 +292,8 @@ namespace amt::studio
                         addOfProject (cx->getStringAttribute ("source"));       // la original: para estirarla bien si cambia el tempo
                 }
 
-            if (const auto* chain = tx->getChildByName ("CHAIN"))
-                for (auto* pedal : chain->getChildIterator())
-                    if (pedal->hasTagName ("PLUGIN"))
-                        report.notIncluded.addIfNotAlreadyThere (pedal->getStringAttribute ("name") + " (VST3)");
+            if (auto* chain = tx->getChildByName ("CHAIN"))
+                addChain (*chain);
 
             auto* ix = tx->getChildByName ("INSTRUMENT");
             const auto location = ix != nullptr ? ix->getStringAttribute ("location") : juce::String();
@@ -321,11 +355,9 @@ namespace amt::studio
                 xml->setAttribute ("version", portable::projectVersionWithPortablePaths);
             report.included.addIfNotAlreadyThere (name);
         }
-        if (const auto* master = xml->getChildByName ("MASTER"))
-            if (const auto* chain = master->getChildByName ("CHAIN"))
-                for (auto* pedal : chain->getChildIterator())
-                    if (pedal->hasTagName ("PLUGIN"))
-                        report.notIncluded.addIfNotAlreadyThere (pedal->getStringAttribute ("name") + " (VST3)");
+        if (auto* master = xml->getChildByName ("MASTER"))
+            if (auto* chain = master->getChildByName ("CHAIN"))
+                addChain (*chain);
         add (projectFolder.getChildFile ("cancion.json"), "cancion.json");
 
         juce::int64 total = 0, done = 0;

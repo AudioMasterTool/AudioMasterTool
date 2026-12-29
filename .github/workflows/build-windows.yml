@@ -76,7 +76,13 @@ jobs:
 
   build:
     runs-on: windows-2022
-    timeout-minutes: 90
+    timeout-minutes: 300        # al publicar, incluye esperar a que se aprueben las dos firmas
+    permissions:
+      contents: read
+      actions: read             # SignPath comprueba que los archivos salen de esta ejecución
+    env:
+      # Firma de Windows (packaging/FIRMA-INSTALADOR.md): solo al publicar una versión y si SignPath está configurado
+      FIRMAR: ${{ startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != '' }}
 
     steps:
       - name: Descargar el código
@@ -125,6 +131,37 @@ jobs:
           python tests/cli/compose_e2e.py $cli
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      # Los ejecutables se firman antes de empaquetar: el .zip, el instalador y las huellas ya llevan los firmados
+      - name: Programa, preparar para firmar
+        if: env.FIRMAR == 'true'
+        id: sin-firmar-programa
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: sin-firmar-programa
+          path: |
+            build/AudioMasterTool_artefacts/Release/AudioMasterTool.exe
+            build/AudioMasterTool_artefacts/Release/AudioMasterToolCLI.exe
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Programa, firmar (espera a que se apruebe en SignPath)
+        if: env.FIRMAR == 'true'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb   # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: programa
+          github-artifact-id: ${{ steps.sin-firmar-programa.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 5400
+          output-artifact-directory: firmados-programa
+
+      - name: Programa, comprobar la firma
+        if: env.FIRMAR == 'true'
+        shell: pwsh
+        run: ./packaging/firma/colocar-firmados.ps1 -Origen firmados-programa -Destino build/AudioMasterTool_artefacts/Release -Archivos AudioMasterTool.exe,AudioMasterToolCLI.exe
+
       - name: Empaquetar (programa, DLL, FFmpeg, licencias, manual y SHA256SUMS.txt)
         shell: pwsh
         run: ./packaging/empaquetar.ps1 -BuildDir build -Config Release -OutDir dist
@@ -152,6 +189,35 @@ jobs:
       - name: Crear el instalador (AudioMasterTool-Setup.exe con Inno Setup)
         shell: pwsh
         run: ./packaging/crear-instalador.ps1 -OutDir dist -InstalarInnoSetup
+
+      - name: Instalador, preparar para firmar
+        if: env.FIRMAR == 'true'
+        id: sin-firmar-instalador
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: sin-firmar-instalador
+          path: |
+            dist/AudioMasterTool-Setup.exe
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Instalador, firmar (espera a que se apruebe en SignPath)
+        if: env.FIRMAR == 'true'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb   # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: instalador
+          github-artifact-id: ${{ steps.sin-firmar-instalador.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 5400
+          output-artifact-directory: firmados-instalador
+
+      - name: Instalador, comprobar la firma
+        if: env.FIRMAR == 'true'
+        shell: pwsh
+        run: ./packaging/firma/colocar-firmados.ps1 -Origen firmados-instalador -Destino dist -Archivos AudioMasterTool-Setup.exe -Huellas dist/SHA256SUMS.txt
 
       - name: Subir artefacto
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2

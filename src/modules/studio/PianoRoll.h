@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace amt::modules
@@ -51,6 +52,8 @@ namespace amt::modules
         bool quantizeSelected (double strength, bool ends);
         bool transposeSelected (int semitones);
         bool setVelocitySelected (int velocity);
+        /** Inflexión hecha a las seleccionadas; vacío: quitársela. */
+        bool bendSelected (std::optional<studio::BendShape> shape);
         bool copySelected();
         bool pasteAt (double projectSeconds);
         bool duplicateSelected();
@@ -61,6 +64,11 @@ namespace amt::modules
         /** Principio de la casilla en la que cae. */
         double floorProject (double t) const;
         void setGridIndex (int index);
+        /** Lo que se ve y se edita debajo de las notas: laneVelocity, laneBend o un número de controlador MIDI (0..119). */
+        void setLane (int newLane);
+        int getLane() const noexcept { return lane; }
+        static constexpr int laneVelocity = -1, laneBend = -2;
+        static juce::String controlName (int number);
         /** Ajusta la vista a la toma entera (tecla 0). */
         void fitToClip();
 
@@ -101,14 +109,18 @@ namespace amt::modules
         double sourceLength = 0.0;               // segundos de la toma
         double sampleRate = 48000.0;
         std::vector<EditNote> notes;
-        std::vector<studio::ControlPoint> controls;    // no se ven, pero se conservan al editar las notas
+        std::vector<studio::ControlPoint> controls;    // ordenados por tiempo
         std::vector<studio::MidiNote> clipboard;    // tiempos relativos a la primera
         juce::String error;
         bool committing = false;
 
         std::unique_ptr<Canvas> canvas;
-        juce::Label title, gridCaption, velocityCaption, hint;
-        juce::ComboBox gridBox;
+        int lane = laneVelocity;
+        /** Pone al día la lista de curvas (los controladores con puntos llevan una marca). */
+        void fillLaneBox();
+        void askControlNumber();
+        juce::Label title, gridCaption, velocityCaption, laneCaption, hint;
+        juce::ComboBox gridBox, laneBox;
         juce::ToggleButton pencil;
         juce::TextButton quantizeButton, transposeButton, playButton, closeButton, undoButton, redoButton;
         juce::Slider velocitySlider { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };

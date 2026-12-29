@@ -19,6 +19,7 @@
 #include "modules/studio/StretchPanel.h"
 #include "modules/studio/StripPanel.h"
 #include "modules/studio/StudioControls.h"
+#include "modules/studio/MidiEffectsPanel.h"
 #include "modules/studio/SynthPanel.h"
 #include "studio/ClipStretch.h"
 #include "studio/ProjectPackage.h"
@@ -2236,6 +2237,7 @@ namespace amt::modules
         studio.setPluginLoader (nullptr);
         studio.setInstrumentLoader (nullptr);
         pluginWindow.reset();
+        midiEffectsWindow.reset();
         metersWindow.reset();
         masteringWindow.reset();
         if (pianoRoll != nullptr)
@@ -2532,6 +2534,8 @@ namespace amt::modules
         if (pluginWindow != nullptr
             && (! juce::isPositiveAndBelow (pluginWindowTrack, studio.getNumTracks()) || studio.getTrackInstrument (pluginWindowTrack) != pluginWindowInstrument))
             pluginWindow.reset();
+        if (midiEffectsWindow != nullptr && studio.trackIndexForId (midiEffectsTrack) < 0)
+            midiEffectsWindow.reset();
         if (static_cast<int> (trackList->rows.size()) != studio.getNumTracks())
         {
             rebuildRows();
@@ -3845,6 +3849,7 @@ namespace amt::modules
                 m.addItem (11, u ("Mandos del instrumento..."), ! inst->parameters().empty() && ! frozen);
             else
                 m.addItem (11, u ("Abrir la ventana del plugin"), inst != nullptr && inst->hasEditor());
+            m.addItem (14, u ("Arpegiador, acordes y escala..."), ! busy && ! frozen, studio.getTrack (index).midiEffects.active());
             m.addItem (12, u ("Tocar por el canal 10 (batería General MIDI)"), ! busy && ! frozen, studio.isDrumTrack (index));
             m.addItem (13, u ("Nueva toma MIDI vacía en el cursor (4 compases)"), ! busy && ! frozen);
             m.addItem (1, u ("Importar MIDI (.mid)..."), ! busy && ! frozen);
@@ -3963,6 +3968,11 @@ namespace amt::modules
             if (r == 11)
             {
                 openTrackPluginWindow (index);
+                return;
+            }
+            if (r == 14)
+            {
+                openMidiEffects (index);
                 return;
             }
             if (r == 12)
@@ -4900,6 +4910,8 @@ namespace amt::modules
                 kits.addItem (6000 + program, name, true, program == current.drumKit);
         if (kits.getNumItems() > 0)
             m.addSubMenu (u ("Batería del SoundFont"), kits);
+        m.addSeparator();
+        m.addItem (4, u ("Arpegiador, acordes y escala..."), ! studio.getTrack (trackIndex).isFrozen(), studio.getTrack (trackIndex).midiEffects.active());
 
         std::weak_ptr<bool> weak = alive;
         auto options = juce::PopupMenu::Options();
@@ -4921,6 +4933,11 @@ namespace amt::modules
                 pluginWindow.reset();
                 studio.setTrackInstrument (trackIndex, nullptr, studio::InstrumentRef { "synth", {}, u ("Sintetizador"), 0 }, false);
                 openTrackPluginWindow (trackIndex);
+                return;
+            }
+            if (r == 4)
+            {
+                openMidiEffects (trackIndex);
                 return;
             }
             if (r >= 6000)
@@ -5035,6 +5052,34 @@ namespace amt::modules
             pluginWindowTrack = trackIndex;
             pluginWindowInstrument = inst;
         }
+    }
+
+    void StudioComponent::openMidiEffects (int trackIndex)
+    {
+        if (! juce::isPositiveAndBelow (trackIndex, studio.getNumTracks()) || ! studio.getTrack (trackIndex).isMidi())
+            return;
+        const int id = studio.getTrack (trackIndex).id;
+        if (midiEffectsWindow != nullptr && midiEffectsTrack == id)
+        {
+            midiEffectsWindow->toFront (true);
+            return;
+        }
+        auto* panel = new MidiEffectsPanel (studio, id);
+        juce::Component::SafePointer<StudioComponent> safe (this);
+        panel->onError = [safe] (const juce::String& error)
+        {
+            if (safe != nullptr)
+                safe->showWarnings ({ error });
+        };
+        midiEffectsWindow = std::make_unique<PluginWindow> (panel, studio.getTrack (trackIndex).name + " - " + u ("Arpegiador, acordes y escala"), [safe]
+        {
+            juce::MessageManager::callAsync ([safe]
+            {
+                if (safe != nullptr)
+                    safe->midiEffectsWindow.reset();
+            });
+        });
+        midiEffectsTrack = id;
     }
 
     // =====================================================================================

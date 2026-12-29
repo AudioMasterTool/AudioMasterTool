@@ -19,6 +19,7 @@ namespace amt::dsp::fx
         const char* unit;          // "dB", "ms", "Hz", "%"... o "" (los "%" se guardan como 0..1)
         bool  toggle = false;      // interruptor de dos posiciones (0 / 1)
         std::vector<const char*> choices {};   // opciones (UTF-8): el valor es el índice 0..n-1
+        bool  fixed = false;       // no se automatiza: cambiarlo obliga a recalcular el efecto (fuera del hilo de audio)
     };
 
     enum class EffectType
@@ -52,7 +53,9 @@ namespace amt::dsp::fx
         clipper,
         multiband,
         dynamicEq,
-        midSideEq
+        midSideEq,
+        convolution,
+        cabinet
     };
 
     struct EffectDescriptor
@@ -92,6 +95,9 @@ namespace amt::dsp::fx
 
         /** Procesa en el sitio. left y right pueden apuntar al mismo búfer (mono). */
         virtual void process (float* left, float* right, int numSamples) noexcept = 0;
+
+        /** Fuera del hilo de audio y antes de exportar: termina lo que se estuviera calculando aparte con los mandos como están. */
+        virtual void settle() {}
 
         /** Retardo que añade (muestras). El estudio lo compensa al reproducir lo grabado. */
         virtual int latencySamples() const noexcept { return 0; }

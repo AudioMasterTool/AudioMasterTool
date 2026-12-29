@@ -4,6 +4,8 @@
 #include "score/MidiFile.h"
 
 #include <algorithm>
+#include <numbers>
+#include <iterator>
 #include <array>
 #include <charconv>
 #include <cmath>
@@ -94,6 +96,91 @@ namespace amt::studio
         }
     }
 
+    std::vector<ControlPoint> controlCurve (const std::vector<ControlPoint>& controls, int number)
+    {
+        std::vector<ControlPoint> curve;
+        std::copy_if (controls.begin(), controls.end(), std::back_inserter (curve), [number] (const ControlPoint& c) { return c.number == number; });
+        std::stable_sort (curve.begin(), curve.end(), [] (const ControlPoint& a, const ControlPoint& b) { return a.seconds < b.seconds; });
+        return curve;
+    }
+
+    double controlAt (const std::vector<ControlPoint>& controls, int number, double seconds) noexcept
+    {
+        const ControlPoint* from = nullptr;
+        for (const auto& c : controls)              // ordenados por tiempo
+        {
+            if (c.number != number)
+                continue;
+            if (c.seconds > seconds)
+                return from == nullptr ? defaultControlValue (number)
+                     : from->ramp ? from->value + (c.value - from->value) * (seconds - from->seconds) / (c.seconds - from->seconds) : from->value;
+            from = &c;
+        }
+        return from != nullptr ? from->value : defaultControlValue (number);
+    }
+
+    void setControlCurve (std::vector<ControlPoint>& controls, int number, const std::vector<ControlPoint>& curve)
+    {
+        std::erase_if (controls, [number] (const ControlPoint& c) { return c.number == number; });
+        for (auto c : curve)
+        {
+            c.number = number;
+            controls.push_back (c);
+        }
+        std::stable_sort (controls.begin(), controls.end(), [] (const ControlPoint& a, const ControlPoint& b) { return a.seconds < b.seconds; });
+    }
+
+    void drawStroke (std::vector<ControlPoint>& curve, ControlPoint a, ControlPoint b)
+    {
+        if (b.seconds < a.seconds)
+            std::swap (a, b);
+        // Dentro de un trazo más largo, el extremo que enlaza con lo ya dibujado sigue en recta
+        const auto next = std::find_if (curve.begin(), curve.end(), [&b] (const ControlPoint& c) { return std::abs (c.seconds - b.seconds) < 1.0e-9; });
+        const bool joined = next != curve.end() && next->ramp;
+        std::erase_if (curve, [&] (const ControlPoint& c) { return c.seconds >= a.seconds - 1.0e-9 && c.seconds <= b.seconds + 1.0e-9; });
+        a.ramp = true;
+        b.ramp = joined;
+        const auto at = std::find_if (curve.begin(), curve.end(), [&a] (const ControlPoint& c) { return c.seconds > a.seconds; });
+        if (b.seconds - a.seconds < 1.0e-9)
+            curve.insert (at, b);
+        else
+            curve.insert (at, { a, b });
+    }
+
+    void drawStroke (std::vector<PitchPoint>& bend, PitchPoint a, PitchPoint b)
+    {
+        if (b.seconds < a.seconds)
+            std::swap (a, b);
+        std::erase_if (bend, [&] (const PitchPoint& p) { return p.seconds >= a.seconds - 1.0e-9 && p.seconds <= b.seconds + 1.0e-9; });
+        const auto at = std::find_if (bend.begin(), bend.end(), [&a] (const PitchPoint& p) { return p.seconds > a.seconds; });
+        if (b.seconds - a.seconds < 1.0e-9)
+            bend.insert (at, b);
+        else
+            bend.insert (at, { a, b });
+    }
+
+    std::vector<PitchPoint> bendShape (BendShape shape, double length)
+    {
+        const double quick = std::min (0.18, length * 0.4);
+        switch (shape)
+        {
+            case BendShape::slideUp:   return { { 0.0, -2.0 }, { quick, 0.0 } };
+            case BendShape::slideDown: return { { 0.0, 2.0 }, { quick, 0.0 } };
+            case BendShape::fall:      return { { std::max (0.0, length - std::min (0.35, length * 0.5)), 0.0 }, { length, -4.0 } };
+            case BendShape::vibrato:
+            {
+                // Entra cuando la nota ya está puesta y va creciendo, como al cantar
+                constexpr double rate = 5.5, depth = 0.35, step = 1.0 / (rate * 8.0);
+                const double start = std::min (0.3, length * 0.35);
+                std::vector<PitchPoint> bend { { start, 0.0 } };
+                for (int i = 1; start + i * step <= std::min (length, start + 60.0); ++i)
+                    bend.push_back ({ start + i * step, depth * std::min (1.0, i * step / 0.4) * std::sin (2.0 * std::numbers::pi * i / 8.0) });
+                return bend;
+            }
+        }
+        return {};
+    }
+
     void MidiSequence::normalise()
     {
         std::vector<MidiNote> clean;
@@ -142,20 +229,29 @@ namespace amt::studio
     }
 
     // =====================================================================================
+    /** Controladores que son parte de la interpretación: no el pedal (alarga las notas), ni bancos, ni ajustes del instrumento. */
+    static bool isPerformanceControl (int number) noexcept
+    {
+        return number != 0 && number != 32 && number != 64 && number != 6 && number != 38 && ! (number >= 96 && number <= 101) && number < 120;
+    }
+
     MidiSequence sequenceFromMessages (const std::vector<TimedMidiMessage>& messages, double length)
     {
         MidiSequence seq;
         seq.length = std::max (0.0, length);
-        struct Held { double start = -1.0; int velocity = 0; bool released = false; };
+        struct Held { double start = -1.0; int velocity = 0; bool released = false; std::vector<PitchPoint> bend {}; };
         std::array<Held, 128> held {};
         bool sustain = false;
+        double wheel = 0.0;                         // semitonos
+        std::array<int, 128> lastControl;
+        lastControl.fill (-1);
 
         auto close = [&] (int pitch, double at)
         {
             auto& h = held[static_cast<size_t> (pitch)];
             if (h.start < 0.0)
                 return;
-            seq.notes.push_back ({ h.start, std::max (minNoteLength, at - h.start), pitch, h.velocity });
+            seq.notes.push_back ({ h.start, std::max (minNoteLength, at - h.start), pitch, h.velocity, std::move (h.bend) });
             h = {};
         };
 
@@ -167,7 +263,9 @@ namespace amt::studio
             if (type == 0x90 && m.data2 > 0)
             {
                 close (pitch, t);           // la misma nota otra vez: termina la anterior
-                held[static_cast<size_t> (pitch)] = { t, m.data2 & 0x7f, false };
+                held[static_cast<size_t> (pitch)] = { t, m.data2 & 0x7f, false, {} };
+                if (std::abs (wheel) > 1.0e-6)
+                    held[static_cast<size_t> (pitch)].bend.push_back ({ 0.0, wheel });
             }
             else if (type == 0x80 || (type == 0x90 && m.data2 == 0))
             {
@@ -188,6 +286,26 @@ namespace amt::studio
             {
                 for (int p = 0; p < 128; ++p)
                     close (p, t);
+            }
+            else if (type == 0xe0)
+            {
+                // La rueda de tono, en las notas que suenan (±2 semitonos, lo habitual)
+                const double before = wheel;
+                wheel = std::round (((m.data1 & 0x7f) + 128 * (m.data2 & 0x7f) - 8192) / 8192.0 * 2.0 * 100.0) / 100.0;
+                for (auto& h : held)
+                    if (h.start >= 0.0)
+                    {
+                        const double at = t - h.start;
+                        // La rueda estaba quieta: el tono se mantiene hasta ahora en vez de ir cambiando en recta
+                        if (at - (h.bend.empty() ? 0.0 : h.bend.back().seconds) > 0.03)
+                            h.bend.push_back ({ at - 0.001, before });
+                        h.bend.push_back ({ at, wheel });
+                    }
+            }
+            else if (type == 0xb0 && isPerformanceControl (pitch) && lastControl[static_cast<size_t> (pitch)] != m.data2)
+            {
+                lastControl[static_cast<size_t> (pitch)] = m.data2;
+                seq.controls.push_back ({ t, pitch, static_cast<double> (m.data2 & 0x7f), false });
             }
         }
         for (int p = 0; p < 128; ++p)

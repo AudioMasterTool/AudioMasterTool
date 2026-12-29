@@ -95,6 +95,10 @@ namespace amt::modules
         int engineTrack() const noexcept { return trackIndex == masterTrack ? studio::StudioEngine::masterIndex : trackIndex; }
         /** Antes de un cambio que no es un mando (añadir, quitar, encender...): paso de deshacer. */
         void beforeChange (const juce::String& description);
+        /** Pide un archivo para un pedal que usa uno (respuesta al impulso) y lo carga. */
+        void chooseFile (std::shared_ptr<fx::ChainSlot> slot);
+        std::unique_ptr<juce::FileChooser> fileChooser;
+        juce::File lastFileFolder;
         /** Después de añadir, quitar o mover pedales. */
         void structureChanged();
         /** El usuario mueve un mando de un pedal. */

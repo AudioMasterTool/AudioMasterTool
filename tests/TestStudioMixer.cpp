@@ -1,6 +1,7 @@
 // La mesa del estudio: buses, envíos, compensación de caminos, automatización, tempo, congelar y deshacer.
 #include "TestFramework.h"
 #include "fx/EffectChain.h"
+#include "studio/ProjectPackage.h"
 #include "studio/StudioEngine.h"
 
 #include <algorithm>
@@ -971,4 +972,138 @@ TEST_CASE ("Masterizar una pista: suena el resultado y descongelar la deja como 
     REQUIRE (d.st.undo());
     CHECK (d.st.getTrack (a).isMastered());
     CHECK (d.st.applyMastered (12345, louder, 0.0).isNotEmpty());
+}
+
+TEST_CASE ("Respuesta al impulso propia: suena, se deshace, se guarda con ruta portátil y viaja en el zip")
+{
+    Desk d;
+    const int a = d.addConstant ("a", 0.5f, 1.0);
+    // Una «pantalla» que solo retrasa y baja: fácil de reconocer
+    const auto outside = d.folder.getSiblingFile (d.folder.getFileName() + "-ir").getChildFile ("mi pantalla.wav");
+    outside.getParentDirectory().createDirectory();
+    juce::AudioBuffer<float> ir (1, 64);
+    ir.clear();
+    ir.setSample (0, 0, 0.5f);
+    ir.setSample (0, 40, -0.5f);
+    REQUIRE (studio::writeWav (outside, ir, rate, true).isEmpty());
+
+    auto& chain = d.st.getChain (a);
+    auto* cab = d.pedal (chain, "cabinet");
+    REQUIRE (cab->usesFile());
+    const AutomationId model { AutomationTarget::pedal, cab->getUid(), "model" };
+    d.st.beginMixerChange ({}, "Abrir IR");
+    cab->setFile (outside.getFullPathName());
+    cab->setAutomatable (0, cab->getAutomatableParams().front().max);
+    CHECK (cab->getFileError().isEmpty());
+    const auto mixed = d.mixdown();
+    REQUIRE (mixed.size() > 1000);
+    CHECK (std::abs (mixed[10]) > 0.2f);                  // entra sin retardo...
+    CHECK (std::abs (mixed[500]) < 0.01f);                // ...y a las 40 muestras se anula
+    CHECK (worstDifference (mixed, d.mixdown()) < 1.0e-6f);
+
+    REQUIRE (d.st.undo());
+    CHECK (cab->getFile().isEmpty());
+    REQUIRE (d.st.redo());
+    CHECK (cab->getFile() == outside.getFullPathName());
+
+    // Elegir la respuesta no admite curva; el nivel, sí
+    const auto list = d.st.getAutomatable (a);
+    CHECK (std::none_of (list.begin(), list.end(), [] (const auto& i) { return i.id.param == "model"; }));
+    CHECK (std::any_of (list.begin(), list.end(), [] (const auto& i) { return i.id.param == "level"; }));
+    CHECK (! d.st.setAutomationPoints (a, model, { { 0, 0.0f } }, "x"));
+    d.st.moveControl (a, model, 1.0f);
+    CHECK (close (d.st.getControlValue (a, model), 1.0f));
+    REQUIRE (d.st.undo());
+
+    REQUIRE (d.st.saveProject().isEmpty());
+    const auto text = d.folder.getChildFile ("project.xml").loadFileAsString();
+    CHECK (text.contains ("version=\"5\""));
+
+    const auto zip = outside.getSiblingFile ("cancion.zip");
+    studio::PackageReport report;
+    REQUIRE (studio::packProject (d.folder, zip, {}, {}, report).isEmpty());
+    CHECK (report.missing.isEmpty());
+    juce::File opened;
+    const auto parent = outside.getSiblingFile ("abiertos");
+    parent.createDirectory();
+    REQUIRE (studio::unpackProject (zip, parent, {}, opened).isEmpty());
+    outside.deleteFile();                                 // en el otro ordenador no está
+    REQUIRE (d.st.openProject (opened).isEmpty());
+    auto* back = d.st.getChain (0).getSlot (0);
+    REQUIRE (back != nullptr);
+    CHECK (back->getFile() == opened.getChildFile ("Respuestas/mi pantalla.wav").getFullPathName());
+    CHECK (back->getFileError().isEmpty());
+    CHECK (worstDifference (mixed, d.mixdown()) < 1.0e-5f);
+    REQUIRE (d.st.saveProject().isEmpty());
+    CHECK (opened.getChildFile ("project.xml").loadFileAsString().contains ("file=\"project:Respuestas/mi pantalla.wav\""));
+
+    // Si falta el archivo, el sonido pasa, se dice por qué y no se pierde la ruta
+    opened.getChildFile ("Respuestas").deleteRecursively();
+    REQUIRE (d.st.openProject (opened).isEmpty());
+    back = d.st.getChain (0).getSlot (0);
+    CHECK (back->getFileError().isNotEmpty());
+    CHECK (close (d.mixdown()[500], 0.5f, 0.001f));
+    REQUIRE (d.st.saveProject().isEmpty());
+    CHECK (opened.getChildFile ("project.xml").loadFileAsString().contains ("project:Respuestas/mi pantalla.wav"));
+    d.st.closeProject();
+    outside.getParentDirectory().deleteRecursively();
+}
+
+TEST_CASE ("Efectos MIDI en una pista: suenan igual en directo, al exportar y escritos en las notas; se guardan y se deshacen")
+{
+    Desk d;
+    studio::MidiSequence seq;
+    seq.notes = { { 0.0, 1.9, 60, 100 }, { 0.0, 1.9, 67, 100 } };
+    seq.length = 2.0;
+    d.st.setTempo (120.0);
+    REQUIRE (d.st.addMidiSequence ("arpegio", seq, 0).isEmpty());
+    const int t = d.st.getNumTracks() - 1;
+    const auto plain = d.mixdown();
+    studio::MidiEffectSettings fx;
+    fx.arpOn = true;
+    fx.rate = 3;
+    fx.octaves = 2;
+    d.st.setMidiEffects (t, fx);
+    CHECK (d.st.getTrack (t).midiEffects == fx);
+    const auto arp = d.mixdown();
+    CHECK (worstDifference (plain, arp) > 0.01f);
+    CHECK (worstDifference (arp, d.mixdown()) < 1.0e-6f);
+    // En directo suena lo mismo que al exportar
+    const auto live = d.playFromStart (160);
+    float worst = 0.0f;
+    for (size_t i = 0; i < 70000; ++i)
+        worst = std::max (worst, std::abs (live[i] - arp[i]));
+    CHECK (worst < 1.0e-4f);
+
+    REQUIRE (d.st.undo());
+    CHECK (! d.st.getTrack (t).midiEffects.active());
+    CHECK (worstDifference (plain, d.mixdown()) < 1.0e-6f);
+    REQUIRE (d.st.redo());
+
+    REQUIRE (d.st.saveProject().isEmpty());
+    REQUIRE (d.st.openProject (d.folder).isEmpty());
+    CHECK (d.st.getTrack (t).midiEffects == fx);
+    CHECK (worstDifference (arp, d.mixdown()) < 1.0e-6f);
+
+    REQUIRE (d.st.writeMidiEffects (t).isEmpty());
+    CHECK (! d.st.getTrack (t).midiEffects.active());
+    const auto clip = d.st.getClip (d.st.getTrack (t).clips[0].clipId);
+    REQUIRE (clip != nullptr && clip->isMidi());
+    CHECK (clip->midi->notes.size() == 8);
+    CHECK (worstDifference (arp, d.mixdown()) < 0.02f);         // las notas se guardan en segundos: puede bailar una muestra
+    CHECK (! d.st.writeMidiEffects (t).isEmpty());
+    REQUIRE (d.st.undo());
+    CHECK (d.st.getTrack (t).midiEffects == fx);
+
+    // Parar con el arpegio sonando no deja nada colgado
+    fx.latch = true;
+    d.st.setMidiEffects (t, fx);
+    d.st.locate (0);
+    d.st.play();
+    d.run (30);
+    d.st.stop();
+    d.run (400);
+    d.left.clear();
+    d.run (20);
+    CHECK (worstDifference (d.left, std::vector<float> (d.left.size(), 0.0f)) < 1.0e-3f);
 }

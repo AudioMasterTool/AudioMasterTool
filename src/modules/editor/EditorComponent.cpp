@@ -29,6 +29,8 @@ namespace amt::modules
             constexpr const char* silence = "editor.silenceSeconds";
             constexpr const char* reduction = "editor.denoiseReduction";
             constexpr const char* sensitivity = "editor.denoiseSensitivity";
+            constexpr const char* clicks = "editor.clickSensitivity";
+            constexpr const char* humReduction = "editor.humReduction";
             constexpr const char* fadeCurve = "editor.fadeCurve";
             constexpr const char* monitorDb = "editor.monitorDb";
             constexpr const char* processOpen = "editor.processOpen";
@@ -424,6 +426,7 @@ namespace amt::modules
                   fade (false, static_cast<edit::FadeCurve> (juce::jlimit (0, 2, settings.getIntValue (Keys::fadeCurve, 1)))); } },
             { &normalizeButton, "Normalizar...", "Llevar el pico o la sonoridad a un valor (la selección o todo)", [this] { askNormalize(); } },
             { &noiseButton, "Quitar ruido...", "Aprende el ruido de un tramo donde solo haya ruido y quítalo del resto", [this] { askDenoise(); } },
+            { &repairButton, "Reparar...", "Quitar clics y crujidos, rehacer un corte y quitar el zumbido de la red eléctrica", [this] { showRepairMenu(); } },
             { &effectsButton, "Más...", "Volumen, dar la vuelta, polaridad, continua, mono/estéreo, insertar silencio y curva de los fundidos", [this] { showEffectsMenu(); } },
             { &zoomInButton, "+", "Acercar (+ o Ctrl+rueda)", [this] { zoom (0.5, waveform->viewStart + waveform->visibleSamples() * 0.5); } },
             { &zoomOutButton, "-", "Alejar (- o Ctrl+rueda)", [this] { zoom (2.0, waveform->viewStart + waveform->visibleSamples() * 0.5); } },
@@ -445,6 +448,9 @@ namespace amt::modules
         ui::setHelp (noiseButton, u ("Quitar ruido\n1. Selecciona un tramo donde solo se oiga el ruido (un segundo basta) y pulsa «Aprender el ruido».\n"
                                      "2. Selecciona lo que quieras limpiar (o nada, para todo) y pulsa «Quitar ruido». "
                                      "Mejor poco que mucho: de más, la voz suena a agua."));
+        ui::setHelp (repairButton, u ("Reparar\nClics: chasquidos de vinilo o de cortes digitales; solo cambia lo que está roto. "
+                                      "Rehacer: selecciona un corte de hasta 20 ms y lo reconstruye con lo de los lados. "
+                                      "Zumbido: busca los 50 o 60 Hz de la red y sus armónicos y los baja sin tocar lo demás."));
         ui::setHelp (normalizeButton, u ("Normalizar\nPico: el punto más alto llega al valor pedido. Sonoridad: lo que se oye (LUFS) llega al valor "
                                          "pedido, con un limitador de pico real para no pasar del techo."));
 
@@ -957,34 +963,10 @@ namespace amt::modules
         const auto from = range.first, to = range.second;
         const auto profile = noiseProfile;
         const auto actionName = u ("Quitar ruido (") + number (s.reductionDb, 0) + " dB)";
-        if (! background)
-            return applyEdit (actionName, [&] (edit::Channels& a, Selection&, juce::int64&) { return edit::denoise (a, from, to, profile, s); });
-
-        auto source = audio;
-        auto result = std::make_shared<edit::Channels>();
-        busy = true;
-        stopPlayback();
-        refreshAll();
-        std::weak_ptr<bool> weak = alive;
-        auto* job = new Job (u ("Quitando el ruido..."),
-            [source, result, from, to, profile, s] (Job& j)
-            {
-                *result = toChannels (*source);
-                if (! edit::denoise (*result, from, to, profile, s, [&j] (double p) { return j.keepGoing (p); }))
-                    return u ("Cancelado.");
-                return juce::String();
-            },
-            [this, weak, result, actionName, source] (juce::String error, bool cancelled)
-            {
-                if (weak.lock() == nullptr)
-                    return;
-                busy = false;
-                if (! cancelled && error.isEmpty() && source == audio)
-                    commit (actionName, std::move (*result), selection, cursor);
-                refreshAll();
-            });
-        job->launchThread();
-        return true;
+        return runLongEdit (actionName, u ("Quitando el ruido..."), background, [from, to, profile, s] (edit::Channels& a, const auto& keepGoing)
+        {
+            return edit::denoise (a, from, to, profile, s, keepGoing);
+        });
     }
 
     bool EditorComponent::normalizeLoudness (double targetLufs, double ceilingDbTp, bool background)
@@ -996,37 +978,204 @@ namespace amt::modules
         const auto from = range.first, to = range.second;
         const double sr = sampleRate;
         const auto actionName = u ("Normalizar a ") + number (targetLufs, 1) + " LUFS";
-        if (! background)
-            return applyEdit (actionName, [&] (edit::Channels& a, Selection&, juce::int64&)
-            {
-                return edit::normalizeLoudness (a, from, to, sr, targetLufs, ceilingDbTp);
-            });
+        return runLongEdit (actionName, u ("Normalizando la sonoridad..."), background,
+                            [from, to, sr, targetLufs, ceilingDbTp] (edit::Channels& a, const auto& keepGoing)
+        {
+            return edit::normalizeLoudness (a, from, to, sr, targetLufs, ceilingDbTp, keepGoing);
+        });
+    }
 
+    bool EditorComponent::runLongEdit (const juce::String& actionName, const juce::String& title, bool background, LongEdit work,
+                                       std::function<void (bool, bool)> finished)
+    {
+        if (audio == nullptr || busy)
+            return false;
+        if (! background)
+        {
+            const bool ok = applyEdit (actionName, [&] (edit::Channels& a, Selection&, juce::int64&) { return work (a, [] (double) { return true; }); });
+            if (finished)
+                finished (ok, false);
+            return ok;
+        }
         auto source = audio;
         auto result = std::make_shared<edit::Channels>();
+        auto worked = std::make_shared<bool> (false);
         busy = true;
         stopPlayback();
         refreshAll();
         std::weak_ptr<bool> weak = alive;
-        auto* job = new Job (u ("Normalizando la sonoridad..."),
-            [source, result, from, to, sr, targetLufs, ceilingDbTp] (Job& j)
+        auto* job = new Job (title,
+            [source, result, worked, work = std::move (work)] (Job& j)
             {
                 *result = toChannels (*source);
-                if (! edit::normalizeLoudness (*result, from, to, sr, targetLufs, ceilingDbTp, [&j] (double p) { return j.keepGoing (p); }))
-                    return u ("Cancelado.");
+                *worked = work (*result, [&j] (double p) { return j.keepGoing (p); });
                 return juce::String();
             },
-            [this, weak, result, actionName, source] (juce::String error, bool cancelled)
+            [this, weak, result, worked, actionName, source, finished = std::move (finished)] (juce::String, bool cancelled)
             {
                 if (weak.lock() == nullptr)
                     return;
                 busy = false;
-                if (! cancelled && error.isEmpty() && source == audio)
+                const bool applied = ! cancelled && *worked && source == audio;
+                if (applied)
                     commit (actionName, std::move (*result), selection, cursor);
                 refreshAll();
+                if (finished)
+                    finished (applied, cancelled);
             });
         job->launchThread();
         return true;
+    }
+
+    // =====================================================================================
+    // Reparar
+    // =====================================================================================
+    bool EditorComponent::removeClicks (const dsp::repair::ClickSettings& s, bool background)
+    {
+        if (audio == nullptr || busy)
+            return false;
+        const auto range = rangeOrAll();
+        auto report = std::make_shared<dsp::repair::ClickReport>();
+        return runLongEdit (u ("Quitar clics"), u ("Buscando clics..."), background,
+            [range, s, report, sr = sampleRate] (edit::Channels& a, const auto& keepGoing)
+            {
+                return dsp::repair::removeClicks (a, range.first, range.second, sr, s, report.get(), keepGoing) && report->clicks > 0;
+            },
+            [this, report] (bool applied, bool cancelled)
+            {
+                if (cancelled)
+                    return;
+                statusLabel.setText (applied ? u ("Clics reparados: ") + juce::String (static_cast<juce::int64> (report->clicks))
+                                             : u ("No se han encontrado clics. Con más sensibilidad se buscan también los más finos."),
+                                     juce::dontSendNotification);
+            });
+    }
+
+    bool EditorComponent::rebuildSelection()
+    {
+        if (! needsSelection())
+            return false;
+        const auto from = static_cast<std::size_t> (selection.start), to = static_cast<std::size_t> (selection.end);
+        const bool ok = applyEdit (u ("Rehacer el corte"), [&] (edit::Channels& a, Selection&, juce::int64&)
+        {
+            return dsp::repair::rebuild (a, from, to, sampleRate);
+        });
+        if (! ok)
+            showMessage (u ("Rehacer el corte"), u ("La selección tiene que durar como mucho 20 ms y tener sonido a los dos lados. "
+                                                   "Acerca la vista con Ctrl+rueda para ajustarla al corte."));
+        return ok;
+    }
+
+    bool EditorComponent::removeHum (const dsp::repair::HumSettings& s, bool background)
+    {
+        if (audio == nullptr || busy || ! s.hum.found())
+            return false;
+        const auto range = rangeOrAll();
+        return runLongEdit (u ("Quitar zumbido (") + number (s.hum.frequency, 2) + " Hz)", u ("Quitando el zumbido..."), background,
+            [range, s, sr = sampleRate] (edit::Channels& a, const auto& keepGoing)
+            {
+                return dsp::repair::removeHum (a, range.first, range.second, sr, s, keepGoing);
+            });
+    }
+
+    void EditorComponent::showRepairMenu()
+    {
+        if (audio == nullptr || busy)
+            return;
+        const auto scope = selection.isEmpty() ? u (" (todo)") : u (" (selección)");
+        juce::PopupMenu menu;
+        menu.addItem (1, u ("Quitar clics y crujidos...") + scope);
+        menu.addItem (2, u ("Rehacer la selección (un corte de hasta 20 ms)"), ! selection.isEmpty());
+        menu.addSeparator();
+        menu.addItem (3, u ("Quitar el zumbido de la red...") + scope);
+        std::weak_ptr<bool> weak = alive;
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&repairButton), [this, weak] (int r)
+        {
+            if (weak.lock() == nullptr)
+                return;
+            switch (r)
+            {
+                case 1: askClicks(); break;
+                case 2: rebuildSelection(); break;
+                case 3: findHumThenAsk(); break;
+                default: break;
+            }
+        });
+    }
+
+    void EditorComponent::askClicks()
+    {
+        auto* w = new juce::AlertWindow (u ("Quitar clics y crujidos"),
+                                         u ("Sensibilidad: con 1 solo se quitan los chasquidos evidentes; con 10, también el crujido fino de un vinilo "
+                                            "(puede tocar algún ataque). Compara con Deshacer."),
+                                         juce::MessageBoxIconType::QuestionIcon, this);
+        w->addTextEditor ("sensitivity", number (settings.getDoubleValue (Keys::clicks, 5.0), 0), u ("Sensibilidad (1-10):"));
+        w->addButton (u ("Quitar clics"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton (u ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        std::weak_ptr<bool> weak = alive;
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([this, weak, w] (int result)
+        {
+            if (weak.lock() == nullptr || result != 1)
+                return;
+            dsp::repair::ClickSettings s;
+            s.sensitivity = juce::jlimit (1.0, 10.0, parseNumber (w->getTextEditorContents ("sensitivity"), 5.0));
+            settings.setValue (Keys::clicks, s.sensitivity);
+            removeClicks (s);
+        }), true);
+    }
+
+    void EditorComponent::findHumThenAsk()
+    {
+        if (audio == nullptr || busy)
+            return;
+        const auto range = rangeOrAll();
+        auto source = audio;
+        auto hum = std::make_shared<dsp::repair::Hum>();
+        busy = true;
+        refreshAll();
+        std::weak_ptr<bool> weak = alive;
+        auto* job = new Job (u ("Buscando el zumbido..."),
+            [source, hum, range, sr = sampleRate] (Job& j)
+            {
+                j.keepGoing (-1.0);
+                *hum = dsp::repair::findHum (toChannels (*source), range.first, range.second, sr);
+                return juce::String();
+            },
+            [this, weak, hum, source] (juce::String, bool cancelled)
+            {
+                if (weak.lock() == nullptr)
+                    return;
+                busy = false;
+                refreshAll();
+                if (! cancelled && source == audio)
+                    askHum (*hum);
+            });
+        job->launchThread();
+    }
+
+    void EditorComponent::askHum (const dsp::repair::Hum& found)
+    {
+        const auto text = found.found()
+            ? u ("Hay un zumbido fijo de ") + number (found.frequency, 2) + u (" Hz. Estos valores salen de medirlo; puedes cambiarlos.")
+            : u ("No se ha encontrado un zumbido claro. Si lo oyes, indica la frecuencia de la red: 50 Hz en Europa, 60 Hz en Norteamérica.");
+        auto* w = new juce::AlertWindow (u ("Quitar el zumbido de la red"), text, juce::MessageBoxIconType::QuestionIcon, this);
+        w->addTextEditor ("frequency", number (found.found() ? found.frequency : 50.0, 2), u ("Frecuencia (Hz):"));
+        w->addTextEditor ("harmonics", juce::String (found.found() ? found.harmonics.back() : 8), u ("Armónicos (1-40):"));
+        w->addTextEditor ("reduction", number (settings.getDoubleValue (Keys::humReduction, 40.0), 0), u ("Reducción (3-80 dB):"));
+        w->addButton (u ("Quitar zumbido"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton (u ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        std::weak_ptr<bool> weak = alive;
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([this, weak, w] (int result)
+        {
+            if (weak.lock() == nullptr || result != 1)
+                return;
+            dsp::repair::HumSettings s;
+            s.hum = dsp::repair::Hum::upTo (juce::jlimit (20.0, 500.0, parseNumber (w->getTextEditorContents ("frequency"), 50.0)),
+                                            juce::jlimit (1, dsp::repair::maxHarmonics, w->getTextEditorContents ("harmonics").getIntValue()));
+            s.reductionDb = juce::jlimit (3.0, 80.0, parseNumber (w->getTextEditorContents ("reduction"), 40.0));
+            settings.setValue (Keys::humReduction, s.reductionDb);
+            removeHum (s);
+        }), true);
     }
 
     // =====================================================================================
@@ -1727,7 +1876,7 @@ namespace amt::modules
         for (auto* b : { &cutButton, &copyButton, &deleteButton, &cropButton, &silenceButton, &fadeInButton, &fadeOutButton, &zoomSelButton })
             b->setEnabled (sel);
         pasteButton.setEnabled (idle && ! clipboard.empty());
-        for (auto* b : { &normalizeButton, &noiseButton, &effectsButton, &zoomInButton, &zoomOutButton, &zoomFitButton })
+        for (auto* b : { &normalizeButton, &noiseButton, &repairButton, &effectsButton, &zoomInButton, &zoomOutButton, &zoomFitButton })
             b->setEnabled (idle);
         playButton.setIcon (player.isPlaying() ? ui::Icon::stop : ui::Icon::play);
         playButton.setToggleState (player.isPlaying(), juce::dontSendNotification);
@@ -2058,7 +2207,7 @@ namespace amt::modules
         // Barra de edición (se reparte el ancho; en pantallas estrechas pasa a dos filas)
         const std::vector<std::pair<juce::Button*, int>> editButtons = {
             { &cutButton, 70 }, { &copyButton, 70 }, { &pasteButton, 64 }, { &deleteButton, 64 }, { &cropButton, 76 }, { &silenceButton, 72 },
-            { &fadeInButton, 118 }, { &fadeOutButton, 110 }, { &normalizeButton, 104 }, { &noiseButton, 112 }, { &effectsButton, 70 },
+            { &fadeInButton, 118 }, { &fadeOutButton, 110 }, { &normalizeButton, 104 }, { &noiseButton, 112 }, { &repairButton, 88 }, { &effectsButton, 70 },
         };
         int total = 0;
         for (const auto& [b, w] : editButtons)
