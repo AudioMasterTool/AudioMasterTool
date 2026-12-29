@@ -833,6 +833,8 @@ namespace amt::studio
         // envíos y los pedales con sus mandos. No los mandos que se tocan en la ventana de un plugin.
         bool canUndo() const noexcept { return ! undoStack.empty() && ! structureLocked(); }
         bool canRedo() const noexcept { return ! redoStack.empty() && ! structureLocked(); }
+        /** Lo que haga 'edits' queda en un solo paso de deshacer (el primero, que es como estaba todo antes). */
+        void asOneUndo (const std::function<void()>& edits);
         juce::String getUndoDescription() const { return undoStack.empty() ? juce::String() : undoStack.back().description; }
         juce::String getRedoDescription() const { return redoStack.empty() ? juce::String() : redoStack.back().description; }
         bool undo();

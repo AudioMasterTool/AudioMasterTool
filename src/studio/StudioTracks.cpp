@@ -25,6 +25,14 @@ namespace amt::studio
         sendChangeMessage();
     }
 
+    void StudioEngine::asOneUndo (const std::function<void()>& edits)
+    {
+        const int before = undoPushes;
+        edits();
+        const auto extra = std::min (static_cast<size_t> (std::max (0, undoPushes - before - 1)), undoStack.size());
+        undoStack.erase (undoStack.end() - static_cast<std::ptrdiff_t> (extra), undoStack.end());
+    }
+
     // =====================================================================================
     // Carpetas
     // =====================================================================================

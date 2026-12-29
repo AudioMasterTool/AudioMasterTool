@@ -452,12 +452,11 @@ namespace amt::modules
             {
                 return act ([this, ids, target, isFolder]
                 {
-                    for (const int id : ids)
-                        if (const int at = studio.trackIndexForId (id); at >= 0)
-                        {
-                            if (isFolder) studio.setTrackFolder (at, target);
-                            else          studio.setTrackVca (at, target);
-                        }
+                    forTracks (ids, [this, target, isFolder] (int at)
+                    {
+                        if (isFolder) studio.setTrackFolder (at, target);
+                        else          studio.setTrackVca (at, target);
+                    });
                 });
             };
             const auto fits = [&] (auto&& test) { return std::any_of (chosen.begin(), chosen.end(), test); };
@@ -479,12 +478,11 @@ namespace amt::modules
         {
             return act ([this, ids, isFolder]
             {
-                for (const int id : ids)
-                    if (const int at = studio.trackIndexForId (id); at >= 0)
-                    {
-                        if (isFolder) studio.setTrackFolder (at, 0);
-                        else          studio.setTrackVca (at, 0);
-                    }
+                forTracks (ids, [this, isFolder] (int at)
+                {
+                    if (isFolder) studio.setTrackFolder (at, 0);
+                    else          studio.setTrackVca (at, 0);
+                });
             });
         };
         folder.addSeparator();
@@ -500,7 +498,7 @@ namespace amt::modules
         m.addSubMenu (u ("VCA (un mando para varias pistas)"), vca);
 
         juce::PopupMenu group;
-        group.addItem (u ("Grupo nuevo con las pistas elegidas") + many, idle && chosen.size() > 1, false,
+        group.addItem (u ("Grupo nuevo con las pistas elegidas"), idle && chosen.size() > 1, false,
                        act ([this, ids, indexesOf] { if (const auto list = indexesOf (ids); list.size() > 1) newTrackGroup (list); }));
         if (chosen.size() < 2)
             group.addItem (u ("(elige varias con Ctrl o Mayús en sus nombres)"), false, false, nullptr);
@@ -516,18 +514,14 @@ namespace amt::modules
             item.itemID = -1;
             item.action = act ([this, ids, gid]
             {
-                for (const int id : ids)
-                    if (const int at = studio.trackIndexForId (id); at >= 0)
-                        studio.setTrackGroup (at, gid);
+                forTracks (ids, [this, gid] (int at) { studio.setTrackGroup (at, gid); });
             });
             group.addItem (std::move (item));
         }
         group.addSeparator();
         group.addItem (u ("Sacarla del grupo"), idle && t.group != 0, false, act ([this, ids]
         {
-            for (const int id : ids)
-                if (const int at = studio.trackIndexForId (id); at >= 0)
-                    studio.setTrackGroup (at, 0);
+            forTracks (ids, [this] (int at) { studio.setTrackGroup (at, 0); });
         }));
         if (const auto* g = studio.findGroup (t.group))
         {
@@ -566,6 +560,16 @@ namespace amt::modules
             group.addItem (u ("Grupos encendidos (apágalos para mover una pista sola)"), true, studio.areGroupsActive(), act ([this] { studio.setGroupsActive (! studio.areGroupsActive()); }));
         }
         m.addSubMenu (u ("Grupo"), group);
+    }
+
+    void StudioComponent::forTracks (const std::vector<int>& ids, const std::function<void (int index)>& edit)
+    {
+        studio.asOneUndo ([&]
+        {
+            for (const int id : ids)
+                if (const int at = studio.trackIndexForId (id); at >= 0)
+                    edit (at);
+        });
     }
 
     void StudioComponent::makeFolder (const std::vector<int>& indexes)

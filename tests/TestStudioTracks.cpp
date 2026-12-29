@@ -690,3 +690,20 @@ TEST_CASE ("Carpetas y VCA: no tienen salida, envíos ni tomas")
     const int vca = r.st.addVca ("Mando");
     CHECK (! r.st.setTrackOutput (vca, busId) && r.st.addSend (vca, busId) < 0);
 }
+
+TEST_CASE ("Deshacer: lo mismo a varias pistas es un solo paso")
+{
+    Room r;
+    const int a = r.addConstant ("A", 0.1f), b = r.addConstant ("B", 0.1f);
+    const int vca = r.st.addVca ("Mando");
+    const int id = r.id (vca);
+    r.st.asOneUndo ([&] { r.st.setTrackVca (a, id); r.st.setTrackVca (b, id); });
+    REQUIRE (r.st.getTrack (a).vca == id && r.st.getTrack (b).vca == id);
+    CHECK (r.st.undo());
+    CHECK (r.st.getTrack (a).vca == 0 && r.st.getTrack (b).vca == 0);
+    CHECK (r.st.redo() && r.st.getTrack (a).vca == id && r.st.getTrack (b).vca == id);
+    // Sin cambios no se lleva pasos de antes
+    CHECK (r.st.undo());
+    r.st.asOneUndo ([] {});
+    CHECK (r.st.canUndo() && r.st.getUndoDescription() == juce::String::fromUTF8 ("Crear VCA"));
+}

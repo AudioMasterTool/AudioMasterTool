@@ -133,6 +133,8 @@ namespace amt::modules
         void syncLaneRows();
         void toggleFolder (int index);
         void addArrangeItems (juce::PopupMenu& m, int index);
+        /** Lo mismo a varias pistas (por Track::id), en un solo paso de deshacer. */
+        void forTracks (const std::vector<int>& ids, const std::function<void (int index)>& edit);
         void makeFolder (const std::vector<int>& indexes);
         void makeVca (const std::vector<int>& indexes);
         int countTracks (studio::TrackSource source) const;
