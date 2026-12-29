@@ -12,8 +12,8 @@ versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con 
 El programa se desarrolla y se prueba de forma automática en Linux (más de 190 pruebas) y se compila en Windows con
 GitHub Actions, pero estas partes **no se han probado todavía con el hardware o el contenido de verdad**:
 
-- Interfaces de audio ASIO reales y la mesa de DJ con auriculares por las salidas 3-4.
-- Controladores MIDI físicos (DJ y teclados), incluidos los mapeos importados de Mixxx.
+- Interfaces de audio ASIO reales, y la mesa de DJ con auriculares por las salidas 3-4, cabina por las 5-6 y micrófono.
+- Controladores MIDI físicos (DJ y teclados), incluidos los mapeos importados de Mixxx y las luces de los botones.
 - Plugins VST3 de terceros (instrumentos y efectos).
 - El separador de pistas con los modelos reales (los tres que se pueden elegir) y la aceleración por tarjeta gráfica
   (DirectML). El modelo afinado abre cuatro modelos a la vez y gasta más memoria; no se ha medido cuánta.
@@ -120,10 +120,15 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 
 ## Mesa de DJ
 
-- Dos platos, sin sampler ni cuatro canales.
-- **SYNC** es de una vez (iguala tempo y fase al pulsar), no se mantiene enganchado si cambias el tempo del otro plato.
-- Los controladores no reciben **luces**; el jog tiene 256 pasos por vuelta para todos los controladores.
-- La rejilla cuenta compases de 4 en 4 (música en 3/4 se ve con compases de 4).
+- Funciona con tus archivos: no hay **streaming** (Beatport, SoundCloud, TIDAL...), ni enlace con reproductores de club, ni vinilo con código de tiempo (DVS), ni vídeo.
+- **Las pistas separadas** no se han probado aquí con el modelo real, solo con pistas preparadas. Separar tarda (varios minutos sin tarjeta gráfica) y una canción de 5 minutos separada ocupa unos 200 MB más de memoria. Cambiar de pista se nota unas décimas después si el tempo no es el original.
+- Con **cuatro platos** cargados, cuenta unos 100 MB de memoria por canción de 5 minutos.
+- **SYNC** cuadra pulsos, no compases: si dos temas van a pulso pero con el «1» en sitios distintos, muévete con un salto de pulsos.
+- **La rejilla** cuenta compases de 4 en 4 (música en 3/4 se ve con compases de 4). Las canciones ya analizadas con una versión anterior conservan su rejilla: **≡ → Tempo y rejilla → Volver a analizar** la rehace.
+- **Marcha atrás, scratch y muestras al tempo** cambian el tono con la velocidad, como un vinilo.
+- Las valoraciones, colores, listas y memorias se guardan en AudioMasterTool, no en los archivos ni en rekordbox. De rekordbox se importa su XML; no se escribe en su base de datos ni en memorias USB para reproductores.
+- **Las luces** de los controladores son encendido y apagado con la misma nota del botón: sin colores, y no valen en los que usan otros mensajes. El jog tiene 256 pasos por vuelta para todos.
+- La **preescucha** necesita auriculares separados (4 salidas o «Dividido»).
 - Mezcla automática probada en Linux con el reloj real; falta oírla en Windows con música real.
 
 ## Archivos y memoria

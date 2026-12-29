@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.39.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.40.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -70,6 +70,7 @@ add_library(amt_dsp STATIC
     src/dsp/Mastering.cpp
     src/dsp/AudioEdit.cpp
     src/dsp/DjEq.cpp
+    src/dsp/DjFx.cpp
     src/dsp/Resampler.cpp
     src/dsp/LatencyProbe.cpp
     src/drums/DrumPattern.cpp
@@ -506,9 +507,21 @@ if (AMT_BUILD_APP)
         src/tags/AudioTags.cpp
         src/modules/tags/TagsComponent.cpp
         src/dj/DjEngine.cpp
+    src/dj/DjSampler.cpp
+    src/dj/DjKeys.cpp
+    src/dj/DjLibrary.cpp
+    src/dj/DjWave.cpp
         src/dj/DjMidiMap.cpp
         src/ui/MiniPlayer.cpp
         src/modules/dj/DjComponent.cpp
+        src/modules/dj/DjDeck.cpp
+        src/modules/dj/DjLibraryView.cpp
+        src/modules/dj/DjMidi.cpp
+        src/modules/dj/DjMixer.cpp
+        src/modules/dj/DjMoves.cpp
+        src/modules/dj/DjPanels.cpp
+        src/modules/dj/DjShared.cpp
+        src/modules/dj/DjWaves.cpp
         src/modules/compose/ComposeComponent.cpp
         src/modules/compose/TheoryViews.cpp
         src/modules/mastering/MasteringAdvancedPanel.cpp
@@ -824,7 +837,12 @@ if (AMT_BUILD_APP)
         target_sources(amt_dj_tests PRIVATE
             tests/TestMain.cpp
             tests/TestDjEngine.cpp
+            tests/TestDjLibrary.cpp
             src/dj/DjEngine.cpp
+    src/dj/DjSampler.cpp
+    src/dj/DjKeys.cpp
+    src/dj/DjLibrary.cpp
+    src/dj/DjWave.cpp
             src/practice/PracticePlayer.cpp)
         target_include_directories(amt_dj_tests PRIVATE src)
         target_include_directories(amt_dj_tests SYSTEM PRIVATE

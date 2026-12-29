@@ -602,71 +602,108 @@ Converts many audio or video files at once.
 - **Tags and cover art**: the title, artist, album, track number and cover art of the original are copied to the converted file. You can also give all the files in the batch another image or remove the cover art. RAW has no tags.
 
 # DJ decks
-Two decks and a mixer to play songs back to back without gaps, with effects and tricks, automatic mixing from one deck to the other (or an Auto DJ that mixes the whole list) and recording of the session with its track list.
+Two or four decks and a mixer to play songs back to back without gaps, laid out like the industry's programs: waveforms at the top, decks on either side of the mixer and the library at the bottom.
+## What is shown
+- **2 DECKS / 4 DECKS** (top left) changes the number of decks: A and C on the left, B and D on the right.
+- **EFFECTS**, **SAMPLER** and **MIC** show or hide their panels. If they don't all fit, the page tells you: enlarge the window or hide one.
+- **LIBRARY** enlarges it to look for songs: the mixer and the decks are hidden and the waveforms stay in view.
+- **Q** (quantize): on, hot cues, loops and jumps land on the beat. Off, they land exactly where you press.
+- **?** opens this help. **Alt** over any control says what it does.
+## The library
+- **+ Folder** adds a folder with your music (with its subfolders); you can add several. You can also drag a folder in from Windows.
+- **Sources** (on the left): the whole collection, **Prepare** (what you are going to play next), the folders, your **playlists**, **smart playlists** (they fill themselves with whatever meets the conditions: tempo, genre, key, rating, recently added or never played) and the **history** of each session. Right-click one to rename it, export it as M3U8 or delete it.
+- **+ Playlist** creates a playlist or a smart playlist. Drag songs onto a playlist to add them; inside a playlist, drag them to change their order. **Del** removes them from the playlist (the file is not deleted).
+- **Import...** brings in your **rekordbox** collection (in rekordbox: *File > Export Collection in xml format*), with its data, grids, hot cues, loops and playlists, or **M3U** playlists.
+- Click a column to sort by it. Right-click the header to choose which columns are shown. **Search** looks at the title, artist, album, genre, comment and file name.
+- In **green**, the tempo and key that match the master deck: tempo within 6 % (also at double or half) and a compatible key on the **Camelot wheel** (same number, one up or down with the same letter, or the relative). **Compatible** leaves only those that meet both.
+- **Preview**: click a song's small waveform to play it from that point, **in the headphones only**. Click the headphone icon on its row to stop.
+- **Stars**: click to rate. Right-click a song to load it on a deck, add it to a playlist, give it a colour, analyze it or open its folder.
+- **Analyze all** works out the tempo, key and loudness of the list in the background. It is saved: next time it loads instantly, with its CUE, hot cues and loops.
 ## Loading songs
-- At the bottom, **Folder...** chooses where your songs are (with their subfolders). **Search** filters by name and **Sort** orders them by name, BPM or key.
-- Double-click loads the song onto the deck that is not playing; **→ A** and **→ B** choose the deck; you can also drag them onto a deck. You cannot load onto a deck that is playing.
-- When loading, its tempo (BPM), key and loudness are analysed. Meanwhile you can already listen to it. The analysis **is saved**: next time it loads instantly, with its CUE and hot cues.
-- **Analyze all** analyses in the background all the songs in the list that are missing it (to prepare your session).
-- In the list, next to each song: key, **BPM** and its **Camelot wheel** code (8A, 9B...). In **green**, what fits with the song playing: tempo within 6 % and a compatible key (same number, one up or down with the same letter, or the relative). Between **[A]** and **[B]**, the ones already on a deck.
+- **Double-click** loads the song on a deck that isn't playing. You can also drag it to the deck you want, or load it with each deck's **≡** button. You can't load onto a deck that is playing.
+- If it hadn't been analyzed, that is done when loading. Meanwhile you can already listen to it.
+## The waveforms
+- At the top, the **zoomed** waveforms of every deck, one above the other and with the same playhead (the red line). The scale follows the tempo: if the beat lines match, the songs are in time.
+- **Lows in blue, mids in orange and highs in white.** In **Options** you can switch to a single colour by dominant band.
+- Mouse wheel or **+ / -**: zoom in and out. **Drag** a waveform to move it by hand, like the record.
+- On each deck, the **whole** song: click to go to that point. The CUE, hot cues and saved loops are shown.
+- **Right-click** a waveform, or use the deck's **≡** button, if the analysis got it wrong: **Beat 1 here**, move the grid 5 ms, double, half, ×3/2 or ×2/3 tempo, and analyze again.
 ## The decks
-- The **turntable** spins with the song (33 1/3 revolutions per minute at the original tempo; one turn is 1.8 seconds of the song). The outer ring shows how much has played, with ticks at the CUE and the hot cues, and **flashes red in the last 30 seconds**.
-- **Scratch**: put the mouse on the record, hold the button down and move it in a circle. The song follows your hand: forwards, backwards or still (with your hand still, the record stops). When you let go it keeps playing from there. With the deck stopped it is used to **find** a point by ear.
-- **Platter edge**: turn it to speed up or slow down a little while it plays (to line up the beats by ear, like the edge of a jog wheel).
-- In narrow windows the turntable does not fit and is hidden; everything else stays the same.
-- At the top, the **zoomed** waveform (8 seconds around what is playing) with the **beat grid**: the strong lines are the first beat of each bar. Below, the **whole** song: click to go to another point.
-- **CUE** as on club players: when stopped, it marks that point (if you are near a beat, it snaps to it); stopped **at** the CUE point, it plays while you hold it and returns when you let go (if you press play while holding it, it keeps playing); while playing, it returns to the point and stops.
-- **Tempo fader** (on the right): up is slower, down is faster, as on turntables. Range ±8, ±16 or ±50 %. Double-click: original tempo.
-- **KEY** (key lock): on, changing the tempo does not change the pitch; off, it sounds like vinyl (faster = higher).
-- **SYNC**: sets the tempo of the other deck and aligns the beats (also when one song runs at double or half the other's tempo: then each beat of one lines up with every other beat of the other). If it does not quite match by ear, hold **-** or **+** to slow down or push for a moment.
-- **1 2 3 4**: hot cues. Empty, it saves where you are (snapped to the beat if near); set, it jumps there (when stopped, it also becomes the CUE). Right-click or Shift+click clears it.
-- **Loop 1 2 4 8**: repeats that number of beats from the current beat. **½** and **×2** shorten or lengthen it from the same start (from 1/16 to 64 beats). The same button again or **No loop** to exit.
-- **Right-click on the waveforms**: correct the tempo and grid if the analysis got them wrong (**Beat 1 here**, double, half, ×3/2, ×2/3, analyse again) and change the deck's **pitch** in semitones without changing the tempo. **Match the key with the other deck** looks for the smallest change so the two songs fit on the Camelot wheel (the code shown on the deck already includes the change).
-- **FX**: deck effect. **Echo** and **Ping-pong echo** follow the song's tempo (choose 1/4, 1/2, 3/4, 1 or 2 beats); **Reverb**; **Flanger**, **Phaser** and **Lo-fi**. The bar is the amount. Echo and reverb keep sounding when you lower the amount or close the channel: that is how you leave a track "on an echo".
+- **CUE** as on club players: stopped, it sets that point; stopped **on** the CUE point, it plays while you hold it and returns on release (if you press play meanwhile, it keeps playing); playing, it goes back to the point and stops.
+- **SYNC** locks the deck to the **master**: it matches the tempo, puts it on the same beat and **keeps it there** even if you change the master's tempo, until you turn it off. Also when one song runs at double or half the other's tempo. If you move the tempo fader of a locked deck, it is released.
+- **MASTER** chooses which deck sets the tempo. If you don't choose one, the loudest deck sets it.
+- **Tempo fader**: up is slower, down is faster. The **±8** button changes the range (±8, ±16 or ±50 %). Double-click: original tempo.
+- **-** and **+**: held, they slow down or push a little to line up the beats by ear.
+- **KEY** (key lock): on, changing the tempo doesn't change the pitch; off, it sounds like vinyl.
+- **SLIP**: the song carries on underneath while you loop, scratch, reverse or jump to a hot cue; on release, it returns to where it would have been.
+- **REV**: reverse. With **Shift** or a right-click it is **censor**: it plays backwards while pressed and then carries on where it would have been.
+- **Turntable**: drag the record in a circle to **scratch** (stopped, it is for searching); turn the **edge** to speed up or slow down a little. The ring shows how much has played and flashes red in the last 30 seconds. If the deck is narrow, it is hidden.
+- Below the title, a dot tells you whether you are ahead of or behind the other deck: in the centre and green, you are in time.
+## Loops and jumps
+- **IN** and **OUT** set the start and end of a loop by hand. The arrows button leaves the loop or goes back to the last one.
+- The number (**4**) makes a loop of that many beats from the current beat. **½** and **×2** change the size, from 1/16 to 64 beats, also with the loop running.
+- **◀** and **▶** jump by that same number of beats without losing the bar. With a loop running, they move the loop.
+## The pads
+Each deck has 8 pads. The tabs above say what they do; those that don't fit are in **...**.
+- **HOT CUE**: empty, it stores the point; set, it jumps to it. Stopped, it plays while held. Right-click: name, colour or delete.
+- **LOOPS**: loops from 1/4 to 32 beats. **SAVED**: with a loop running, an empty pad saves it; a full one goes back to it.
+- **ROLL**: repeats a slice while held and then the song carries on where it would have been. **SLICER**: each pad repeats one of the 8 beats the song is going through.
+- **JUMP**: 1, 4, 8 or 16 beats back (top) or forward (bottom).
+- **SAMPLER**: triggers those in the sampler panel. **EFFECTS**: an effect while held. **KEY**: from -3 to +3 semitones without changing the tempo; **Match** finds the smallest change that fits the other deck.
+- **STEMS**: mutes or solos the vocals, drums, bass or the rest **while it plays**. The first time, the song has to be split (**Separate**): it uses the AI model from *Separate stems*, which is downloaded once. Without a graphics card it takes several minutes, so do it before the session. The result is kept (up to 4 GB; the oldest is deleted).
+- **TRICKS**: those in the next section, plus reverse and censor.
 ## Tricks
-Ready-made effects that sound good without having to move five knobs at once. They are done with the deck playing, follow the song's tempo and land on the bar. While one is running its button lights up; **pressing it again cancels it** and everything goes back to how it was.
+Ready-made effects that sound good without having to move five knobs at once. They are done with the deck playing, follow the song's tempo and land on the bar. **Pressing it again cancels it** and everything goes back to how it was.
 - **Brake**: the record stops like a turntable whose power has been cut (in 2 beats) and the deck is left paused.
 - **Rewind**: the record spins fast backwards and stops: the classic *rewind* before dropping the next song.
-- **Echo out**: raises the echo to 3/4 of a beat, cuts the deck on the next beat and lets the echo die away by itself. The deck is left paused and, when the tail ends, the effect goes back to how you had it.
-- **Roll**: repeats ever shorter slices for one bar (two beats at 1/2, one at 1/4 and one at 1/8) and the song carries on **where it would have been**, as if it had not stopped.
-- **Sweep**: gradually opens the filter (removing lows) until the end of the bar and snaps back on beat 1: to set up something coming in.
-- **Build-up**: over 3 or 4 bars the filter opens, the echo grows and at the end there is a roll; on the downbeat everything goes back to normal (the echo dies away by itself).
-- **Roll** and **Build-up** need the analysed tempo. If the analysis got beat 1 wrong, correct it with right-click (**Beat 1 here**) so the tricks land on the bar.
+- **Echo out**: cuts the deck on the next beat and lets the echo die away by itself. The deck is left paused.
+- **Roll**: repeats ever shorter slices for one bar (two beats at 1/2, one at 1/4 and one at 1/8) and the song carries on **where it would have been**.
+- **Sweep**: gradually opens the filter (removing lows) until the end of the bar and snaps back on beat 1.
+- **Build-up**: over 3 or 4 bars the filter opens, the echo grows and at the end there is a roll; on the downbeat everything goes back to normal.
+## Effects
+- Two units, **FX 1** and **FX 2**. In each: turn it on, choose the effect, its length in beats (**◀ ▶**), the amount and what it applies to (**A**, **B**, **C**, **D** or **MAST.**, the whole mix). In the mixer, each channel's **FX1** and **FX2** buttons do the same.
+- **Echo**, **Low-cut echo**, **Ping-pong echo**, **Delay**, **Spiral** and **Reverb** keep ringing when you turn them off or close the channel: that is how you leave a track "on an echo".
+- **Trans (gate)**, **Roll**, **Filter**, **Flanger**, **Phaser**, **Lo-fi** and **Noise** transform what is playing.
+- **COLOUR**, on each channel: in the centre it does nothing; to the sides, the effect chosen with the button at the bottom right of the mixer: **Filter**, **Dub echo**, **Space**, **Lo-fi** or **Noise**.
+## Sampler
+- 16 slots in two banks. Click an empty one to choose a file, or drag one onto it (up to 2 minutes).
+- Each slot's **≡** button: plays once, loops or plays while held; volume; and **Follow the master deck's tempo**, which changes its speed (and with it the pitch, like vinyl). The sample's tempo is worked out from its length: it works for beats cut to whole bars.
+## Microphone
+- Choose the input (it has to be active in **Settings**) and turn it on. **TALKOVER** dips the music while you talk; **DUCK** says by how much.
+- It goes to the master and is recorded with the session, but not to the booth, so it doesn't feed back.
 ## Automatic mixing and Auto DJ
-- **MIX** (or the **T** key) goes from the deck that is playing to the other: it matches the tempo, starts the other deck **in phase and on the next bar** (at its CUE point or, if it has none, at its first beat of a bar with sound) and does the transition. The button shows the direction (**A → B**) and, while mixing, the percentage. Pressing it during the mix **finishes it straight away**.
+- **MIX** (or the **T** key) goes from the deck that is playing to another: it matches the tempo, starts it **in phase and on the next bar** (at its CUE point or, if it has none, at its first beat of a bar with sound) and does the transition. The button shows the direction (**A → B**) and, while mixing, the percentage. Pressing it during the mix **finishes it straight away**.
 - **Styles** (the number is beats): **Bass swap (16)**, **Long (32)** and **Short (8)**: the other comes in without lows, halfway the lows switch from one song to the other and the outgoing one fades down. **Filter (16)**: the incoming one opens up from closed and the outgoing one loses its lows. **Echo out**: on the bar the other comes in at once and the outgoing one leaves with an echo. **Hard cut**: an instant switch on the bar.
-- If the tempos are more than 12 % apart (also counting double or half), matching them would sound forced: then it does a **crossfade** of up to 8 seconds without touching the tempo. If there is little song left, the mix is shortened to the bars that remain.
-- When it finishes, the outgoing deck is left paused and its controls go back to how they were; the crossfader is left on the side of the one playing.
-- **Auto DJ**: mixes the songs in the list by itself, **in the order you see them** (use search and sort to choose), with the chosen style. It loads the next one on the free deck, mixes when it reaches the end of the one playing and, after each mix, gradually brings the tempo back to the song's original (over 32 beats). It does not repeat songs and stops at the end of the list. If nothing is playing when you turn it on, it starts with whatever is loaded or with the chosen song.
-- You can keep playing meanwhile (effects, tricks, equalizer). If you stop the playing deck by hand, the Auto DJ waits.
+- If the tempos are more than 12 % apart (also counting double or half), matching them would sound forced: then it does a **crossfade** of up to 8 seconds without touching the tempo.
+- **Auto DJ**: mixes the songs in the list by itself, **in the order you see them**, with the chosen style. Whatever is in **Prepare** goes first. After each mix it gradually brings the tempo back to the original. It does not repeat songs and stops at the end of the list.
+- You can keep playing meanwhile. If you stop the playing deck by hand, the Auto DJ waits.
 ## The mixer
-- Per channel: **Gain** (evens out the volume of different songs), **High / Mid / Low** (fully left removes them completely: typical to swap the kick drum of one song for the other's), **Filter** (left: closed; right: thin) and the **fader**.
-- **Crossfader**: from A to B.
-- **Options** (below MIX) keeps what you set once: the crossfader's fast cut, the limiter, auto gain and the headphone output.
-- **Fast-cut crossfader**: each side plays at full level until almost the other end (for scratching); without it, the mix is smooth and at constant volume.
-- **Limiter**: stops the master going over -0.3 dB. If you see the warning that it goes over 0 dB, lower the gain or the master.
-- **Auto gain**: when you load a song it sets its gain so it sounds as loud as the others (based on its measured loudness, at -14 LUFS). You can adjust it afterwards.
-## Headphones (cueing)
+- Per channel: **Gain**, **High / Mid / Low** (fully left removes them completely), **COLOUR**, the **fader** and its meter.
+- **A · B**, below each channel, says which side of the **crossfader** it is on. The middle dot sends it straight through: the crossfader doesn't affect it.
+- In the centre: **master**, headphones, and the level of the **sampler** and the **booth**.
+- **Options** keeps what you set once: fast-cut crossfader (for scratching), **limiter** (the master never goes over -0.3 dB), **auto gain** (every song at -14 LUFS when loaded), outputs and waveform style.
+## Headphones and booth
 - **CUE** on a channel sends it to the headphones. **CUE / MASTER** mixes the cue with what the room hears.
-- With a **4-output** interface, the headphones go on outputs 3-4: enable them in **Settings** (if they are not, the decks warn you).
+- With a **4-output** interface, the headphones go on outputs 3-4: enable them in **Settings** (if they are not, the page warns you).
 - With a single stereo output, choose **Split** in **Options**: the room comes out in mono on the left and the headphones on the right; you need a splitter cable (one stereo jack to two mono).
+- **Booth**: with 6 outputs, 5-6 carry the mix with its own level and without the microphone. Turn it on in **Options**.
 ## Recording the session
-- **● RECORD** saves what comes out of the master as a 24-bit WAV in *Documents\AudioMasterTool\Sesiones DJ*. **■ STOP** closes it.
+- **● RECORD** saves what comes out of the master as a 24-bit WAV in *Documents\AudioMasterTool\Sesiones DJ*. Press again to close it.
 - Next to the recording the **track list** is saved with the time each song came in: a *.txt* to read or paste into your mix's description and a *.cue* (players and editors use it to jump from track to track).
-- **Recordings** opens the folder or **polishes** the last recording (or the one you choose) for release: **-14 LUFS** (what platforms ask for) or **-9 LUFS** (louder, club style), with the true peak below -1 dB. It is saved separately; the original recording is not touched. It works with sessions hours long without loading them into memory.
+- **Recordings** opens the folder or **polishes** the last recording (or the one you choose) for release: **-14 LUFS** (what platforms ask for) or **-9 LUFS** (louder, club style), with the true peak below -1 dB. It is saved separately; the original recording is not touched.
 - To convert it to MP3, use the **Converter**.
 ## Keys
-**Z** play A · **X** CUE of A · **M** play B · **N** CUE of B · **T** automatic mix.
+**Z** play A · **X** CUE of A · **M** play B · **N** CUE of B · **T** automatic mix. In **Settings > Keyboard shortcuts** you can give keys to everything else: pads, manual loops, slip, stems, effects, microphone and decks C and D.
 ## MIDI controllers
 DJ controllers and any MIDI keyboard or surface with buttons, knobs and faders can be used.
 - Connect it and enable it in **Devices** (like a MIDI keyboard). Then, in the DJ decks, press **MIDI...**.
 - Check **It's a DJ controller** so its buttons do not play notes on the instrument or in the studio.
 - **Learn**: choose a control from the list (for example *Channel fader · A*), press **Learn** (or double-click) and move or press it on the controller. The first movement only assigns; from the second on, it controls it.
-- **Import from Mixxx...**: Mixxx (a free DJ program) has mappings for hundreds of controllers (*.midi.xml* files in its *controllers* folder). Direct assignments are imported: play, CUE, SYNC, KEY, headphones, load, faders, gain, equalizer, filter, tempo, hot cues, loops (also ½ and ×2), crossfader, master and browser. What Mixxx does through scripts (jog wheels, SHIFT functions, lights) is not imported; assign it with **Learn** if your controller sends it as a normal button or knob.
-- You can also assign each deck's **effect amount** and **Change effect**, the **six tricks**, the **automatic mix** and the **platter (jog)**: *turn* (endless encoder; both the kind that sends 64 ± steps and the two's complement kind work) and *touch the record* (the touch sensor). With the record touched, turning scratches; without touching it, it speeds up or slows down a little.
-- If a fader or knob works backwards (for example, the tempo fader speeds up when pushed up and you want it as on screen), choose it in the list and press **Invert**.
-- Assignments are saved per controller and restored when you open the program.
-- Not yet: lights on the controller's buttons. Each controller brand sends a different number of steps per jog turn; 256 steps per turn are assumed, so with a very high-resolution jog the scratch goes slower than your hand.
+- Everything can be assigned: the four decks, the 8 **pads** (they do whatever the chosen mode says), loops, jumps, SLIP, censor, stems, effects units, sampler, microphone, tricks and the **platter (jog)**: *turn* (endless encoder) and *touch the record* (the touch sensor). With the record touched, turning scratches; without touching it, it speeds up or slows down a little.
+- **Light up its buttons**: lights play, CUE, SYNC, pads, loops and so on, on controllers that use the same note for the light as for the button. If yours behaves oddly, turn it off.
+- **Import from Mixxx...**: Mixxx (a free DJ program) has mappings for hundreds of controllers (*.midi.xml* files in its *controllers* folder). Direct assignments are imported. What Mixxx does through scripts (jog wheels, SHIFT functions) is not imported; assign it with **Learn**.
+- If a fader or knob works backwards, choose it in the list and press **Invert**.
+- Each controller brand sends a different number of steps per jog turn; 256 are assumed, so with a very high-resolution jog the scratch goes slower than your hand.
 
 # Tags
 To set or correct the title, artist, album, year, track number, genre, lyrics and cover art of your songs (MP3, FLAC, Ogg, Opus, M4A, WAV, AIFF, WMA...). It is what your phone, car player or Windows Explorer shows.

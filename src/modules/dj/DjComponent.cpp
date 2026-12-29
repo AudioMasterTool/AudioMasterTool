@@ -1,1957 +1,99 @@
-#include "modules/dj/DjComponent.h"
-#include "i18n/I18n.h"
+#include "modules/dj/DjModule.h"
+
+// Lógica de la mesa: transporte, sincronía, bucles, pads, efectos, pistas, muestras, grabación y biblioteca
 
 #include "core/Paths.h"
-#include "dsp/Loudness.h"
 #include "dsp/BeatTracker.h"
 #include "dsp/SongAnalysis.h"
-#include "dsp/fx/Effect.h"
 #include "practice/TrackLoader.h"
-#include "ui/AmtLookAndFeel.h"
-#include "ui/Drawing.h"
-#include "ui/Help.h"
+#include "separation/ModelStore.h"
+#include "separation/StemSeparator.h"
 
 #include <algorithm>
 #include <cmath>
 
 namespace amt::modules
 {
+    using namespace djui;
+
     namespace
     {
-        juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
+        const double autoLoopSizes[8] = { 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0 };
+        const double rollSizes[8] = { 0.0625, 0.125, 0.25, 0.5, 0.75, 1.0, 2.0, 4.0 };
+        const double jumpSizes[8] = { -1.0, -4.0, -8.0, -16.0, 1.0, 4.0, 8.0, 16.0 };
+        constexpr int sliceBeats = 8;
+        struct PadFxPreset { dsp::DjBeatFx::Type type; double beats, amount; };
+        const PadFxPreset padFxPresets[8] = {
+            { dsp::DjBeatFx::Type::echo, 0.75, 0.7 }, { dsp::DjBeatFx::Type::lowCutEcho, 0.5, 0.8 }, { dsp::DjBeatFx::Type::reverb, 1.0, 0.7 }, { dsp::DjBeatFx::Type::trans, 0.25, 1.0 },
+            { dsp::DjBeatFx::Type::roll, 0.25, 1.0 }, { dsp::DjBeatFx::Type::filter, 4.0, 1.0 }, { dsp::DjBeatFx::Type::flanger, 4.0, 0.9 }, { dsp::DjBeatFx::Type::spiral, 0.5, 0.8 } };
+        // Orden de los pads -> pista del separador (batería, bajo, otros, voz)
+        const int stemSource[4] = { separation::vocals, separation::drums, separation::bass, separation::other };
+        const char* stemNames[4] = { "Voz", "Batería", "Bajo", "Otros" };
+        const char* stemFiles[4] = { "voz.flac", "bateria.flac", "bajo.flac", "otros.flac" };
 
-        namespace Keys
+        /** Tempo de una base por su duración: el número de pulsos (potencia de dos) que lo deja entre 80 y 160. */
+        double guessLoopBpm (double seconds)
         {
-            constexpr const char* folder = "dj.folder";
-            constexpr const char* cueMode = "dj.cueMode";
-            constexpr const char* sharp = "dj.sharpCrossfader";
-            constexpr const char* range = "dj.pitchRange";
-            constexpr const char* limiter = "dj.limiter";
-            constexpr const char* controllers = "dj.midiControllers";
-            constexpr const char* autoGain = "dj.autoGain";
-            constexpr const char* sort = "dj.sort";
-            constexpr const char* mixStyle = "dj.mixStyle";
-        }
-
-        /** Nivel de referencia de la ganancia automática (LUFS integrados). */
-        constexpr double autoGainTargetLufs = -14.0;
-
-        /** Rueda Camelot («8A», «8B»): para mezclar en tonalidades compatibles. */
-        juce::String camelot (int tonic, bool minor)
-        {
-            if (tonic < 0 || tonic > 11)
-                return {};
-            const int majorTonic = minor ? (tonic + 3) % 12 : tonic;
-            const int number = (7 * majorTonic % 12 + 7) % 12 + 1;
-            return juce::String (number) + (minor ? "A" : "B");
-        }
-
-        /** ¿Se pueden mezclar? Mismo código, ±1 en la rueda con la misma letra o relativa (mismo número). */
-        bool camelotCompatible (const juce::String& a, const juce::String& b)
-        {
-            if (a.length() < 2 || b.length() < 2)
-                return false;
-            const int na = a.dropLastCharacters (1).getIntValue(), nb = b.dropLastCharacters (1).getIntValue();
-            const auto la = a.getLastCharacter(), lb = b.getLastCharacter();
-            if (na == nb)
-                return true;
-            const int diff = ((na - nb) % 12 + 12) % 12;
-            return la == lb && (diff == 1 || diff == 11);
-        }
-
-        /** Código Camelot con el tono subido o bajado: cada semitono son 7 pasos de la rueda. */
-        juce::String shiftCamelot (const juce::String& code, int semitones)
-        {
-            if (code.length() < 2 || semitones == 0)
-                return code;
-            const int n = code.dropLastCharacters (1).getIntValue();
-            if (n < 1 || n > 12)
-                return code;
-            const int shifted = (((n - 1 + 7 * semitones) % 12) + 12) % 12 + 1;
-            return juce::String (shifted) + juce::String::charToString (code.getLastCharacter());
-        }
-
-        /** ¿Tempos mezclables? A menos de un 6 % (también al doble o a la mitad). */
-        bool bpmCompatible (double a, double b)
-        {
-            if (a <= 0.0 || b <= 0.0)
-                return false;
-            for (double f : { 0.5, 1.0, 2.0 })
-                if (std::abs (a * f / b - 1.0) < 0.06)
-                    return true;
-            return false;
-        }
-
-        /** Segundo del pulso con índice fraccionario (la rejilla se extiende más allá de sus extremos). */
-        double beatTime (const std::vector<double>& beats, double index)
-        {
-            const auto n = static_cast<int> (beats.size());
-            if (n == 0)
+            if (! (seconds > 0.2))
                 return 0.0;
-            if (n == 1)
-                return beats.front();
-            const int i = std::clamp (static_cast<int> (std::floor (index)), 0, n - 2);
-            const double period = beats[static_cast<size_t> (i) + 1] - beats[static_cast<size_t> (i)];
-            return beats[static_cast<size_t> (i)] + (index - i) * period;
-        }
-
-        /** Imán a la rejilla: si hay un pulso a menos de 60 ms, se va a él. */
-        double snapToBeat (const std::vector<double>& beats, double pos)
-        {
-            if (beats.empty())
-                return pos;
-            const auto it = std::upper_bound (beats.begin(), beats.end(), pos);
-            const int i = static_cast<int> (it - beats.begin()) - 1;
-            double best = pos, bestDist = 0.06;
-            for (int k : { i, i + 1 })
-                if (k >= 0 && k < static_cast<int> (beats.size()) && std::abs (beats[static_cast<size_t> (k)] - pos) < bestDist)
-                {
-                    bestDist = std::abs (beats[static_cast<size_t> (k)] - pos);
-                    best = beats[static_cast<size_t> (k)];
-                }
-            return best;
-        }
-
-        /** Tamaños de bucle (pulsos) que se pueden alcanzar con ½ y ×2. */
-        constexpr double minLoopBeats = 1.0 / 16.0, maxLoopBeats = 64.0;
-
-        juce::String beatsLabel (double beats)
-        {
-            if (beats >= 1.0)
-                return juce::String (juce::roundToInt (beats));
-            return "1/" + juce::String (juce::roundToInt (1.0 / beats));
-        }
-
-        /** Tiempos del eco en pulsos. */
-        constexpr double fxBeatChoices[] = { 0.25, 0.5, 0.75, 1.0, 2.0 };
-        const char* fxBeatNames[] = { "1/4", "1/2", "3/4", "1", "2" };
-
-        /**
-            Deja una grabación de sesión a volumen de publicación sin cargarla entera en memoria
-            (una sesión puede durar horas): mide su sonoridad integrada (BS.1770) en una pasada y,
-            en la segunda, aplica la ganancia y un limitador con el techo a -1 dB.
-        */
-        class PolishJob final : public juce::ThreadWithProgressWindow
-        {
-        public:
-            PolishJob (juce::File in, juce::File out, double lufs, std::function<void (juce::String)> f)
-                : juce::ThreadWithProgressWindow (juce::String::fromUTF8 (amt::i18n::tr ("Puliendo la grabación...")), true, true),
-                  source (std::move (in)), target (std::move (out)), targetLufs (lufs), done (std::move (f)) {}
-
-            void run() override { error = polish(); }
-
-            void threadComplete (bool cancelled) override
-            {
-                if (cancelled && error.isEmpty())
-                    error = juce::String::fromUTF8 (amt::i18n::tr ("Cancelado."));
-                if (error.isNotEmpty())
-                    target.deleteFile();
-                if (done)
-                    done (error.isNotEmpty() ? error : summary);
-                delete this;
-            }
-
-        private:
-            juce::String polish()
-            {
-                juce::AudioFormatManager formats;
-                formats.registerBasicFormats();
-                std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (source));
-                if (reader == nullptr)
-                    return juce::String::fromUTF8 (amt::i18n::tr ("No se puede leer ")) + source.getFileName();
-                const auto total = reader->lengthInSamples;
-                const double sr = reader->sampleRate;
-                if (total <= 0 || sr <= 0.0)
-                    return juce::String::fromUTF8 (amt::i18n::tr ("La grabación está vacía."));
-                constexpr int block = 8192;
-                juce::AudioBuffer<float> buffer (2, block);
-
-                // 1) Medir
-                setStatusMessage (juce::String::fromUTF8 (amt::i18n::tr ("Midiendo la sonoridad...")));
-                dsp::LoudnessMeter meter;
-                meter.prepare (sr);
-                for (juce::int64 pos = 0; pos < total; pos += block)
-                {
-                    const int n = static_cast<int> (std::min<juce::int64> (block, total - pos));
-                    reader->read (&buffer, 0, n, pos, true, true);
-                    meter.process (buffer.getReadPointer (0), buffer.getReadPointer (1), n);
-                    setProgress (0.4 * static_cast<double> (pos + n) / static_cast<double> (total));
-                    if (threadShouldExit())
-                        return juce::String::fromUTF8 (amt::i18n::tr ("Cancelado."));
-                }
-                const double before = meter.integratedLufs();
-                if (before <= dsp::LoudnessMeter::silence + 1.0)
-                    return juce::String::fromUTF8 (amt::i18n::tr ("La grabación está en silencio."));
-                double gainDb = juce::jlimit (-30.0, 24.0, targetLufs - before);
-
-                // 2) Ganancia + limitador. El limitador mira las muestras; entre muestras la señal puede
-                // subir algo más (pico real). Si el pico real pasa de -1 dB, se repite con el techo más bajo.
-                auto limiter = dsp::fx::createEffect ("limiter");
-                if (limiter == nullptr)
-                    return juce::String::fromUTF8 (amt::i18n::tr ("Falta el limitador."));
-                // -1 dBTP con un pequeño margen (cada plataforma mide el pico real con su propio filtro)
-                constexpr double truePeakCeiling = -1.2;
-                double ceiling = truePeakCeiling;
-                std::unique_ptr<juce::AudioFormatWriter> writer;
-                dsp::LoudnessMeter after;
-                for (int attempt = 0; attempt < 4; ++attempt)
-                {
-                    const auto gain = static_cast<float> (std::pow (10.0, gainDb / 20.0));
-                    setStatusMessage (attempt == 0 ? juce::String::fromUTF8 (amt::i18n::tr ("Aplicando volumen y limitador..."))
-                                                   : juce::String::fromUTF8 (amt::i18n::tr ("Ajustando el pico real...")));
-                    limiter->setParam (limiter->paramIndex ("gain"), 0.0f);
-                    limiter->setParam (limiter->paramIndex ("ceiling"), static_cast<float> (ceiling));
-                    limiter->prepare (sr, block);
-                    limiter->reset();
-                    const int latency = limiter->latencySamples();
-
-                    target.deleteFile();
-                    std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (target);
-                    if (auto* fos = dynamic_cast<juce::FileOutputStream*> (stream.get()); fos == nullptr || fos->failedToOpen())
-                        return juce::String::fromUTF8 (amt::i18n::tr ("No se puede escribir en ")) + target.getFullPathName();
-                    juce::WavAudioFormat wav;
-                    writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (sr).withNumChannels (2).withBitsPerSample (24));
-                    if (writer == nullptr)
-                        return juce::String::fromUTF8 (amt::i18n::tr ("No se puede crear el WAV."));
-
-                    after.prepare (sr);
-                    after.setTruePeakEnabled (true);
-                    int skip = latency;
-                    const double base = 0.4 + 0.15 * attempt;
-                    for (juce::int64 pos = 0; pos < total + latency; pos += block)
-                    {
-                        const int n = static_cast<int> (std::min<juce::int64> (block, total + latency - pos));
-                        if (pos < total)
-                            reader->read (&buffer, 0, n, pos, true, true);    // pasado el final, read() rellena con ceros
-                        else
-                            buffer.clear();
-                        buffer.applyGain (0, n, gain);
-                        limiter->process (buffer.getWritePointer (0), buffer.getWritePointer (1), n);
-                        const int drop = std::min (skip, n);
-                        skip -= drop;
-                        if (n > drop)
-                        {
-                            after.process (buffer.getReadPointer (0, drop), buffer.getReadPointer (1, drop), n - drop);
-                            const float* data[2] = { buffer.getReadPointer (0, drop), buffer.getReadPointer (1, drop) };
-                            if (! writer->writeFromFloatArrays (data, 2, n - drop))
-                                return juce::String::fromUTF8 (amt::i18n::tr ("Error al escribir (¿disco lleno?)."));
-                        }
-                        setProgress (std::min (0.99, base + (attempt == 0 ? 0.6 : 0.15) * static_cast<double> (pos + n) / static_cast<double> (total + latency)));
-                        if (threadShouldExit())
-                            return juce::String::fromUTF8 (amt::i18n::tr ("Cancelado."));
-                    }
-                    // Se repite si el pico real pasa del techo o si el limitador ha bajado la sonoridad
-                    const double peak = after.truePeakDb(), loud = after.integratedLufs();
-                    const bool peakOk = peak <= truePeakCeiling + 0.05, loudOk = std::abs (loud - targetLufs) <= 0.3;
-                    if ((peakOk && loudOk) || attempt == 3)
-                        break;
-                    if (! peakOk)
-                        ceiling -= (peak - truePeakCeiling) + 0.1;
-                    if (! loudOk)
-                        gainDb = juce::jlimit (-30.0, 30.0, gainDb + (targetLufs - loud));
-                    writer.reset();
-                }
-                writer.reset();
-                auto num = [] (double v) { return juce::String (v, 1).replaceCharacter ('.', ','); };
-                summary = juce::String::fromUTF8 (amt::i18n::tr ("Guardada: ")) + target.getFileName() + juce::String::fromUTF8 (amt::i18n::tr (" · sonoridad "))
-                          + num (before) + " → " + num (after.integratedLufs()) + juce::String::fromUTF8 (amt::i18n::tr (" LUFS · pico real "))
-                          + num (after.truePeakDb()) + " dB";
-                return {};
-            }
-
-            juce::File source, target;
-            double targetLufs;
-            std::function<void (juce::String)> done;
-            juce::String error, summary;
-        };
-
-        juce::String clock (double seconds)
-        {
-            const bool negative = seconds < 0.0;
-            seconds = std::abs (seconds);
-            const int m = static_cast<int> (seconds / 60.0);
-            const double s = seconds - m * 60.0;
-            return (negative ? "-" : "") + juce::String (m) + ":" + juce::String (s, 1).paddedLeft ('0', 4).replaceCharacter ('.', ',');
-        }
-
-        juce::String number (double v, int decimals)
-        {
-            return juce::String (v, decimals).replaceCharacter ('.', ',');
-        }
-
-        const juce::Colour deckColours[2] = { juce::Colour (0xffffb54a), juce::Colour (0xff4fb3a2) };
-
-        /** Índice del último pulso <= t (-1 si es antes del primero). */
-        int beatIndexAt (const std::vector<double>& beats, double t)
-        {
-            const auto it = std::upper_bound (beats.begin(), beats.end(), t);
-            return static_cast<int> (it - beats.begin()) - 1;
-        }
-
-        /**
-            Rejilla para mezclar: recta ajustada por mínimos cuadrados a los pulsos detectados (el tempo
-            sale con centésimas, no con la resolución de 10 ms del análisis). Si los pulsos se apartan de
-            la recta más de 35 ms (tempo que cambia, grabación en directo), se dejan los detectados.
-        */
-        void fitBeatGrid (std::vector<double>& beats, double& bpm)
-        {
-            const auto n = beats.size();
-            if (n < 8)
-                return;
-            double sx = 0, sy = 0, sxx = 0, sxy = 0;
-            for (size_t k = 0; k < n; ++k)
-            {
-                const double x = static_cast<double> (k), y = beats[k];
-                sx += x; sy += y; sxx += x * x; sxy += x * y;
-            }
-            const double dn = static_cast<double> (n);
-            const double period = (dn * sxy - sx * sy) / (dn * sxx - sx * sx);
-            const double intercept = (sy - period * sx) / dn;
-            if (! (period > 0.2 && period < 2.0))
-                return;
-            double worst = 0.0;
-            for (size_t k = 0; k < n; ++k)
-                worst = std::max (worst, std::abs (beats[k] - (intercept + period * static_cast<double> (k))));
-            if (worst > 0.035)
-                return;
-            for (size_t k = 0; k < n; ++k)
-                beats[k] = intercept + period * static_cast<double> (k);
-            bpm = 60.0 / period;
-        }
-
-        void styleKnob (juce::Slider& s, double min, double max, double centre, double value, const juce::String& suffix)
-        {
-            s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-            s.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
-            s.setRange (min, max, 0.0);
-            s.setDoubleClickReturnValue (true, centre);
-            s.setValue (value, juce::dontSendNotification);
-            s.setTextValueSuffix (suffix);
-            s.setPopupDisplayEnabled (true, false, nullptr);
-            s.setWantsKeyboardFocus (false);
-        }
-
-        void styleCaption (juce::Label& l, const juce::String& text)
-        {
-            l.setText (text, juce::dontSendNotification);
-            l.setFont (ui::makeFont (11.0f, true));
-            l.setColour (juce::Label::textColourId, ui::Colours::textDim);
-            l.setJustificationType (juce::Justification::centred);
-            l.setMinimumHorizontalScale (0.6f);
-        }
-    }
-
-    // =====================================================================================
-    struct DjComponent::DeckState
-    {
-        std::shared_ptr<TrackInfo> info;
-        bool loading = false;
-        double pitch = 1.0;                       // tempo relativo (1 = original)
-        bool keyLock = true;
-        double cuePoint = 0.0;
-        std::array<double, numHotCues> hot { -1.0, -1.0, -1.0, -1.0 };
-        double loopBeats = 0.0;                   // 0 = sin bucle
-        double loopIndex = 0.0;                   // pulso donde empieza el bucle
-        double loopA = 0.0, loopB = 0.0;
-        bool previewing = false;                  // CUE mantenido: suena mientras se pulsa
-        int keyShift = 0;                         // semitonos (bloqueo de tono)
-        int fxBeatIndex = 2;                      // 3/4 de pulso
-        bool loggedInRecording = false;           // ya está en la lista de temas de la grabación
-
-        // Plato giratorio
-        bool scratching = false;                  // mano en el disco
-        double scratchTarget = 0.0;               // segundo de la canción bajo la mano
-        double bendUntil = 0.0;                   // ms: el empujón del borde dura hasta aquí si no llega otro
-
-        // Floritura en marcha
-        Move move = Move::none;
-        double moveT0 = 0.0;                      // ms al empezar
-        double moveBeat0 = 0.0;                   // pulso (fraccionario) al empezar
-        double moveBpm = 120.0;                   // BPM efectivos al empezar
-        double moveEnd = 0.0;                     // pulsos desde el inicio hasta el final (barrido, subida)
-        int moveStep = 0;
-        double moveStepT = 0.0;                   // ms del último cambio de paso
-        bool moveGrid = false;                    // con rejilla de pulsos
-        int savedFx = 0, savedFxBeat = 2;
-        double savedFxAmount = 0.0, savedFilter = 0.0;
-        double moveCutAt = 0.0;                   // eco de salida: ms del corte
-        double fxRestoreAt = 0.0;                 // ms en que se vuelve al efecto de antes (tras la cola del eco)
-    };
-
-    namespace
-    {
-        double nowMs() { return juce::Time::getMillisecondCounterHiRes(); }
-        double smoothstep (double x) { x = juce::jlimit (0.0, 1.0, x); return x * x * (3.0 - 2.0 * x); }
-        double lerp (double a, double b, double t) { return a + (b - a) * juce::jlimit (0.0, 1.0, t); }
-
-        /** Primer y último momento con sonido de verdad (sin el silencio ni la cola del principio y del final). */
-        double audioStart (const DjComponent::TrackInfo& t)
-        {
-            float top = 0.0f;
-            for (float p : t.peaks) top = std::max (top, p);
-            for (size_t b = 0; b < t.peaks.size(); ++b)
-                if (t.peaks[b] >= top * 0.1f)
-                    return static_cast<double> (b) * t.peakBin / t.sampleRate;
+            for (int beats = 1; beats <= 512; beats *= 2)
+                if (const double bpm = 60.0 * beats / seconds; bpm >= 80.0)
+                    return bpm < 160.0 ? bpm : 0.0;
             return 0.0;
         }
-
-        double audioEnd (const DjComponent::TrackInfo& t)
-        {
-            float top = 0.0f;
-            for (float p : t.peaks) top = std::max (top, p);
-            for (size_t b = t.peaks.size(); b-- > 0;)
-                if (t.peaks[b] >= top * 0.15f)
-                    return std::min (t.duration, static_cast<double> (b + 1) * t.peakBin / t.sampleRate);
-            return t.duration;
-        }
-
-        /** Etiquetas de los botones de florituras (cortas: caben en un plato estrecho). */
-        const char* moveLabels[] = { "", "Freno", "Rebobinar", "Eco salida", "Redoble", "Barrido", "Subida" };
     }
-
-    // =====================================================================================
-    /**
-        Plato giratorio, como el de los programas de DJ: el disco gira con la canción (33 1/3 rpm a
-        tempo original) y el aro de fuera marca lo que lleva sonado. Tocar el disco y moverlo hace
-        scratch (también parado: sirve para buscar); girar el borde acelera o frena un poco.
-    */
-    class DjComponent::Platter final : public juce::Component
-    {
-    public:
-        Platter (DjComponent& o, int d) : owner (o), deck (d)
-        {
-            ui::setHelp (*this, u ("Plato\nArrastra en círculo sobre el disco para hacer scratch (la canción sigue a la mano; parado, sirve para buscar). "
-                                   "Gira el borde para acelerar o frenar un poco y cuadrar los golpes. "
-                                   "El aro marca lo que lleva sonado y parpadea en rojo en los últimos 30 segundos."));
-        }
-
-        /** Se llama en cada fotograma de la pantalla: solo repinta si el disco se ha movido. */
-        void frame()
-        {
-            const auto& st = *owner.state[static_cast<size_t> (deck)];
-            const double pos = owner.dj.player (deck).getPosition();
-            const bool blink = st.info != nullptr && st.info->duration - pos < 30.0 && owner.dj.player (deck).isPlaying()
-                               && static_cast<int> (nowMs() / 500.0) % 2 == 0;
-            if (std::abs (pos - lastPos) > 1e-4 || st.scratching != lastTouch || blink != lastBlink || st.info.get() != lastInfo)
-            {
-                lastPos = pos;
-                lastTouch = st.scratching;
-                lastBlink = blink;
-                lastInfo = st.info.get();
-                repaint();
-            }
-        }
-
-        void paint (juce::Graphics& g) override
-        {
-            const auto& st = *owner.state[static_cast<size_t> (deck)];
-            const auto* t = st.info.get();
-            const auto colour = deckColours[deck];
-            const auto c = getLocalBounds().toFloat().getCentre();
-            const float radius = static_cast<float> (std::min (getWidth(), getHeight())) * 0.5f - 2.0f;
-            if (radius < 20.0f)
-                return;
-            auto circle = [c] (float r) { return juce::Rectangle<float> (2.0f * r, 2.0f * r).withCentre (c); };
-
-            // Aro de progreso
-            const float ringW = std::max (4.0f, radius * 0.075f);
-            g.setColour (ui::Colours::recess);
-            g.fillEllipse (circle (radius));
-            const double pos = owner.dj.player (deck).getPosition();
-            if (t != nullptr && t->duration > 0.0)
-            {
-                const float frac = static_cast<float> (juce::jlimit (0.0, 1.0, pos / t->duration));
-                juce::Path arc;
-                arc.addCentredArc (c.x, c.y, radius - ringW * 0.5f, radius - ringW * 0.5f, 0.0f, 0.0f, frac * juce::MathConstants<float>::twoPi, true);
-                g.setColour (lastBlink ? ui::Colours::bad : colour.withAlpha (0.85f));
-                g.strokePath (arc, juce::PathStrokeType (ringW * 0.7f, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
-                // Marcas del CUE y de las memorias en el aro
-                auto tick = [&] (double seconds, juce::Colour col)
-                {
-                    const float a = static_cast<float> (seconds / t->duration) * juce::MathConstants<float>::twoPi;
-                    const juce::Point<float> dir (std::sin (a), -std::cos (a));
-                    g.setColour (col);
-                    g.drawLine (juce::Line<float> (c + dir * (radius - ringW), c + dir * radius), 2.0f);
-                };
-                tick (st.cuePoint, ui::Colours::brassLight);
-                for (double h : st.hot)
-                    if (h >= 0.0)
-                        tick (h, ui::Colours::text);
-            }
-
-            // Disco con surcos y un brillo fijo
-            const float disc = radius - ringW - 2.0f;
-            g.setGradientFill (juce::ColourGradient (juce::Colour (0xff2a2622), c.x - disc, c.y - disc, juce::Colour (0xff0c0b0a), c.x + disc, c.y + disc, false));
-            g.fillEllipse (circle (disc));
-            g.setColour (juce::Colours::white.withAlpha (0.045f));
-            for (float k = 0.42f; k < 0.97f; k += 0.045f)
-                g.drawEllipse (circle (disc * k), 1.0f);
-            juce::Path sheen;
-            sheen.addPieSegment (circle (disc * 0.96f), -2.4f, -0.9f, 0.4f);
-            g.setColour (juce::Colours::white.withAlpha (0.05f));
-            g.fillPath (sheen);
-            g.setColour (st.scratching ? colour : ui::Colours::outline);
-            g.drawEllipse (circle (disc), st.scratching ? 3.0f : 1.5f);
-
-            // Etiqueta central y marca que gira con la canción
-            const float label = disc * 0.38f;
-            g.setColour (t != nullptr ? colour.darker (0.55f) : ui::Colours::panelRaised);
-            g.fillEllipse (circle (label));
-            g.setColour (colour.withAlpha (0.6f));
-            g.drawEllipse (circle (label), 1.0f);
-            const float angle = static_cast<float> (std::fmod (pos / secondsPerTurn, 1.0)) * juce::MathConstants<float>::twoPi;
-            const juce::Point<float> dir (std::sin (angle), -std::cos (angle));
-            g.setColour (t != nullptr ? juce::Colours::white.withAlpha (0.9f) : ui::Colours::textDim);
-            g.drawLine (juce::Line<float> (c + dir * (label + 3.0f), c + dir * (disc * 0.93f)), std::max (2.0f, disc * 0.03f));
-            g.fillEllipse (juce::Rectangle<float> (6.0f, 6.0f).withCentre (c + dir * (label - 6.0f)));
-
-            g.setColour (ui::Colours::text);
-            g.setFont (ui::makeFont (std::max (11.0f, label * 0.55f), true));
-            const auto letter = juce::String::charToString (static_cast<juce::juce_wchar> ('A' + deck));
-            const bool showBpm = label > 22.0f;
-            g.drawText (letter, (showBpm ? circle (label).withTrimmedBottom (label * 0.98f) : circle (label)).toNearestInt(),
-                        showBpm ? juce::Justification::centredBottom : juce::Justification::centred);
-            if (showBpm)
-            {
-                const double bpm = owner.currentBpm (deck);
-                g.setFont (ui::makeFont (std::max (9.0f, label * 0.26f)));
-                g.setColour (ui::Colours::text.withAlpha (0.8f));
-                g.drawText (bpm > 0.0 ? number (bpm, 1) : juce::String ("---"), circle (label).withTrimmedTop (label * 1.1f).toNearestInt(),
-                            juce::Justification::centredTop);
-            }
-        }
-
-        void mouseDown (const juce::MouseEvent& e) override
-        {
-            mode = Mode::none;
-            const auto& st = *owner.state[static_cast<size_t> (deck)];
-            if (st.info == nullptr || st.loading || e.mods.isPopupMenu())
-                return;
-            const auto c = getLocalBounds().toFloat().getCentre();
-            const float radius = static_cast<float> (std::min (getWidth(), getHeight())) * 0.5f - 2.0f;
-            const float dist = e.position.getDistanceFrom (c);
-            if (dist > radius)
-                return;
-            lastAngle = std::atan2 (e.position.y - c.y, e.position.x - c.x);
-            lastMs = nowMs();
-            if (dist < radius * 0.84f)
-            {
-                mode = Mode::scratch;
-                owner.platterTouch (deck, true);
-            }
-            else
-                mode = Mode::bend;
-        }
-
-        void mouseDrag (const juce::MouseEvent& e) override
-        {
-            if (mode == Mode::none)
-                return;
-            const auto c = getLocalBounds().toFloat().getCentre();
-            const float radius = static_cast<float> (std::min (getWidth(), getHeight())) * 0.5f;
-            const double angle = std::atan2 (e.position.y - c.y, e.position.x - c.x);
-            double delta = angle - lastAngle;
-            if (delta > juce::MathConstants<double>::pi) delta -= juce::MathConstants<double>::twoPi;
-            if (delta < -juce::MathConstants<double>::pi) delta += juce::MathConstants<double>::twoPi;
-            lastAngle = angle;
-            const double now = nowMs();
-            const double dt = std::max (0.004, (now - lastMs) / 1000.0);
-            lastMs = now;
-            // Muy cerca del centro el ángulo salta con nada: no cuenta
-            if (e.position.getDistanceFrom (c) < radius * 0.12f)
-                return;
-            const double turns = delta / juce::MathConstants<double>::twoPi;    // en pantalla, sentido horario = adelante
-            if (mode == Mode::scratch)
-                owner.platterScratch (deck, turns);
-            else
-                owner.platterBend (deck, turns / dt);
-        }
-
-        void mouseUp (const juce::MouseEvent&) override
-        {
-            if (mode == Mode::scratch)
-                owner.platterTouch (deck, false);
-            else if (mode == Mode::bend)
-                owner.platterBend (deck, 0.0);
-            mode = Mode::none;
-        }
-
-    private:
-        enum class Mode { none, scratch, bend };
-        DjComponent& owner;
-        const int deck;
-        Mode mode = Mode::none;
-        double lastAngle = 0.0, lastMs = 0.0, lastPos = -1.0;
-        bool lastTouch = false, lastBlink = false;
-        const TrackInfo* lastInfo = nullptr;
-    };
-
-    // =====================================================================================
-    /**
-        Botón que dice con qué se ha pulsado. onClick no sirve para distinguir el botón derecho: se llama
-        al soltar, cuando ModifierKeys::currentModifiers ya no lo lleva.
-    */
-    class PadButton final : public juce::TextButton
-    {
-    public:
-        std::function<void (const juce::ModifierKeys&)> onPress;
-
-    private:
-        using juce::TextButton::clicked;
-        void clicked (const juce::ModifierKeys& mods) override
-        {
-            if (onPress)
-                onPress (mods);
-        }
-    };
-
-    /** Un plato: formas de onda, transporte, tempo, puntos de memoria y bucles. */
-    class DjComponent::DeckView final : public juce::Component, public juce::DragAndDropTarget
-    {
-    public:
-        DeckView (DjComponent& o, int d) : owner (o), deck (d)
-        {
-            title.setFont (ui::makeFont (15.0f, true));
-            title.setColour (juce::Label::textColourId, ui::Colours::text);
-            title.setMinimumHorizontalScale (0.7f);
-            info.setFont (ui::displayFont (17.0f));
-            info.setColour (juce::Label::textColourId, deckColours[deck]);
-            info.setJustificationType (juce::Justification::centredRight);
-            info.setMinimumHorizontalScale (0.6f);
-            timeLabel.setFont (ui::displayFont (17.0f));
-            timeLabel.setColour (juce::Label::textColourId, ui::Colours::amber);
-            for (auto* l : { &title, &info, &timeLabel })
-                addAndMakeVisible (*l);
-
-            struct Tool { juce::Button* b; const char* text; const char* tip; std::function<void()> action; };
-            const std::vector<Tool> tools = {
-                { &loadButton, "Cargar...", "Cargar una canción en este plato (o arrástrala aquí desde el explorador)", [this] { chooseFile(); } },
-                { &playButton, nullptr, deck == 0 ? "Reproducir / pausa (Z)" : "Reproducir / pausa (M)", [this] { owner.togglePlay (deck); } },
-                { &cueButton, "CUE", deck == 0 ? "Parado: marca aquí el punto CUE (o, si ya está en él, suena mientras lo mantienes). Sonando: vuelve al CUE y para (X)"
-                                               : "Parado: marca aquí el punto CUE (o, si ya está en él, suena mientras lo mantienes). Sonando: vuelve al CUE y para (N)", nullptr },
-                { &syncButton, "SYNC", "Iguala el tempo al del otro plato y alinea los pulsos", [this] { owner.sync (deck); } },
-                { &keyButton, "KEY", "Bloqueo de tono: al cambiar el tempo, el tono no cambia", [this]
-                  {
-                      owner.state[static_cast<size_t> (deck)]->keyLock = keyButton.getToggleState();
-                      owner.applyTempo (deck);
-                  } },
-                { &loopOffButton, "Sin bucle", "Quitar el bucle", [this] { owner.setBeatLoop (deck, 0); } },
-            };
-            for (const auto& t : tools)
-            {
-                if (t.text != nullptr)
-                    t.b->setButtonText (u (t.text));
-                t.b->setTooltip (u (t.tip));
-                if (t.action)
-                    t.b->onClick = t.action;
-                t.b->setWantsKeyboardFocus (false);
-                addAndMakeVisible (*t.b);
-            }
-            keyTexts.watch ([this]
-            {
-                const auto side = juce::String (deck == 0 ? "a." : "b.");
-                const auto tip = [&] (juce::Button& b, const char* text, const char* command)
-                {
-                    b.setTooltip (keys::shortcuts().withKey (u (text), "dj", (side + command).toStdString()));
-                };
-                tip (playButton, deck == 0 ? "Reproducir / pausa (Z)" : "Reproducir / pausa (M)", "play");
-                tip (cueButton, deck == 0 ? "Parado: marca aquí el punto CUE (o, si ya está en él, suena mientras lo mantienes). Sonando: vuelve al CUE y para (X)"
-                                          : "Parado: marca aquí el punto CUE (o, si ya está en él, suena mientras lo mantienes). Sonando: vuelve al CUE y para (N)", "cue");
-            });
-            cueButton.onStateChange = [this]
-            {
-                const bool down = cueButton.isDown();
-                if (down == cueHeld)
-                    return;
-                cueHeld = down;
-                if (down) owner.cueDown (deck);
-                else      owner.cueUp (deck);
-            };
-            keyButton.setClickingTogglesState (true);
-            keyButton.setToggleState (true, juce::dontSendNotification);
-            ui::setPrimary (playButton);
-
-            for (int i = 0; i < numHotCues; ++i)
-            {
-                auto& b = hotButtons[static_cast<size_t> (i)];
-                b.setButtonText (juce::String (i + 1));
-                b.setTooltip (u ("Punto de memoria ") + juce::String (i + 1) + u (": vacío lo guarda, lleno salta a él. Clic derecho: borrarlo."));
-                b.setWantsKeyboardFocus (false);
-                b.onPress = [this, i] (const juce::ModifierKeys& mods) { owner.hotCue (deck, i, mods.isPopupMenu() || mods.isShiftDown()); };
-                addAndMakeVisible (b);
-            }
-            const int loopSizes[4] = { 1, 2, 4, 8 };
-            for (int i = 0; i < 4; ++i)
-            {
-                auto& b = loopButtons[static_cast<size_t> (i)];
-                b.setButtonText (juce::String (loopSizes[i]));
-                b.setTooltip (u ("Bucle de ") + juce::String (loopSizes[i]) + u (" pulso(s) desde el pulso actual"));
-                b.setWantsKeyboardFocus (false);
-                const int size = loopSizes[i];
-                b.onClick = [this, size] { owner.setBeatLoop (deck, std::abs (owner.state[static_cast<size_t> (deck)]->loopBeats - size) < 1e-9 ? 0.0 : size); };
-                addAndMakeVisible (b);
-            }
-            halveButton.setButtonText (u ("½"));
-            halveButton.setTooltip (u ("Bucle a la mitad (desde el mismo inicio)"));
-            halveButton.onClick = [this] { owner.scaleLoop (deck, 0.5); };
-            doubleButton.setButtonText (u ("×2"));
-            doubleButton.setTooltip (u ("Bucle al doble (desde el mismo inicio)"));
-            doubleButton.onClick = [this] { owner.scaleLoop (deck, 2.0); };
-            for (auto* b : { &halveButton, &doubleButton })
-            {
-                b->setWantsKeyboardFocus (false);
-                addAndMakeVisible (*b);
-            }
-
-            // Efecto del plato
-            fxLabel.setText ("FX", juce::dontSendNotification);
-            fxLabel.setFont (ui::makeFont (12.0f, true));
-            fxLabel.setColour (juce::Label::textColourId, ui::Colours::textDim);
-            addAndMakeVisible (fxLabel);
-            for (int t = 0; t < dj::DjEngine::numFxTypes; ++t)
-                fxBox.addItem (u (dj::DjEngine::fxName (static_cast<dj::DjEngine::FxType> (t))), t + 1);
-            fxBox.setSelectedId (1, juce::dontSendNotification);
-            fxBox.onChange = [this] { owner.setDeckFx (deck, fxBox.getSelectedId() - 1); };
-            fxBox.setWantsKeyboardFocus (false);
-            ui::setHelp (fxBox, u ("Efecto del plato\nEco y reverb siguen sonando al bajar la cantidad o cerrar el canal: sirven para salir de un tema. "
-                                   "El eco va al tempo de la canción (elige cuántos pulsos)."));
-            addAndMakeVisible (fxBox);
-            for (int i = 0; i < 5; ++i)
-                fxBeatsBox.addItem (fxBeatNames[i], i + 1);
-            fxBeatsBox.setSelectedId (owner.state[static_cast<size_t> (deck)]->fxBeatIndex + 1, juce::dontSendNotification);
-            fxBeatsBox.onChange = [this]
-            {
-                owner.state[static_cast<size_t> (deck)]->fxBeatIndex = juce::jlimit (0, 4, fxBeatsBox.getSelectedId() - 1);
-                owner.updateFxTime (deck);
-            };
-            fxBeatsBox.setTooltip (u ("Tiempo del eco, en pulsos"));
-            fxBeatsBox.setWantsKeyboardFocus (false);
-            addAndMakeVisible (fxBeatsBox);
-            fxAmount.setSliderStyle (juce::Slider::LinearHorizontal);
-            fxAmount.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
-            fxAmount.setRange (0.0, 1.0, 0.0);
-            fxAmount.setDoubleClickReturnValue (true, 0.0);
-            fxAmount.setWantsKeyboardFocus (false);
-            fxAmount.onValueChange = [this] { owner.setDeckFxAmount (deck, fxAmount.getValue()); };
-            ui::setHelp (fxAmount, u ("Cantidad de efecto\nDoble clic: a cero."));
-            addAndMakeVisible (fxAmount);
-
-            pitch.setSliderStyle (juce::Slider::LinearVertical);
-            pitch.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
-            pitch.setWantsKeyboardFocus (false);
-            pitch.onValueChange = [this] { owner.setPitch (deck, 1.0 - pitch.getValue() * rangeValue()); };   // arriba = más lento
-            pitch.setDoubleClickReturnValue (true, 0.0);
-            ui::setHelp (pitch, u ("Tempo\nArriba, más lento; abajo, más rápido (como en los platos). Doble clic: tempo original."));
-            ui::setHelp (*this, u ("Plato\nClic en la canción entera: ir a ese punto. Clic derecho en las formas de onda: corregir el tempo o la rejilla "
-                                   "(pulso 1 aquí, doble, mitad...) si el análisis se ha equivocado."));
-            addAndMakeVisible (pitch);
-            rangeBox.addItem (u ("±8 %"), 1);
-            rangeBox.addItem (u ("±16 %"), 2);
-            rangeBox.addItem (u ("±50 %"), 3);
-            rangeBox.setSelectedId (juce::jlimit (1, 3, owner.settings.getIntValue (Keys::range, 1)), juce::dontSendNotification);
-            rangeBox.onChange = [this]
-            {
-                owner.settings.setValue (Keys::range, rangeBox.getSelectedId());
-                setPitchSlider (owner.getPitch (deck));
-            };
-            rangeBox.setTooltip (u ("Alcance del fader de tempo"));
-            addAndMakeVisible (rangeBox);
-            pitch.setRange (-1.0, 1.0, 0.0);
-            for (auto* b : { &nudgeDown, &nudgeUp })
-            {
-                b->setWantsKeyboardFocus (false);
-                b->setTooltip (u ("Empujón: mantén pulsado para frenar o acelerar un poco y cuadrar los golpes a oído"));
-                addAndMakeVisible (*b);
-            }
-            nudgeDown.setButtonText ("-");
-            nudgeUp.setButtonText ("+");
-            nudgeDown.onStateChange = [this] { owner.dj.setNudge (deck, nudgeDown.isDown() ? 0.96 : nudgeUp.isDown() ? 1.04 : 1.0); };
-            nudgeUp.onStateChange = [this] { owner.dj.setNudge (deck, nudgeUp.isDown() ? 1.04 : nudgeDown.isDown() ? 0.96 : 1.0); };
-
-            addAndMakeVisible (platter);
-
-            // Florituras
-            const char* moveTips[] = {
-                "",
-                "Freno: el disco se para como un tocadiscos al que le cortan la corriente (en 2 pulsos) y el plato queda en pausa.",
-                "Rebobinar: el disco gira hacia atrás y se para (el clásico «rewind» antes de soltar la siguiente).",
-                "Eco de salida: en el siguiente pulso corta el plato y deja sonar el eco a tempo hasta que se apaga; el plato queda en pausa.",
-                "Redoble: repite trocitos cada vez más cortos durante un compás (1/2, 1/4, 1/8 de pulso) y la canción sigue donde iba.",
-                "Barrido: abre el filtro de graves poco a poco hasta el final del compás y vuelve de golpe (para preparar la entrada).",
-                "Subida: filtro que se abre, eco que crece y redoble final durante 3-4 compases; todo vuelve a su sitio en el golpe.",
-            };
-            for (int m = 1; m < static_cast<int> (Move::count); ++m)
-            {
-                auto& b = moveButtons[static_cast<size_t> (m - 1)];
-                b.setButtonText (u (moveLabels[m]));
-                b.setTooltip (u (moveTips[m]) + u (" Pulsa otra vez para cancelarla."));
-                b.setWantsKeyboardFocus (false);
-                b.onClick = [this, m] { owner.startMove (deck, static_cast<Move> (m)); };
-                addAndMakeVisible (b);
-            }
-            vblank = std::make_unique<juce::VBlankAttachment> (this, [this] { platter.frame(); });
-        }
-
-        double rangeValue() const
-        {
-            switch (rangeBox.getSelectedId())
-            {
-                case 2: return 0.16;
-                case 3: return 0.5;
-                default: return 0.08;
-            }
-        }
-
-        /** El fader va al revés que el número (arriba = más lento), como en los platos. */
-        void setPitchSlider (double ratio)
-        {
-            double r = rangeValue();
-            if (std::abs (ratio - 1.0) > r + 1e-9)
-            {
-                rangeBox.setSelectedId (std::abs (ratio - 1.0) <= 0.16 ? 2 : 3, juce::dontSendNotification);
-                r = rangeValue();
-            }
-            pitch.setValue (-(ratio - 1.0) / r, juce::dontSendNotification);
-        }
-
-        void refresh()
-        {
-            const auto& st = *owner.state[static_cast<size_t> (deck)];
-            const auto* t = st.info.get();
-            auto& p = owner.dj.player (deck);
-            title.setText (juce::String::charToString (static_cast<juce::juce_wchar> ('A' + deck)) + "  "
-                               + (st.loading ? u ("Cargando...") : t != nullptr ? t->name : u ("Arrastra una canción aquí")),
-                           juce::dontSendNotification);
-            const double bpm = owner.currentBpm (deck);
-            info.setText ((t != nullptr && t->analysing ? u ("analizando  ") : juce::String())
-                              + (bpm > 0.0 ? number (bpm, 1) + " BPM" : juce::String ("--- BPM"))
-                              + (t != nullptr && t->key.isNotEmpty() ? "  " + t->key : juce::String())
-                              + (t != nullptr && t->camelot.isNotEmpty() ? " " + owner.currentCamelot (deck) : juce::String())
-                              + (st.keyShift != 0 ? (st.keyShift > 0 ? " (+" : " (") + juce::String (st.keyShift) + ")" : juce::String())
-                              + "  " + (st.pitch >= 1.0 ? "+" : "") + number ((st.pitch - 1.0) * 100.0, 1) + " %",
-                          juce::dontSendNotification);
-            const double pos = p.getPosition();
-            timeLabel.setText (t != nullptr ? clock (pos) + "  " + clock (pos - t->duration) : juce::String(), juce::dontSendNotification);
-            playButton.setIcon (p.isPlaying() ? ui::Icon::stop : ui::Icon::play);
-            keyButton.setToggleState (st.keyLock, juce::dontSendNotification);
-            // Encendido = con el color del plato (sin color propio, el botón normal)
-            auto light = [this] (juce::Button& b, bool on)
-            {
-                if (on) b.setColour (juce::TextButton::buttonColourId, deckColours[deck].darker (0.25f));
-                else    b.removeColour (juce::TextButton::buttonColourId);
-            };
-            for (int i = 0; i < numHotCues; ++i)
-                light (hotButtons[static_cast<size_t> (i)], st.hot[static_cast<size_t> (i)] >= 0.0);
-            const int loopSizes[4] = { 1, 2, 4, 8 };
-            for (int i = 0; i < 4; ++i)
-                light (loopButtons[static_cast<size_t> (i)], std::abs (st.loopBeats - loopSizes[i]) < 1e-9);
-            // Tamaño sin botón a la vista (1/4, 16... o, en un plato estrecho, todo lo que no sea 4): se ve en «×»
-            const bool otherSize = st.loopBeats > 0.0 && ! [&]
-            {
-                for (int i = 0; i < 4; ++i)
-                    if (loopButtons[static_cast<size_t> (i)].isVisible() && std::abs (st.loopBeats - loopSizes[i]) < 1e-9)
-                        return true;
-                return false;
-            }();
-            loopOffButton.setButtonText (otherSize ? beatsLabel (st.loopBeats) + u (" ×") : (narrowLoop ? u ("×") : u ("Sin bucle")));
-            light (loopOffButton, otherSize);
-            const bool ready = t != nullptr && ! st.loading;
-            for (auto* b : std::initializer_list<juce::Component*> { &playButton, &cueButton, &syncButton, &loopOffButton, &nudgeDown, &nudgeUp })
-                b->setEnabled (ready);
-            for (auto& b : hotButtons) b.setEnabled (ready);
-            for (auto& b : loopButtons) b.setEnabled (ready && t->bpm > 0.0);
-            halveButton.setEnabled (ready && st.loopBeats > 0.0);
-            doubleButton.setEnabled (ready && st.loopBeats > 0.0);
-            syncButton.setEnabled (ready && t->bpm > 0.0);
-            const bool playing = ready && p.isPlaying();
-            const bool grid = ready && t->bpm > 0.0 && t->beats.size() > 1;
-            for (int m = 1; m < static_cast<int> (Move::count); ++m)
-            {
-                auto& b = moveButtons[static_cast<size_t> (m - 1)];
-                const auto mv = static_cast<Move> (m);
-                const bool active = st.move == mv;
-                light (b, active);
-                const bool needsGrid = mv == Move::roll || mv == Move::buildUp;
-                b.setEnabled (active || (playing && ! st.scratching && (grid || ! needsGrid)));
-            }
-            repaint (overview);
-            repaint (zoomArea);
-        }
-
-        void paint (juce::Graphics& g) override
-        {
-            ui::drawPlate (g, getLocalBounds().toFloat(), true, 10.0f);
-            g.setColour (deckColours[deck]);
-            g.fillRoundedRectangle (getLocalBounds().toFloat().removeFromTop (4.0f).reduced (12.0f, 0.0f), 2.0f);
-            const auto& st = *owner.state[static_cast<size_t> (deck)];
-            paintZoom (g, st);
-            paintOverview (g, st);
-        }
-
-        void paintOverview (juce::Graphics& g, const DeckState& st)
-        {
-            auto r = overview.toFloat();
-            g.setColour (ui::Colours::recess);
-            g.fillRoundedRectangle (r, 4.0f);
-            const auto* t = st.info.get();
-            if (t == nullptr || t->peaks.empty() || t->duration <= 0.0)
-                return;
-            const double pos = owner.dj.player (deck).getPosition();
-            const auto w = static_cast<int> (r.getWidth());
-            const float mid = r.getCentreY(), half = r.getHeight() * 0.45f;
-            for (int x = 0; x < w; ++x)
-            {
-                const auto b0 = static_cast<size_t> (static_cast<double> (x) / w * static_cast<double> (t->peaks.size()));
-                const auto b1 = std::max (b0 + 1, static_cast<size_t> (static_cast<double> (x + 1) / w * static_cast<double> (t->peaks.size())));
-                float peak = 0.0f;
-                for (size_t b = b0; b < b1 && b < t->peaks.size(); ++b)
-                    peak = std::max (peak, t->peaks[b]);
-                const bool played = static_cast<double> (x) / w * t->duration < pos;
-                g.setColour (played ? deckColours[deck].withAlpha (0.4f) : deckColours[deck].withAlpha (0.9f));
-                g.fillRect (r.getX() + static_cast<float> (x), mid - peak * half, 1.0f, std::max (1.0f, 2.0f * peak * half));
-            }
-            auto xOf = [&] (double seconds) { return r.getX() + static_cast<float> (seconds / t->duration) * r.getWidth(); };
-            if (st.loopBeats > 0)
-            {
-                g.setColour (ui::Colours::verdigris.withAlpha (0.35f));
-                g.fillRect (juce::Rectangle<float>::leftTopRightBottom (xOf (st.loopA), r.getY(), std::max (xOf (st.loopA) + 2.0f, xOf (st.loopB)), r.getBottom()));
-            }
-            g.setColour (ui::Colours::brassLight);
-            g.fillRect (xOf (st.cuePoint) - 0.5f, r.getY(), 1.0f, r.getHeight());
-            for (int i = 0; i < numHotCues; ++i)
-                if (st.hot[static_cast<size_t> (i)] >= 0.0)
-                {
-                    const float x = xOf (st.hot[static_cast<size_t> (i)]);
-                    g.setColour (ui::Colours::text);
-                    g.fillRect (x - 0.5f, r.getY(), 1.0f, r.getHeight());
-                    g.setFont (ui::makeFont (10.0f, true));
-                    g.drawText (juce::String (i + 1), juce::Rectangle<float> (x + 2.0f, r.getY(), 12.0f, 12.0f), juce::Justification::centredLeft);
-                }
-            g.setColour (juce::Colours::white);
-            g.fillRect (xOf (pos) - 1.0f, r.getY(), 2.0f, r.getHeight());
-        }
-
-        /** Vista ampliada (±4 s) con la rejilla de pulsos: para cuadrar los golpes con el otro plato. */
-        void paintZoom (juce::Graphics& g, const DeckState& st)
-        {
-            auto r = zoomArea.toFloat();
-            g.setColour (ui::Colours::recess);
-            g.fillRoundedRectangle (r, 4.0f);
-            const auto* t = st.info.get();
-            if (t == nullptr || t->peaks.empty())
-            {
-                g.setColour (ui::Colours::textDim);
-                g.setFont (ui::makeFont (13.0f));
-                g.drawText (st.loading ? u ("Cargando...") : u ("Sin canción"), zoomArea, juce::Justification::centred);
-                return;
-            }
-            const double pos = owner.dj.player (deck).getPosition();
-            constexpr double span = 4.0;
-            const double secondsPerBin = t->peakBin / t->sampleRate;
-            const auto w = static_cast<int> (r.getWidth());
-            const float mid = r.getCentreY(), half = r.getHeight() * 0.46f;
-            for (int x = 0; x < w; ++x)
-            {
-                const double time = pos - span + 2.0 * span * x / w;
-                if (time < 0.0 || time > t->duration)
-                    continue;
-                const auto bin = static_cast<size_t> (time / secondsPerBin);
-                const float peak = bin < t->peaks.size() ? t->peaks[bin] : 0.0f;
-                g.setColour (deckColours[deck].withAlpha (time < pos ? 0.55f : 0.95f));
-                g.fillRect (r.getX() + static_cast<float> (x), mid - peak * half, 1.0f, std::max (1.0f, 2.0f * peak * half));
-            }
-            // Rejilla: el primer pulso de cada compás de 4, más marcado
-            if (! t->beats.empty())
-            {
-                const int first = std::max (0, beatIndexAt (t->beats, pos - span));
-                for (int i = first; i < static_cast<int> (t->beats.size()) && t->beats[static_cast<size_t> (i)] <= pos + span; ++i)
-                {
-                    const float x = r.getX() + static_cast<float> ((t->beats[static_cast<size_t> (i)] - (pos - span)) / (2.0 * span)) * r.getWidth();
-                    g.setColour (i % 4 == 0 ? ui::Colours::text.withAlpha (0.8f) : ui::Colours::text.withAlpha (0.25f));
-                    g.fillRect (x, r.getY(), i % 4 == 0 ? 2.0f : 1.0f, r.getHeight());
-                }
-            }
-            g.setColour (juce::Colours::white);
-            g.fillRect (r.getCentreX() - 1.0f, r.getY(), 2.0f, r.getHeight());
-        }
-
-        void mouseDown (const juce::MouseEvent& e) override
-        {
-            if (e.mods.isPopupMenu())
-            {
-                showGridMenu();
-                return;
-            }
-            seekFrom (e);
-        }
-
-        /** Menú para corregir el tempo y la rejilla (el análisis automático puede equivocarse). */
-        void showGridMenu()
-        {
-            const auto* t = owner.state[static_cast<size_t> (deck)]->info.get();
-            if (t == nullptr || t->analysing)
-                return;
-            const bool hasGrid = t->bpm > 0.0 && t->beats.size() > 1;
-            juce::PopupMenu m;
-            m.addSectionHeader (u ("Tempo y rejilla: ") + (t->bpm > 0.0 ? number (t->bpm, 2) + " BPM" : u ("sin tempo")));
-            m.addItem (1, u ("Pulso 1 aquí (alinea la rejilla con lo que suena ahora)"), hasGrid);
-            m.addSeparator();
-            m.addItem (2, u ("Tempo al doble (×2)"), hasGrid);
-            m.addItem (3, u ("Tempo a la mitad (÷2)"), hasGrid);
-            m.addItem (4, u ("Tempo ×3/2 (el análisis contó 2 de cada 3)"), hasGrid);
-            m.addItem (5, u ("Tempo ×2/3 (el análisis contó 3 de cada 2)"), hasGrid);
-            m.addSeparator();
-            const int shift = owner.state[static_cast<size_t> (deck)]->keyShift;
-            m.addItem (7, u ("Subir un semitono (sin cambiar el tempo)"), shift < 6);
-            m.addItem (8, u ("Bajar un semitono (sin cambiar el tempo)"), shift > -6);
-            m.addItem (9, u ("Tono original"), shift != 0);
-            m.addItem (10, u ("Igualar la tonalidad con el otro plato (Camelot)"), t->camelot.isNotEmpty());
-            m.addSeparator();
-            m.addItem (6, u ("Volver a analizar"));
-            juce::Component::SafePointer<DeckView> safe (this);
-            m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe] (int r)
-            {
-                if (safe == nullptr || r == 0)
-                    return;
-                auto& o = safe->owner;
-                switch (r)
-                {
-                    case 1: o.setDownbeatHere (safe->deck); break;
-                    case 2: o.scaleTempo (safe->deck, 2.0); break;
-                    case 3: o.scaleTempo (safe->deck, 0.5); break;
-                    case 4: o.scaleTempo (safe->deck, 1.5); break;
-                    case 5: o.scaleTempo (safe->deck, 2.0 / 3.0); break;
-                    case 6: o.reanalyse (safe->deck); break;
-                    case 7: o.setKeyShift (safe->deck, o.state[static_cast<size_t> (safe->deck)]->keyShift + 1); break;
-                    case 8: o.setKeyShift (safe->deck, o.state[static_cast<size_t> (safe->deck)]->keyShift - 1); break;
-                    case 9: o.setKeyShift (safe->deck, 0); break;
-                    case 10: o.keySync (safe->deck); break;
-                    default: break;
-                }
-            });
-        }
-        void mouseDrag (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) seekFrom (e); }
-
-        void seekFrom (const juce::MouseEvent& e)
-        {
-            const auto* t = owner.state[static_cast<size_t> (deck)]->info.get();
-            if (t == nullptr || ! overview.contains (e.getMouseDownPosition()))
-                return;
-            const double f = juce::jlimit (0.0, 1.0, static_cast<double> (e.position.x - static_cast<float> (overview.getX())) / overview.getWidth());
-            owner.dj.player (deck).seek (f * t->duration);
-            repaint();
-        }
-
-        bool isInterestedInDragSource (const SourceDetails& d) override { return d.description.isString(); }
-        void itemDropped (const SourceDetails& d) override
-        {
-            const juce::File f (d.description.toString());
-            if (f.existsAsFile())
-                owner.loadDeck (deck, f);
-        }
-
-        void chooseFile()
-        {
-            owner.chooser = std::make_unique<juce::FileChooser> (u ("Cargar en el plato ") + juce::String::charToString (static_cast<juce::juce_wchar> ('A' + deck)),
-                                                                 owner.browserFolder, practice::trackPatterns());
-            juce::Component::SafePointer<DeckView> safe (this);
-            owner.chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                [safe] (const juce::FileChooser& fc)
-                {
-                    if (safe != nullptr && fc.getResult() != juce::File())
-                        safe->owner.loadDeck (safe->deck, fc.getResult());
-                });
-        }
-
-        void resized() override
-        {
-            auto r = getLocalBounds().reduced (12, 10);
-            r.removeFromTop (4);
-            auto header = r.removeFromTop (26);
-            loadButton.setBounds (header.removeFromRight (100));
-            header.removeFromRight (8);
-            info.setBounds (header.removeFromRight (std::min (300, header.getWidth() / 2)));
-            title.setBounds (header);
-            r.removeFromTop (6);
-
-            // A la derecha, el fader de tempo a toda la altura
-            auto tempoColumn = r.removeFromRight (r.getWidth() < 400 ? 54 : 70);
-            rangeBox.setBounds (tempoColumn.removeFromTop (26));
-            tempoColumn.removeFromTop (4);
-            auto nudges = tempoColumn.removeFromBottom (28);
-            nudgeDown.setBounds (nudges.removeFromLeft (nudges.getWidth() / 2).reduced (1, 0));
-            nudgeUp.setBounds (nudges.reduced (1, 0));
-            tempoColumn.removeFromBottom (4);
-            pitch.setBounds (tempoColumn);
-            r.removeFromRight (8);
-
-            // Abajo, el plato giratorio a la izquierda y los mandos a la derecha (si no cabe, solo los mandos).
-            // Lo de abajo tiene alto fijo; la vista ampliada se queda el resto.
-            constexpr int minControls = 226;
-            int platterSize = std::min (250, r.getWidth() - minControls - 10);
-            const bool showPlatter = platterSize >= 96;
-            const int controlsWidth = showPlatter ? r.getWidth() - platterSize - 10 : r.getWidth();
-            const bool narrow = controlsWidth < 214;
-            const bool padsInOneRow = controlsWidth >= 440;
-            const int stack = 24 + 4 + (narrow ? 32 * 2 + 4 : 40) + 8 + 30 + 6 + 30 + 6 + 28 + 6 + (padsInOneRow ? 28 : 28 * 2 + 4);
-            zoomArea = r.removeFromTop (std::max (56, r.getHeight() - 6 - 44 - 8 - stack));
-            r.removeFromTop (6);
-            overview = r.removeFromTop (44);
-            r.removeFromTop (8);
-            platter.setVisible (showPlatter);
-            if (showPlatter)
-            {
-                auto left = r.removeFromLeft (platterSize);
-                platterSize = std::min (platterSize, left.getHeight());
-                platter.setBounds (left.withSizeKeepingCentre (platterSize, platterSize));
-                r.removeFromLeft (10);
-            }
-            timeLabel.setBounds (r.removeFromTop (24));
-            r.removeFromTop (4);
-
-            // Botones: en una fila si caben; si el plato es estrecho, en dos
-            const std::array<juce::Component*, 4> transportButtons { &cueButton, &playButton, &syncButton, &keyButton };
-            for (int row = 0; row < (narrow ? 2 : 1); ++row)
-            {
-                auto transport = r.removeFromTop (narrow ? 32 : 40);
-                const int count = narrow ? 2 : 4;
-                const int tw = std::min (70, (transport.getWidth() - (count - 1) * 6) / count);
-                for (int k = 0; k < count; ++k)
-                {
-                    transportButtons[static_cast<size_t> (row * 2 + k)]->setBounds (transport.removeFromLeft (tw));
-                    transport.removeFromLeft (6);
-                }
-                if (narrow && row == 0)
-                    r.removeFromTop (4);
-            }
-            r.removeFromTop (8);
-            auto hot = r.removeFromTop (30);
-            const int hw = (hot.getWidth() - 3 * 4) / 4;
-            for (auto& b : hotButtons)
-            {
-                b.setBounds (hot.removeFromLeft (hw));
-                hot.removeFromLeft (4);
-            }
-            r.removeFromTop (6);
-            auto loops = r.removeFromTop (30);
-            narrowLoop = loops.getWidth() < 250;
-            if (narrowLoop)
-            {
-                // Estrecho: bucle de 4 pulsos, ½, ×2 y quitar (los otros tamaños se alcanzan con ½ y ×2)
-                for (size_t i : { 0u, 1u, 3u })
-                    loopButtons[i].setVisible (false);
-                loopButtons[2].setVisible (true);
-                loopButtons[2].setButtonText (u ("Bucle 4"));
-                const int w = (loops.getWidth() - 3 * 4) / 5;
-                loopButtons[2].setBounds (loops.removeFromLeft (w * 2));
-                loops.removeFromLeft (4);
-                halveButton.setBounds (loops.removeFromLeft (w));
-                loops.removeFromLeft (4);
-                doubleButton.setBounds (loops.removeFromLeft (w));
-                loops.removeFromLeft (4);
-                loopOffButton.setBounds (loops);
-            }
-            else
-            {
-                for (auto& b : loopButtons)
-                    b.setVisible (true);
-                loopButtons[2].setButtonText ("4");
-                loopOffButton.setBounds (loops.removeFromRight (std::min (80, loops.getWidth() / 4)));
-                loops.removeFromRight (4);
-                const int lw = (loops.getWidth() - 5 * 4) / 6;
-                for (auto& b : loopButtons)
-                {
-                    b.setBounds (loops.removeFromLeft (lw));
-                    loops.removeFromLeft (4);
-                }
-                halveButton.setBounds (loops.removeFromLeft (lw));
-                loops.removeFromLeft (4);
-                doubleButton.setBounds (loops.removeFromLeft (lw));
-            }
-
-            r.removeFromTop (6);
-            auto fxRow = r.removeFromTop (28);
-            // Estrecho: sin la etiqueta «FX» (el desplegable ya dice qué efecto es)
-            fxLabel.setVisible (fxRow.getWidth() >= 300);
-            if (fxLabel.isVisible())
-                fxLabel.setBounds (fxRow.removeFromLeft (24));
-            fxBox.setBounds (fxRow.removeFromLeft (std::clamp (fxRow.getWidth() * 2 / 5, 92, 130)));
-            fxRow.removeFromLeft (4);
-            fxBeatsBox.setBounds (fxRow.removeFromLeft (std::clamp (fxRow.getWidth() / 3, 62, 66)));
-            fxRow.removeFromLeft (6);
-            fxAmount.setBounds (fxRow);
-
-            // Florituras: en una fila si caben; si no, en dos de tres
-            r.removeFromTop (6);
-            const int perRow = padsInOneRow ? 6 : 3;
-            for (int row = 0; row < 6 / perRow; ++row)
-            {
-                auto pads = r.removeFromTop (28);
-                const int pw = (pads.getWidth() - (perRow - 1) * 4) / perRow;
-                for (int k = 0; k < perRow; ++k)
-                {
-                    moveButtons[static_cast<size_t> (row * perRow + k)].setBounds (k == perRow - 1 ? pads : pads.removeFromLeft (pw));
-                    pads.removeFromLeft (4);
-                }
-                r.removeFromTop (4);
-            }
-        }
-
-        DjComponent& owner;
-        const int deck;
-        juce::Label title, info, timeLabel;
-        keys::Watcher keyTexts;
-        juce::TextButton loadButton, cueButton, syncButton, keyButton, loopOffButton, nudgeDown, nudgeUp, halveButton, doubleButton;
-        juce::Label fxLabel;
-        juce::ComboBox fxBox, fxBeatsBox;
-        juce::Slider fxAmount;
-        bool cueHeld = false, narrowLoop = false;
-        ui::IconTextButton playButton { {}, ui::Icon::play };
-        std::array<PadButton, numHotCues> hotButtons;
-        std::array<juce::TextButton, 4> loopButtons;
-        juce::Slider pitch;
-        juce::ComboBox rangeBox;
-        juce::Rectangle<int> overview, zoomArea;
-        Platter platter { owner, deck };
-        std::array<juce::TextButton, static_cast<size_t> (Move::count) - 1> moveButtons;
-        std::unique_ptr<juce::VBlankAttachment> vblank;
-    };
-
-    // =====================================================================================
-    /** Mezclador: dos canales, crossfader, máster, auriculares y grabación. */
-    class DjComponent::MixerView final : public juce::Component
-    {
-    public:
-        struct Channel
-        {
-            juce::Slider trim, high, mid, low, filter, fader { juce::Slider::LinearVertical, juce::Slider::NoTextBox };
-            juce::Label trimL, highL, midL, lowL, filterL;
-            juce::TextButton cue;
-            float meter = 0.0f;
-        };
-
-        explicit MixerView (DjComponent& o) : owner (o)
-        {
-            for (int d = 0; d < 2; ++d)
-            {
-                auto& c = channels[static_cast<size_t> (d)];
-                styleKnob (c.trim, -24.0, 12.0, 0.0, 0.0, " dB");
-                styleKnob (c.high, -60.0, 6.0, 0.0, 0.0, " dB");
-                styleKnob (c.mid, -60.0, 6.0, 0.0, 0.0, " dB");
-                styleKnob (c.low, -60.0, 6.0, 0.0, 0.0, " dB");
-                styleKnob (c.filter, -1.0, 1.0, 0.0, 0.0, {});
-                for (auto* k : { &c.high, &c.mid, &c.low })
-                    k->setSkewFactorFromMidPoint (-12.0);
-                styleCaption (c.trimL, u ("GANANCIA"));
-                styleCaption (c.highL, u ("AGUDOS"));
-                styleCaption (c.midL, u ("MEDIOS"));
-                styleCaption (c.lowL, u ("GRAVES"));
-                styleCaption (c.filterL, u ("FILTRO"));
-                c.fader.setRange (0.0, 1.0, 0.0);
-                c.fader.setValue (1.0, juce::dontSendNotification);
-                c.fader.setWantsKeyboardFocus (false);
-                c.cue.setButtonText (u ("CUE"));
-                c.cue.setClickingTogglesState (true);
-                c.cue.setWantsKeyboardFocus (false);
-                c.cue.setTooltip (u ("Escuchar este plato por los auriculares"));
-                auto updateEq = [this, d] { applyChannel (d); };
-                for (auto* s : { &c.trim, &c.high, &c.mid, &c.low, &c.filter, &c.fader })
-                    s->onValueChange = updateEq;
-                c.cue.onClick = updateEq;
-                ui::setHelp (c.filter, u ("Filtro\nA la izquierda quita agudos (suena apagado); a la derecha quita graves (suena fino). En el centro no hace nada."));
-                ui::setHelp (c.low, u ("Graves\nDel todo a la izquierda se quitan por completo (para cambiar el bombo de un tema por el del otro)."));
-                for (auto* comp : std::initializer_list<juce::Component*> { &c.trim, &c.high, &c.mid, &c.low, &c.filter, &c.fader, &c.cue,
-                                                                             &c.trimL, &c.highL, &c.midL, &c.lowL, &c.filterL })
-                    addAndMakeVisible (comp);
-            }
-            crossfader.setSliderStyle (juce::Slider::LinearHorizontal);
-            crossfader.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
-            crossfader.setRange (-1.0, 1.0, 0.0);
-            crossfader.setDoubleClickReturnValue (true, 0.0);
-            crossfader.setWantsKeyboardFocus (false);
-            crossfader.onValueChange = [this] { owner.dj.setCrossfader (crossfader.getValue()); };
-            ui::setHelp (crossfader, u ("Crossfader\nA la izquierda suena el plato A; a la derecha, el B. Doble clic: al centro."));
-            sharp.setButtonText (u ("Corte rápido"));
-            sharp.setToggleState (owner.settings.getBoolValue (Keys::sharp, false), juce::dontSendNotification);
-            sharp.setTooltip (u ("Crossfader de corte rápido (para scratch); si no, mezcla suave a volumen constante"));
-            sharp.onClick = [this]
-            {
-                owner.settings.setValue (Keys::sharp, sharp.getToggleState());
-                owner.dj.setCrossfaderSharp (sharp.getToggleState());
-            };
-            owner.dj.setCrossfaderSharp (sharp.getToggleState());
-
-            styleKnob (masterKnob, -40.0, 6.0, 0.0, 0.0, " dB");
-            masterKnob.onValueChange = [this] { owner.dj.setMasterDb (masterKnob.getValue()); };
-            styleCaption (masterL, u ("MÁSTER"));
-            styleKnob (cueMix, 0.0, 1.0, 0.5, 0.3, {});
-            cueMix.onValueChange = [this] { owner.dj.setCueMix (cueMix.getValue()); };
-            styleCaption (cueMixL, u ("CUE / MÁSTER"));
-            ui::setHelp (cueMix, u ("Auriculares: a la izquierda solo lo que tiene CUE; a la derecha, lo mismo que suena en la sala."));
-            styleKnob (cueVol, -40.0, 6.0, 0.0, 0.0, " dB");
-            cueVol.onValueChange = [this] { owner.dj.setCueDb (cueVol.getValue()); };
-            styleCaption (cueVolL, u ("AURICULARES"));
-            cueModeBox.addItem (u ("Auriculares por las salidas 3-4"), 1);
-            cueModeBox.addItem (u ("Dividido: sala izq. / auriculares der."), 2);
-            cueModeBox.setSelectedId (juce::jlimit (1, 2, owner.settings.getIntValue (Keys::cueMode, 1)), juce::dontSendNotification);
-            cueModeBox.onChange = [this]
-            {
-                owner.settings.setValue (Keys::cueMode, cueModeBox.getSelectedId());
-                owner.dj.setCueMode (cueModeBox.getSelectedId() == 2 ? dj::DjEngine::CueMode::split : dj::DjEngine::CueMode::outputs34);
-            };
-            ui::setHelp (cueModeBox, u ("Auriculares\nCon una interfaz de 4 salidas, los auriculares van por la 3-4 (actívalas en «Ajustes»). "
-                                        "Con una sola salida estéreo, «Dividido» manda la sala en mono por la izquierda y los auriculares por la derecha (con un cable divisor)."));
-            cueModeBox.onChange();
-            limiter.setButtonText (u ("Limitador"));
-            limiter.setToggleState (owner.settings.getBoolValue (Keys::limiter, true), juce::dontSendNotification);
-            limiter.setTooltip (u ("Evita que el máster pase de -0,3 dB (no se rompe el sonido ni la grabación)"));
-            limiter.onClick = [this]
-            {
-                owner.settings.setValue (Keys::limiter, limiter.getToggleState());
-                owner.dj.setLimiter (limiter.getToggleState());
-            };
-            owner.dj.setLimiter (limiter.getToggleState());
-            autoGain.setButtonText (u ("Ganancia automática"));
-            autoGain.setToggleState (owner.settings.getBoolValue (Keys::autoGain, true), juce::dontSendNotification);
-            autoGain.setTooltip (u ("Al cargar una canción, ajusta su GANANCIA para que suene igual de fuerte que las demás "
-                                    "(según su sonoridad medida, a -14 LUFS)"));
-            autoGain.onClick = [this] { owner.settings.setValue (Keys::autoGain, autoGain.getToggleState()); };
-            owner.dj.setCueMix (cueMix.getValue());
-            recButton.setButtonText (u ("● GRABAR"));
-            recButton.setTooltip (u ("Grabar la sesión (lo que sale por el máster) en Documentos/AudioMasterTool/Sesiones DJ"));
-            recButton.setWantsKeyboardFocus (false);
-            recButton.onClick = [this]
-            {
-                if (owner.dj.isRecording())
-                    owner.stopRecording();
-                else if (const auto e = owner.startRecording(); e.isNotEmpty())
-                    owner.showMessage (e);
-            };
-            recLabel.setFont (ui::displayFont (15.0f));
-            recLabel.setColour (juce::Label::textColourId, ui::Colours::amber);
-            recLabel.setJustificationType (juce::Justification::centred);
-            showRecButton.setButtonText (u ("Grabaciones"));
-            showRecButton.setWantsKeyboardFocus (false);
-            showRecButton.onClick = [this]
-            {
-                const auto f = owner.dj.recordingFile();
-                juce::PopupMenu menu;
-                menu.addItem (1, u ("Abrir la carpeta de grabaciones"));
-                menu.addSeparator();
-                const bool canPolish = ! owner.dj.isRecording();
-                const auto which = f.existsAsFile() ? u ("la última grabación") : u ("una grabación...");
-                menu.addItem (2, u ("Pulir ") + which + u (" para publicarla (-14 LUFS, plataformas)"), canPolish);
-                menu.addItem (3, u ("Pulir ") + which + u (", más fuerte (-9 LUFS, estilo club)"), canPolish);
-                menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&showRecButton), [this, f] (int r)
-                {
-                    if (r == 1)
-                    {
-                        if (f.existsAsFile()) f.revealToUser();
-                        else
-                        {
-                            owner.recordingsFolder().createDirectory();
-                            owner.recordingsFolder().startAsProcess();
-                        }
-                    }
-                    else if (r == 2 || r == 3)
-                    {
-                        juce::Component::SafePointer<MixerView> safe (this);
-                        const double lufs = r == 2 ? -14.0 : -9.0;
-                        auto polish = [safe, lufs] (const juce::File& source)
-                        {
-                            if (safe == nullptr || ! source.existsAsFile())
-                                return;
-                            const auto out = source.getSiblingFile (source.getFileNameWithoutExtension()
-                                                                    + (lufs > -10.0 ? " (pulida -9).wav" : " (pulida -14).wav"));
-                            auto* job = new PolishJob (source, out, lufs, [safe] (juce::String message)
-                            {
-                                if (safe != nullptr)
-                                    safe->owner.showMessage (message);
-                            });
-                            job->launchThread();
-                        };
-                        if (f.existsAsFile())
-                            polish (f);
-                        else
-                        {
-                            owner.chooser = std::make_unique<juce::FileChooser> (u ("Grabación que quieres pulir"), owner.recordingsFolder(), "*.wav;*.flac;*.aif;*.aiff");
-                            owner.chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                                                        [polish] (const juce::FileChooser& fc) { polish (fc.getResult()); });
-                        }
-                    }
-                });
-            };
-            // Mezcla automática y Auto DJ
-            mixButton.setButtonText (u ("MEZCLAR"));
-            mixButton.setWantsKeyboardFocus (false);
-            mixButton.onClick = [this] { owner.startAutoMix(); };
-            ui::setPrimary (mixButton);
-            mixKeyText.watch ([this]
-            {
-                ui::setHelp (mixButton, keys::shortcuts().withKey (u ("Mezcla automática (T)\nPasa del plato que suena al otro: iguala el tempo, arranca el otro plato en fase y "
-                                           "en el siguiente compás, y hace la transición con el estilo elegido. Pulsa otra vez para terminarla en el acto."), "dj", "autoMix"));
-            });
-            for (int s = 0; s < static_cast<int> (MixStyle::count); ++s)
-                mixStyleBox.addItem (mixStyleName (static_cast<MixStyle> (s)), s + 1);
-            mixStyleBox.setSelectedId (static_cast<int> (owner.getAutoMixStyle()) + 1, juce::dontSendNotification);
-            mixStyleBox.onChange = [this] { owner.setAutoMixStyle (static_cast<MixStyle> (mixStyleBox.getSelectedId() - 1)); };
-            mixStyleBox.setWantsKeyboardFocus (false);
-            ui::setHelp (mixStyleBox, u ("Estilo de la mezcla (en pulsos)\n"
-                                         "Graves: entra el otro plato sin graves, a mitad se cambian los graves de uno a otro y el que sale se va.\n"
-                                         "Filtro: el que entra se abre desde apagado y el que sale se queda sin graves.\n"
-                                         "Eco de salida: en el compás entra el otro de golpe y el que sale se va con eco.\n"
-                                         "Corte seco: cambio de golpe en el compás."));
-            autoDjButton.setButtonText (u ("Auto DJ"));
-            autoDjButton.setTooltip (u ("Auto DJ: mezcla sola las canciones de la lista, en orden, con el estilo elegido "
-                                        "(carga la siguiente en el plato libre y mezcla al llegar al final de la que suena)"));
-            autoDjButton.onClick = [this] { owner.setAutoDj (autoDjButton.getToggleState()); };
-
-            // Ajustes que se ponen una vez (crossfader, limitador, ganancia automática, auriculares): en un menú,
-            // para que a los faders de canal les quede recorrido
-            optionsButton.setButtonText (u ("Opciones"));
-            optionsButton.setWantsKeyboardFocus (false);
-            optionsButton.setTooltip (u ("Crossfader de corte rápido, limitador, ganancia automática y salida de los auriculares"));
-            optionsButton.onClick = [this] { showOptions(); };
-            for (auto* comp : std::initializer_list<juce::Component*> { &crossfader, &masterKnob, &masterL, &cueMix, &cueMixL, &cueVol, &cueVolL,
-                                                                         &recButton, &recLabel, &showRecButton,
-                                                                         &mixButton, &mixStyleBox, &autoDjButton, &optionsButton })
-                addAndMakeVisible (comp);
-        }
-
-        void showOptions()
-        {
-            juce::PopupMenu m;
-            m.addSectionHeader (u ("Mezclador"));
-            m.addItem (1, u ("Crossfader de corte rápido (para scratch)"), true, sharp.getToggleState());
-            m.addItem (2, u ("Limitador en el máster (no pasa de -0,3 dB)"), true, limiter.getToggleState());
-            m.addItem (3, u ("Ganancia automática al cargar (todas a -14 LUFS)"), true, autoGain.getToggleState());
-            m.addSectionHeader (u ("Auriculares"));
-            m.addItem (4, u ("Por las salidas 3-4 (interfaz de 4 salidas)"), true, cueModeBox.getSelectedId() == 1);
-            m.addItem (5, u ("Dividido: sala en mono por la izquierda, auriculares por la derecha"), true, cueModeBox.getSelectedId() == 2);
-            juce::Component::SafePointer<MixerView> safe (this);
-            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&optionsButton), [safe] (int r)
-            {
-                if (safe == nullptr)
-                    return;
-                auto flip = [] (juce::ToggleButton& b) { b.setToggleState (! b.getToggleState(), juce::sendNotificationSync); };
-                switch (r)
-                {
-                    case 1: flip (safe->sharp); break;
-                    case 2: flip (safe->limiter); break;
-                    case 3: flip (safe->autoGain); break;
-                    case 4: safe->cueModeBox.setSelectedId (1, juce::sendNotificationSync); break;
-                    case 5: safe->cueModeBox.setSelectedId (2, juce::sendNotificationSync); break;
-                    default: break;
-                }
-            });
-        }
-
-        void paint (juce::Graphics& g) override
-        {
-            ui::drawPlate (g, getLocalBounds().toFloat(), true, 10.0f);
-            // Medidores de cada canal y del máster
-            for (int d = 0; d < 2; ++d)
-                drawMeter (g, meterArea[static_cast<size_t> (d)], channels[static_cast<size_t> (d)].meter, deckColours[d]);
-            drawMeter (g, masterMeterArea[0], masterLevel[0], ui::Colours::brassLight);
-            drawMeter (g, masterMeterArea[1], masterLevel[1], ui::Colours::brassLight);
-            g.setFont (ui::makeFont (14.0f, true));
-            g.setColour (deckColours[0]);
-            g.drawText ("A", crossfader.getBounds().translated (-24, 0).withWidth (20), juce::Justification::centred);
-            g.setColour (deckColours[1]);
-            g.drawText ("B", crossfader.getBounds().withX (crossfader.getRight() + 4).withWidth (20), juce::Justification::centred);
-        }
-
-        void applyChannel (int d)
-        {
-            auto& ch = channels[static_cast<size_t> (d)];
-            owner.dj.setTrim (d, ch.trim.getValue());
-            owner.dj.setEq (d, ch.low.getValue(), ch.mid.getValue(), ch.high.getValue());
-            owner.dj.setFilter (d, ch.filter.getValue());
-            owner.dj.setFader (d, std::pow (ch.fader.getValue(), 1.5));     // curva suave al subir
-            owner.dj.setCue (d, ch.cue.getToggleState());
-        }
-
-        static void drawMeter (juce::Graphics& g, juce::Rectangle<int> r, float level, juce::Colour colour)
-        {
-            g.setColour (ui::Colours::recess);
-            g.fillRect (r);
-            const float db = juce::Decibels::gainToDecibels (level, -60.0f);
-            const float frac = juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 63.0f);
-            auto bar = r.toFloat().removeFromBottom (r.getHeight() * frac);
-            g.setColour (db > -0.5f ? ui::Colours::bad : db > -6.0f ? ui::Colours::warning : colour);
-            g.fillRect (bar);
-        }
-
-        void resized() override
-        {
-            auto r = getLocalBounds().reduced (10, 12);
-            // Con poca altura (portátiles), la parte de abajo se aprieta y los mandos van de dos en
-            // dos y más pequeños, para que a los faders de canal les quede recorrido
-            const bool tight = r.getHeight() < 194 + 5 * 57 + 32 + 110;
-            const int g = tight ? 2 : 4;                     // separación de la parte de abajo
-            auto bottom = r.removeFromBottom (tight ? 166 : 194);
-            const bool compact = r.getHeight() < 5 * 57 + 32 + 110;
-            const int knob = compact ? (r.getHeight() < 3 * 47 + 32 + 120 ? 28 : 32) : 42;
-            const int colW = r.getWidth() / 2;
-            for (int d = 0; d < 2; ++d)
-            {
-                auto& c = channels[static_cast<size_t> (d)];
-                auto col = (d == 0 ? r.withWidth (colW) : r.withTrimmedLeft (colW)).reduced (4, 0);
-                auto place = [knob] (juce::Rectangle<int> area, juce::Slider& k, juce::Label& l)
-                {
-                    l.setBounds (area.removeFromTop (13));
-                    k.setBounds (area.withSizeKeepingCentre (knob, knob));
-                };
-                if (compact)
-                {
-                    const int rowH = 13 + knob + 2;
-                    const std::array<std::pair<juce::Slider*, juce::Label*>, 6> order {
-                        std::pair { &c.trim, &c.trimL }, std::pair { &c.filter, &c.filterL }, std::pair { &c.high, &c.highL },
-                        std::pair { &c.mid, &c.midL }, std::pair { &c.low, &c.lowL }, std::pair<juce::Slider*, juce::Label*> { nullptr, nullptr } };
-                    for (size_t i = 0; i + 1 < order.size(); i += 2)
-                    {
-                        auto row = col.removeFromTop (rowH);
-                        auto left = row.removeFromLeft (row.getWidth() / 2);
-                        place (left, *order[i].first, *order[i].second);
-                        if (order[i + 1].first != nullptr)
-                            place (row, *order[i + 1].first, *order[i + 1].second);
-                    }
-                }
-                else
-                {
-                    for (auto [k, l] : { std::pair { &c.trim, &c.trimL }, std::pair { &c.high, &c.highL }, std::pair { &c.mid, &c.midL },
-                                         std::pair { &c.low, &c.lowL }, std::pair { &c.filter, &c.filterL } })
-                        place (col.removeFromTop (13 + knob + 2), *k, *l);
-                }
-                c.cue.setBounds (col.removeFromTop (26).reduced (4, 0));
-                col.removeFromTop (6);
-                auto faderArea = col;
-                meterArea[static_cast<size_t> (d)] = (d == 0 ? faderArea.removeFromRight (6) : faderArea.removeFromLeft (6)).withTrimmedTop (4).withTrimmedBottom (4);
-                c.fader.setBounds (faderArea.withSizeKeepingCentre (std::min (40, faderArea.getWidth()), faderArea.getHeight()));
-            }
-            bottom.removeFromTop (g + 2);
-            crossfader.setBounds (bottom.removeFromTop (tight ? 26 : 30).reduced (26, 0));
-            bottom.removeFromTop (g);
-            auto mixRow = bottom.removeFromTop (tight ? 28 : 30);
-            mixButton.setBounds (mixRow.removeFromLeft (mixRow.getWidth() * 11 / 20));
-            mixRow.removeFromLeft (4);
-            mixStyleBox.setBounds (mixRow);
-            bottom.removeFromTop (2);
-            auto toggles = bottom.removeFromTop (tight ? 22 : 24);
-            autoDjButton.setBounds (toggles.removeFromLeft (toggles.getWidth() / 2));
-            optionsButton.setBounds (toggles.reduced (0, 1));
-            bottom.removeFromTop (g);
-            auto knobs = bottom.removeFromTop (tight ? 46 : 55);
-            const int kw = knobs.getWidth() / 3;
-            const int masterKnobSize = tight ? 32 : 40;
-            auto placeKnob = [&knobs, kw, masterKnobSize] (juce::Slider& k, juce::Label& l)
-            {
-                auto cell = knobs.removeFromLeft (kw);
-                l.setBounds (cell.removeFromTop (13));
-                k.setBounds (cell.withSizeKeepingCentre (masterKnobSize, masterKnobSize));
-            };
-            placeKnob (masterKnob, masterL);
-            placeKnob (cueMix, cueMixL);
-            placeKnob (cueVol, cueVolL);
-            masterMeterArea[0] = masterKnob.getBounds().translated (-12, 0).withWidth (4);
-            masterMeterArea[1] = masterKnob.getBounds().translated (-7, 0).withWidth (4);
-            bottom.removeFromTop (g + 2);
-            auto rec = bottom.removeFromTop (tight ? 28 : 30);
-            recButton.setBounds (rec.removeFromLeft (rec.getWidth() * 2 / 5));
-            showRecButton.setBounds (rec.removeFromRight (rec.getWidth() * 3 / 5));
-            recLabel.setBounds (rec);
-        }
-
-        void update()
-        {
-            for (int d = 0; d < 2; ++d)
-            {
-                auto& c = channels[static_cast<size_t> (d)];
-                c.meter = std::max (owner.dj.consumeDeckPeak (d), c.meter * 0.85f);
-            }
-            for (int ch = 0; ch < 2; ++ch)
-                masterLevel[static_cast<size_t> (ch)] = std::max (owner.dj.consumeMasterPeak (ch), masterLevel[static_cast<size_t> (ch)] * 0.85f);
-            const bool recording = owner.dj.isRecording();
-            recButton.setButtonText (recording ? u ("■ PARAR") : u ("● GRABAR"));
-            if (recording) recButton.setColour (juce::TextButton::buttonColourId, ui::Colours::bad);
-            else           recButton.removeColour (juce::TextButton::buttonColourId);
-            recLabel.setText (recording ? clock (owner.dj.recordedSeconds()).upToLastOccurrenceOf (",", false, false) : juce::String(), juce::dontSendNotification);
-
-            // Botón de mezcla: dirección o progreso
-            juce::String mixText = u ("MEZCLAR");
-            if (owner.isAutoMixing())
-            {
-                const double p = owner.getAutoMixProgress();
-                mixText = p < 0.0 ? u ("Al compás...") : u ("Mezclando ") + juce::String (juce::roundToInt (p * 100.0)) + " %";
-            }
-            else
-            {
-                const bool a = owner.dj.player (0).isPlaying(), b = owner.dj.player (1).isPlaying();
-                if (a != b || (a && b))
-                {
-                    const int from = (a && b) ? (owner.audibility (0) >= owner.audibility (1) ? 0 : 1) : (a ? 0 : 1);
-                    mixText = from == 0 ? u ("MEZCLAR A → B") : u ("MEZCLAR B → A");
-                }
-            }
-            if (mixButton.getButtonText() != mixText)
-                mixButton.setButtonText (mixText);
-            autoDjButton.setToggleState (owner.isAutoDj(), juce::dontSendNotification);
-            repaint();
-        }
-
-        DjComponent& owner;
-        std::array<Channel, 2> channels;
-        juce::Slider crossfader, masterKnob, cueMix, cueVol;
-        juce::Label masterL, cueMixL, cueVolL, recLabel;
-        juce::ToggleButton sharp, limiter, autoGain;
-        juce::ComboBox cueModeBox;
-        juce::TextButton recButton, showRecButton, mixButton, optionsButton;
-        keys::Watcher mixKeyText;
-        juce::ComboBox mixStyleBox;
-        juce::ToggleButton autoDjButton;
-        std::array<juce::Rectangle<int>, 2> meterArea, masterMeterArea;
-        std::array<float, 2> masterLevel { 0.0f, 0.0f };
-    };
-
-    // =====================================================================================
-    /** Lee los mensajes de los controladores cada 5 ms (más deprisa que el refresco de la pantalla). */
-    struct DjComponent::MidiPoll final : public juce::Timer
-    {
-        explicit MidiPoll (DjComponent& o) : owner (o) { startTimer (5); }
-        void timerCallback() override
-        {
-            owner.devices.getControlQueue().popAll ([this] (const midi::MidiEvent& ev)
-            {
-                owner.handleMidi (ev.data, ev.size, owner.devices.nameForSource (ev.source));
-            });
-        }
-        DjComponent& owner;
-    };
-
-    // =====================================================================================
-    /** Panel de los controladores MIDI: qué dispositivo es un controlador, aprender e importar de Mixxx. */
-    class DjComponent::MidiPanel final : public juce::Component, private juce::ListBoxModel, private juce::Timer
-    {
-    public:
-        explicit MidiPanel (DjComponent& o) : owner (o)
-        {
-            deviceLabel.setText (u ("Controlador:"), juce::dontSendNotification);
-            addAndMakeVisible (deviceLabel);
-            deviceBox.onChange = [this] { refresh(); };
-            addAndMakeVisible (deviceBox);
-            isController.setButtonText (u ("Es un controlador de DJ (sus botones no suenan como notas en el instrumento)"));
-            isController.onClick = [this]
-            {
-                owner.setControllerDevice (deviceBox.getText(), isController.getToggleState());
-            };
-            addAndMakeVisible (isController);
-            importButton.setButtonText (u ("Importar de Mixxx..."));
-            importButton.setTooltip (u ("Mixxx tiene mapeos de cientos de controladores (archivos .midi.xml). Se usan las asignaciones directas; "
-                                        "los platos de jog y las funciones con SHIFT de Mixxx dependen de sus guiones y no se importan."));
-            importButton.onClick = [this] { importMixxx(); };
-            learnButton.setButtonText (u ("Aprender"));
-            learnButton.onClick = [this] { learnSelected(); };
-            clearButton.setButtonText (u ("Quitar asignación"));
-            clearButton.onClick = [this]
-            {
-                const int row = list.getSelectedRow();
-                if (juce::isPositiveAndBelow (row, static_cast<int> (rows.size())))
-                {
-                    owner.mapFor (deviceBox.getText()).remove (rows[static_cast<size_t> (row)].first, rows[static_cast<size_t> (row)].second);
-                    owner.saveMidiMaps();
-                    list.repaint();
-                }
-            };
-            invertButton.setButtonText (u ("Invertir"));
-            invertButton.setTooltip (u ("Da la vuelta al mando elegido (si el fader o la rueda van al revés de lo que esperas)"));
-            invertButton.onClick = [this]
-            {
-                const int row = list.getSelectedRow();
-                if (! juce::isPositiveAndBelow (row, getNumRows()))
-                    return;
-                auto& map = owner.mapFor (deviceBox.getText());
-                const auto [control, deck] = rows[static_cast<size_t> (row)];
-                if (const auto* b = map.find (control, deck))
-                {
-                    auto changed = *b;
-                    changed.invert = ! changed.invert;
-                    map.remove (control, deck);
-                    map.add (changed);
-                    owner.saveMidiMaps();
-                    list.repaint();
-                }
-            };
-            clearAllButton.setButtonText (u ("Borrar todo"));
-            clearAllButton.onClick = [this]
-            {
-                owner.mapFor (deviceBox.getText()).clear();
-                owner.saveMidiMaps();
-                list.repaint();
-            };
-            for (auto* b : std::initializer_list<juce::Component*> { &importButton, &learnButton, &clearButton, &invertButton, &clearAllButton })
-                addAndMakeVisible (b);
-            hint.setFont (ui::makeFont (13.0f));
-            hint.setColour (juce::Label::textColourId, ui::Colours::verdigris);
-            addAndMakeVisible (hint);
-            for (int c = 0; c < dj::numControls; ++c)
-            {
-                const auto control = static_cast<dj::Control> (c);
-                if (dj::isDeckControl (control))
-                {
-                    rows.emplace_back (control, 0);
-                    rows.emplace_back (control, 1);
-                }
-                else
-                {
-                    rows.emplace_back (control, 0);
-                }
-            }
-            list.setModel (this);
-            list.setRowHeight (24);
-            list.setColour (juce::ListBox::backgroundColourId, ui::Colours::recess);
-            addAndMakeVisible (list);
-            fillDevices();
-            owner.onMidiChanged = [this] { fillDevices(); list.repaint(); };
-            setSize (720, 560);
-            startTimerHz (10);
-        }
-
-        ~MidiPanel() override
-        {
-            owner.cancelLearning();
-            owner.onMidiChanged = nullptr;
-        }
-
-        void fillDevices()
-        {
-            const auto current = deviceBox.getText();
-            deviceBox.clear (juce::dontSendNotification);
-            juce::StringArray names;
-            for (const auto& d : owner.devices.getMidiInputs())
-                names.addIfNotAlreadyThere (d.info.name);
-            for (const auto& [name, map] : owner.midiMaps)
-                names.addIfNotAlreadyThere (name);
-            for (int i = 0; i < names.size(); ++i)
-                deviceBox.addItem (names[i], i + 1);
-            if (names.contains (owner.lastLearned))
-                deviceBox.setText (owner.lastLearned, juce::dontSendNotification);
-            else if (names.contains (current))
-                deviceBox.setText (current, juce::dontSendNotification);
-            else if (! names.isEmpty())
-                deviceBox.setSelectedItemIndex (0, juce::dontSendNotification);
-            refresh();
-        }
-
-        void refresh()
-        {
-            const bool has = deviceBox.getText().isNotEmpty();
-            isController.setToggleState (has && owner.isControllerDevice (deviceBox.getText()), juce::dontSendNotification);
-            for (auto* b : std::initializer_list<juce::Component*> { &isController, &importButton, &clearAllButton })
-                b->setEnabled (has);
-            if (! owner.isLearning())
-                hint.setText (has ? u ("Elige un mando de la lista y pulsa «Aprender»; luego muévelo o púlsalo en el controlador.")
-                                  : u ("Conecta el controlador (y actívalo en «Dispositivos») o pulsa «Aprender» y mueve cualquier mando."),
-                              juce::dontSendNotification);
-            list.repaint();
-        }
-
-        int getNumRows() override { return static_cast<int> (rows.size()); }
-        void paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected) override
-        {
-            if (! juce::isPositiveAndBelow (row, getNumRows()))
-                return;
-            const auto [control, deck] = rows[static_cast<size_t> (row)];
-            if (selected)
-            {
-                g.setColour (ui::Colours::brass.withAlpha (0.28f));
-                g.fillRect (0, 0, width, height);
-            }
-            g.setFont (ui::makeFont (13.0f));
-            g.setColour (ui::Colours::text);
-            const auto name = u (dj::controlName (control)) + (dj::isDeckControl (control) ? (deck == 0 ? u ("  ·  A") : u ("  ·  B")) : juce::String());
-            g.drawText (name, 8, 0, width / 2, height, juce::Justification::centredLeft, true);
-            const auto* b = owner.mapFor (deviceBox.getText()).find (control, deck);
-            const bool waiting = owner.isLearning() && owner.learnControl == control && owner.learnDeck == deck;
-            g.setColour (waiting ? ui::Colours::amber : b != nullptr ? ui::Colours::verdigris : ui::Colours::textDim);
-            g.drawText (waiting ? u ("Muévelo en el controlador...")
-                        : b != nullptr ? b->describe() + (b->invert ? u ("  (invertido)") : juce::String()) : u ("sin asignar"),
-                        width / 2, 0, width / 2 - 8, height, juce::Justification::centredLeft, true);
-        }
-        void listBoxItemDoubleClicked (int, const juce::MouseEvent&) override { learnSelected(); }
-
-        void learnSelected()
-        {
-            const int row = list.getSelectedRow();
-            if (! juce::isPositiveAndBelow (row, getNumRows()))
-                return;
-            owner.startLearning (rows[static_cast<size_t> (row)].first, rows[static_cast<size_t> (row)].second);
-            hint.setText (u ("Esperando: mueve el mando o pulsa el botón en el controlador..."), juce::dontSendNotification);
-            list.repaint();
-        }
-
-        void importMixxx()
-        {
-            owner.chooser = std::make_unique<juce::FileChooser> (u ("Mapeo de Mixxx"), juce::File::getSpecialLocation (juce::File::userDocumentsDirectory),
-                                                                 "*.midi.xml;*.xml");
-            juce::Component::SafePointer<MidiPanel> safe (this);
-            owner.chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                [safe] (const juce::FileChooser& fc)
-                {
-                    if (safe == nullptr || fc.getResult() == juce::File())
-                        return;
-                    const auto summary = safe->owner.importMixxx (fc.getResult(), safe->deviceBox.getText());
-                    safe->hint.setText (summary, juce::dontSendNotification);
-                    safe->list.repaint();
-                });
-        }
-
-        void timerCallback() override
-        {
-            if (! owner.isLearning() && waitingRepaint)
-            {
-                waitingRepaint = false;
-                fillDevices();
-                hint.setText (u ("Asignado. Elige otro mando o cierra esta ventana."), juce::dontSendNotification);
-            }
-            waitingRepaint = owner.isLearning();
-        }
-
-        void resized() override
-        {
-            auto r = getLocalBounds().reduced (14);
-            auto top = r.removeFromTop (28);
-            deviceLabel.setBounds (top.removeFromLeft (100));
-            deviceBox.setBounds (top);
-            r.removeFromTop (6);
-            isController.setBounds (r.removeFromTop (26));
-            r.removeFromTop (6);
-            auto buttons = r.removeFromTop (30);
-            const int w = (buttons.getWidth() - 4 * 6) / 5;
-            for (auto* b : std::initializer_list<juce::Component*> { &importButton, &learnButton, &clearButton, &invertButton, &clearAllButton })
-            {
-                b->setBounds (buttons.removeFromLeft (w));
-                buttons.removeFromLeft (6);
-            }
-            r.removeFromTop (6);
-            hint.setBounds (r.removeFromBottom (40));
-            list.setBounds (r);
-        }
-
-        DjComponent& owner;
-        juce::Label deviceLabel, hint;
-        juce::ComboBox deviceBox;
-        juce::ToggleButton isController;
-        juce::TextButton importButton, learnButton, clearButton, invertButton, clearAllButton;
-        juce::ListBox list;
-        std::vector<std::pair<dj::Control, int>> rows;
-        bool waitingRepaint = false;
-    };
-
-    // =====================================================================================
-    /** Reloj de las florituras y de la mezcla automática (cada 10 ms, solo mientras haya alguna en marcha). */
-    struct DjComponent::MoveClock final : public juce::Timer
-    {
-        explicit MoveClock (DjComponent& o) : owner (o) {}
-        void timerCallback() override { owner.tickMoves(); }
-        DjComponent& owner;
-    };
-
-    /** Estado de la mezcla automática. */
-    struct DjComponent::AutoMix
-    {
-        bool active = false;
-        int from = 0, to = 1;
-        MixStyle style = MixStyle::bass16;
-        bool synced = true;                 // con tempo y rejilla: por pulsos; si no, fundido por segundos
-        double t0 = 0.0;                    // ms en que empieza (en un compás del que sale)
-        double beats = 16.0, bpm = 120.0;   // largo y tempo del que sale
-        double seconds = 8.0;               // largo del fundido sin tempo
-        double progress = -1.0;
-        // Mandos al empezar (se dejan como estaban en el plato que sale, ya parado)
-        double crossStart = 0.0, crossEnd = 1.0;
-        double fromFader = 1.0, toFader = 1.0;
-        double fromLow = 0.0, fromMid = 0.0, fromHigh = 0.0, fromFilter = 0.0;
-        double toLow = 0.0, toFilter = 0.0;
-        double toFaderStart = 0.0, toLowStart = 0.0, toFilterStart = 0.0;
-        bool echoStarted = false;
-        // Auto DJ: después de la mezcla, el tempo vuelve poco a poco al original de la canción
-        bool gliding = false;
-        int glideDeck = 0;
-        double glideFrom = 1.0, glideT0 = 0.0, glideSeconds = 15.0;
-    };
 
     // =====================================================================================
     DjComponent::DjComponent (AudioEngine& e, DeviceHub& dh, juce::PropertiesFile& s)
         : engine (e), devices (dh), dj (e.getDj()), settings (s)
     {
         setWantsKeyboardFocus (true);
+        library.loadTracks (tracksFile());
+        library.loadLists (listsFile());
         moveClock = std::make_unique<MoveClock> (*this);
         autoMix = std::make_unique<AutoMix>();
         mixStyle = static_cast<MixStyle> (juce::jlimit (0, static_cast<int> (MixStyle::count) - 1, settings.getIntValue (Keys::mixStyle, 0)));
-        for (int d = 0; d < dj::DjEngine::numDecks; ++d)
+        visibleDecks = settings.getIntValue (Keys::decks, 2) == 4 ? 4 : 2;
+        quantize = settings.getBoolValue (Keys::quantize, true);
+        for (auto& st : state)
+            st = std::make_unique<DeckState>();
+        // De entrada, la unidad 1 con un eco para A y C, y la 2 con una reverb para B y D
+        fxUnits[0].type = static_cast<int> (dsp::DjBeatFx::Type::echo);
+        fxUnits[0].beatIndex = 3;
+        fxUnits[0].assigned = { true, false, true, false, false };
+        fxUnits[1].type = static_cast<int> (dsp::DjBeatFx::Type::reverb);
+        fxUnits[1].assigned = { false, true, false, true, false };
+
+        mixer = std::make_unique<MixerView> (*this);
+        toolbar = std::make_unique<Toolbar> (*this);
+        waves = std::make_unique<WaveStack> (*this);
+        fxPanel = std::make_unique<FxPanel> (*this);
+        samplerPanel = std::make_unique<SamplerPanel> (*this);
+        micPanel = std::make_unique<MicPanel> (*this);
+        for (int d = 0; d < numDecks; ++d)
         {
-            state[static_cast<size_t> (d)] = std::make_unique<DeckState>();
             deckViews[static_cast<size_t> (d)] = std::make_unique<DeckView> (*this, d);
-            addAndMakeVisible (*deckViews[static_cast<size_t> (d)]);
+            addChildComponent (*deckViews[static_cast<size_t> (d)]);
+            dj.setSync (d, false);
             applyTempo (d);
         }
-        mixer = std::make_unique<MixerView> (*this);
-        addAndMakeVisible (*mixer);
+        dj.setSyncMaster (-1);
+        libraryView = std::make_unique<LibraryView> (*this);
+        for (auto* c : std::initializer_list<juce::Component*> { toolbar.get(), waves.get(), mixer.get(), libraryView.get() })
+            addAndMakeVisible (*c);
+        for (auto* c : std::initializer_list<juce::Component*> { fxPanel.get(), samplerPanel.get(), micPanel.get() })
+            addChildComponent (*c);
+        for (int k = 0; k < dj::DjEngine::numFxUnits; ++k)
+            setFxUnit (k, fxUnits[static_cast<size_t> (k)]);
+        updateHardware();
+        loadSampler();
 
-        ui::styleSectionHeader (browserTitle, u ("CANCIONES"));
-        addAndMakeVisible (browserTitle);
-        statusLabel.setFont (ui::makeFont (13.0f));
-        statusLabel.setColour (juce::Label::textColourId, ui::Colours::verdigris);
-        addAndMakeVisible (statusLabel);
-        search.setTextToShowWhenEmpty (u ("Buscar..."), ui::Colours::textDim);
-        search.onTextChange = [this] { refreshBrowser(); };
-        addAndMakeVisible (search);
-        folderButton.setButtonText (u ("Carpeta..."));
-        folderButton.onClick = [this] { chooseFolder(); };
-        loadAButton.setButtonText (u ("→ A"));
-        loadAButton.setTooltip (u ("Cargar la canción elegida en el plato A"));
-        loadAButton.onClick = [this] { loadSelectedTo (0); };
-        loadBButton.setButtonText (u ("→ B"));
-        loadBButton.setTooltip (u ("Cargar la canción elegida en el plato B"));
-        loadBButton.onClick = [this] { loadSelectedTo (1); };
-        midiButton.setButtonText (u ("MIDI..."));
-        midiButton.setTooltip (u ("Controladores de DJ y teclados MIDI: aprender mandos o importar un mapeo de Mixxx"));
-        midiButton.onClick = [this] { openMidiPanel(); };
-        analyseButton.setButtonText (u ("Analizar todo"));
-        analyseButton.setTooltip (u ("Analiza el tempo, la tonalidad y la sonoridad de todas las canciones de la lista (en segundo plano). "
-                                     "Se guarda: no hace falta repetirlo."));
-        analyseButton.onClick = [this] { analyseAll(); };
-        sortBox.addItem (u ("Orden: nombre"), 1);
-        sortBox.addItem (u ("Orden: BPM"), 2);
-        sortBox.addItem (u ("Orden: tonalidad (Camelot)"), 3);
-        sortBox.setSelectedId (juce::jlimit (1, 3, settings.getIntValue (Keys::sort, 1)), juce::dontSendNotification);
-        sortBox.onChange = [this]
-        {
-            settings.setValue (Keys::sort, sortBox.getSelectedId());
-            sortFiles();
-            refreshBrowser();
-        };
-        sortBox.setWantsKeyboardFocus (false);
-        addAndMakeVisible (sortBox);
-        for (auto* b : { &folderButton, &loadAButton, &loadBButton, &midiButton, &analyseButton })
-        {
-            b->setWantsKeyboardFocus (false);
-            addAndMakeVisible (*b);
-        }
-        browser.setRowHeight (24);
-        browser.setColour (juce::ListBox::backgroundColourId, ui::Colours::recess);
-        addAndMakeVisible (browser);
-        ui::setHelp (browser, u ("Canciones\nDoble clic: carga en el plato que no está sonando. También se pueden arrastrar a un plato. "
-                                 "En verde, las que encajan en tempo y tonalidad (rueda Camelot) con la que suena."));
-
-        loadCache();
-        auto folder = fileFromPath (settings.getValue (Keys::folder));
-        setBrowserFolder (folder.isDirectory() ? folder : juce::File::getSpecialLocation (juce::File::userMusicDirectory));
         loadMidiMaps();
         controllerNames = juce::StringArray::fromLines (settings.getValue (Keys::controllers));
         controllerNames.removeEmptyStrings();
         devices.setControllerDevices (controllerNames);
         midiPoll = std::make_unique<MidiPoll> (*this);
+        refreshAll();
         startTimerHz (30);
 
         // Sesiones que se cortaron (el programa se cerró grabando): se reparan para que se puedan abrir
@@ -1968,68 +110,108 @@ namespace amt::modules
         midiPoll = nullptr;
         if (dj.isRecording())
             stopRecording();
-        for (int d = 0; d < dj::DjEngine::numDecks; ++d)
+        for (int d = 0; d < numDecks; ++d)
             storeCues (d);
-        saveCache();
+        saveSampler();
+        saveLibrary();
         if (midiWindow != nullptr)
             delete midiWindow.getComponent();
+        stemsPool.removeAllJobs (true, 30000);
         analysisPool.removeAllJobs (true, 10000);
         pool.removeAllJobs (true, 10000);
-        browser.setModel (nullptr);
-        for (int d = 0; d < dj::DjEngine::numDecks; ++d)
+        libraryView = nullptr;
+        dj.setSyncMaster (-1);
+        dj.setMicInput (-1);
+        dj.setBooth (false, 0.0);
+        dj.previewPlayer().pause();
+        dj.previewPlayer().setTrack (nullptr).reset();
+        for (int i = 0; i < dj::DjSampler::numSlots; ++i)
+            dj.getSampler().setSample (i, nullptr).reset();
+        for (int k = 0; k < dj::DjEngine::numFxUnits; ++k)
+            dj.setFxUnit (k, dj::DjEngine::FxType::none, false, 0.0, 1.0);
+        for (int d = 0; d < numDecks; ++d)
         {
             dj.player (d).pause();
             dj.player (d).vinylEnd();
+            dj.player (d).slipCancel();
+            dj.setSync (d, false);
+            dj.setPadFx (d, dj::DjEngine::FxType::none, false, 0.0, 1.0);
             dj.setPerformanceGain (d, 1.0);
             dj.setNudge (d, 1.0);
+            dj.setGrid (d, {}, 0.0);
             dj.player (d).setTrack (nullptr).reset();
         }
     }
 
-    void DjComponent::showMessage (const juce::String& text)
-    {
-        statusLabel.setText (text, juce::dontSendNotification);
-    }
+    void DjComponent::showMessage (const juce::String& text) { toolbar->status.setText (text, juce::dontSendNotification); }
 
     juce::File DjComponent::recordingsFolder() const
     {
         return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("AudioMasterTool").getChildFile ("Sesiones DJ");
     }
 
-    const DjComponent::TrackInfo* DjComponent::getTrackInfo (int deck) const
-    {
-        return state[static_cast<size_t> (deck)]->info.get();
-    }
+    const DjComponent::TrackInfo* DjComponent::getTrackInfo (int deck) const { return deckState (deck).info.get(); }
 
     bool DjComponent::isDeckBusy (int deck) const
     {
-        const auto& st = *state[static_cast<size_t> (deck)];
+        const auto& st = deckState (deck);
         return st.loading || (st.info != nullptr && st.info->analysing);
     }
 
-    // =====================================================================================
-    juce::String DjComponent::loadDeck (int deck, const juce::File& file, bool background)
+    void DjComponent::refreshDeck (int deck)
     {
-        auto& st = *state[static_cast<size_t> (deck)];
+        if (auto& v = deckViews[static_cast<size_t> (deck)]; v != nullptr)
+            v->refresh();
+    }
+    void DjComponent::refreshAll()
+    {
+        for (int d = 0; d < numDecks; ++d)
+            refreshDeck (d);
+        toolbar->update();
+        fxPanel->refresh();
+        mixer->refreshAssigns();
+        waves->repaint();
+    }
+
+    // =====================================================================================
+    // Cargar y analizar
+    // =====================================================================================
+    juce::String DjComponent::loadDeck (int deck, const juce::File& file)
+    {
+        auto& st = deckState (deck);
+        juce::String problem;
         if (st.loading)
-            return u ("Ya se está cargando una canción en este plato.");
-        if (dj.player (deck).isPlaying())
+            problem = u ("Ya se está cargando una canción en este plato.");
+        else if (dj.player (deck).isPlaying())
+            problem = u ("El plato ") + deckLetter (deck) + u (" está sonando: páralo antes de cargar otra canción.");
+        else if (! file.existsAsFile())
+            problem = u ("El archivo ya no está en su sitio: ") + file.getFullPathName();
+        if (problem.isNotEmpty())
         {
-            const auto e = u ("El plato ") + juce::String::charToString (static_cast<juce::juce_wchar> ('A' + deck))
-                           + u (" está sonando: páralo antes de cargar otra canción.");
-            showMessage (e);
-            return e;
+            showMessage (problem);
+            return problem;
         }
+        storeCues (deck);
         st.loading = true;
-        deckViews[static_cast<size_t> (deck)]->refresh();
+        refreshDeck (deck);
         const auto ffmpeg = fileFromPath (settings.getValue ("converter.ffmpegFolder"));
         std::weak_ptr<bool> weak = alive;
-        auto load = [this, weak, deck, file, ffmpeg, background] () -> juce::String
+        pool.addJob ([this, weak, deck, file, ffmpeg]
         {
             juce::String error;
-            auto track = practice::loadTrack (file, ffmpeg, error, nullptr);
+            auto track = practice::loadTrack (file, ffmpeg, error, [weak] { return weak.expired(); });
             if (track == nullptr)
-                return error.isNotEmpty() ? error : u ("No se ha podido abrir.");
+            {
+                juce::MessageManager::callAsync ([this, weak, deck, file, error]
+                {
+                    if (weak.lock() == nullptr)
+                        return;
+                    deckState (deck).loading = false;
+                    showMessage (file.getFileName() + ": " + (error.isNotEmpty() ? error : u ("No se ha podido abrir.")));
+                    refreshDeck (deck);
+                });
+                return;
+            }
             track->computePeaks();
             auto info = std::make_shared<TrackInfo>();
             info->file = file;
@@ -2038,160 +220,230 @@ namespace amt::modules
             info->sampleRate = track->sampleRate;
             info->peaks = track->peaks;
             info->peakBin = practice::Track::peakBin;
+            info->wave = dj::computeBandWave (track->audio, track->sampleRate);
             info->analysing = true;
-            // Para el análisis: una copia compartida del audio (el reproductor se queda con la pista)
-            auto audio = std::make_shared<const juce::AudioBuffer<float>> (track->audio);
             auto shared = std::make_shared<std::unique_ptr<practice::Track>> (std::move (track));
-            auto finish = [this, weak, deck, info, shared, audio, background]
+            juce::MessageManager::callAsync ([this, weak, deck, info, shared]
             {
                 if (weak.lock() == nullptr)
                     return;
-                auto& s = *state[static_cast<size_t> (deck)];
+                auto& s = deckState (deck);
+                auto& p = dj.player (deck);
+                auto& record = library.touch (info->file);
+                if (record.title.isNotEmpty()) info->name = record.title;
+                info->artist = record.artist;
+                record.duration = info->duration;
                 s.loading = false;
                 s.info = info;
                 s.move = Move::none;
-                s.scratching = false;
-                dj.player (deck).vinylEnd();
-                dj.setPerformanceGain (deck, 1.0);
-                s.cuePoint = 0.0;
-                s.hot = { -1.0, -1.0, -1.0, -1.0 };
+                s.scratching = s.previewing = s.cueHeldPlay = false;
+                s.slipping = s.reverse = s.censoring = false;
+                s.heldPad = -1;
+                s.loopOn = false;
                 s.loopBeats = 0.0;
-                s.previewing = false;
-                s.loggedInRecording = false;
+                s.loopInMark = -1.0;
+                s.lastLoopA = s.lastLoopB = -1.0;
+                s.loggedInRecording = s.loggedInHistory = false;
+                s.heardSeconds = 0.0;
                 s.keyShift = 0;
+                s.stemOn = { true, true, true, true };
+                s.cuePoint = juce::jlimit (0.0, info->duration, record.cue);
+                s.hot = record.hot;
+                s.loops = record.loops;
+                for (auto& h : s.hot)
+                    if (h.at > info->duration)
+                        h = {};
+                p.vinylEnd();
+                p.slipCancel();
+                dj.setPerformanceGain (deck, 1.0);
+                dj.setPadFx (deck, dj::DjEngine::FxType::none, false, 0.0, 1.0);
                 dj.setKeyShift (deck, 0);
-                dj.player (deck).setTrack (std::move (*shared)).reset();
+                dj.setGrid (deck, {}, 0.0);
+                // Para el análisis, una copia del audio: el reproductor se queda con la pista
+                std::shared_ptr<const juce::AudioBuffer<float>> audio;
+                if (! record.analysed)
+                    audio = std::make_shared<const juce::AudioBuffer<float>> ((*shared)->audio);
+                p.setTrack (std::move (*shared)).reset();
                 applyTempo (deck);
-                if (const auto* c = cachedFor (info->file))
+                if (s.cuePoint > 0.0)
+                    p.seek (s.cuePoint);
+                if (record.analysed)
                 {
-                    // Ya analizada: tempo, tonalidad, sonoridad, CUE y memorias guardados
                     info->analysing = false;
-                    info->bpm = c->bpm;
-                    info->beats = c->beats;
-                    info->key = c->key;
-                    info->camelot = c->camelot;
-                    info->lufs = c->lufs;
-                    s.cuePoint = juce::jlimit (0.0, info->duration, c->cue);
-                    s.hot = c->hot;
-                    if (s.cuePoint > 0.0)
-                        dj.player (deck).seek (s.cuePoint);
+                    info->bpm = record.bpm;
+                    info->beats = record.beats;
+                    info->key = record.key;
+                    info->camelot = record.camelot;
+                    info->lufs = record.lufs;
+                    if (record.mini.isEmpty())
+                        record.mini = dj::miniWave (info->wave);
+                    applyGrid (deck);
                     applyAutoGain (deck);
-                    updateFxTime (deck);
-                    deckViews[static_cast<size_t> (deck)]->refresh();
-                    return;
                 }
-                deckViews[static_cast<size_t> (deck)]->refresh();
-                analyse (deck, info, audio, background);
-            };
-            if (juce::MessageManager::getInstance()->isThisTheMessageThread())
-                finish();
-            else
-                juce::MessageManager::callAsync (finish);
-            return {};
-        };
-        if (! background)
-        {
-            const auto e = load();
-            if (e.isNotEmpty())
-            {
-                st.loading = false;
-                showMessage (file.getFileName() + ": " + e);
-            }
-            return e;
-        }
-        pool.addJob ([this, weak, deck, file, load]
-        {
-            const auto e = load();
-            if (e.isEmpty())
-                return;
-            juce::MessageManager::callAsync ([this, weak, deck, file, e]
-            {
-                if (weak.lock() == nullptr)
-                    return;
-                state[static_cast<size_t> (deck)]->loading = false;
-                showMessage (file.getFileName() + ": " + e);
-                deckViews[static_cast<size_t> (deck)]->refresh();
+                else
+                    analyse (deck, info, audio);
+                libraryChanged();
+                if (s.padMode == PadMode::stems && stemsFolder (info->file).isDirectory())
+                    requestStems (deck);
+                refreshDeck (deck);
+                libraryView->repaintTable();
+                waves->repaint();
             });
         });
         return {};
     }
 
-    void DjComponent::analyse (int deck, std::shared_ptr<TrackInfo> info, std::shared_ptr<const juce::AudioBuffer<float>> audio, bool background)
+    void DjComponent::ejectDeck (int deck)
     {
+        auto& st = deckState (deck);
+        if (st.loading || dj.player (deck).isPlaying() || st.info == nullptr)
+            return;
+        storeCues (deck);
+        dj.setGrid (deck, {}, 0.0);
+        dj.player (deck).setTrack (nullptr).reset();
+        const bool keyLock = st.keyLock, slip = st.slip;
+        const auto mode = st.padMode;
+        st = {};
+        st.keyLock = keyLock;
+        st.slip = slip;
+        st.padMode = mode;
+        applyTempo (deck);
+        deckViews[static_cast<size_t> (deck)]->setPitchSlider (1.0);
+        refreshAll();
+        libraryView->repaintTable();
+    }
+
+    void DjComponent::chooseFile (int deck)
+    {
+        chooser = std::make_unique<juce::FileChooser> (u ("Cargar en el plato ") + deckLetter (deck), juce::File(), practice::trackPatterns());
         std::weak_ptr<bool> weak = alive;
-        auto job = [this, weak, deck, info, audio]
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this, weak, deck] (const juce::FileChooser& fc)
         {
-            const float* channels[2] = { audio->getReadPointer (0), audio->getReadPointer (std::min (1, audio->getNumChannels() - 1)) };
+            if (weak.lock() != nullptr && fc.getResult() != juce::File())
+                loadDeck (deck, fc.getResult());
+        });
+    }
+
+    namespace
+    {
+        /** Análisis de una canción ya cargada; deja en 'info' tempo, rejilla, tonalidad y sonoridad. */
+        bool analyseInto (DjComponent::TrackInfo& info, const juce::AudioBuffer<float>& audio, double sampleRate, const dj::BandWave& wave, const std::function<bool()>& keepGoing)
+        {
+            const float* channels[2] = { audio.getReadPointer (0), audio.getReadPointer (std::min (1, audio.getNumChannels() - 1)) };
             dsp::SongAnalysisOptions options;
             options.detail = dsp::ChordDetail::basic;
-            const auto result = dsp::analyseSong (channels, audio->getNumChannels(), static_cast<std::size_t> (audio->getNumSamples()),
-                                                  info->sampleRate, options, [weak] (double) { return weak.lock() != nullptr; });
-            auto done = [this, weak, deck, info, result]
+            const auto result = dsp::analyseSong (channels, audio.getNumChannels(), static_cast<std::size_t> (audio.getNumSamples()), sampleRate, options,
+                                                  [&keepGoing] (double) { return keepGoing(); });
+            if (! result.valid)
+                return false;
+            info.bpm = result.bpm;
+            info.beats = result.beats;
+            // La mesa cuenta los compases de 4 en 4 desde el primer pulso de la rejilla: que sea un «1»
+            if (result.meter.beatsPerBar == 4 && result.meter.downbeat > 0 && info.beats.size() > static_cast<size_t> (result.meter.downbeat) + 8)
+                info.beats.erase (info.beats.begin(), info.beats.begin() + result.meter.downbeat);
+            dj::usualTempo (info.beats, info.bpm);
+            dj::steadyGrid (info.beats, info.bpm, audio.getNumSamples() / sampleRate, &wave);
+            info.key = juce::String::fromUTF8 (dsp::keyName (result.key.key).c_str());
+            info.camelot = dj::camelot (result.key.key.tonic, result.key.key.minor);
+            info.lufs = result.integratedLufs;
+            return true;
+        }
+    }
+
+    void DjComponent::analyse (int deck, std::shared_ptr<TrackInfo> info, std::shared_ptr<const juce::AudioBuffer<float>> audio)
+    {
+        std::weak_ptr<bool> weak = alive;
+        pool.addJob ([this, weak, deck, info, audio]
+        {
+            auto result = std::make_shared<TrackInfo>();
+            const bool ok = analyseInto (*result, *audio, info->sampleRate, info->wave, [weak] { return ! weak.expired(); });
+            juce::MessageManager::callAsync ([this, weak, deck, info, result, ok]
             {
                 if (weak.lock() == nullptr)
                     return;
                 info->analysing = false;
-                if (result.valid)
+                if (ok)
                 {
-                    info->bpm = result.bpm;
-                    info->beats = result.beats;
-                    // La mesa cuenta los compases de 4 en 4 desde el primer pulso de la rejilla: que sea un "1"
-                    if (result.meter.beatsPerBar == 4 && result.meter.downbeat > 0
-                        && info->beats.size() > static_cast<size_t> (result.meter.downbeat) + 8)
-                        info->beats.erase (info->beats.begin(), info->beats.begin() + result.meter.downbeat);
-                    fitBeatGrid (info->beats, info->bpm);
-                    info->key = juce::String::fromUTF8 (dsp::keyName (result.key.key).c_str());
-                    info->camelot = camelot (result.key.key.tonic, result.key.key.minor);
-                    info->lufs = result.integratedLufs;
+                    info->bpm = result->bpm;
+                    info->beats = result->beats;
+                    info->key = result->key;
+                    info->camelot = result->camelot;
+                    info->lufs = result->lufs;
                     storeAnalysis (*info);
-                    browser.repaint();
+                    libraryView->repaintTable();
                 }
-                if (state[static_cast<size_t> (deck)]->info == info)
+                if (deckState (deck).info == info)
                 {
+                    applyGrid (deck);
                     applyAutoGain (deck);
-                    updateFxTime (deck);
-                    deckViews[static_cast<size_t> (deck)]->refresh();
+                    refreshDeck (deck);
+                    waves->repaint();
                 }
-            };
-            if (juce::MessageManager::getInstance()->isThisTheMessageThread())
-                done();
-            else
-                juce::MessageManager::callAsync (done);
-        };
-        if (background)
-            pool.addJob (job);
-        else
-            job();
+            });
+        });
+    }
+
+    void DjComponent::applyGrid (int deck)
+    {
+        if (const auto* t = deckState (deck).info.get())
+            dj.setGrid (deck, t->beats, t->bpm);
+    }
+
+    void DjComponent::reanalyse (int deck)
+    {
+        auto& st = deckState (deck);
+        if (st.info == nullptr || st.info->analysing)
+            return;
+        if (auto* r = library.find (st.info->file.getFullPathName()))
+            r->analysed = false;
+        if (dj.player (deck).isPlaying())
+        {
+            showMessage (u ("Se analizará de nuevo la próxima vez que cargues la canción (el plato está sonando)."));
+            return;
+        }
+        loadDeck (deck, st.info->file);
     }
 
     // =====================================================================================
+    // Transporte
+    // =====================================================================================
     void DjComponent::togglePlay (int deck)
     {
+        auto& st = deckState (deck);
         auto& p = dj.player (deck);
-        if (state[static_cast<size_t> (deck)]->info == nullptr)
+        if (st.info == nullptr || st.loading)
             return;
-        auto& st = *state[static_cast<size_t> (deck)];
-        if (st.previewing)
+        if (st.previewing || st.cueHeldPlay)
         {
-            // PLAY durante el CUE mantenido: sigue sonando al soltar el CUE
-            st.previewing = false;
+            // PLAY durante el CUE o la memoria mantenidos: sigue sonando al soltar
+            st.previewing = st.cueHeldPlay = false;
             logTrack (deck);
         }
         else if (p.isPlaying())
+        {
+            if (st.reverse)
+                setReverse (deck, false, st.censoring);
+            if (st.move != Move::none)
+                cancelMove (deck);
             p.pause();
+        }
         else
         {
             if (engine.getDeviceSampleRate() <= 0.0)
                 showMessage (u ("No hay dispositivo de audio activo. Elige uno en «Ajustes»."));
+            // Con SYNC, arranca ya en el pulso del maestro
+            const int master = dj.getSyncMaster();
+            if (dj.isSync (deck) && master >= 0 && master != deck && dj.player (master).isPlaying() && matchTempo (deck, master, true))
+                alignTo (deck, master);
             p.play();
             logTrack (deck);
         }
-        deckViews[static_cast<size_t> (deck)]->refresh();
+        refreshDeck (deck);
     }
 
     void DjComponent::cueDown (int deck)
     {
-        auto& st = *state[static_cast<size_t> (deck)];
+        auto& st = deckState (deck);
         auto& p = dj.player (deck);
         if (st.info == nullptr || st.loading)
             return;
@@ -2200,7 +452,7 @@ namespace amt::modules
             // Parado en el punto CUE: suena mientras se mantiene
             st.previewing = true;
             p.play();
-            deckViews[static_cast<size_t> (deck)]->refresh();
+            refreshDeck (deck);
             return;
         }
         cuePressed (deck);
@@ -2208,201 +460,543 @@ namespace amt::modules
 
     void DjComponent::cueUp (int deck)
     {
-        auto& st = *state[static_cast<size_t> (deck)];
+        auto& st = deckState (deck);
         if (! st.previewing)
             return;
         st.previewing = false;
         auto& p = dj.player (deck);
         p.pause();
         p.seek (st.cuePoint);
-        deckViews[static_cast<size_t> (deck)]->refresh();
+        refreshDeck (deck);
     }
 
     void DjComponent::cuePressed (int deck)
     {
-        auto& st = *state[static_cast<size_t> (deck)];
+        auto& st = deckState (deck);
         auto& p = dj.player (deck);
         if (st.info == nullptr)
             return;
         if (p.isPlaying())
         {
+            if (st.reverse)
+                setReverse (deck, false, st.censoring);
             p.pause();
             p.seek (st.cuePoint);
         }
         else
         {
-            // Parado: el CUE va al pulso más cercano si está a menos de 60 ms
-            const double pos = snapToBeat (st.info->beats, p.getPosition());
-            st.cuePoint = pos;
-            p.seek (pos);
+            st.cuePoint = quantize ? quantized (deck, p.getPosition()) : p.getPosition();
+            p.seek (st.cuePoint);
             storeCues (deck);
         }
-        deckViews[static_cast<size_t> (deck)]->refresh();
+        refreshDeck (deck);
     }
 
     void DjComponent::applyTempo (int deck)
     {
-        const auto& st = *state[static_cast<size_t> (deck)];
+        const auto& st = deckState (deck);
         dj.setTempo (deck, st.pitch, st.keyLock);
     }
-
     void DjComponent::setPitch (int deck, double ratio)
     {
-        state[static_cast<size_t> (deck)]->pitch = juce::jlimit (0.5, 2.0, std::isfinite (ratio) ? ratio : 1.0);
+        deckState (deck).pitch = juce::jlimit (0.5, 2.0, std::isfinite (ratio) ? ratio : 1.0);
         applyTempo (deck);
-        updateFxTime (deck);
-        deckViews[static_cast<size_t> (deck)]->refresh();
+        refreshDeck (deck);
     }
-
-    double DjComponent::getPitch (int deck) const
+    double DjComponent::getPitch (int deck) const { return deckState (deck).pitch; }
+    void DjComponent::setKeyLock (int deck, bool on)
     {
-        return state[static_cast<size_t> (deck)]->pitch;
+        auto& st = deckState (deck);
+        st.keyLock = on;
+        if (! on && st.keyShift != 0)
+        {
+            // El cambio de tono va con el estirador: con KEY apagado el tempo también movería el tono
+            st.keyShift = 0;
+            dj.setKeyShift (deck, 0);
+        }
+        applyTempo (deck);
+        refreshDeck (deck);
     }
 
     double DjComponent::currentBpm (int deck) const
     {
-        const auto& st = *state[static_cast<size_t> (deck)];
+        const auto& st = deckState (deck);
         return st.info != nullptr && st.info->bpm > 0.0 ? st.info->bpm * st.pitch : 0.0;
     }
 
-    bool DjComponent::sync (int deck)
+    double DjComponent::beatPosition (int deck) const
     {
-        const int other = 1 - deck;
-        const auto& me = *state[static_cast<size_t> (deck)];
-        const auto& them = *state[static_cast<size_t> (other)];
-        if (! matchTempo (deck, false))
-            return false;
+        const auto& st = deckState (deck);
+        if (st.info == nullptr || st.info->beats.size() < 2)
+            return -1.0e9;
+        const auto& b = st.info->beats;
+        const double pos = dj.player (deck).getPosition();
+        const int i = std::clamp (beatIndexAt (b, pos), 0, static_cast<int> (b.size()) - 2);
+        const double period = b[static_cast<size_t> (i) + 1] - b[static_cast<size_t> (i)];
+        return i + (period > 0.0 ? (pos - b[static_cast<size_t> (i)]) / period : 0.0);
+    }
 
-        // Fase: este plato se coloca en el mismo punto del pulso que el otro (también si uno va al
-        // doble o a la mitad: entonces un pulso de uno son dos del otro)
-        const auto& ob = them.info->beats;
-        const auto& mb = me.info->beats;
-        if (ob.size() > 1 && mb.size() > 1 && currentBpm (other) > 0.0)
+    double DjComponent::quantized (int deck, double seconds) const
+    {
+        const auto* t = deckState (deck).info.get();
+        if (t == nullptr || t->beats.size() < 2)
+            return seconds;
+        const int i = std::clamp (beatIndexAt (t->beats, seconds), 0, static_cast<int> (t->beats.size()) - 2);
+        const double a = t->beats[static_cast<size_t> (i)], b = t->beats[static_cast<size_t> (i) + 1];
+        // Fuera de la rejilla (antes del primer pulso o en la cola), tal cual
+        if (seconds < a - (b - a) || seconds > b + (b - a))
+            return seconds;
+        return seconds - a < b - seconds ? a : b;
+    }
+
+    void DjComponent::jumpTo (int deck, double target)
+    {
+        auto& p = dj.player (deck);
+        const auto* t = deckState (deck).info.get();
+        const double beat = beatPosition (deck);
+        if (quantize && p.isPlaying() && t != nullptr && beat > 0.0)
         {
-            const double aligned = dsp::phaseAlignedPosition (ob, dj.player (other).getPosition(), mb, dj.player (deck).getPosition(),
-                                                              currentBpm (deck) / currentBpm (other));
-            dj.player (deck).seek (juce::jlimit (0.0, me.info->duration, aligned));
+            // Se salta al mismo punto del pulso: el compás no se rompe. Si faltaba poco para el pulso, cae justo antes
+            double frac = beat - std::floor (beat);
+            if (frac > 0.5)
+                frac -= 1.0;
+            target += frac * 60.0 / std::max (20.0, t->bpm);
         }
-        showMessage (u ("Plato ") + juce::String::charToString (static_cast<juce::juce_wchar> ('A' + deck)) + u (" a ") + number (currentBpm (deck), 1)
-                     + u (" BPM, con los pulsos alineados."));
+        p.seek (juce::jlimit (0.0, t != nullptr ? t->duration : 0.0, target));
+    }
+
+    // --- Sincronía -------------------------------------------------------------------------------
+    int DjComponent::referenceFor (int deck) const
+    {
+        const int master = dj.getSyncMaster();
+        if (master >= 0 && master != deck && deckState (master).info != nullptr)
+            return master;
+        int best = -1;
+        for (int d = 0; d < visibleDecks; ++d)
+            if (d != deck && dj.player (d).isPlaying() && (best < 0 || audibility (d) > audibility (best)))
+                best = d;
+        if (best >= 0)
+            return best;
+        if ((deck ^ 1) < visibleDecks && deckState (deck ^ 1).info != nullptr)
+            return deck ^ 1;
+        for (int d = 0; d < visibleDecks; ++d)
+            if (d != deck && deckState (d).info != nullptr)
+                return d;
+        return -1;
+    }
+
+    void DjComponent::alignTo (int deck, int reference)
+    {
+        const auto* me = deckState (deck).info.get();
+        const auto* them = deckState (reference).info.get();
+        if (me == nullptr || them == nullptr || me->beats.size() < 2 || them->beats.size() < 2 || currentBpm (reference) <= 0.0)
+            return;
+        const double ratio = currentBpm (deck) / currentBpm (reference);
+        double at = dsp::phaseAlignedPosition (them->beats, dj.player (reference).getPosition(), me->beats, dj.player (deck).getPosition(), ratio);
+        // Al principio de la canción puede tocar antes de que empiece: entonces, un pulso más allá
+        const double step = std::max (1.0, std::round (ratio)) * 60.0 / std::max (20.0, me->bpm);
+        while (at < 0.0)
+            at += step;
+        dj.player (deck).seek (std::min (at, me->duration));
+    }
+
+    bool DjComponent::setSync (int deck, bool on)
+    {
+        auto& st = deckState (deck);
+        if (! on)
+        {
+            // Se queda con el tempo que llevaba: no hay salto
+            if (dj.isSync (deck))
+            {
+                st.pitch = dj.getEffectiveTempo (deck);
+                applyTempo (deck);
+                deckViews[static_cast<size_t> (deck)]->setPitchSlider (st.pitch);
+            }
+            dj.setSync (deck, false);
+            refreshDeck (deck);
+            return true;
+        }
+        if (st.info != nullptr && ! st.info->analysing && st.info->bpm <= 0.0)
+        {
+            showMessage (u ("Esta canción no tiene un tempo claro: no se puede sincronizar."));
+            return false;
+        }
+        const int reference = referenceFor (deck);
+        if (reference >= 0 && deckState (reference).info->bpm > 0.0 && st.info != nullptr && st.info->bpm > 0.0)
+        {
+            if (! matchTempo (deck, reference, false))
+                return false;
+            if (dj.getSyncMaster() < 0 || dj.getSyncMaster() == deck)
+                setTempoMaster (reference);
+            if (dj.player (reference).isPlaying())
+                alignTo (deck, reference);
+            showMessage (u ("Plato ") + deckLetter (deck) + u (" a ") + number (currentBpm (deck), 1) + u (" BPM, enganchado al plato ") + deckLetter (dj.getSyncMaster()) + ".");
+        }
+        dj.setSync (deck, true);
+        refreshDeck (deck);
         return true;
+    }
+
+    void DjComponent::setTempoMaster (int deck)
+    {
+        manualMaster = deck >= 0;
+        if (deck >= 0)
+        {
+            auto& st = deckState (deck);
+            st.pitch = dj.getEffectiveTempo (deck);
+            applyTempo (deck);
+        }
+        dj.setSyncMaster (deck);
+        for (int d = 0; d < numDecks; ++d)
+            refreshDeck (d);
+    }
+
+    void DjComponent::tickMaster()
+    {
+        const int now = dj.getSyncMaster();
+        // El elegido a mano manda mientras tenga canción; si no, el que suena, y si se para pasa a otro que suene
+        if (now >= 0 && deckState (now).info != nullptr && (manualMaster || dj.player (now).isPlaying()))
+            return;
+        manualMaster = false;
+        int best = -1;
+        for (int d = 0; d < numDecks; ++d)
+            if (dj.player (d).isPlaying() && deckState (d).info != nullptr && (best < 0 || audibility (d) > audibility (best) + 1e-6))
+                best = d;
+        if (best >= 0 && best != now)
+        {
+            setTempoMaster (best);
+            manualMaster = false;
+        }
+        else if (best < 0 && now >= 0 && deckState (now).info == nullptr)
+            dj.setSyncMaster (-1);
+    }
+
+    // =====================================================================================
+    // Bucles, saltos y deslizamiento
+    // =====================================================================================
+    void DjComponent::beginSlip (int deck, bool force)
+    {
+        auto& st = deckState (deck);
+        if ((force || st.slip) && ! st.slipping && dj.player (deck).isPlaying())
+        {
+            st.slipping = true;
+            dj.player (deck).slipBegin();
+        }
+    }
+
+    bool DjComponent::endSlip (int deck)
+    {
+        auto& st = deckState (deck);
+        if (! std::exchange (st.slipping, false))
+            return false;
+        dj.player (deck).slipReturn();          // quita también el bucle y el modo vinilo
+        st.loopOn = false;
+        st.loopBeats = 0.0;
+        return true;
+    }
+
+    void DjComponent::clearLoop (int deck)
+    {
+        auto& st = deckState (deck);
+        dj.player (deck).setLoop (0.0, 0.0, false);
+        st.loopOn = false;
+        st.loopBeats = 0.0;
+        st.loopInMark = -1.0;
+    }
+
+    void DjComponent::setLoopRange (int deck, double a, double b, double beats, double index)
+    {
+        auto& st = deckState (deck);
+        dj.player (deck).setLoop (a, b, true);
+        st.loopOn = true;
+        st.loopA = a;
+        st.loopB = b;
+        st.loopBeats = beats;
+        st.loopIndex = index;
+        st.loopInMark = -1.0;
     }
 
     bool DjComponent::setBeatLoop (int deck, double beats)
     {
-        auto& st = *state[static_cast<size_t> (deck)];
+        auto& st = deckState (deck);
         auto& p = dj.player (deck);
         if (st.info == nullptr)
             return false;
         if (! (beats > 0.0))
         {
-            p.setLoop (0.0, 0.0, false);
-            st.loopBeats = 0.0;
-            deckViews[static_cast<size_t> (deck)]->refresh();
+            if (st.loopOn)
+            {
+                st.lastLoopA = st.loopA;
+                st.lastLoopB = st.loopB;
+                st.lastLoopBeats = st.loopBeats;
+            }
+            if (! endSlip (deck))
+                clearLoop (deck);
+            refreshDeck (deck);
             return true;
         }
         const auto& b = st.info->beats;
         if (b.size() < 2)
             return false;
         beats = juce::jlimit (minLoopBeats, maxLoopBeats, beats);
-        // Empieza en el pulso actual (o en la fracción de pulso actual, si el bucle es menor de un pulso)
-        const double pos = p.getPosition() + 0.01;
-        const int i = std::clamp (beatIndexAt (b, pos), 0, static_cast<int> (b.size()) - 1);
-        double index = static_cast<double> (i);
-        if (beats < 1.0)
+        // Empieza en el pulso actual (o en la fracción de pulso actual, si el bucle es menor de un pulso);
+        // sin cuantizar, justo donde se ha pulsado
+        double index = beatPosition (deck);
+        if (quantize)
         {
-            const double period = beatTime (b, index + 1.0) - beatTime (b, index);
-            if (period > 0.0)
-                index += std::floor ((pos - b[static_cast<size_t> (i)]) / (period * beats)) * beats;
+            const double unit = std::min (1.0, beats);
+            index = std::floor ((index + 0.02) / unit) * unit;
         }
-        return [&]
-        {
-            const double a = beatTime (b, index);
-            const double end = std::min (beatTime (b, index + beats), st.info->duration);
-            if (end - a < 0.05)          // el reproductor no hace bucles de menos de 50 ms
-                return false;
-            p.setLoop (a, end, true);
-            st.loopBeats = beats;
-            st.loopIndex = index;
-            st.loopA = a;
-            st.loopB = end;
-            deckViews[static_cast<size_t> (deck)]->refresh();
-            return true;
-        }();
+        const double a = beatTime (b, index);
+        const double end = std::min (beatTime (b, index + beats), st.info->duration);
+        if (a < 0.0 || end - a < 0.05)          // el reproductor no hace bucles de menos de 50 ms
+            return false;
+        beginSlip (deck, false);
+        setLoopRange (deck, a, end, beats, index);
+        st.autoLoopBeats = beats;
+        if (p.getPosition() > end)
+            p.seek (a);
+        refreshDeck (deck);
+        return true;
     }
 
-    namespace
+    bool DjComponent::scaleLoop (int deck, double factor)
     {
-        /** Rejilla recta que cubre la canción, con un pulso en 'anchor' que es primero de compás. */
-        std::vector<double> straightGrid (double anchor, double period, double duration)
-        {
-            std::vector<double> beats;
-            if (! (period > 0.05) || duration <= 0.0)
-                return beats;
-            const auto before = static_cast<long long> (std::floor (anchor / period));
-            // El pulso de 'anchor' tiene que caer en un índice múltiplo de 4 (primero de compás)
-            const long long skip = ((before % 4) + 4) % 4;
-            for (long long k = skip; ; ++k)
-            {
-                const double t = anchor - static_cast<double> (before - k) * period;
-                if (t > duration)
-                    break;
-                if (t >= 0.0)
-                    beats.push_back (t);
-                if (beats.size() > 200000)
-                    break;
-            }
-            return beats;
-        }
+        auto& st = deckState (deck);
+        if (st.info == nullptr || ! st.loopOn)
+            return false;
+        const bool measured = st.loopBeats > 0.0 && st.info->beats.size() > 1;
+        const double beats = measured ? juce::jlimit (minLoopBeats, maxLoopBeats, st.loopBeats * factor) : 0.0;
+        const double a = st.loopA;
+        const double end = std::min (measured ? beatTime (st.info->beats, st.loopIndex + beats) : a + (st.loopB - a) * factor, st.info->duration);
+        if (end - a < 0.05)
+            return false;
+        auto& p = dj.player (deck);
+        setLoopRange (deck, a, end, beats, st.loopIndex);
+        if (measured)
+            st.autoLoopBeats = beats;
+        // Si el bucle se acorta y la reproducción ya había pasado el final nuevo, vuelve dentro
+        if (p.getPosition() > end)
+            p.seek (a + std::fmod (p.getPosition() - a, end - a));
+        refreshDeck (deck);
+        return true;
     }
 
+    void DjComponent::loopIn (int deck)
+    {
+        auto& st = deckState (deck);
+        if (st.info == nullptr)
+            return;
+        const double pos = dj.player (deck).getPosition();
+        st.loopInMark = quantize ? quantized (deck, pos) : pos;
+        refreshDeck (deck);
+    }
+
+    void DjComponent::loopOut (int deck)
+    {
+        auto& st = deckState (deck);
+        if (st.info == nullptr)
+            return;
+        auto& p = dj.player (deck);
+        const double pos = p.getPosition();
+        const double a = st.loopInMark >= 0.0 ? st.loopInMark : st.loopOn ? st.loopA : -1.0;
+        double b = quantize ? quantized (deck, pos) : pos;
+        if (a < 0.0)
+            return;
+        if (b - a < 0.05)
+        {
+            showMessage (u ("El final del bucle tiene que ir después del inicio."));
+            return;
+        }
+        // Si cae en pulsos enteros, se apunta su medida (para ½ y ×2)
+        double beats = 0.0, index = 0.0;
+        if (const auto& grid = st.info->beats; grid.size() > 1)
+        {
+            const int i = std::clamp (beatIndexAt (grid, a + 0.005), 0, static_cast<int> (grid.size()) - 2);
+            const double period = grid[static_cast<size_t> (i) + 1] - grid[static_cast<size_t> (i)];
+            index = i + (a - grid[static_cast<size_t> (i)]) / period;
+            const double n = (b - a) / period;
+            beats = std::abs (n - std::round (n)) < 0.02 ? std::round (n) : 0.0;
+        }
+        beginSlip (deck, false);
+        setLoopRange (deck, a, b, beats, index);
+        if (p.isPlaying() && pos >= b)
+            p.seek (a + (pos - b));
+        refreshDeck (deck);
+    }
+
+    void DjComponent::reloop (int deck)
+    {
+        auto& st = deckState (deck);
+        if (st.info == nullptr)
+            return;
+        if (st.loopOn)
+        {
+            setBeatLoop (deck, 0.0);
+            return;
+        }
+        if (st.lastLoopB <= st.lastLoopA)
+            return;
+        beginSlip (deck, false);
+        setLoopRange (deck, st.lastLoopA, st.lastLoopB, st.lastLoopBeats, st.loopIndex);
+        jumpTo (deck, st.lastLoopA);
+        refreshDeck (deck);
+    }
+
+    void DjComponent::beatJump (int deck, double beats)
+    {
+        auto& st = deckState (deck);
+        if (st.info == nullptr || st.info->beats.size() < 2)
+            return;
+        const auto& b = st.info->beats;
+        auto& p = dj.player (deck);
+        if (st.loopOn && ! st.slipping && st.loopBeats > 0.0)
+        {
+            // Con un bucle en marcha se mueve el bucle
+            const double a = beatTime (b, st.loopIndex + beats), end = beatTime (b, st.loopIndex + beats + st.loopBeats);
+            if (a < 0.0 || end > st.info->duration)
+                return;
+            const double inside = p.getPosition() - st.loopA;
+            setLoopRange (deck, a, end, st.loopBeats, st.loopIndex + beats);
+            p.seek (a + inside);
+        }
+        else
+            p.seek (juce::jlimit (0.0, st.info->duration, beatTime (b, beatPosition (deck) + beats)));
+        refreshDeck (deck);
+    }
+
+    void DjComponent::rollStart (int deck, double beats)
+    {
+        auto& st = deckState (deck);
+        if (st.info == nullptr || st.info->beats.size() < 2 || ! dj.player (deck).isPlaying())
+            return;
+        beginSlip (deck, true);
+        const double pos = beatPosition (deck);
+        const double unit = std::min (1.0, beats);
+        const double index = quantize ? std::floor ((pos + 0.02) / unit) * unit : pos;
+        setLoopAtBeat (deck, index, beats, pos - index);
+        refreshDeck (deck);
+    }
+
+    void DjComponent::rollEnd (int deck)
+    {
+        endSlip (deck);
+        refreshDeck (deck);
+    }
+
+    void DjComponent::setReverse (int deck, bool on, bool censor)
+    {
+        auto& st = deckState (deck);
+        auto& p = dj.player (deck);
+        if (on == st.reverse)
+            return;
+        if (on)
+        {
+            if (st.info == nullptr || ! p.isPlaying() || st.scratching)
+                return;
+            if (st.move != Move::none)
+                cancelMove (deck);
+            beginSlip (deck, censor);
+            const double rate = dj.getEffectiveTempo (deck);
+            p.vinylRamp (-rate, -rate, 0.0);
+        }
+        else if (! endSlip (deck))
+            p.vinylEnd();
+        st.reverse = on;
+        st.censoring = on && censor;
+        refreshDeck (deck);
+    }
+
+    void DjComponent::setSlip (int deck, bool on)
+    {
+        auto& st = deckState (deck);
+        st.slip = on;
+        if (! on && st.slipping && st.heldPad < 0 && ! st.censoring)
+            endSlip (deck);                     // apagarlo con un bucle en marcha: vuelve a su sitio
+        refreshDeck (deck);
+    }
+
+    void DjComponent::setQuantize (bool on)
+    {
+        quantize = on;
+        settings.setValue (Keys::quantize, on);
+        toolbar->update();
+    }
+
+    // =====================================================================================
+    // Rejilla y tono
+    // =====================================================================================
     void DjComponent::scaleTempo (int deck, double factor)
     {
-        auto& st = *state[static_cast<size_t> (deck)];
+        auto& st = deckState (deck);
         if (st.info == nullptr || st.info->bpm <= 0.0 || st.info->beats.size() < 2)
             return;
         auto& info = *st.info;
         const double period = (info.beats.back() - info.beats.front()) / static_cast<double> (info.beats.size() - 1);
         // Se conserva el primer pulso de compás más cercano a lo que suena
-        const double pos = dj.player (deck).getPosition();
-        int i = std::clamp (beatIndexAt (info.beats, pos), 0, static_cast<int> (info.beats.size()) - 1);
+        int i = std::clamp (beatIndexAt (info.beats, dj.player (deck).getPosition()), 0, static_cast<int> (info.beats.size()) - 1);
         i -= i % 4;
-        info.beats = straightGrid (info.beats[static_cast<size_t> (i)], period / factor, info.duration);
+        info.beats = dj::straightGrid (info.beats[static_cast<size_t> (i)], period / factor, info.duration);
         info.bpm = 60.0 * factor / period;
         setBeatLoop (deck, 0.0);
+        applyGrid (deck);
         storeAnalysis (info);
-        updateFxTime (deck);
-        deckViews[static_cast<size_t> (deck)]->refresh();
-        browser.repaint();
+        refreshDeck (deck);
+        libraryView->repaintTable();
         showMessage (u ("Tempo corregido: ") + number (info.bpm, 2) + " BPM.");
+    }
+
+    void DjComponent::setDownbeatHere (int deck)
+    {
+        auto& st = deckState (deck);
+        if (st.info == nullptr || st.info->bpm <= 0.0 || st.info->beats.size() < 2)
+            return;
+        auto& info = *st.info;
+        info.beats = dj::straightGrid (dj.player (deck).getPosition(), 60.0 / info.bpm, info.duration);
+        setBeatLoop (deck, 0.0);
+        applyGrid (deck);
+        storeAnalysis (info);
+        refreshDeck (deck);
+        showMessage (u ("Rejilla alineada: el pulso 1 está donde sonaba."));
+    }
+
+    void DjComponent::shiftGrid (int deck, double milliseconds)
+    {
+        auto& st = deckState (deck);
+        if (st.info == nullptr || st.info->beats.size() < 2)
+            return;
+        for (auto& b : st.info->beats)
+            b += milliseconds / 1000.0;
+        applyGrid (deck);
+        storeAnalysis (*st.info);
+        waves->repaint();
     }
 
     juce::String DjComponent::currentCamelot (int deck) const
     {
-        const auto& st = *state[static_cast<size_t> (deck)];
-        return st.info != nullptr ? shiftCamelot (st.info->camelot, st.keyShift) : juce::String();
+        const auto& st = deckState (deck);
+        return st.info != nullptr ? dj::shiftCamelot (st.info->camelot, st.keyShift) : juce::String();
     }
 
     void DjComponent::setKeyShift (int deck, int semitones)
     {
-        auto& st = *state[static_cast<size_t> (deck)];
+        auto& st = deckState (deck);
         st.keyShift = juce::jlimit (-6, 6, semitones);
         dj.setKeyShift (deck, st.keyShift);
         if (st.keyShift != 0 && ! st.keyLock)
         {
-            // El cambio de tono va con el estirador: con KEY apagado el tempo también movería el tono
             st.keyLock = true;
             applyTempo (deck);
         }
-        deckViews[static_cast<size_t> (deck)]->refresh();
-        browser.repaint();
+        refreshDeck (deck);
+        libraryView->repaintTable();
     }
 
     void DjComponent::keySync (int deck)
     {
-        const int other = 1 - deck;
-        const auto& me = *state[static_cast<size_t> (deck)];
-        const auto target = currentCamelot (other);
+        const int other = referenceFor (deck);
+        const auto& me = deckState (deck);
+        const auto target = other >= 0 ? currentCamelot (other) : juce::String();
         if (me.info == nullptr || me.info->camelot.isEmpty() || target.isEmpty())
         {
             showMessage (u ("Para igualar la tonalidad hacen falta las dos canciones con la tonalidad analizada."));
@@ -2411,7 +1005,7 @@ namespace amt::modules
         // El cambio más pequeño que deja las dos en la misma zona de la rueda. Más de 3 semitonos
         // se nota demasiado (voces «de ardilla» o graves): entonces es mejor elegir otra canción.
         for (int step : { 0, 1, -1, 2, -2, 3, -3 })
-            if (camelotCompatible (shiftCamelot (me.info->camelot, step), target))
+            if (dj::camelotCompatible (dj::shiftCamelot (me.info->camelot, step), target))
             {
                 setKeyShift (deck, step);
                 showMessage (step == 0 ? u ("Las tonalidades ya encajan (") + target + ")."
@@ -2421,119 +1015,892 @@ namespace amt::modules
         showMessage (u ("Para que encaje con ") + target + u (" haría falta cambiar más de 3 semitonos: mejor otra canción (en verde en la lista)."));
     }
 
-    void DjComponent::setDownbeatHere (int deck)
+    void DjComponent::showDeckMenu (int deck)
     {
-        auto& st = *state[static_cast<size_t> (deck)];
-        if (st.info == nullptr || st.info->bpm <= 0.0 || st.info->beats.size() < 2)
-            return;
-        auto& info = *st.info;
-        const double period = 60.0 / info.bpm;
-        info.beats = straightGrid (dj.player (deck).getPosition(), period, info.duration);
-        setBeatLoop (deck, 0.0);
-        storeAnalysis (info);
-        deckViews[static_cast<size_t> (deck)]->refresh();
-        showMessage (u ("Rejilla alineada: el pulso 1 está donde sonaba."));
-    }
-
-    void DjComponent::reanalyse (int deck)
-    {
-        auto& st = *state[static_cast<size_t> (deck)];
-        if (st.info == nullptr || st.info->analysing)
-            return;
-        const auto file = st.info->file;
-        cache.erase (file.getFullPathName());
-        if (dj.player (deck).isPlaying())
+        const auto& st = deckState (deck);
+        const auto* t = st.info.get();
+        const bool stopped = ! dj.player (deck).isPlaying();
+        const bool hasGrid = t != nullptr && ! t->analysing && t->bpm > 0.0 && t->beats.size() > 1;
+        juce::PopupMenu m, grid, key;
+        m.addSectionHeader (u ("Plato ") + deckLetter (deck));
+        m.addItem (1, u ("Cargar un archivo..."), stopped && ! st.loading);
+        m.addItem (2, u ("Quitar la canción"), stopped && t != nullptr);
+        m.addSeparator();
+        grid.addSectionHeader (t != nullptr && t->bpm > 0.0 ? number (t->bpm, 2) + " BPM" : u ("sin tempo"));
+        grid.addItem (10, u ("Pulso 1 aquí (alinea la rejilla con lo que suena ahora)"), hasGrid);
+        grid.addItem (11, u ("Mover la rejilla 5 ms antes"), hasGrid);
+        grid.addItem (12, u ("Mover la rejilla 5 ms después"), hasGrid);
+        grid.addSeparator();
+        grid.addItem (13, u ("Tempo al doble (×2)"), hasGrid);
+        grid.addItem (14, u ("Tempo a la mitad (÷2)"), hasGrid);
+        grid.addItem (15, u ("Tempo ×3/2 (el análisis contó 2 de cada 3)"), hasGrid);
+        grid.addItem (16, u ("Tempo ×2/3 (el análisis contó 3 de cada 2)"), hasGrid);
+        grid.addSeparator();
+        grid.addItem (17, u ("Volver a analizar"), t != nullptr && ! t->analysing);
+        m.addSubMenu (u ("Tempo y rejilla"), grid, t != nullptr);
+        key.addItem (20, u ("Subir un semitono (sin cambiar el tempo)"), st.keyShift < 6);
+        key.addItem (21, u ("Bajar un semitono (sin cambiar el tempo)"), st.keyShift > -6);
+        key.addItem (22, u ("Tono original"), st.keyShift != 0);
+        key.addItem (23, u ("Igualar la tonalidad con el otro plato (Camelot)"), t != nullptr && t->camelot.isNotEmpty());
+        m.addSubMenu (uc ("Tono"), key, t != nullptr);
+        m.addItem (40, u ("KEY: el tono no cambia con el tempo"), true, st.keyLock);
+        m.addItem (41, u ("SLIP: la canción sigue por detrás"), true, st.slip);
+        m.addItem (42, u ("Marcha atrás"), t != nullptr && ! stopped, st.reverse);
+        m.addSeparator();
+        m.addItem (30, dj.player (deck).hasStems() ? u ("Pistas separadas: listas (pads «PISTAS»)") : u ("Separar en pistas (voz, batería, bajo y otros)"),
+                   t != nullptr && ! dj.player (deck).hasStems() && st.stemsProgress == nullptr);
+        juce::Component::SafePointer<DjComponent> safe (this);
+        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe, deck] (int r)
         {
-            showMessage (u ("Se analizará de nuevo la próxima vez que cargues la canción (el plato está sonando)."));
-            return;
+            if (safe == nullptr)
+                return;
+            auto& o = *safe;
+            switch (r)
+            {
+                case 1: o.chooseFile (deck); break;
+                case 2: o.ejectDeck (deck); break;
+                case 10: o.setDownbeatHere (deck); break;
+                case 11: o.shiftGrid (deck, -5.0); break;
+                case 12: o.shiftGrid (deck, 5.0); break;
+                case 13: o.scaleTempo (deck, 2.0); break;
+                case 14: o.scaleTempo (deck, 0.5); break;
+                case 15: o.scaleTempo (deck, 1.5); break;
+                case 16: o.scaleTempo (deck, 2.0 / 3.0); break;
+                case 17: o.reanalyse (deck); break;
+                case 20: o.setKeyShift (deck, o.deckState (deck).keyShift + 1); break;
+                case 21: o.setKeyShift (deck, o.deckState (deck).keyShift - 1); break;
+                case 22: o.setKeyShift (deck, 0); break;
+                case 23: o.keySync (deck); break;
+                case 30: o.requestStems (deck); break;
+                case 40: o.setKeyLock (deck, ! o.deckState (deck).keyLock); break;
+                case 41: o.setSlip (deck, ! o.deckState (deck).slip); break;
+                case 42: o.setReverse (deck, ! o.deckState (deck).reverse, false); break;
+                default: break;
+            }
+        });
+    }
+
+    // =====================================================================================
+    // Pads
+    // =====================================================================================
+    juce::String DjComponent::padModeName (PadMode m)
+    {
+        switch (m)
+        {
+            case PadMode::hotCue:     return u ("MEMORIAS");
+            case PadMode::autoLoop:   return u ("BUCLES");
+            case PadMode::roll:       return u ("REDOBLE");
+            case PadMode::beatJump:   return u ("SALTOS");
+            case PadMode::slicer:     return "SLICER";
+            case PadMode::sampler:    return u ("MUESTRAS");
+            case PadMode::stems:      return u ("PISTAS");
+            case PadMode::padFx:      return u ("EFECTOS");
+            case PadMode::savedLoops: return u ("GUARDADOS");
+            case PadMode::moves:      return u ("FLORITURAS");
+            case PadMode::keyShift:   return uc ("TONO");
+            case PadMode::count: break;
         }
-        loadDeck (deck, file);
+        return {};
     }
 
-    bool DjComponent::scaleLoop (int deck, double factor)
+    DjComponent::PadMode DjComponent::getPadMode (int deck) const { return deckState (deck).padMode; }
+
+    void DjComponent::setPadMode (int deck, PadMode m)
     {
-        auto& st = *state[static_cast<size_t> (deck)];
-        if (st.info == nullptr || st.loopBeats <= 0.0 || st.info->beats.size() < 2)
-            return false;
-        const double beats = juce::jlimit (minLoopBeats, maxLoopBeats, st.loopBeats * factor);
-        const double a = beatTime (st.info->beats, st.loopIndex);
-        const double end = std::min (beatTime (st.info->beats, st.loopIndex + beats), st.info->duration);
-        if (end - a < 0.02)
-            return false;
-        auto& p = dj.player (deck);
-        p.setLoop (a, end, true);
-        // Si el bucle se acorta y la reproducción ya había pasado el final nuevo, vuelve dentro
-        if (p.getPosition() > end)
-            p.seek (a + std::fmod (p.getPosition() - a, end - a));
-        st.loopBeats = beats;
-        st.loopA = a;
-        st.loopB = end;
-        deckViews[static_cast<size_t> (deck)]->refresh();
-        return true;
+        auto& st = deckState (deck);
+        if (st.heldPad >= 0)
+            padUp (deck, st.heldPad);
+        st.padMode = m;
+        if (m == PadMode::stems && st.info != nullptr && ! dj.player (deck).hasStems() && st.stemsProgress == nullptr && stemsFolder (st.info->file).isDirectory())
+            requestStems (deck);
+        refreshDeck (deck);
     }
 
-    double DjComponent::getLoopBeats (int deck) const
+    void DjComponent::hotCueDown (int deck, int index, bool clear)
     {
-        return state[static_cast<size_t> (deck)]->loopBeats;
-    }
-
-    void DjComponent::setDeckFx (int deck, int type)
-    {
-        type = juce::jlimit (0, dj::DjEngine::numFxTypes - 1, type);
-        dj.setFx (deck, static_cast<dj::DjEngine::FxType> (type));
-        auto& view = *deckViews[static_cast<size_t> (deck)];
-        view.fxBox.setSelectedId (type + 1, juce::dontSendNotification);
-        updateFxTime (deck);
-    }
-
-    void DjComponent::setDeckFxAmount (int deck, double amount)
-    {
-        amount = juce::jlimit (0.0, 1.0, amount);
-        dj.setFxAmount (deck, amount);
-        auto& view = *deckViews[static_cast<size_t> (deck)];
-        if (std::abs (view.fxAmount.getValue() - amount) > 1e-6)
-            view.fxAmount.setValue (amount, juce::dontSendNotification);
-    }
-
-    void DjComponent::updateFxTime (int deck)
-    {
-        const auto& st = *state[static_cast<size_t> (deck)];
-        const double bpm = currentBpm (deck);
-        const double beats = fxBeatChoices[juce::jlimit (0, 4, st.fxBeatIndex)];
-        // Sin tempo analizado: 120 BPM
-        dj.setFxTime (deck, 60000.0 / (bpm > 0.0 ? bpm : 120.0) * beats);
-    }
-
-    void DjComponent::applyAutoGain (int deck)
-    {
-        const auto* t = state[static_cast<size_t> (deck)]->info.get();
-        if (t == nullptr || t->lufs < -70.0 || ! mixer->autoGain.getToggleState())
-            return;
-        const double trim = juce::jlimit (-24.0, 12.0, autoGainTargetLufs - t->lufs);
-        mixer->channels[static_cast<size_t> (deck)].trim.setValue (trim, juce::sendNotificationSync);
-    }
-
-    void DjComponent::hotCue (int deck, int index, bool clear)
-    {
-        auto& st = *state[static_cast<size_t> (deck)];
-        if (st.info == nullptr || ! juce::isPositiveAndBelow (index, numHotCues))
+        auto& st = deckState (deck);
+        if (st.info == nullptr || st.loading || ! juce::isPositiveAndBelow (index, dj::numHotCues))
             return;
         auto& h = st.hot[static_cast<size_t> (index)];
+        auto& p = dj.player (deck);
         if (clear)
-            h = -1.0;
-        else if (h < 0.0)
-            h = snapToBeat (st.info->beats, dj.player (deck).getPosition());
+        {
+            if (! h.isSet())
+                return;
+            // Nombre, color o borrar
+            juce::PopupMenu m, colours;
+            m.addSectionHeader (u ("Memoria ") + juce::String (index + 1));
+            m.addItem (1, u ("Cambiar el nombre..."));
+            const char* names[] = { "Verde", "Rojo", "Naranja", "Azul", "Morado", "Turquesa", "Rosa", "Amarillo" };
+            for (int i = 0; i < 8; ++i)
+                colours.addColouredItem (10 + i, u (names[i]), cueColours[static_cast<size_t> (i)]);
+            m.addSubMenu (u ("Color"), colours);
+            m.addSeparator();
+            m.addItem (2, u ("Borrar"));
+            juce::Component::SafePointer<DjComponent> safe (this);
+            const std::weak_ptr<TrackInfo> song = st.info;
+            m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe, deck, index, song] (int r)
+            {
+                if (safe == nullptr || r == 0 || song.lock() != safe->deckState (deck).info)
+                    return;
+                auto& cue = safe->deckState (deck).hot[static_cast<size_t> (index)];
+                if (r == 2)
+                    cue = {};
+                else if (r >= 10)
+                    cue.colour = cueColours[static_cast<size_t> (r - 10)].getARGB();
+                else if (r == 1)
+                {
+                    auto* w = new juce::AlertWindow (u ("Memoria ") + juce::String (index + 1), {}, juce::MessageBoxIconType::NoIcon, safe.getComponent());
+                    w->addTextEditor ("nombre", cue.name, u ("Nombre:"));
+                    w->addButton (u ("Aceptar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+                    w->addButton (u ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+                    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, deck, index, song, w] (int ok)
+                    {
+                        if (safe == nullptr || ok != 1 || song.lock() != safe->deckState (deck).info)
+                            return;
+                        safe->deckState (deck).hot[static_cast<size_t> (index)].name = w->getTextEditorContents ("nombre").trim().substring (0, 40);
+                        safe->storeCues (deck);
+                        safe->refreshDeck (deck);
+                    }), true);
+                    return;
+                }
+                safe->storeCues (deck);
+                safe->refreshDeck (deck);
+                safe->waves->repaint();
+            });
+            return;
+        }
+        if (! h.isSet())
+        {
+            h = {};
+            h.at = quantize ? quantized (deck, p.getPosition()) : p.getPosition();
+            storeCues (deck);
+        }
+        else if (p.isPlaying())
+        {
+            beginSlip (deck, false);
+            if (st.loopOn && ! st.slipping)
+                clearLoop (deck);
+            jumpTo (deck, h.at);
+        }
         else
         {
-            dj.player (deck).seek (h);
-            if (! dj.player (deck).isPlaying())
-                st.cuePoint = h;           // parado: el CUE pasa a la memoria (como en los reproductores de club)
-        }
-        if (clear || h >= 0.0)
+            // Parado: el CUE pasa a la memoria y suena mientras se aprieta
+            st.cuePoint = h.at;
+            p.seek (h.at);
+            st.cueHeldPlay = true;
+            p.play();
             storeCues (deck);
-        deckViews[static_cast<size_t> (deck)]->refresh();
+        }
+        refreshDeck (deck);
     }
 
+    void DjComponent::hotCueUp (int deck, int)
+    {
+        auto& st = deckState (deck);
+        if (std::exchange (st.cueHeldPlay, false))
+        {
+            dj.player (deck).pause();
+            dj.player (deck).seek (st.cuePoint);
+        }
+        else if (st.slipping && ! st.loopOn)
+            endSlip (deck);
+        refreshDeck (deck);
+    }
+
+    void DjComponent::padDown (int deck, int pad, bool alt)
+    {
+        auto& st = deckState (deck);
+        if (! juce::isPositiveAndBelow (pad, numPads))
+            return;
+        if (st.padMode != PadMode::sampler && (st.info == nullptr || st.loading))
+            return;
+        if (st.heldPad >= 0 && st.heldPad != pad && st.heldMode != PadMode::roll && st.heldMode != PadMode::slicer)
+            padUp (deck, st.heldPad);
+        st.heldPad = pad;
+        st.heldMode = st.padMode;
+        const auto i = static_cast<size_t> (pad);
+        switch (st.padMode)
+        {
+            case PadMode::hotCue: hotCueDown (deck, pad, alt); break;
+            case PadMode::autoLoop:
+                setBeatLoop (deck, st.loopOn && std::abs (st.loopBeats - autoLoopSizes[i]) < 1e-9 ? 0.0 : autoLoopSizes[i]);
+                break;
+            case PadMode::roll: rollStart (deck, rollSizes[i]); break;
+            case PadMode::beatJump: beatJump (deck, jumpSizes[i]); break;
+            case PadMode::slicer:
+                if (dj.player (deck).isPlaying() && st.info->beats.size() > 1)
+                {
+                    // La ventana de 8 pulsos por la que va la canción (por detrás, si ya hay una rebanada sonando)
+                    double beat = beatPosition (deck);
+                    if (st.slipping)
+                        beat = beatIndexAt (st.info->beats, dj.player (deck).getSlipPosition());
+                    const double base = std::floor (std::max (0.0, beat) / sliceBeats) * sliceBeats;
+                    const double frac = beatPosition (deck) - std::floor (beatPosition (deck));
+                    beginSlip (deck, true);
+                    setLoopAtBeat (deck, base + pad, 1.0, quantize ? frac : 0.0);
+                }
+                break;
+            case PadMode::sampler: triggerSample (sampleBank * dj::DjSampler::slotsPerBank + pad, true); break;
+            case PadMode::stems:
+                if (pad < 4) toggleStem (deck, pad);
+                else         soloStem (deck, pad - 4);
+                break;
+            case PadMode::padFx:
+                dj.setPadFx (deck, padFxPresets[i].type, true, padFxPresets[i].amount, padFxPresets[i].beats);
+                break;
+            case PadMode::savedLoops:
+            {
+                auto& l = st.loops[i];
+                if (alt)
+                    l = {};
+                else if (! l.isSet())
+                {
+                    if (! st.loopOn)
+                    {
+                        showMessage (u ("Haz un bucle y pulsa un pad vacío para guardarlo."));
+                        break;
+                    }
+                    l = { st.loopA, st.loopB, {} };
+                }
+                else if (st.loopOn && std::abs (st.loopA - l.a) < 0.001 && std::abs (st.loopB - l.b) < 0.001)
+                    setBeatLoop (deck, 0.0);
+                else
+                {
+                    // Los pulsos que mide, para ½ y ×2
+                    const auto& grid = st.info->beats;
+                    double beats = 0.0, index = 0.0;
+                    if (grid.size() > 1)
+                    {
+                        const int k = std::clamp (beatIndexAt (grid, l.a + 0.005), 0, static_cast<int> (grid.size()) - 2);
+                        const double period = grid[static_cast<size_t> (k) + 1] - grid[static_cast<size_t> (k)];
+                        index = k + (l.a - grid[static_cast<size_t> (k)]) / period;
+                        const double n = (l.b - l.a) / period;
+                        beats = std::abs (n - std::round (n)) < 0.02 ? std::round (n) : 0.0;
+                    }
+                    beginSlip (deck, false);
+                    setLoopRange (deck, l.a, l.b, beats, index);
+                    jumpTo (deck, l.a);
+                }
+                storeCues (deck);
+                break;
+            }
+            case PadMode::moves:
+                if (pad < 6)       startMove (deck, static_cast<Move> (pad + 1));
+                else if (pad == 6) setReverse (deck, ! st.reverse, false);
+                else               setReverse (deck, true, true);
+                break;
+            case PadMode::keyShift:
+            {
+                const int steps[8] = { -3, -2, -1, 0, 1, 2, 3, 0 };
+                if (pad == 7) keySync (deck);
+                else          setKeyShift (deck, steps[i]);
+                break;
+            }
+            case PadMode::count: break;
+        }
+        refreshDeck (deck);
+    }
+
+    void DjComponent::padUp (int deck, int pad)
+    {
+        auto& st = deckState (deck);
+        if (st.heldPad != pad)
+            return;
+        st.heldPad = -1;
+        switch (st.heldMode)
+        {
+            case PadMode::hotCue:  hotCueUp (deck, pad); break;
+            case PadMode::roll:
+            case PadMode::slicer:  rollEnd (deck); break;
+            case PadMode::sampler: triggerSample (sampleBank * dj::DjSampler::slotsPerBank + pad, false); break;
+            case PadMode::padFx:
+            {
+                const auto& f = padFxPresets[static_cast<size_t> (pad)];
+                dj.setPadFx (deck, f.type, false, f.amount, f.beats);
+                break;
+            }
+            case PadMode::moves:   if (pad == 7) setReverse (deck, false, true); break;
+            case PadMode::autoLoop: case PadMode::beatJump: case PadMode::stems: case PadMode::savedLoops: case PadMode::keyShift: case PadMode::count: break;
+        }
+        refreshDeck (deck);
+    }
+
+    DjComponent::PadLook DjComponent::padLook (int deck, int pad) const
+    {
+        const auto& st = deckState (deck);
+        const auto i = static_cast<size_t> (pad);
+        const auto colour = deckColours[static_cast<size_t> (deck)];
+        const bool ready = st.info != nullptr && ! st.loading;
+        const bool grid = ready && st.info->bpm > 0.0 && st.info->beats.size() > 1;
+        const bool playing = ready && dj.player (deck).isPlaying();
+        PadLook look;
+        look.enabled = ready;
+        const bool pressed = st.heldPad == pad && st.heldMode == st.padMode;
+        switch (st.padMode)
+        {
+            case PadMode::hotCue:
+            {
+                const auto& h = st.hot[i];
+                look.text = h.isSet() && h.name.isNotEmpty() ? h.name : juce::String (pad + 1);
+                look.detail = h.isSet() ? clock (h.at) : juce::String();
+                look.lit = h.isSet();
+                look.colour = hotCueColour (h, pad);
+                break;
+            }
+            case PadMode::autoLoop:
+                look.text = beatsLabel (autoLoopSizes[i]);
+                look.colour = ui::Colours::good;
+                look.lit = st.loopOn && std::abs (st.loopBeats - autoLoopSizes[i]) < 1e-9;
+                look.enabled = grid;
+                break;
+            case PadMode::roll:
+                look.text = i == 4 ? juce::String ("3/4") : beatsLabel (rollSizes[i]);
+                look.colour = ui::Colours::warning;
+                look.lit = pressed;
+                look.enabled = grid && playing;
+                break;
+            case PadMode::beatJump:
+                look.text = juce::String::charToString (pad < 4 ? 0x25c0 : 0x25b6) + " " + beatsLabel (std::abs (jumpSizes[i]));
+                look.colour = colour;
+                look.lit = pressed;
+                look.enabled = grid;
+                break;
+            case PadMode::slicer:
+            {
+                look.text = juce::String (pad + 1);
+                look.colour = pressed ? ui::Colours::warning : colour;
+                const int now = grid ? ((static_cast<int> (std::floor (std::max (0.0, beatPosition (deck)))) % sliceBeats) + sliceBeats) % sliceBeats : -1;
+                look.lit = pressed || (playing && now == pad);
+                look.enabled = grid && playing;
+                break;
+            }
+            case PadMode::sampler:
+            {
+                const int slot = sampleBank * dj::DjSampler::slotsPerBank + pad;
+                const bool full = dj.getSampler().getSample (slot) != nullptr;
+                look.text = full ? samples[static_cast<size_t> (slot)].name : juce::String (pad + 1);
+                look.colour = cueColours[i];
+                look.lit = dj.getSampler().isPlaying (slot);
+                look.enabled = full;
+                break;
+            }
+            case PadMode::stems:
+            {
+                if (! dj.player (deck).hasStems())
+                {
+                    const bool working = st.stemsProgress != nullptr;
+                    look.text = pad == 0 ? (working ? juce::String (juce::roundToInt (st.stemsProgress->load() * 100.0)) + " %" : u ("Separar")) : juce::String();
+                    look.detail = pad == 0 && ! working ? u ("en pistas") : juce::String();
+                    look.colour = colour;
+                    look.enabled = ready && pad == 0 && ! working;
+                    break;
+                }
+                const auto k = static_cast<size_t> (pad % 4);
+                look.colour = cueColours[k + 3];
+                look.text = u (stemNames[k]);
+                const auto on = std::count (st.stemOn.begin(), st.stemOn.end(), true);
+                look.detail = pad >= 4 ? u ("sola") : st.stemOn[k] ? u ("suena") : u ("quitada");
+                look.lit = pad < 4 ? st.stemOn[k] : on == 1 && st.stemOn[k];
+                break;
+            }
+            case PadMode::padFx:
+                look.text = u (dsp::DjBeatFx::name (padFxPresets[i].type));
+                look.detail = dsp::DjBeatFx::usesBeats (padFxPresets[i].type) ? (std::abs (padFxPresets[i].beats - 0.75) < 1e-9 ? juce::String ("3/4") : beatsLabel (padFxPresets[i].beats)) : juce::String();
+                look.colour = ui::Colours::warning;
+                look.lit = pressed;
+                break;
+            case PadMode::savedLoops:
+            {
+                const auto& l = st.loops[i];
+                look.text = l.isSet() ? (l.name.isNotEmpty() ? l.name : u ("Bucle ") + juce::String (pad + 1)) : juce::String (pad + 1);
+                look.detail = l.isSet() ? clock (l.a) : juce::String();
+                look.colour = ui::Colours::good;
+                look.lit = l.isSet();
+                break;
+            }
+            case PadMode::moves:
+                look.colour = ui::Colours::copper;
+                if (pad < 6)
+                {
+                    const auto m = static_cast<Move> (pad + 1);
+                    look.text = moveName (m);
+                    look.lit = st.move == m;
+                    look.enabled = st.move == m || (playing && ! st.scratching && (grid || (m != Move::roll && m != Move::buildUp)));
+                }
+                else
+                {
+                    look.text = pad == 6 ? u ("Marcha atrás") : u ("Censura");
+                    look.lit = st.reverse && (pad == 7) == st.censoring;
+                    look.enabled = playing;
+                }
+                break;
+            case PadMode::keyShift:
+            {
+                const int steps[8] = { -3, -2, -1, 0, 1, 2, 3, 0 };
+                look.text = pad == 7 ? u ("Igualar") : pad == 3 ? "0" : (steps[i] > 0 ? "+" : "") + juce::String (steps[i]);
+                look.detail = ready && st.info->camelot.isNotEmpty() && pad != 7 ? dj::shiftCamelot (st.info->camelot, steps[i]) : juce::String();
+                look.colour = colour;
+                look.lit = pad != 7 && st.keyShift == steps[i];
+                break;
+            }
+            case PadMode::count: break;
+        }
+        return look;
+    }
+
+    juce::String DjComponent::padHelp (PadMode m, int pad)
+    {
+        switch (m)
+        {
+            case PadMode::hotCue:     return u ("Memoria: vacía guarda el punto que suena; llena salta a él (parado, suena mientras aprietas). Clic derecho: nombre, color o borrar.");
+            case PadMode::autoLoop:   return u ("Bucle de esos pulsos desde el pulso actual. Otra vez, lo quita.");
+            case PadMode::roll:       return u ("Redoble: repite ese trocito mientras aprietas; al soltar, la canción sigue donde habría ido.");
+            case PadMode::beatJump:   return u ("Salta esos pulsos hacia atrás o hacia delante sin perder el compás. Con un bucle en marcha, mueve el bucle.");
+            case PadMode::slicer:     return u ("Slicer: cada pad repite uno de los 8 pulsos por los que va la canción; al soltar, sigue donde habría ido.");
+            case PadMode::sampler:    return u ("Lanza la muestra de ese hueco. Se cargan en el panel «MUESTRAS».");
+            case PadMode::stems:      return pad < 4 ? u ("Quita o pone esa pista. La primera vez hay que separar la canción (se guarda para otras veces).")
+                                                     : u ("Deja sola esa pista. Otra vez, vuelven todas.");
+            case PadMode::padFx:      return u ("Efecto mientras aprietas, al tempo de la canción.");
+            case PadMode::savedLoops: return u ("Con un bucle en marcha, un pad vacío lo guarda; lleno, salta a él. Clic derecho: borrarlo.");
+            case PadMode::keyShift:   return pad == 7 ? u ("Busca el cambio de tono más pequeño que encaja con el otro plato (rueda Camelot).")
+                                                      : u ("Cambia el tono esos semitonos sin cambiar el tempo.");
+            case PadMode::moves:
+            {
+                const char* tips[8] = {
+                    "Freno: el disco se para como un tocadiscos al que le cortan la corriente (en 2 pulsos) y el plato queda en pausa.",
+                    "Rebobinar: el disco gira hacia atrás y se para (el clásico «rewind» antes de soltar la siguiente).",
+                    "Eco de salida: en el siguiente pulso corta el plato y deja sonar el eco a tempo hasta que se apaga; el plato queda en pausa.",
+                    "Redoble: repite trocitos cada vez más cortos durante un compás (1/2, 1/4, 1/8 de pulso) y la canción sigue donde iba.",
+                    "Barrido: abre el filtro de graves poco a poco hasta el final del compás y vuelve de golpe (para preparar la entrada).",
+                    "Subida: filtro que se abre, eco que crece y redoble final durante 3-4 compases; todo vuelve a su sitio en el golpe.",
+                    "Marcha atrás: la canción suena al revés hasta que lo apagues.",
+                    "Censura: suena al revés mientras aprietas y al soltar sigue donde habría ido (para tapar una palabra)." };
+                return u (tips[juce::jlimit (0, 7, pad)]) + (pad < 6 ? u (" Pulsa otra vez para cancelarla.") : juce::String());
+            }
+            case PadMode::count: break;
+        }
+        return {};
+    }
+
+    // =====================================================================================
+    // Pistas separadas
+    // =====================================================================================
+    juce::File DjComponent::stemsFolder (const juce::File& song) const
+    {
+        const auto id = song.getFullPathName() + "|" + juce::String (song.getSize()) + "|" + juce::String (song.getLastModificationTime().toMilliseconds());
+        return settings.getFile().getSiblingFile ("dj-pistas").getChildFile (juce::String::toHexString (id.hashCode64()));
+    }
+
+    /** Las pistas ocupan: se guardan las últimas usadas, hasta 4 GB. */
+    void DjComponent::trimStemsCache() const
+    {
+        constexpr juce::int64 limit = 4LL * 1024 * 1024 * 1024;
+        struct Entry { juce::File folder; juce::int64 size, used; };
+        std::vector<Entry> entries;
+        juce::int64 total = 0;
+        for (const auto& e : juce::RangedDirectoryIterator (settings.getFile().getSiblingFile ("dj-pistas"), false, "*", juce::File::findDirectories))
+        {
+            juce::int64 size = 0;
+            for (const auto& f : juce::RangedDirectoryIterator (e.getFile(), false, "*", juce::File::findFiles))
+                size += f.getFileSize();
+            entries.push_back ({ e.getFile(), size, e.getFile().getLastModificationTime().toMilliseconds() });
+            total += size;
+        }
+        std::sort (entries.begin(), entries.end(), [] (const auto& a, const auto& b) { return a.used < b.used; });
+        for (size_t i = 0; i + 1 < entries.size() && total > limit; ++i)
+        {
+            entries[i].folder.deleteRecursively();
+            total -= entries[i].size;
+        }
+    }
+
+    void DjComponent::requestStems (int deck)
+    {
+        auto& st = deckState (deck);
+        if (st.info == nullptr || st.loading || st.stemsProgress != nullptr || dj.player (deck).hasStems())
+            return;
+        const auto folder = stemsFolder (st.info->file);
+        const separation::ModelInfo* model = nullptr;
+        if (! folder.isDirectory())
+        {
+            // El modelo elegido en el separador; si no está instalado, cualquiera que lo esté
+            model = separation::findModel (settings.getValue ("separator.model", separation::defaultModel().id));
+            if (model == nullptr || ! separation::isInstalled (*model))
+            {
+                model = nullptr;
+                for (const auto& m : separation::modelCatalog())
+                    if (model == nullptr && separation::isInstalled (m))
+                        model = &m;
+            }
+            if (model == nullptr)
+            {
+                showMessage (u ("Para separar pistas hace falta el modelo de IA: descárgalo una vez en «Separador de pistas»."));
+                return;
+            }
+        }
+        auto progress = std::make_shared<std::atomic<double>> (0.0);
+        st.stemsProgress = progress;
+        const auto file = st.info->file;
+        const std::weak_ptr<TrackInfo> song = st.info;
+        const auto ffmpeg = fileFromPath (settings.getValue ("converter.ffmpegFolder"));
+        const bool gpu = settings.getBoolValue ("separator.gpu", true);
+        if (model != nullptr && separator == nullptr)
+            separator = std::make_shared<separation::StemSeparator>();
+        std::weak_ptr<bool> weak = alive;
+        if (model != nullptr)
+            showMessage (u ("Separando las pistas de «") + st.info->name + u ("». Sin tarjeta gráfica puede tardar varios minutos; se guardan para la próxima vez."));
+        stemsPool.addJob ([this, weak, deck, song, file, folder, ffmpeg, gpu, model, progress, engineOfStems = separator]
+        {
+            const auto keep = [weak, song] { return ! weak.expired() && ! song.expired(); };
+            juce::String error;
+            auto set = std::make_shared<std::unique_ptr<practice::StemSet>>();
+            const auto run = [&]
+            {
+                if (! folder.isDirectory())
+                {
+                    auto track = practice::loadTrack (file, ffmpeg, error, [&keep] { return ! keep(); });
+                    if (track == nullptr)
+                        return;
+                    const double rate = track->sampleRate;
+                    const int length = track->audio.getNumSamples();
+                    auto mix = separation::resample (track->audio, rate, separation::modelSampleRate);
+                    track.reset();
+                    if (! engineOfStems->isLoaded())
+                    {
+                        separation::Options options;
+                        options.useGpu = gpu;
+                        error = engineOfStems->load (separation::installedModelFiles (*model), model->stems, options);
+                        if (error.isNotEmpty())
+                            return;
+                    }
+                    engineOfStems->setPasses (1);
+                    separation::StemSeparator::Stems stems;
+                    error = engineOfStems->separate (mix, stems, [&] (double p) { progress->store (p * 0.9); return keep(); });
+                    if (error.isNotEmpty() || stems.size() < 4)
+                        return;
+                    // Con el modelo de seis pistas, guitarra y piano van con «otros»
+                    for (size_t k = 4; k < stems.size(); ++k)
+                        for (int c = 0; c < 2; ++c)
+                            stems[separation::other].addFrom (c, 0, stems[k], c, 0, std::min (stems[k].getNumSamples(), stems[separation::other].getNumSamples()));
+                    // Se escriben en una carpeta provisional: solo cuenta si están las cuatro
+                    const auto temp = folder.getSiblingFile (folder.getFileName() + ".tmp");
+                    temp.deleteRecursively();
+                    if (! temp.createDirectory())
+                    {
+                        error = u ("No se puede crear ") + temp.getFullPathName();
+                        return;
+                    }
+                    juce::FlacAudioFormat flac;
+                    for (int k = 0; k < 4; ++k)
+                    {
+                        auto audio = separation::resample (stems[static_cast<size_t> (stemSource[k])], separation::modelSampleRate, rate);
+                        stems[static_cast<size_t> (stemSource[k])].setSize (0, 0);
+                        audio.setSize (2, length, true, true);
+                        std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (temp.getChildFile (stemFiles[k]));
+                        auto writer = flac.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (2).withBitsPerSample (16));
+                        if (writer == nullptr || ! writer->writeFromAudioSampleBuffer (audio, 0, length))
+                        {
+                            writer.reset();
+                            temp.deleteRecursively();
+                            error = u ("Error al escribir (¿disco lleno?).");
+                            return;
+                        }
+                        progress->store (0.9 + 0.02 * (k + 1));
+                    }
+                    if (! temp.moveFileTo (folder))
+                    {
+                        error = u ("No se puede crear ") + folder.getFullPathName();
+                        return;
+                    }
+                }
+                // A memoria, en 16 bits
+                auto loaded = std::make_unique<practice::StemSet>();
+                juce::AudioFormatManager formats;
+                formats.registerBasicFormats();
+                juce::AudioBuffer<float> block (2, 65536);
+                for (int k = 0; k < 4 && keep(); ++k)
+                {
+                    const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (folder.getChildFile (stemFiles[k])));
+                    if (reader == nullptr)
+                    {
+                        folder.deleteRecursively();
+                        error = u ("Las pistas guardadas estaban dañadas y se han borrado: vuelve a separarlas.");
+                        return;
+                    }
+                    auto& data = loaded->samples[static_cast<size_t> (k)];
+                    data.resize (static_cast<size_t> (reader->lengthInSamples) * 2);
+                    for (juce::int64 pos = 0; pos < reader->lengthInSamples; pos += block.getNumSamples())
+                    {
+                        const int n = static_cast<int> (std::min<juce::int64> (block.getNumSamples(), reader->lengthInSamples - pos));
+                        reader->read (&block, 0, n, pos, true, true);
+                        for (int c = 0; c < 2; ++c)
+                        {
+                            const float* from = block.getReadPointer (c);
+                            for (int i = 0; i < n; ++i)
+                                data[static_cast<size_t> (2 * (pos + i) + c)] = static_cast<std::int16_t> (juce::jlimit (-32768, 32767, juce::roundToInt (from[i] * 32768.0f)));
+                        }
+                    }
+                }
+                folder.setLastModificationTime (juce::Time::getCurrentTime());
+                if (keep())
+                    *set = std::move (loaded);
+            };
+            run();
+            juce::MessageManager::callAsync ([this, weak, deck, song, set, error, progress]
+            {
+                if (weak.lock() == nullptr)
+                    return;
+                auto& s = deckState (deck);
+                if (s.stemsProgress == progress)
+                    s.stemsProgress = nullptr;
+                if (song.lock() != s.info || s.info == nullptr)
+                    return;
+                if (*set != nullptr)
+                {
+                    dj.player (deck).setStems (std::move (*set));
+                    for (int k = 0; k < 4; ++k)
+                        dj.player (deck).setStemGain (k, s.stemOn[static_cast<size_t> (k)] ? 1.0f : 0.0f);
+                    showMessage (u ("Pistas listas en el plato ") + deckLetter (deck) + u (": los pads «PISTAS» las quitan o las dejan solas."));
+                    trimStemsCache();
+                }
+                else if (error.isNotEmpty())
+                    showMessage (error);
+                refreshDeck (deck);
+            });
+        });
+        refreshDeck (deck);
+    }
+
+    void DjComponent::toggleStem (int deck, int stem)
+    {
+        auto& st = deckState (deck);
+        if (! dj.player (deck).hasStems())
+        {
+            requestStems (deck);
+            return;
+        }
+        auto& on = st.stemOn[static_cast<size_t> (stem)];
+        on = ! on;
+        dj.player (deck).setStemGain (stem, on ? 1.0f : 0.0f);
+        refreshDeck (deck);
+    }
+
+    void DjComponent::soloStem (int deck, int stem)
+    {
+        auto& st = deckState (deck);
+        if (! dj.player (deck).hasStems())
+        {
+            requestStems (deck);
+            return;
+        }
+        const bool already = std::count (st.stemOn.begin(), st.stemOn.end(), true) == 1 && st.stemOn[static_cast<size_t> (stem)];
+        for (int k = 0; k < 4; ++k)
+        {
+            st.stemOn[static_cast<size_t> (k)] = already || k == stem;
+            dj.player (deck).setStemGain (k, st.stemOn[static_cast<size_t> (k)] ? 1.0f : 0.0f);
+        }
+        refreshDeck (deck);
+    }
+
+    // =====================================================================================
+    // Efectos y muestras
+    // =====================================================================================
+    void DjComponent::setFxUnit (int unit, const FxUnitState& s)
+    {
+        auto& f = fxUnits[static_cast<size_t> (unit)];
+        f = s;
+        f.type = juce::jlimit (1, dsp::DjBeatFx::numTypes - 1, f.type);
+        f.beatIndex = juce::jlimit (0, numFxBeats - 1, f.beatIndex);
+        f.amount = juce::jlimit (0.0, 1.0, f.amount);
+        dj.setFxUnit (unit, static_cast<dj::DjEngine::FxType> (f.type), f.on, f.amount, fxBeatChoices[f.beatIndex]);
+        for (int t = 0; t <= numDecks; ++t)
+            dj.setFxAssign (unit, t, f.assigned[static_cast<size_t> (t)]);
+        fxPanel->refresh();
+        mixer->refreshAssigns();
+    }
+
+    void DjComponent::triggerSample (int slot, bool down)
+    {
+        auto& s = dj.getSampler();
+        if (s.getSample (slot) == nullptr)
+            return;
+        const auto mode = s.getMode (slot);
+        if (down)
+        {
+            if (mode == dj::DjSampler::Mode::loop && s.isPlaying (slot))
+                s.stop (slot);
+            else
+                s.trigger (slot);
+        }
+        else if (mode == dj::DjSampler::Mode::hold)
+            s.stop (slot);
+    }
+
+    void DjComponent::updateSamplerSpeeds()
+    {
+        const int master = dj.getSyncMaster();
+        const double bpm = master >= 0 ? currentBpm (master) : 0.0;
+        for (int i = 0; i < dj::DjSampler::numSlots; ++i)
+        {
+            const auto& s = samples[static_cast<size_t> (i)];
+            double speed = 1.0;
+            if (s.sync && s.bpm > 0.0 && bpm > 0.0)
+            {
+                speed = bpm / s.bpm;
+                while (speed > 1.42) speed *= 0.5;
+                while (speed < 0.70) speed *= 2.0;
+            }
+            dj.getSampler().setSpeed (i, speed);
+        }
+    }
+
+    void DjComponent::loadSample (int slot, const juce::File& file)
+    {
+        if (! juce::isPositiveAndBelow (slot, dj::DjSampler::numSlots) || ! file.existsAsFile())
+            return;
+        const auto ffmpeg = fileFromPath (settings.getValue ("converter.ffmpegFolder"));
+        std::weak_ptr<bool> weak = alive;
+        pool.addJob ([this, weak, slot, file, ffmpeg]
+        {
+            juce::String error;
+            auto track = std::make_shared<std::unique_ptr<practice::Track>> (practice::loadTrack (file, ffmpeg, error, [weak] { return weak.expired(); }));
+            juce::MessageManager::callAsync ([this, weak, slot, file, track, error]
+            {
+                if (weak.lock() == nullptr)
+                    return;
+                if (*track == nullptr)
+                {
+                    showMessage (file.getFileName() + ": " + error);
+                    return;
+                }
+                if ((*track)->lengthSeconds() > 120.0)
+                {
+                    showMessage (u ("Las muestras pueden durar hasta 2 minutos: carga esa canción en un plato."));
+                    return;
+                }
+                auto& s = samples[static_cast<size_t> (slot)];
+                if (s.file != file)
+                {
+                    s.mode = 0;
+                    s.gainDb = 0.0;
+                    s.sync = false;
+                }
+                s.file = file;
+                s.name = file.getFileNameWithoutExtension();
+                s.bpm = guessLoopBpm ((*track)->lengthSeconds());
+                dj.getSampler().setMode (slot, static_cast<dj::DjSampler::Mode> (s.mode));
+                dj.getSampler().setGain (slot, juce::Decibels::decibelsToGain (static_cast<float> (s.gainDb)));
+                dj.getSampler().setSample (slot, std::move (*track)).reset();
+                saveSampler();
+                samplerPanel->refresh();
+                refreshAll();
+            });
+        });
+    }
+
+    void DjComponent::chooseSample (int slot)
+    {
+        chooser = std::make_unique<juce::FileChooser> (u ("Muestra para el pad ") + juce::String (slot % dj::DjSampler::slotsPerBank + 1), juce::File(), practice::trackPatterns());
+        std::weak_ptr<bool> weak = alive;
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this, weak, slot] (const juce::FileChooser& fc)
+        {
+            if (weak.lock() != nullptr && fc.getResult() != juce::File())
+                loadSample (slot, fc.getResult());
+        });
+    }
+
+    void DjComponent::showSampleMenu (int slot, juce::Component& target)
+    {
+        const auto& s = samples[static_cast<size_t> (slot)];
+        const bool full = dj.getSampler().getSample (slot) != nullptr;
+        juce::PopupMenu m, volume;
+        m.addItem (1, u ("Elegir un archivo..."));
+        m.addSeparator();
+        m.addItem (10, u ("Suena una vez"), full, s.mode == 0);
+        m.addItem (11, u ("Se repite (otro clic la para)"), full, s.mode == 1);
+        m.addItem (12, u ("Suena mientras aprietas"), full, s.mode == 2);
+        m.addSeparator();
+        m.addItem (13, u ("Al tempo del plato maestro") + (s.bpm > 0.0 ? " (" + number (s.bpm, 1) + " BPM)" : juce::String()), full && s.bpm > 0.0, s.sync);
+        for (int k = 0; k < 7; ++k)
+            volume.addItem (20 + k, (k < 2 ? "+" : "") + juce::String (6 - 3 * k) + " dB", true, juce::roundToInt (s.gainDb) == 6 - 3 * k);
+        m.addSubMenu (u ("Volumen"), volume, full);
+        m.addSeparator();
+        m.addItem (2, u ("Vaciar"), full);
+        std::weak_ptr<bool> weak = alive;
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target), [this, weak, slot] (int r)
+        {
+            if (weak.lock() == nullptr || r == 0)
+                return;
+            auto& sample = samples[static_cast<size_t> (slot)];
+            auto& player = dj.getSampler();
+            if (r == 1)
+            {
+                chooseSample (slot);
+                return;
+            }
+            if (r == 2)
+            {
+                sample = {};
+                player.setSample (slot, nullptr).reset();
+            }
+            else if (r >= 10 && r <= 12)
+            {
+                sample.mode = r - 10;
+                player.setMode (slot, static_cast<dj::DjSampler::Mode> (sample.mode));
+            }
+            else if (r == 13)
+                sample.sync = ! sample.sync;
+            else if (r >= 20)
+            {
+                sample.gainDb = 6 - 3 * (r - 20);
+                player.setGain (slot, juce::Decibels::decibelsToGain (static_cast<float> (sample.gainDb)));
+            }
+            updateSamplerSpeeds();
+            saveSampler();
+            samplerPanel->refresh();
+        });
+    }
+
+    void DjComponent::saveSampler()
+    {
+        juce::XmlElement root ("MUESTRAS");
+        for (int i = 0; i < dj::DjSampler::numSlots; ++i)
+            if (const auto& s = samples[static_cast<size_t> (i)]; s.file != juce::File())
+            {
+                auto* e = root.createNewChildElement ("M");
+                e->setAttribute ("n", i);
+                e->setAttribute ("archivo", s.file.getFullPathName());
+                e->setAttribute ("modo", s.mode);
+                e->setAttribute ("db", s.gainDb);
+                e->setAttribute ("sync", s.sync ? 1 : 0);
+            }
+        settings.setValue (Keys::sampler, root.toString (juce::XmlElement::TextFormat().singleLine()));
+    }
+
+    void DjComponent::loadSampler()
+    {
+        const auto xml = settings.getXmlValue (Keys::sampler);
+        if (xml == nullptr)
+            return;
+        for (auto* e : xml->getChildWithTagNameIterator ("M"))
+        {
+            const int slot = e->getIntAttribute ("n", -1);
+            const auto file = fileFromPath (e->getStringAttribute ("archivo"));
+            if (! juce::isPositiveAndBelow (slot, dj::DjSampler::numSlots) || ! file.existsAsFile())
+                continue;
+            auto& s = samples[static_cast<size_t> (slot)];
+            s.file = file;
+            s.mode = juce::jlimit (0, 2, e->getIntAttribute ("modo"));
+            s.gainDb = juce::jlimit (-60.0, 12.0, e->getDoubleAttribute ("db"));
+            s.sync = e->getBoolAttribute ("sync");
+            loadSample (slot, file);
+        }
+    }
+
+    // =====================================================================================
+    // Grabación
+    // =====================================================================================
     juce::String DjComponent::startRecording()
     {
         const auto file = recordingsFolder().getChildFile (u ("Sesión ") + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S") + ".wav");
@@ -2543,23 +1910,24 @@ namespace amt::modules
         {
             tracklist.clear();
             tracklistFor = file;
-            for (int d = 0; d < dj::DjEngine::numDecks; ++d)
+            for (int d = 0; d < numDecks; ++d)
             {
-                state[static_cast<size_t> (d)]->loggedInRecording = false;
+                deckState (d).loggedInRecording = false;
                 if (dj.player (d).isPlaying())
                     logTrack (d);
             }
         }
+        toolbar->update();
         return e;
     }
 
     void DjComponent::logTrack (int deck)
     {
-        auto& st = *state[static_cast<size_t> (deck)];
+        auto& st = deckState (deck);
         if (! dj.isRecording() || st.info == nullptr || st.loggedInRecording)
             return;
         st.loggedInRecording = true;
-        tracklist.emplace_back (dj.recordedSeconds(), st.info->name);
+        tracklist.emplace_back (dj.recordedSeconds(), (st.info->artist.isNotEmpty() ? st.info->artist + " - " : juce::String()) + st.info->name);
     }
 
     /** Lista de temas junto a la grabación: .txt legible y .cue (para reproductores y editores). */
@@ -2593,186 +1961,367 @@ namespace amt::modules
     {
         const bool was = dj.isRecording();
         dj.stopRecording();
-        if (was)
-            writeTracklist();
-        if (was)
-            showMessage (u ("Sesión guardada: ") + dj.recordingFile().getFullPathName() + u (" (") + clock (dj.recordedSeconds()) + ")"
-                         + (dj.droppedBlocks() > 0 ? u (" · aviso: el disco no dio abasto y faltan trozos") : juce::String()));
+        if (! was)
+            return;
+        writeTracklist();
+        showMessage (u ("Sesión guardada: ") + dj.recordingFile().getFullPathName() + u (" (") + clock (dj.recordedSeconds()) + ")"
+                     + (dj.droppedBlocks() > 0 ? u (" · aviso: el disco no dio abasto y faltan trozos") : juce::String()));
+        toolbar->update();
+    }
+
+    void DjComponent::showRecordingsMenu (juce::Component& target)
+    {
+        const auto f = dj.recordingFile();
+        juce::PopupMenu menu;
+        menu.addItem (1, u ("Abrir la carpeta de grabaciones"));
+        menu.addSeparator();
+        const bool canPolish = ! dj.isRecording();
+        const auto which = f.existsAsFile() ? u ("la última grabación") : u ("una grabación...");
+        menu.addItem (2, u ("Pulir ") + which + u (" para publicarla (-14 LUFS, plataformas)"), canPolish);
+        menu.addItem (3, u ("Pulir ") + which + u (", más fuerte (-9 LUFS, estilo club)"), canPolish);
+        juce::Component::SafePointer<DjComponent> safe (this);
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target), [safe, f] (int r)
+        {
+            if (safe == nullptr || r == 0)
+                return;
+            if (r == 1)
+            {
+                if (f.existsAsFile())
+                    f.revealToUser();
+                else
+                {
+                    safe->recordingsFolder().createDirectory();
+                    safe->recordingsFolder().startAsProcess();
+                }
+                return;
+            }
+            const double lufs = r == 2 ? -14.0 : -9.0;
+            const auto done = [safe] (juce::String message) { if (safe != nullptr) safe->showMessage (message); };
+            if (f.existsAsFile())
+            {
+                launchPolish (f, lufs, done);
+                return;
+            }
+            safe->chooser = std::make_unique<juce::FileChooser> (u ("Grabación que quieres pulir"), safe->recordingsFolder(), "*.wav;*.flac;*.aif;*.aiff");
+            safe->chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                                        [lufs, done] (const juce::FileChooser& fc) { launchPolish (fc.getResult(), lufs, done); });
+        });
     }
 
     // =====================================================================================
-    void DjComponent::setBrowserFolder (const juce::File& folder)
+    // Opciones
+    // =====================================================================================
+    void DjComponent::updateHardware()
     {
-        browserFolder = folder;
-        settings.setValue (Keys::folder, folder.getFullPathName());
-        allFiles.clear();
-        if (folder.isDirectory())
+        dj.setCrossfaderSharp (settings.getBoolValue (Keys::sharp, false));
+        dj.setLimiter (settings.getBoolValue (Keys::limiter, true));
+        dj.setCueMode (settings.getIntValue (Keys::cueMode, 1) == 2 ? dj::DjEngine::CueMode::split : dj::DjEngine::CueMode::outputs34);
+        dj.setBooth (settings.getBoolValue (Keys::booth, false), mixer->boothKnob.getValue());
+        mixer->boothKnob.setEnabled (settings.getBoolValue (Keys::booth, false));
+        cueWarned = false;
+    }
+
+    void DjComponent::showOptions (juce::Component& target)
+    {
+        juce::PopupMenu m;
+        const int cueMode = settings.getIntValue (Keys::cueMode, 1), style = settings.getIntValue (Keys::waveStyle, 0);
+        m.addSectionHeader (u ("Mezclador"));
+        m.addItem (1, u ("Crossfader de corte rápido (para scratch)"), true, settings.getBoolValue (Keys::sharp, false));
+        m.addItem (2, u ("Limitador en el máster (no pasa de -0,3 dB)"), true, settings.getBoolValue (Keys::limiter, true));
+        m.addItem (3, u ("Ganancia automática al cargar (todas a -14 LUFS)"), true, settings.getBoolValue (Keys::autoGain, true));
+        m.addSectionHeader (u ("Auriculares"));
+        m.addItem (4, u ("Por las salidas 3-4 (interfaz de 4 salidas)"), true, cueMode == 1);
+        m.addItem (5, u ("Dividido: sala en mono por la izquierda, auriculares por la derecha"), true, cueMode == 2);
+        m.addSectionHeader (u ("Cabina"));
+        m.addItem (6, u ("Salida de cabina por las salidas 5-6"), true, settings.getBoolValue (Keys::booth, false));
+        m.addSectionHeader (u ("Ondas"));
+        m.addItem (7, u ("Tres bandas superpuestas"), true, style == 0);
+        m.addItem (8, u ("Un color según la banda que manda"), true, style == 1);
+        juce::Component::SafePointer<DjComponent> safe (this);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target), [safe] (int r)
         {
-            const auto patterns = juce::StringArray::fromTokens (practice::trackPatterns(), ";", {});
-            for (const auto& entry : juce::RangedDirectoryIterator (folder, true, "*", juce::File::findFiles))
+            if (safe == nullptr || r == 0)
+                return;
+            auto& s = safe->settings;
+            const auto flip = [&s] (const char* key, bool fallback) { s.setValue (key, ! s.getBoolValue (key, fallback)); };
+            switch (r)
             {
-                if (allFiles.size() >= 20000)
-                    break;
-                const auto name = entry.getFile().getFileName().toLowerCase();
-                for (const auto& p : patterns)
-                    if (name.matchesWildcard (p.trim().toLowerCase(), true))
+                case 1: flip (Keys::sharp, false); break;
+                case 2: flip (Keys::limiter, true); break;
+                case 3: flip (Keys::autoGain, true); break;
+                case 4: s.setValue (Keys::cueMode, 1); break;
+                case 5: s.setValue (Keys::cueMode, 2); break;
+                case 6: flip (Keys::booth, false); break;
+                case 7: s.setValue (Keys::waveStyle, juce::var (0)); break;
+                case 8: s.setValue (Keys::waveStyle, 1); break;
+                default: break;
+            }
+            safe->updateHardware();
+            if (r == 6 && s.getBoolValue (Keys::booth, false))
+                if (auto* device = safe->engine.getDeviceManager().getCurrentAudioDevice();
+                    device == nullptr || device->getActiveOutputChannels().countNumberOfSetBits() < 6)
+                    safe->showMessage (u ("La cabina necesita una interfaz con 6 salidas activas (actívalas en «Ajustes»)."));
+            safe->refreshAll();
+        });
+    }
+
+    void DjComponent::setDeckCount (int count)
+    {
+        count = count == 4 ? 4 : 2;
+        if (count < visibleDecks)
+            for (int d = count; d < numDecks; ++d)
+                if (dj.player (d).isPlaying())
+                {
+                    showMessage (u ("Para volver a dos platos, para antes el plato ") + deckLetter (d) + ".");
+                    return;
+                }
+        visibleDecks = count;
+        settings.setValue (Keys::decks, count);
+        relayout();
+        refreshAll();
+    }
+
+    // =====================================================================================
+    // Biblioteca
+    // =====================================================================================
+    juce::File DjComponent::tracksFile() const { return settings.getFile().getSiblingFile ("dj-canciones.xml"); }
+    juce::File DjComponent::listsFile() const  { return settings.getFile().getSiblingFile ("dj-listas.xml"); }
+
+    void DjComponent::libraryChanged (bool lists)
+    {
+        (lists ? listsDirty : tracksDirty) = true;
+        saveCountdown = 120;             // unos 4 s sin cambios
+    }
+
+    void DjComponent::saveLibrary()
+    {
+        bool ok = true;
+        if (std::exchange (tracksDirty, false))
+            ok = library.saveTracks (tracksFile());
+        if (std::exchange (listsDirty, false))
+            ok = library.saveLists (listsFile()) && ok;
+        if (! ok && toolbar != nullptr)
+            showMessage (u ("No se ha podido guardar la biblioteca de la mesa (¿disco lleno?)."));
+    }
+
+    void DjComponent::storeAnalysis (const TrackInfo& info)
+    {
+        auto& r = library.touch (info.file);
+        r.analysed = true;
+        r.bpm = info.bpm;
+        r.beats = info.beats;
+        r.key = info.key;
+        r.camelot = info.camelot;
+        r.lufs = info.lufs;
+        if (info.duration > 0.0)
+            r.duration = info.duration;
+        if (! info.wave.columns.empty())
+            r.mini = dj::miniWave (info.wave);
+        libraryChanged();
+    }
+
+    void DjComponent::storeCues (int deck)
+    {
+        const auto& st = deckState (deck);
+        if (st.info == nullptr)
+            return;
+        auto* r = library.find (st.info->file.getFullPathName());
+        if (r == nullptr || (juce::exactlyEqual (r->cue, st.cuePoint) && r->hot == st.hot && r->loops == st.loops))
+            return;
+        r->cue = st.cuePoint;
+        r->hot = st.hot;
+        r->loops = st.loops;
+        libraryChanged();
+    }
+
+    void DjComponent::applyAutoGain (int deck)
+    {
+        const auto* t = deckState (deck).info.get();
+        if (t == nullptr || t->lufs < -70.0 || ! settings.getBoolValue (Keys::autoGain, true))
+            return;
+        mixer->channels[static_cast<size_t> (deck)].trim.setValue (juce::jlimit (-24.0, 12.0, autoGainTargetLufs - t->lufs), juce::sendNotificationSync);
+    }
+
+    void DjComponent::queueAnalysis (const std::vector<juce::String>& paths)
+    {
+        int queued = 0;
+        for (const auto& path : paths)
+        {
+            const auto* r = library.find (path);
+            if ((r != nullptr && r->analysed && r->mini.isNotEmpty()) || queuedAnalyses.contains (path))
+                continue;
+            queuedAnalyses.add (path);
+            startBackgroundAnalysis (juce::File (path));
+            ++queued;
+        }
+        showMessage (queued == 0 ? u ("Todas las canciones de la lista están analizadas.")
+                                 : u ("Analizando ") + juce::String (queued) + u (" canciones en segundo plano..."));
+    }
+
+    void DjComponent::startBackgroundAnalysis (const juce::File& f)
+    {
+        ++pendingAnalyses;
+        std::weak_ptr<bool> weak = alive;
+        const auto ffmpeg = fileFromPath (settings.getValue ("converter.ffmpegFolder"));
+        analysisPool.addJob ([this, weak, f, ffmpeg]
+        {
+            if (weak.expired())
+                return;
+            const auto keep = [weak] { return ! weak.expired(); };
+            juce::String error;
+            auto info = std::make_shared<TrackInfo>();
+            info->file = f;
+            bool ok = false;
+            if (const auto track = practice::loadTrack (f, ffmpeg, error, [&keep] { return ! keep(); }))
+            {
+                info->duration = track->lengthSeconds();
+                info->wave = dj::computeBandWave (track->audio, track->sampleRate);
+                ok = analyseInto (*info, track->audio, track->sampleRate, info->wave, keep);
+            }
+            juce::MessageManager::callAsync ([this, weak, info, ok]
+            {
+                if (weak.lock() == nullptr)
+                    return;
+                --pendingAnalyses;
+                queuedAnalyses.removeString (info->file.getFullPathName());
+                if (ok)
+                {
+                    // Lo que ya estuviera corregido a mano (tempo, rejilla) no se pisa: solo faltaba la onda
+                    if (auto* r = library.find (info->file.getFullPathName()); r != nullptr && r->analysed)
                     {
-                        allFiles.add (entry.getFile());
-                        break;
+                        r->mini = dj::miniWave (info->wave);
+                        libraryChanged();
                     }
+                    else
+                        storeAnalysis (*info);
+                }
+                if (pendingAnalyses == 0)
+                {
+                    showMessage (u ("Análisis terminado."));
+                    libraryView->refreshTracks();
+                }
+                else
+                    showMessage (u ("Analizando: quedan ") + juce::String (pendingAnalyses) + "...");
+                libraryView->repaintTable();
+            });
+        });
+    }
+
+    void DjComponent::previewTrack (const juce::String& path, double fraction)
+    {
+        auto& p = dj.previewPlayer();
+        if (path == previewPath && p.getTrack() != nullptr)
+        {
+            p.seek (fraction * p.getTrack()->lengthSeconds());
+            p.play();
+            return;
+        }
+        if (settings.getIntValue (Keys::cueMode, 1) == 1)
+        {
+            int outputs = 0;
+            if (auto* device = engine.getDeviceManager().getCurrentAudioDevice())
+                outputs = device->getActiveOutputChannels().countNumberOfSetBits();
+            if (outputs < 4)
+            {
+                showMessage (u ("La preescucha va por los auriculares: hacen falta 4 salidas activas, o elige «Dividido» en «Opciones»."));
+                return;
             }
         }
-        sortFiles();
-        browserTitle.setText (u ("CANCIONES · ") + folder.getFileName().toUpperCase(), juce::dontSendNotification);
-        refreshBrowser();
-    }
-
-    void DjComponent::sortFiles()
-    {
-        const int mode = sortBox.getSelectedId();
-        auto byName = [] (const juce::File& a, const juce::File& b) { return a.getFileName().compareNatural (b.getFileName()) < 0; };
-        std::stable_sort (allFiles.begin(), allFiles.end(), byName);
-        if (mode != 2 && mode != 3)
-            return;
-
-        // Clave de cada archivo calculada una sola vez (comprobar el caché mira el disco);
-        // las que no están analizadas van al final
-        struct Entry { juce::File file; bool analysed; double key; };
-        std::vector<Entry> entries;
-        entries.reserve (static_cast<size_t> (allFiles.size()));
-        for (const auto& f : allFiles)
-        {
-            const auto* c = cachedFor (f);
-            double key = 0.0;
-            if (c != nullptr)
-                key = mode == 2 ? c->bpm
-                                : c->camelot.dropLastCharacters (1).getIntValue() * 2.0 + (c->camelot.getLastCharacter() == 'B' ? 1.0 : 0.0);
-            entries.push_back ({ f, c != nullptr, key });
-        }
-        std::stable_sort (entries.begin(), entries.end(), [] (const Entry& a, const Entry& b)
-        {
-            if (a.analysed != b.analysed)
-                return a.analysed;
-            return a.analysed && a.key < b.key;
-        });
-        allFiles.clearQuick();
-        for (const auto& e : entries)
-            allFiles.add (e.file);
-    }
-
-    void DjComponent::refreshBrowser()
-    {
-        shown.clear();
-        const auto words = juce::StringArray::fromTokens (search.getText().toLowerCase(), " ", {});
-        for (const auto& f : allFiles)
-        {
-            const auto name = f.getFileName().toLowerCase();
-            bool ok = true;
-            for (const auto& w : words)
-                ok = ok && (w.isEmpty() || name.contains (w));
-            if (ok)
-                shown.add (f);
-        }
-        browser.updateContent();
-        browser.repaint();
-    }
-
-    void DjComponent::chooseFolder()
-    {
-        chooser = std::make_unique<juce::FileChooser> (u ("Carpeta de canciones"), browserFolder);
+        previewPath = path;
+        previewSeek = fraction;
+        const juce::File file (path);
+        const auto ffmpeg = fileFromPath (settings.getValue ("converter.ffmpegFolder"));
         std::weak_ptr<bool> weak = alive;
-        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [this, weak] (const juce::FileChooser& fc)
+        pool.addJob ([this, weak, path, file, ffmpeg]
         {
-            if (weak.lock() != nullptr && fc.getResult().isDirectory())
-                setBrowserFolder (fc.getResult());
+            juce::String error;
+            auto track = std::make_shared<std::unique_ptr<practice::Track>> (practice::loadTrack (file, ffmpeg, error, [weak] { return weak.expired(); }));
+            juce::MessageManager::callAsync ([this, weak, path, track, error, file]
+            {
+                if (weak.lock() == nullptr || path != previewPath)
+                    return;
+                if (*track == nullptr)
+                {
+                    previewPath.clear();
+                    showMessage (file.getFileName() + ": " + error);
+                    return;
+                }
+                auto& player = dj.previewPlayer();
+                // Al mismo volumen que los demás, si se sabe su sonoridad
+                const auto* r = library.find (path);
+                player.setVolume (r != nullptr && r->lufs > -70.0 ? juce::Decibels::decibelsToGain (static_cast<float> (juce::jlimit (-24.0, 6.0, autoGainTargetLufs - r->lufs))) : 1.0f);
+                const double length = (*track)->lengthSeconds();
+                player.setTrack (std::move (*track)).reset();
+                player.seek (previewSeek * length);
+                player.play();
+                showMessage (u ("Preescuchando «") + dj::Library::displayTitle (path, r) + u ("» por los auriculares. Clic en el icono de los auriculares de la fila para parar."));
+            });
         });
+        libraryView->repaintTable();
     }
 
-    void DjComponent::loadSelectedTo (int deck)
+    void DjComponent::stopPreview()
     {
-        const int row = browser.getSelectedRow();
-        if (juce::isPositiveAndBelow (row, shown.size()))
-            loadDeck (deck, shown[row]);
+        previewPath.clear();
+        dj.previewPlayer().pause();
+        dj.previewPlayer().setTrack (nullptr).reset();
+        libraryView->repaintTable();
     }
 
-    void DjComponent::paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected)
+    // =====================================================================================
+    // Archivos arrastrados y teclado
+    // =====================================================================================
+    bool DjComponent::isInterestedInFileDrag (const juce::StringArray& files) { return ! files.isEmpty(); }
+
+    void DjComponent::filesDropped (const juce::StringArray& files, int x, int y)
     {
-        if (! juce::isPositiveAndBelow (row, shown.size()))
-            return;
-        if (selected)
+        const juce::File first (files[0]);
+        if (first.isDirectory())
         {
-            g.setColour (ui::Colours::brass.withAlpha (0.28f));
-            g.fillRect (0, 0, width, height);
-        }
-        const auto& f = shown.getReference (row);
-        g.setFont (ui::makeFont (13.0f));
-        // Marca de los platos que tienen esta canción
-        juce::String loadedOn;
-        for (int d = 0; d < dj::DjEngine::numDecks; ++d)
-            if (const auto& info = state[static_cast<size_t> (d)]->info; info != nullptr && info->file == f)
-                loadedOn << juce::String::charToString (static_cast<juce::juce_wchar> ('A' + d));
-        g.setColour (loadedOn.isNotEmpty() ? ui::Colours::amber : ui::Colours::text);
-        g.drawText ((loadedOn.isNotEmpty() ? "[" + loadedOn + "] " : juce::String()) + f.getFileNameWithoutExtension(),
-                    8, 0, width - 230, height, juce::Justification::centredLeft, true);
-        const auto* c = cachedFor (f);
-        if (c == nullptr)
-        {
-            g.setColour (ui::Colours::textDim);
-            g.drawText (f.getFileExtension().substring (1).toUpperCase(), width - 220, 0, 212, height, juce::Justification::centredRight, true);
+            for (const auto& f : files)
+                libraryView->addFolder (juce::File (f));
             return;
         }
-        // En verde lo que encaja con el plato que suena (o con el A si no suena ninguno)
-        const int ref = dj.player (1).isPlaying() && ! dj.player (0).isPlaying() ? 1 : 0;
-        const auto& refInfo = state[static_cast<size_t> (ref)]->info;
-        const bool tempoOk = refInfo != nullptr && bpmCompatible (c->bpm, currentBpm (ref));
-        const bool keyOk = refInfo != nullptr && camelotCompatible (c->camelot, currentCamelot (ref));
-        auto cell = juce::Rectangle<int> (width - 220, 0, 212, height);
-        g.setColour (keyOk ? ui::Colours::verdigris : ui::Colours::textDim);
-        g.drawText (c->camelot.isNotEmpty() ? c->camelot : juce::String ("--"), cell.removeFromRight (34), juce::Justification::centredRight, true);
-        g.setColour (tempoOk ? ui::Colours::verdigris : ui::Colours::textDim);
-        g.drawText (c->bpm > 0.0 ? number (c->bpm, 1) + " BPM" : juce::String ("--- BPM"), cell.removeFromRight (82), juce::Justification::centredRight, true);
-        g.setColour (ui::Colours::textDim);
-        g.drawText (c->key, cell, juce::Justification::centredRight, true);
-    }
-
-    void DjComponent::listBoxItemDoubleClicked (int row, const juce::MouseEvent&)
-    {
-        if (! juce::isPositiveAndBelow (row, shown.size()))
+        const juce::Point<int> at (x, y);
+        if (samplerPanel->isVisible() && samplerPanel->getBounds().contains (at))
+        {
+            if (const int slot = samplerPanel->slotAt (at - samplerPanel->getPosition()); slot >= 0)
+                loadSample (slot, first);
             return;
-        // Al plato que no suena (el A si los dos están parados)
-        const int deck = dj.player (0).isPlaying() && ! dj.player (1).isPlaying() ? 1 : 0;
-        loadDeck (deck, shown[row]);
-    }
-
-    juce::var DjComponent::getDragSourceDescription (const juce::SparseSet<int>& rows)
-    {
-        return rows.size() > 0 && juce::isPositiveAndBelow (rows[0], shown.size()) ? juce::var (shown[rows[0]].getFullPathName()) : juce::var();
-    }
-
-    bool DjComponent::isInterestedInFileDrag (const juce::StringArray& files)
-    {
-        return files.size() == 1;
-    }
-
-    void DjComponent::filesDropped (const juce::StringArray& files, int x, int)
-    {
-        const juce::File f (files[0]);
-        if (f.isDirectory())
-            setBrowserFolder (f);
-        else if (f.existsAsFile())
-            loadDeck (x < getWidth() / 2 ? 0 : 1, f);
+        }
+        if (libraryView->getBounds().contains (at))
+        {
+            std::vector<juce::String> paths;
+            for (const auto& f : files)
+                if (juce::File (f).existsAsFile())
+                {
+                    library.touch (juce::File (f));
+                    paths.push_back (f);
+                }
+            libraryChanged();
+            libraryView->addToPrepare (paths);
+            showMessage (u ("Añadidas a «") + u ("Preparar") + u ("»."));
+            return;
+        }
+        int deck = -1;
+        for (int d = 0; d < visibleDecks; ++d)
+            if (deckViews[static_cast<size_t> (d)]->isVisible() && deckViews[static_cast<size_t> (d)]->getBounds().contains (at))
+                deck = d;
+        if (deck < 0 && waves->getBounds().contains (at))
+            deck = juce::jlimit (0, visibleDecks - 1, (y - waves->getY()) * visibleDecks / std::max (1, waves->getHeight()));
+        loadDeck (deck >= 0 ? deck : (x < getWidth() / 2 ? 0 : 1), first);
     }
 
     bool DjComponent::keyPressed (const juce::KeyPress& key)
     {
-        if (search.hasKeyboardFocus (true))
+        if (libraryView->isTyping())
             return false;
         const auto command = keys::find ("dj", key);
         if (command.empty())
             return false;
         if (command == "search")
         {
-            search.grabKeyboardFocus();
+            libraryView->focusSearch();
             return true;
         }
         dj::Control control {};
@@ -2807,6 +2356,7 @@ namespace amt::modules
             }
     }
 
+    // =====================================================================================
     void DjComponent::timerCallback()
     {
         // El dispositivo se paró grabando (interfaz desconectada o cambio de ajustes): se cierra la sesión
@@ -2817,29 +2367,61 @@ namespace amt::modules
             showMessage (u ("La grabación de la sesión se ha parado porque el dispositivo de audio dejó de funcionar. Se ha guardado hasta ese momento: ")
                          + file.getFullPathName());
         }
-
-        for (auto& v : deckViews)
-            v->refresh();
-        // La lista marca las canciones cargadas y las compatibles con la que suena: se repinta entera si cambian
-        juce::String signature;
-        for (int d = 0; d < dj::DjEngine::numDecks; ++d)
+        tickMaster();
+        for (int d = 0; d < numDecks; ++d)
         {
-            const auto& info = state[static_cast<size_t> (d)]->info;
-            signature << (info != nullptr ? info->file.getFullPathName() + juce::String (info->bpm, 2) : juce::String()) << "|"
-                      << (dj.player (d).isPlaying() ? "1" : "0") << juce::String (state[static_cast<size_t> (d)]->pitch, 4) << "|";
+            auto& st = deckState (d);
+            // Un plato sincronizado lleva el tempo del maestro: se apunta para que no salte al soltarlo
+            if (dj.isSync (d) && d != dj.getSyncMaster())
+                if (const double now = dj.getEffectiveTempo (d); std::abs (now - st.pitch) > 1e-6)
+                {
+                    st.pitch = now;
+                    applyTempo (d);
+                }
+            // Lo que lleva sonando más de 20 s cuenta como pinchado
+            if (st.info != nullptr && ! st.loggedInHistory && audibility (d) > 0.1)
+            {
+                st.heardSeconds += 1.0 / 30.0;
+                if (st.heardSeconds > 20.0)
+                {
+                    st.loggedInHistory = true;
+                    library.logPlay (st.info->file.getFullPathName(), juce::Time::currentTimeMillis(), sessionStarted);
+                    libraryChanged();
+                    libraryChanged (true);
+                    libraryView->rebuildSources();
+                    libraryView->repaintTable();
+                }
+            }
+            if (isDeckVisible (d))
+                refreshDeck (d);
         }
-        if (signature != browserSignature)
-        {
-            browserSignature = signature;
-            browser.repaint();
-        }
+        updateSamplerSpeeds();
+        waves->repaint();
+        toolbar->update();
+        micPanel->update();
         mixer->update();
+        updateLights();
+        if (dj.previewPlayer().isPlaying())
+            libraryView->repaintTable();
+
+        // La lista marca las canciones cargadas y las compatibles con la que suena: se repinta entera si cambian
+        juce::String signature (dj.getSyncMaster());
+        for (int d = 0; d < numDecks; ++d)
+            signature << (deckState (d).info != nullptr ? deckState (d).info->file.getFullPathName() + juce::String (currentBpm (d), 1) + currentCamelot (d) : juce::String()) << "|";
+        if (signature != librarySignature)
+        {
+            librarySignature = signature;
+            libraryView->repaintTable();
+        }
         tickAutoDj();
-        if (dj.consumeLimiterHits() > 0 && ! statusLabel.getText().startsWith (u ("Aviso")))
+        if (dj.consumeLimiterHits() > 0 && ! toolbar->status.getText().startsWith (u ("Aviso")))
             showMessage (u ("Aviso: el máster pasa de 0 dB (el limitador lo frena). Baja la ganancia o el máster."));
+
         // Con auriculares por la 3-4 hacen falta 4 salidas activas
-        const bool anyCue = mixer->channels[0].cue.getToggleState() || mixer->channels[1].cue.getToggleState();
-        if (anyCue && mixer->cueModeBox.getSelectedId() == 1)
+        bool anyCue = false;
+        for (int d = 0; d < visibleDecks; ++d)
+            anyCue = anyCue || dj.isCue (d);
+        if (anyCue && settings.getIntValue (Keys::cueMode, 1) == 1)
         {
             int outputs = 0;
             if (auto* device = engine.getDeviceManager().getCurrentAudioDevice())
@@ -2848,27 +2430,23 @@ namespace amt::modules
             {
                 cueWarned = true;
                 showMessage (u ("Aviso: los auriculares van por las salidas 3-4, pero solo hay ") + juce::String (outputs)
-                             + u (" salidas activas. Actívalas en «Ajustes» o elige «Dividido» en «Opciones» del mezclador."));
+                             + u (" salidas activas. Actívalas en «Ajustes» o elige «Dividido» en «Opciones»."));
             }
         }
         else
             cueWarned = false;
-        // Lo analizado y las memorias se guardan cada pocos segundos si han cambiado
-        if (cacheDirty && --cacheSaveCountdown <= 0)
-            saveCache();
+        if ((tracksDirty || listsDirty) && --saveCountdown <= 0)
+            saveLibrary();
     }
 
     // =====================================================================================
     // Plato giratorio
     // =====================================================================================
-    bool DjComponent::isScratching (int deck) const
-    {
-        return state[static_cast<size_t> (deck)]->scratching;
-    }
+    bool DjComponent::isScratching (int deck) const { return deckState (deck).scratching; }
 
     void DjComponent::platterTouch (int deck, bool down)
     {
-        auto& st = *state[static_cast<size_t> (deck)];
+        auto& st = deckState (deck);
         auto& p = dj.player (deck);
         if (down)
         {
@@ -2876,6 +2454,9 @@ namespace amt::modules
                 return;
             if (st.move != Move::none)
                 cancelMove (deck);                     // la mano manda
+            if (st.reverse)
+                setReverse (deck, false, st.censoring);
+            beginSlip (deck, false);
             st.scratching = true;
             st.scratchTarget = p.getPosition();
             p.vinylFollow (st.scratchTarget);
@@ -2884,14 +2465,15 @@ namespace amt::modules
         {
             // Al soltar sigue como estaba: sonando o parado (parado, el disco sirve para buscar)
             st.scratching = false;
-            p.vinylEnd();
+            if (! (st.slipping && ! st.loopOn && endSlip (deck)))
+                p.vinylEnd();
         }
-        deckViews[static_cast<size_t> (deck)]->refresh();
+        refreshDeck (deck);
     }
 
     void DjComponent::platterScratch (int deck, double turns)
     {
-        auto& st = *state[static_cast<size_t> (deck)];
+        auto& st = deckState (deck);
         if (! st.scratching || st.info == nullptr || ! std::isfinite (turns))
             return;
         st.scratchTarget = juce::jlimit (0.0, st.info->duration, st.scratchTarget + turns * secondsPerTurn);
@@ -2900,7 +2482,7 @@ namespace amt::modules
 
     void DjComponent::platterBend (int deck, double turnsPerSecond)
     {
-        auto& st = *state[static_cast<size_t> (deck)];
+        auto& st = deckState (deck);
         if (st.info == nullptr || st.scratching)
             return;
         if (! std::isfinite (turnsPerSecond) || std::abs (turnsPerSecond) < 1e-6)
@@ -2919,1389 +2501,82 @@ namespace amt::modules
     }
 
     // =====================================================================================
-    // Florituras
-    // =====================================================================================
-    juce::String DjComponent::moveName (Move m)
-    {
-        switch (m)
-        {
-            case Move::brake:    return u ("Freno");
-            case Move::spinback: return u ("Rebobinar");
-            case Move::echoOut:  return u ("Eco de salida");
-            case Move::roll:     return u ("Redoble");
-            case Move::sweep:    return u ("Barrido");
-            case Move::buildUp:  return u ("Subida");
-            case Move::none: case Move::count: break;
-        }
-        return {};
-    }
-
-    DjComponent::Move DjComponent::currentMove (int deck) const
-    {
-        return state[static_cast<size_t> (deck)]->move;
-    }
-
-    double DjComponent::beatPosition (int deck) const
-    {
-        const auto& st = *state[static_cast<size_t> (deck)];
-        if (st.info == nullptr || st.info->beats.size() < 2)
-            return -1.0e9;
-        const auto& b = st.info->beats;
-        const double pos = dj.player (deck).getPosition();
-        const int i = std::clamp (beatIndexAt (b, pos), 0, static_cast<int> (b.size()) - 2);
-        const double period = b[static_cast<size_t> (i) + 1] - b[static_cast<size_t> (i)];
-        return i + (period > 0.0 ? (pos - b[static_cast<size_t> (i)]) / period : 0.0);
-    }
-
-    void DjComponent::setLoopAtBeat (int deck, double index, double beats, double offset)
-    {
-        auto& st = *state[static_cast<size_t> (deck)];
-        if (st.info == nullptr || st.info->beats.size() < 2 || ! (beats > 0.0))
-            return;
-        const auto& b = st.info->beats;
-        // El reproductor no hace bucles de menos de 50 ms (a tempos muy rápidos, 1/8 de pulso se queda en 1/4)
-        while (beatTime (b, index + beats) - beatTime (b, index) < 0.05 && beats < 1.0)
-        {
-            const double grown = beats * 2.0;
-            index = std::floor (index / grown) * grown;
-            beats = grown;
-        }
-        const double a = beatTime (b, index), end = std::min (beatTime (b, index + beats), st.info->duration);
-        if (end - a < 0.05)
-            return;
-        auto& p = dj.player (deck);
-        p.setLoop (a, end, true);
-        st.loopBeats = beats;
-        st.loopIndex = index;
-        st.loopA = a;
-        st.loopB = end;
-        p.seek (beatTime (b, index + std::fmod (std::max (0.0, offset), beats)));
-    }
-
-    bool DjComponent::startMove (int deck, Move m)
-    {
-        if (m == Move::none || m == Move::count)
-            return false;
-        auto& st = *state[static_cast<size_t> (deck)];
-        auto& p = dj.player (deck);
-        if (st.move == m)
-        {
-            cancelMove (deck);
-            return true;
-        }
-        if (st.info == nullptr || st.loading)
-            return false;
-        if (st.move != Move::none)
-            cancelMove (deck);
-        if (! p.isPlaying() || st.scratching)
-        {
-            showMessage (u ("Las florituras se hacen con el plato sonando."));
-            return false;
-        }
-        const double bpm = currentBpm (deck);
-        const bool grid = bpm > 0.0 && st.info->beats.size() > 1;
-        if ((m == Move::roll || m == Move::buildUp) && ! grid)
-        {
-            showMessage (u ("El redoble y la subida necesitan el tempo analizado de la canción."));
-            return false;
-        }
-        st.previewing = false;                          // si se estaba oyendo con el CUE, sigue sonando
-        st.move = m;
-        st.moveT0 = nowMs();
-        st.moveStepT = st.moveT0;
-        st.moveGrid = grid;
-        st.moveBpm = grid ? bpm : 120.0;
-        st.moveBeat0 = grid ? beatPosition (deck) : 0.0;
-        st.moveStep = 0;
-        st.moveEnd = 0.0;
-        if (st.fxRestoreAt <= 0.0)
-        {
-            st.savedFx = static_cast<int> (dj.getFx (deck));
-            st.savedFxBeat = st.fxBeatIndex;
-            st.savedFxAmount = deckViews[static_cast<size_t> (deck)]->fxAmount.getValue();
-        }
-        st.fxRestoreAt = 0.0;
-        st.savedFilter = mixer->channels[static_cast<size_t> (deck)].filter.getValue();
-        auto useEcho = [this, deck, &st] (int beatIndex, double amount)
-        {
-            st.fxBeatIndex = beatIndex;
-            deckViews[static_cast<size_t> (deck)]->fxBeatsBox.setSelectedId (beatIndex + 1, juce::dontSendNotification);
-            setDeckFx (deck, static_cast<int> (dj::DjEngine::FxType::echo));
-            setDeckFxAmount (deck, amount);
-        };
-        switch (m)
-        {
-            case Move::brake:
-                // Como un tocadiscos al que le cortan la corriente: se para en 2 pulsos (entre 0,5 y 2 s)
-                p.vinylRamp (st.pitch, 0.0, juce::jlimit (0.5, 2.0, 2.0 * 60.0 / st.moveBpm));
-                break;
-            case Move::spinback:
-                p.vinylRamp (-4.0, 0.0, 1.6);
-                break;
-            case Move::echoOut:
-            {
-                // Corta en el siguiente pulso; si acaba de pasar uno (menos de 1/16), ya
-                useEcho (2, 0.85);
-                const double frac = grid ? st.moveBeat0 - std::floor (st.moveBeat0) : 0.0;
-                const double wait = (! grid || frac < 0.0625) ? 0.0 : 1.0 - frac;
-                st.moveCutAt = st.moveT0 + wait * 60000.0 / st.moveBpm;
-                break;
-            }
-            case Move::roll:
-                break;
-            case Move::sweep:
-                // Hasta el final del compás que acaba al menos 8 pulsos después
-                st.moveEnd = grid ? std::ceil ((st.moveBeat0 + 8.0) / 4.0) * 4.0 - st.moveBeat0 : 8.0;
-                break;
-            case Move::buildUp:
-                // El golpe cae en el primer pulso de compás que esté al menos 12 pulsos después
-                st.moveEnd = std::ceil ((st.moveBeat0 + 12.0) / 4.0) * 4.0 - st.moveBeat0;
-                useEcho (1, 0.0);
-                break;
-            case Move::none: case Move::count: break;
-        }
-        ensureMoveClock();
-        deckViews[static_cast<size_t> (deck)]->refresh();
-        return true;
-    }
-
-    void DjComponent::cancelMove (int deck)
-    {
-        if (state[static_cast<size_t> (deck)]->move != Move::none)
-            endMove (deck);
-    }
-
-    void DjComponent::restoreDeckFx (int deck)
-    {
-        auto& st = *state[static_cast<size_t> (deck)];
-        st.fxRestoreAt = 0.0;
-        st.fxBeatIndex = juce::jlimit (0, 4, st.savedFxBeat);
-        deckViews[static_cast<size_t> (deck)]->fxBeatsBox.setSelectedId (st.fxBeatIndex + 1, juce::dontSendNotification);
-        setDeckFx (deck, st.savedFx);
-        setDeckFxAmount (deck, st.savedFxAmount);
-    }
-
-    void DjComponent::endMove (int deck)
-    {
-        auto& st = *state[static_cast<size_t> (deck)];
-        auto& p = dj.player (deck);
-        const Move m = st.move;
-        st.move = Move::none;
-        const double now = nowMs();
-        const double elapsed = (now - st.moveT0) / 1000.0 * st.moveBpm / 60.0;
-        auto& filter = mixer->channels[static_cast<size_t> (deck)].filter;
-        switch (m)
-        {
-            case Move::brake:
-            case Move::spinback:
-                p.vinylEnd();          // cancelada a medias: sigue desde donde está
-                break;
-            case Move::echoOut:
-                dj.setPerformanceGain (deck, 1.0);
-                if (st.moveStep == 0)
-                    restoreDeckFx (deck);
-                else
-                {
-                    // La cola del eco sigue sonando; el efecto de antes vuelve cuando se apague
-                    setDeckFxAmount (deck, 0.0);
-                    st.fxRestoreAt = now + std::max (5000.0, 12.0 * 60000.0 / st.moveBpm);
-                }
-                break;
-            case Move::roll:
-            case Move::buildUp:
-                if (st.moveStep > 0 && st.info != nullptr)
-                {
-                    // Fuera el bucle y la canción sigue donde habría ido sin el redoble
-                    p.setLoop (0.0, 0.0, false);
-                    st.loopBeats = 0.0;
-                    p.seek (juce::jlimit (0.0, st.info->duration, beatTime (st.info->beats, st.moveBeat0 + elapsed)));
-                }
-                if (m == Move::buildUp)
-                {
-                    filter.setValue (st.savedFilter, juce::sendNotificationSync);
-                    setDeckFxAmount (deck, 0.0);
-                    st.fxRestoreAt = now + 3000.0;
-                }
-                break;
-            case Move::sweep:
-                filter.setValue (st.savedFilter, juce::sendNotificationSync);
-                break;
-            case Move::none: case Move::count: break;
-        }
-        st.moveStep = 0;
-        if (st.fxRestoreAt > 0.0)
-            ensureMoveClock();
-        deckViews[static_cast<size_t> (deck)]->refresh();
-    }
-
-    void DjComponent::tickMove (int deck, double now)
-    {
-        auto& st = *state[static_cast<size_t> (deck)];
-        auto& p = dj.player (deck);
-        if (st.info == nullptr)
-        {
-            st.move = Move::none;
-            return;
-        }
-        const double elapsed = (now - st.moveT0) / 1000.0 * st.moveBpm / 60.0;    // pulsos desde el inicio
-        auto& filter = mixer->channels[static_cast<size_t> (deck)].filter;
-
-        // Redoble desde el pulso 'anchor': 2 pulsos a 1/2, 1 a 1/4 y 1 a 1/8. Devuelve true al terminar.
-        auto roll = [&] (double anchor, double s)
-        {
-            const int step = s < 0.0 ? 0 : s < 2.0 ? 1 : s < 3.0 ? 2 : s < 4.0 ? 3 : 4;
-            if (step == 4)
-                return true;
-            if (step != st.moveStep && step > 0)
-            {
-                const double size = step == 1 ? 0.5 : step == 2 ? 0.25 : 0.125;
-                const double index = anchor + std::floor (s / size) * size;
-                setLoopAtBeat (deck, index, size, anchor + s - index);
-                st.moveStep = step;
-                deckViews[static_cast<size_t> (deck)]->refresh();
-            }
-            return false;
-        };
-
-        switch (st.move)
-        {
-            case Move::brake:
-            case Move::spinback:
-                if (p.isVinylRampDone())
-                {
-                    st.move = Move::none;
-                    p.pause();
-                    p.vinylEnd();
-                    deckViews[static_cast<size_t> (deck)]->refresh();
-                }
-                break;
-            case Move::echoOut:
-                if (st.moveStep == 0 && now >= st.moveCutAt)
-                {
-                    // Corte: el plato se calla y el eco deja de recibir; su cola sigue sonando
-                    dj.setPerformanceGain (deck, 0.0);
-                    setDeckFxAmount (deck, 0.0);
-                    st.moveStep = 1;
-                    st.moveStepT = now;
-                }
-                else if (st.moveStep == 1 && now - st.moveStepT > 40.0)
-                {
-                    p.pause();
-                    endMove (deck);
-                }
-                break;
-            case Move::roll:
-            {
-                // Desde el pulso más cercano: si se pulsa justo antes de un pulso, empieza en él
-                const double anchor = std::floor (st.moveBeat0 + 0.5);
-                if (roll (anchor, st.moveBeat0 + elapsed - anchor))
-                    endMove (deck);
-                break;
-            }
-            case Move::sweep:
-            {
-                const double x = elapsed / st.moveEnd;
-                if (x >= 1.0)
-                    endMove (deck);
-                else
-                    filter.setValue (lerp (st.savedFilter, 0.78, x * x), juce::sendNotificationSync);
-                break;
-            }
-            case Move::buildUp:
-            {
-                const double length = st.moveEnd;
-                if (elapsed >= length)
-                {
-                    endMove (deck);
-                    break;
-                }
-                filter.setValue (lerp (st.savedFilter, 0.6, std::pow (elapsed / length, 1.5)), juce::sendNotificationSync);
-                setDeckFxAmount (deck, lerp (0.0, 0.5, (elapsed - length * 0.4) / std::max (1.0, length * 0.6 - 4.0)));
-                const double anchor = st.moveBeat0 + length - 4.0;       // pulso entero: 4 antes del golpe
-                roll (anchor, st.moveBeat0 + elapsed - anchor);
-                break;
-            }
-            case Move::none: case Move::count: break;
-        }
-    }
-
-    void DjComponent::ensureMoveClock()
-    {
-        if (moveClock != nullptr && ! moveClock->isTimerRunning())
-            moveClock->startTimer (10);
-    }
-
-    void DjComponent::tickMoves()
-    {
-        const double now = nowMs();
-        bool busy = false;
-        for (int d = 0; d < dj::DjEngine::numDecks; ++d)
-        {
-            auto& st = *state[static_cast<size_t> (d)];
-            if (st.move != Move::none)
-            {
-                tickMove (d, now);
-                busy = true;
-            }
-            if (st.bendUntil > 0.0)
-            {
-                if (now > st.bendUntil)
-                {
-                    st.bendUntil = 0.0;
-                    dj.setNudge (d, 1.0);
-                }
-                else
-                    busy = true;
-            }
-            if (st.fxRestoreAt > 0.0)
-            {
-                if (now >= st.fxRestoreAt)
-                {
-                    // Solo si nadie ha tocado el efecto mientras sonaba la cola
-                    if (dj.getFx (d) == dj::DjEngine::FxType::echo && deckViews[static_cast<size_t> (d)]->fxAmount.getValue() < 1e-6)
-                        restoreDeckFx (d);
-                    st.fxRestoreAt = 0.0;
-                }
-                else
-                    busy = true;
-            }
-        }
-        tickAutoMix (now);
-        if (autoMix->active || autoMix->gliding)
-            busy = true;
-        if (! busy)
-            moveClock->stopTimer();
-    }
-
-    // =====================================================================================
-    // Mezcla automática y Auto DJ
-    // =====================================================================================
-    juce::String DjComponent::mixStyleName (MixStyle s)
-    {
-        switch (s)
-        {
-            case MixStyle::bass16:   return u ("Graves (16)");
-            case MixStyle::long32:   return u ("Larga (32)");
-            case MixStyle::short8:   return u ("Corta (8)");
-            case MixStyle::filter16: return u ("Filtro (16)");
-            case MixStyle::echo:     return u ("Eco de salida");
-            case MixStyle::cut:      return u ("Corte seco");
-            case MixStyle::count:    break;
-        }
-        return {};
-    }
-
-    void DjComponent::setAutoMixStyle (MixStyle s)
-    {
-        mixStyle = static_cast<MixStyle> (juce::jlimit (0, static_cast<int> (MixStyle::count) - 1, static_cast<int> (s)));
-        settings.setValue (Keys::mixStyle, static_cast<int> (mixStyle));
-        if (mixer != nullptr)
-            mixer->mixStyleBox.setSelectedId (static_cast<int> (mixStyle) + 1, juce::dontSendNotification);
-    }
-
-    bool DjComponent::isAutoMixing() const noexcept
-    {
-        return autoMix != nullptr && autoMix->active;
-    }
-
-    double DjComponent::getAutoMixProgress() const noexcept
-    {
-        return autoMix != nullptr ? autoMix->progress : -1.0;
-    }
-
-    double DjComponent::audibility (int deck) const
-    {
-        if (! dj.player (deck).isPlaying())
-            return 0.0;
-        const auto cross = dj::DjEngine::crossfaderGains (mixer->crossfader.getValue(), mixer->sharp.getToggleState());
-        return mixer->channels[static_cast<size_t> (deck)].fader.getValue() * cross[static_cast<size_t> (deck)];
-    }
-
-    bool DjComponent::matchTempo (int deck, bool quiet)
-    {
-        const int other = 1 - deck;
-        const auto& me = *state[static_cast<size_t> (deck)];
-        const auto& them = *state[static_cast<size_t> (other)];
-        if (me.info == nullptr || them.info == nullptr || me.info->bpm <= 0.0 || them.info->bpm <= 0.0)
-        {
-            if (! quiet)
-                showMessage (u ("Para SYNC hacen falta las dos canciones cargadas y con el tempo analizado."));
-            return false;
-        }
-        // El tempo del otro plato (también al doble o a la mitad si queda más cerca del original)
-        const double target = currentBpm (other);
-        double best = target / me.info->bpm;
-        for (double factor : { 0.5, 2.0 })
-        {
-            const double candidate = target * factor / me.info->bpm;
-            if (std::abs (std::log (candidate)) < std::abs (std::log (best)))
-                best = candidate;
-        }
-        if (best < 0.5 || best > 2.0)
-        {
-            if (! quiet)
-                showMessage (u ("Los tempos están demasiado lejos para igualarlos."));
-            return false;
-        }
-        setPitch (deck, best);
-        deckViews[static_cast<size_t> (deck)]->setPitchSlider (best);
-        return true;
-    }
-
-    bool DjComponent::startAutoMix()
-    {
-        auto& am = *autoMix;
-        if (am.active)
-        {
-            finishAutoMix();
-            return true;
-        }
-        const bool a = dj.player (0).isPlaying(), b = dj.player (1).isPlaying();
-        if (! a && ! b)
-        {
-            showMessage (u ("Para mezclar tiene que estar sonando un plato."));
-            return false;
-        }
-        const int from = (a && b) ? (audibility (0) >= audibility (1) ? 0 : 1) : (a ? 0 : 1);
-        const int to = 1 - from;
-        const auto letterTo = juce::String::charToString (static_cast<juce::juce_wchar> ('A' + to));
-        auto& fs = *state[static_cast<size_t> (from)];
-        auto& ts = *state[static_cast<size_t> (to)];
-        if (ts.info == nullptr || ts.loading)
-        {
-            showMessage (u ("Carga una canción en el plato ") + letterTo + u (" para mezclar."));
-            return false;
-        }
-        if (ts.info->analysing)
-        {
-            showMessage (u ("Espera a que termine el análisis del plato ") + letterTo + ".");
-            return false;
-        }
-        for (int d = 0; d < dj::DjEngine::numDecks; ++d)
-        {
-            if (state[static_cast<size_t> (d)]->scratching)
-                platterTouch (d, false);
-            cancelMove (d);
-        }
-        am.gliding = false;
-        auto& fp = dj.player (from);
-        auto& tp = dj.player (to);
-        const bool toPlaying = tp.isPlaying();
-
-        // Por pulsos si hay tempo y rejilla en los dos y los tempos están a menos de un 12 % (si no, suena forzado)
-        bool synced = fs.info != nullptr && fs.info->bpm > 0.0 && ts.info->bpm > 0.0 && fs.info->beats.size() > 1 && ts.info->beats.size() > 1;
-        if (synced)
-        {
-            const double target = currentBpm (from);
-            double best = target / ts.info->bpm;
-            for (double factor : { 0.5, 2.0 })
-                if (std::abs (std::log (target * factor / ts.info->bpm)) < std::abs (std::log (best)))
-                    best = target * factor / ts.info->bpm;
-            synced = std::abs (std::log (best)) < std::log (1.12);
-            if (synced)
-                matchTempo (to, true);
-        }
-
-        auto& ch = mixer->channels;
-        const auto& fc = ch[static_cast<size_t> (from)];
-        const auto& tc = ch[static_cast<size_t> (to)];
-        const double kill = tc.low.getMinimum();
-        am.from = from;
-        am.to = to;
-        am.style = mixStyle;
-        am.synced = synced;
-        am.progress = -1.0;
-        am.crossStart = mixer->crossfader.getValue();
-        am.crossEnd = to == 1 ? 1.0 : -1.0;
-        am.fromFader = fc.fader.getValue();
-        am.fromLow = fc.low.getValue();
-        am.fromMid = fc.mid.getValue();
-        am.fromHigh = fc.high.getValue();
-        am.fromFilter = fc.filter.getValue();
-        am.toFader = tc.fader.getValue() > 0.05 ? tc.fader.getValue() : 1.0;
-        am.toLow = tc.low.getValue() < -20.0 ? 0.0 : tc.low.getValue();
-        am.toFilter = std::abs (tc.filter.getValue()) > 0.5 ? 0.0 : tc.filter.getValue();
-        am.toFaderStart = toPlaying ? tc.fader.getValue() : 0.0;
-        am.toLowStart = toPlaying ? tc.low.getValue() : kill;
-        am.toFilterStart = toPlaying ? tc.filter.getValue() : -0.75;
-        am.echoStarted = false;
-
-        const double now = nowMs();
-        const double remainingSeconds = audioEnd (*fs.info) - fp.getPosition();
-        if (synced)
-        {
-            // Empieza en el siguiente compás del que suena
-            am.bpm = currentBpm (from);
-            const double bOut = beatPosition (from);
-            const double nextBar = std::ceil ((bOut + 0.05) / 4.0) * 4.0;
-            const double wait = nextBar - bOut;
-            am.t0 = now + wait * 60000.0 / am.bpm;
-            const double style = am.style == MixStyle::long32 ? 32.0 : am.style == MixStyle::short8 ? 8.0
-                               : (am.style == MixStyle::bass16 || am.style == MixStyle::filter16) ? 16.0 : 0.0;
-            am.beats = style;
-            // Si no queda tanta canción, la mezcla se acorta a los compases que queden (o se hace un corte)
-            const double available = remainingSeconds * fs.info->bpm / 60.0 - wait;
-            if (am.beats > 0.0 && available < am.beats + 1.0)
-            {
-                am.beats = std::floor ((available - 1.0) / 4.0) * 4.0;
-                if (am.beats < 4.0)
-                {
-                    am.beats = 0.0;
-                    am.style = MixStyle::cut;
-                }
-            }
-            if (available < 0.5)
-                am.t0 = now;
-            if (! toPlaying)
-            {
-                // El que entra arranca ya, en silencio, para que su primer pulso de compás caiga en ese compás
-                const auto& tb = ts.info->beats;
-                double startIndex = 0.0;
-                if (ts.cuePoint > 0.05)
-                {
-                    const int i = std::clamp (beatIndexAt (tb, ts.cuePoint), 0, static_cast<int> (tb.size()) - 2);
-                    startIndex = i + (ts.cuePoint - tb[static_cast<size_t> (i)]) / (tb[static_cast<size_t> (i) + 1] - tb[static_cast<size_t> (i)]);
-                }
-                else
-                {
-                    const double first = audioStart (*ts.info) - 0.05;
-                    int i = 0;
-                    while (i < static_cast<int> (tb.size()) && (tb[static_cast<size_t> (i)] < first || i % 4 != 0))
-                        ++i;
-                    startIndex = i < static_cast<int> (tb.size()) ? i : 0.0;
-                }
-                // La espera va en pulsos del que suena; el que entra puede ir al doble o a la mitad
-                const double toWait = currentBpm (from) > 0.0 ? wait * currentBpm (to) / currentBpm (from) : wait;
-                double startAt = beatTime (tb, startIndex - toWait);
-                for (int guard = 0; startAt < 0.0 && guard < 64; ++guard)
-                {
-                    startIndex += 4.0;
-                    startAt = beatTime (tb, startIndex - toWait);
-                }
-                ch[static_cast<size_t> (to)].fader.setValue (0.0, juce::sendNotificationSync);
-                tp.setLoop (0.0, 0.0, false);
-                ts.loopBeats = 0.0;
-                tp.seek (juce::jlimit (0.0, ts.info->duration, startAt));
-                tp.play();
-                logTrack (to);
-            }
-        }
-        else
-        {
-            am.bpm = 120.0;
-            am.t0 = now;
-            am.seconds = juce::jlimit (1.0, 8.0, remainingSeconds - 0.5);
-            if (! toPlaying)
-            {
-                ch[static_cast<size_t> (to)].fader.setValue (0.0, juce::sendNotificationSync);
-                tp.setLoop (0.0, 0.0, false);
-                ts.loopBeats = 0.0;
-                tp.seek (ts.cuePoint > 0.05 ? ts.cuePoint : audioStart (*ts.info));
-                tp.play();
-                logTrack (to);
-            }
-        }
-        if (am.style != MixStyle::echo && am.style != MixStyle::cut && ! toPlaying)
-        {
-            // Los estilos de graves y de filtro empiezan con el que entra sin graves o apagado
-            if (am.style == MixStyle::filter16 && synced)
-                ch[static_cast<size_t> (to)].filter.setValue (am.toFilterStart, juce::sendNotificationSync);
-            else if (synced)
-                ch[static_cast<size_t> (to)].low.setValue (am.toLowStart, juce::sendNotificationSync);
-        }
-        am.active = true;
-        ensureMoveClock();
-        showMessage (u ("Mezcla ") + (from == 0 ? u ("A → B") : u ("B → A")) + u (": ")
-                     + (synced ? mixStyleName (am.style) + u (" a ") + number (am.bpm, 1) + u (" BPM, en el siguiente compás")
-                               : u ("fundido de ") + number (am.seconds, 0) + u (" s (sin tempo común)")));
-        return true;
-    }
-
-    void DjComponent::tickAutoMix (double now)
-    {
-        auto& am = *autoMix;
-        if (am.gliding)
-        {
-            if (! autoDj || am.active || state[static_cast<size_t> (am.glideDeck)]->info == nullptr)
-                am.gliding = false;
-            else
-            {
-                const double f = (now - am.glideT0) / 1000.0 / am.glideSeconds;
-                const double pitch = lerp (am.glideFrom, 1.0, f);
-                if (std::abs (pitch - state[static_cast<size_t> (am.glideDeck)]->pitch) > 0.0002 || f >= 1.0)
-                {
-                    setPitch (am.glideDeck, pitch);
-                    deckViews[static_cast<size_t> (am.glideDeck)]->setPitchSlider (pitch);
-                }
-                if (f >= 1.0)
-                    am.gliding = false;
-            }
-        }
-        if (! am.active)
-            return;
-        auto& ch = mixer->channels;
-        auto& fc = ch[static_cast<size_t> (am.from)];
-        auto& tc = ch[static_cast<size_t> (am.to)];
-        const auto send = juce::sendNotificationSync;
-        const double beatMs = 60000.0 / am.bpm;
-
-        // Eco de salida: el eco se sube un pulso antes del compás y corta justo en él
-        if (am.style == MixStyle::echo && ! am.echoStarted && now >= am.t0 - beatMs)
-        {
-            am.echoStarted = true;
-            if (startMove (am.from, Move::echoOut))
-                state[static_cast<size_t> (am.from)]->moveCutAt = am.t0;
-        }
-        if (now < am.t0)
-        {
-            am.progress = -1.0;
-            return;
-        }
-        // Si alguien ha parado el plato que entra, la mezcla se abandona donde está
-        if (! dj.player (am.to).isPlaying())
-        {
-            am.active = false;
-            am.progress = -1.0;
-            return;
-        }
-        if (am.style == MixStyle::echo || am.style == MixStyle::cut)
-        {
-            finishAutoMix();
-            return;
-        }
-        const double x = am.synced ? (now - am.t0) / beatMs / am.beats
-                                   : (now - am.t0) / 1000.0 / am.seconds;
-        am.progress = juce::jlimit (0.0, 1.0, x);
-
-        if (! am.synced)
-        {
-            // Fundido por segundos: entra el otro, el crossfader cruza y el que sale baja al final
-            tc.fader.setValue (lerp (am.toFaderStart, am.toFader, smoothstep (x / 0.3)), send);
-            mixer->crossfader.setValue (lerp (am.crossStart, am.crossEnd, smoothstep (x)), send);
-            fc.fader.setValue (lerp (am.fromFader, 0.0, smoothstep ((x - 0.7) / 0.3)), send);
-        }
-        else
-        {
-            // Crossfader: al centro durante el primer cuarto (si no lo estaba) y al lado del que entra en el último
-            if (x < 0.5)
-                mixer->crossfader.setValue (lerp (am.crossStart, 0.0, smoothstep (x / 0.25)), send);
-            else
-                mixer->crossfader.setValue (lerp (0.0, am.crossEnd, smoothstep ((x - 0.75) / 0.25)), send);
-            tc.fader.setValue (lerp (am.toFaderStart, am.toFader, smoothstep (x / 0.25)), send);
-            fc.fader.setValue (lerp (am.fromFader, 0.0, smoothstep ((x - 0.75) / 0.25)), send);
-            if (am.style == MixStyle::filter16)
-            {
-                tc.filter.setValue (lerp (am.toFilterStart, am.toFilter, smoothstep (x / 0.6)), send);
-                fc.filter.setValue (lerp (am.fromFilter, 0.8, smoothstep ((x - 0.3) / 0.6)), send);
-            }
-            else
-            {
-                // Cambio de graves a mitad de la mezcla (en un compás), en un pulso
-                const double k = ((now - am.t0) / beatMs - am.beats * 0.5);
-                fc.low.setValue (lerp (am.fromLow, fc.low.getMinimum(), k), send);
-                tc.low.setValue (lerp (am.toLowStart, am.toLow, k), send);
-                fc.high.setValue (lerp (am.fromHigh, am.fromHigh - 8.0, (x - 0.5) / 0.5), send);
-            }
-        }
-        if (x >= 1.0)
-            finishAutoMix();
-    }
-
-    void DjComponent::finishAutoMix()
-    {
-        auto& am = *autoMix;
-        if (! am.active)
-            return;
-        am.active = false;
-        am.progress = -1.0;
-        auto& ch = mixer->channels;
-        auto& fc = ch[static_cast<size_t> (am.from)];
-        auto& tc = ch[static_cast<size_t> (am.to)];
-        const auto send = juce::sendNotificationSync;
-        auto& fs = *state[static_cast<size_t> (am.from)];
-
-        // Suena el que entra, con sus mandos en su sitio
-        mixer->crossfader.setValue (am.crossEnd, send);
-        tc.fader.setValue (am.toFader, send);
-        if (am.style != MixStyle::echo && am.style != MixStyle::cut)
-        {
-            tc.low.setValue (am.toLow, send);
-            tc.filter.setValue (am.toFilter, send);
-        }
-        // El que sale se para (o lo para el eco) y sus mandos vuelven a como estaban
-        if (fs.move == Move::echoOut)
-            fs.moveCutAt = std::min (fs.moveCutAt, nowMs());
-        else
-        {
-            cancelMove (am.from);
-            dj.player (am.from).pause();
-        }
-        fc.fader.setValue (am.fromFader, send);
-        fc.low.setValue (am.fromLow, send);
-        fc.mid.setValue (am.fromMid, send);
-        fc.high.setValue (am.fromHigh, send);
-        fc.filter.setValue (am.fromFilter, send);
-
-        // Auto DJ: el tempo vuelve poco a poco (32 pulsos) al original de la canción que suena
-        if (autoDj && am.synced && std::abs (state[static_cast<size_t> (am.to)]->pitch - 1.0) > 0.002 && currentBpm (am.to) > 0.0)
-        {
-            am.gliding = true;
-            am.glideDeck = am.to;
-            am.glideFrom = state[static_cast<size_t> (am.to)]->pitch;
-            am.glideT0 = nowMs();
-            am.glideSeconds = 32.0 * 60.0 / currentBpm (am.to);
-            ensureMoveClock();
-        }
-        for (int d = 0; d < dj::DjEngine::numDecks; ++d)
-            deckViews[static_cast<size_t> (d)]->refresh();
-        showMessage (u ("Mezcla terminada: suena el plato ") + juce::String::charToString (static_cast<juce::juce_wchar> ('A' + am.to)) + ".");
-    }
-
-    void DjComponent::setAutoDj (bool on)
-    {
-        if (on == autoDj)
-            return;
-        autoDj = on;
-        autoDjPlayed.clear();
-        autoDjTried.clear();
-        autoDjStart = false;
-        if (! on)
-        {
-            autoMix->gliding = false;
-            showMessage (u ("Auto DJ apagado."));
-            return;
-        }
-        for (int d = 0; d < dj::DjEngine::numDecks; ++d)
-            if (const auto& info = state[static_cast<size_t> (d)]->info; info != nullptr && dj.player (d).isPlaying())
-                autoDjPlayed.addIfNotAlreadyThere (info->file.getFullPathName());
-        if (! dj.player (0).isPlaying() && ! dj.player (1).isPlaying())
-        {
-            // No suena nada: arranca con lo que haya cargado o con la canción elegida de la lista
-            int ready = -1;
-            for (int d = 0; d < dj::DjEngine::numDecks && ready < 0; ++d)
-                if (state[static_cast<size_t> (d)]->info != nullptr && ! state[static_cast<size_t> (d)]->loading)
-                    ready = d;
-            if (ready >= 0)
-                startDeckForAutoDj (ready);
-            else if (loadNextForAutoDj (0))
-                autoDjStart = true;
-            else
-            {
-                autoDj = false;
-                showMessage (u ("Auto DJ: no hay canciones en la lista."));
-                return;
-            }
-        }
-        showMessage (u ("Auto DJ en marcha: mezcla las canciones de la lista en orden con el estilo «") + mixStyleName (mixStyle) + u ("»."));
-    }
-
-    void DjComponent::startDeckForAutoDj (int deck)
-    {
-        auto& st = *state[static_cast<size_t> (deck)];
-        if (st.info == nullptr || st.loading)
-            return;
-        mixer->crossfader.setValue (deck == 0 ? -1.0 : 1.0, juce::sendNotificationSync);
-        auto& fader = mixer->channels[static_cast<size_t> (deck)].fader;
-        if (fader.getValue() < 0.05)
-            fader.setValue (1.0, juce::sendNotificationSync);
-        auto& p = dj.player (deck);
-        if (p.getPosition() < 0.05 && st.cuePoint <= 0.05)
-            p.seek (audioStart (*st.info));
-        if (engine.getDeviceSampleRate() <= 0.0)
-            showMessage (u ("No hay dispositivo de audio activo. Elige uno en «Ajustes»."));
-        p.play();
-        logTrack (deck);
-        autoDjPlayed.addIfNotAlreadyThere (st.info->file.getFullPathName());
-        deckViews[static_cast<size_t> (deck)]->refresh();
-    }
-
-    bool DjComponent::loadNextForAutoDj (int deck)
-    {
-        if (shown.isEmpty())
-            return false;
-        // La siguiente de la lista a la que suena (o a la elegida), sin repetir ni volver al principio
-        int start = browser.getSelectedRow();
-        for (int d = 0; d < dj::DjEngine::numDecks; ++d)
-            if (const auto& info = state[static_cast<size_t> (d)]->info; info != nullptr && dj.player (d).isPlaying())
-                if (const int i = shown.indexOf (info->file); i >= 0)
-                    start = i;
-        for (int row = std::max (-1, start) + 1; row < shown.size(); ++row)
-        {
-            const auto path = shown[row].getFullPathName();
-            if (autoDjPlayed.contains (path) || autoDjTried.contains (path))
-                continue;
-            autoDjTried.add (path);
-            browser.selectRow (row);
-            browser.scrollToEnsureRowIsOnscreen (row);
-            return loadDeck (deck, shown[row]).isEmpty();
-        }
-        return false;
-    }
-
-    void DjComponent::tickAutoDj()
-    {
-        if (! autoDj)
-            return;
-        auto ready = [this] (int d)
-        {
-            const auto& s = *state[static_cast<size_t> (d)];
-            return s.info != nullptr && ! s.loading && ! s.info->analysing;
-        };
-        if (autoDjStart)
-        {
-            for (int d = 0; d < dj::DjEngine::numDecks; ++d)
-                if (state[static_cast<size_t> (d)]->info != nullptr && ! state[static_cast<size_t> (d)]->loading)
-                {
-                    autoDjStart = false;
-                    startDeckForAutoDj (d);
-                    return;
-                }
-            if (! state[0]->loading && ! state[1]->loading)
-            {
-                autoDjStart = false;              // no se pudo cargar
-                autoDj = false;
-            }
-            return;
-        }
-        if (isAutoMixing())
-            return;
-        const bool a = dj.player (0).isPlaying(), b = dj.player (1).isPlaying();
-        if (! a && ! b)
-            return;                                   // parado a mano: espera
-        const int current = (a && b) ? (audibility (0) >= audibility (1) ? 0 : 1) : (a ? 0 : 1);
-        const int other = 1 - current;
-        const auto& cs = *state[static_cast<size_t> (current)];
-        if (cs.info == nullptr)
-            return;
-        autoDjPlayed.addIfNotAlreadyThere (cs.info->file.getFullPathName());
-        const auto& os = *state[static_cast<size_t> (other)];
-        // El plato libre, con la siguiente canción
-        if (! os.loading && ! dj.player (other).isPlaying()
-            && (os.info == nullptr || autoDjPlayed.contains (os.info->file.getFullPathName())))
-        {
-            if (! loadNextForAutoDj (other) && ! os.loading)
-            {
-                // No quedan canciones: suena la última hasta el final
-                const double left = cs.info->duration - dj.player (current).getPosition();
-                if (left < 1.0)
-                {
-                    autoDj = false;
-                    showMessage (u ("Auto DJ: se ha terminado la lista."));
-                }
-            }
-            return;
-        }
-        if (! ready (other) || dj.player (other).isPlaying())
-            return;
-        // ¿Toca mezclar? Con tiempo para esperar al compás, la mezcla y un compás de margen antes del final
-        const double pos = dj.player (current).getPosition();
-        const double end = audioEnd (*cs.info);
-        double lead = 10.0;
-        if (cs.info->bpm > 0.0)
-        {
-            const double beats = mixStyle == MixStyle::long32 ? 32.0 : mixStyle == MixStyle::short8 ? 8.0
-                               : (mixStyle == MixStyle::bass16 || mixStyle == MixStyle::filter16) ? 16.0 : 0.0;
-            lead = (beats + 8.0) * 60.0 / cs.info->bpm;
-        }
-        if (end - pos <= lead)
-            startAutoMix();
-    }
-
-    // =====================================================================================
-    // Datos guardados de las canciones
-    // =====================================================================================
-    juce::File DjComponent::cacheFile() const
-    {
-        return settings.getFile().getSiblingFile ("dj-canciones.xml");
-    }
-
-    void DjComponent::loadCache()
-    {
-        cache.clear();
-        auto xml = juce::XmlDocument::parse (cacheFile());
-        if (xml == nullptr || ! xml->hasTagName ("DJTRACKS"))
-            return;
-        for (auto* e : xml->getChildWithTagNameIterator ("TRACK"))
-        {
-            CachedTrack c;
-            c.size = e->getStringAttribute ("size").getLargeIntValue();
-            c.modified = e->getStringAttribute ("modified").getLargeIntValue();
-            c.bpm = e->getDoubleAttribute ("bpm");
-            c.lufs = e->getDoubleAttribute ("lufs", -100.0);
-            c.key = e->getStringAttribute ("key");
-            c.camelot = e->getStringAttribute ("camelot");
-            c.cue = e->getDoubleAttribute ("cue");
-            const auto hot = juce::StringArray::fromTokens (e->getStringAttribute ("hot"), " ", {});
-            for (int i = 0; i < 4 && i < hot.size(); ++i)
-                c.hot[static_cast<size_t> (i)] = hot[i].getDoubleValue();
-            // Rejilla: «first period count» (recta) o la lista de pulsos
-            const auto grid = juce::StringArray::fromTokens (e->getStringAttribute ("grid"), " ", {});
-            if (grid.size() == 3)
-            {
-                const double first = grid[0].getDoubleValue(), period = grid[1].getDoubleValue();
-                const int count = juce::jlimit (0, 100000, grid[2].getIntValue());
-                if (period > 0.0)
-                    for (int k = 0; k < count; ++k)
-                        c.beats.push_back (first + period * k);
-            }
-            else
-                for (const auto& b : juce::StringArray::fromTokens (e->getStringAttribute ("beats"), " ", {}))
-                    c.beats.push_back (b.getDoubleValue());
-            const auto path = e->getStringAttribute ("path");
-            if (path.isNotEmpty())
-                cache[path] = std::move (c);
-        }
-    }
-
-    void DjComponent::saveCache()
-    {
-        cacheDirty = false;
-        juce::XmlElement root ("DJTRACKS");
-        for (const auto& [path, c] : cache)
-        {
-            auto* e = root.createNewChildElement ("TRACK");
-            e->setAttribute ("path", path);
-            e->setAttribute ("size", juce::String (c.size));
-            e->setAttribute ("modified", juce::String (c.modified));
-            e->setAttribute ("bpm", c.bpm);
-            e->setAttribute ("lufs", c.lufs);
-            e->setAttribute ("key", c.key);
-            e->setAttribute ("camelot", c.camelot);
-            e->setAttribute ("cue", c.cue);
-            juce::StringArray hot;
-            for (double h : c.hot)
-                hot.add (juce::String (h, 4));
-            e->setAttribute ("hot", hot.joinIntoString (" "));
-            // Rejilla recta (lo normal tras fitBeatGrid): se guarda en tres números
-            bool straight = c.beats.size() >= 2;
-            const double period = straight ? (c.beats.back() - c.beats.front()) / static_cast<double> (c.beats.size() - 1) : 0.0;
-            for (size_t k = 0; straight && k < c.beats.size(); ++k)
-                straight = std::abs (c.beats[k] - (c.beats.front() + period * static_cast<double> (k))) < 1e-4;
-            if (straight)
-                e->setAttribute ("grid", juce::String (c.beats.front(), 6) + " " + juce::String (period, 8) + " " + juce::String (static_cast<int> (c.beats.size())));
-            else
-            {
-                juce::String list;
-                for (double b : c.beats)
-                    list << juce::String (b, 4) << " ";
-                e->setAttribute ("beats", list.trimEnd());
-            }
-        }
-        root.writeTo (cacheFile());     // XmlElement::writeTo escribe en un temporal y sustituye al final
-    }
-
-    const DjComponent::CachedTrack* DjComponent::cachedFor (const juce::File& f) const
-    {
-        const auto it = cache.find (f.getFullPathName());
-        if (it == cache.end())
-            return nullptr;
-        // Si el archivo ha cambiado desde el análisis, no vale
-        if (it->second.size != f.getSize() || it->second.modified != f.getLastModificationTime().toMilliseconds())
-            return nullptr;
-        return &it->second;
-    }
-
-    void DjComponent::storeAnalysis (const TrackInfo& info)
-    {
-        auto& c = cache[info.file.getFullPathName()];
-        c.size = info.file.getSize();
-        c.modified = info.file.getLastModificationTime().toMilliseconds();
-        c.bpm = info.bpm;
-        c.beats = info.beats;
-        c.key = info.key;
-        c.camelot = info.camelot;
-        c.lufs = info.lufs;
-        cacheDirty = true;
-        cacheSaveCountdown = 90;      // unos 3 s
-    }
-
-    void DjComponent::storeCues (int deck)
-    {
-        const auto& st = *state[static_cast<size_t> (deck)];
-        if (st.info == nullptr || st.info->analysing)
-            return;
-        const auto it = cache.find (st.info->file.getFullPathName());
-        if (it == cache.end())
-            return;
-        it->second.cue = st.cuePoint;
-        it->second.hot = st.hot;
-        cacheDirty = true;
-        cacheSaveCountdown = 90;
-    }
-
-    void DjComponent::analyseAll()
-    {
-        int queued = 0;
-        for (const auto& f : shown)
-        {
-            if (cachedFor (f) != nullptr)
-                continue;
-            startBackgroundAnalysis (f);
-            ++queued;
-        }
-        showMessage (queued == 0 ? u ("Todas las canciones de la lista están analizadas.")
-                                 : u ("Analizando ") + juce::String (queued) + u (" canciones en segundo plano..."));
-    }
-
-    void DjComponent::startBackgroundAnalysis (const juce::File& f)
-    {
-        ++pendingAnalyses;
-        std::weak_ptr<bool> weak = alive;
-        const auto ffmpeg = fileFromPath (settings.getValue ("converter.ffmpegFolder"));
-        analysisPool.addJob ([this, weak, f, ffmpeg]
-        {
-            if (weak.lock() == nullptr)
-                return;
-            juce::String error;
-            auto info = std::make_shared<TrackInfo>();
-            info->file = f;
-            info->name = f.getFileNameWithoutExtension();
-            if (auto track = practice::loadTrack (f, ffmpeg, error, nullptr))
-            {
-                const auto& audio = track->audio;
-                const float* channels[2] = { audio.getReadPointer (0), audio.getReadPointer (std::min (1, audio.getNumChannels() - 1)) };
-                dsp::SongAnalysisOptions options;
-                options.detail = dsp::ChordDetail::basic;
-                const auto result = dsp::analyseSong (channels, audio.getNumChannels(), static_cast<std::size_t> (audio.getNumSamples()),
-                                                      track->sampleRate, options, [weak] (double) { return weak.lock() != nullptr; });
-                if (result.valid)
-                {
-                    info->bpm = result.bpm;
-                    info->beats = result.beats;
-                    fitBeatGrid (info->beats, info->bpm);
-                    info->key = juce::String::fromUTF8 (dsp::keyName (result.key.key).c_str());
-                    info->camelot = camelot (result.key.key.tonic, result.key.key.minor);
-                    info->lufs = result.integratedLufs;
-                }
-                else
-                    info = nullptr;
-            }
-            else
-                info = nullptr;
-            juce::MessageManager::callAsync ([this, weak, info]
-            {
-                if (weak.lock() == nullptr)
-                    return;
-                --pendingAnalyses;
-                if (info != nullptr)
-                    storeAnalysis (*info);
-                if (pendingAnalyses == 0)
-                {
-                    showMessage (u ("Análisis terminado."));
-                    if (sortBox.getSelectedId() != 1)
-                    {
-                        sortFiles();
-                        refreshBrowser();
-                    }
-                }
-                browser.repaint();
-            });
-        });
-    }
-
-    // =====================================================================================
-    // Controladores MIDI
-    // =====================================================================================
-    juce::File DjComponent::midiMapFile() const
-    {
-        return settings.getFile().getSiblingFile ("dj-midi.xml");
-    }
-
-    void DjComponent::loadMidiMaps()
-    {
-        midiMaps.clear();
-        if (auto xml = juce::XmlDocument::parse (midiMapFile()))
-            for (auto* e : xml->getChildWithTagNameIterator ("DJMIDI"))
-            {
-                auto m = dj::MidiMap::fromXml (*e);
-                if (m.deviceName.isNotEmpty())
-                    midiMaps[m.deviceName] = std::move (m);
-            }
-    }
-
-    void DjComponent::saveMidiMaps()
-    {
-        juce::XmlElement root ("DJMIDIMAPS");
-        for (const auto& [name, map] : midiMaps)
-            if (! map.bindings().empty())
-                root.addChildElement (map.toXml().release());
-        root.writeTo (midiMapFile());
-        settings.setValue (Keys::controllers, controllerNames.joinIntoString ("\n"));
-    }
-
-    dj::MidiMap& DjComponent::mapFor (const juce::String& deviceName)
-    {
-        auto& m = midiMaps[deviceName];
-        m.deviceName = deviceName;
-        return m;
-    }
-
-    void DjComponent::setControllerDevice (const juce::String& deviceName, bool isController)
-    {
-        if (deviceName.isEmpty())
-            return;
-        if (isController)
-            controllerNames.addIfNotAlreadyThere (deviceName);
-        else
-            controllerNames.removeString (deviceName);
-        devices.setControllerDevices (controllerNames);
-        saveMidiMaps();
-    }
-
-    bool DjComponent::isControllerDevice (const juce::String& deviceName) const
-    {
-        return controllerNames.contains (deviceName);
-    }
-
-    juce::String DjComponent::importMixxx (const juce::File& file, const juce::String& deviceName)
-    {
-        auto xml = juce::XmlDocument::parse (file);
-        if (xml == nullptr || (! xml->hasTagName ("MixxxControllerPreset") && ! xml->hasTagName ("MixxxMIDIPreset")))
-            return u ("Ese archivo no es un mapeo MIDI de Mixxx.");
-        int imported = 0, skipped = 0;
-        juce::String name;
-        auto map = dj::MidiMap::fromMixxx (*xml, &imported, &skipped, &name);
-        if (imported == 0)
-            return u ("El mapeo no tiene asignaciones directas que se puedan usar (todo va por guiones de Mixxx).");
-        const auto target = deviceName.isNotEmpty() ? deviceName : (name.isNotEmpty() ? name : file.getFileNameWithoutExtension());
-        map.deviceName = target;
-        midiMaps[target] = std::move (map);
-        setControllerDevice (target, true);
-        if (onMidiChanged)
-            onMidiChanged();
-        return juce::String (imported) + u (" mandos asignados desde «") + (name.isNotEmpty() ? name : file.getFileName()) + u ("»")
-               + (skipped > 0 ? u ("; ") + juce::String (skipped) + u (" no se pueden usar (jog, SHIFT, luces o guiones de Mixxx).") : u ("."));
-    }
-
-    void DjComponent::startLearning (dj::Control c, int deck)
-    {
-        learning = true;
-        learnControl = c;
-        learnDeck = deck;
-    }
-
-    void DjComponent::handleMidi (const juce::uint8* data, int size, const juce::String& deviceName)
-    {
-        if (data == nullptr || size < 2)
-            return;
-        const auto name = deviceName.isNotEmpty() ? deviceName : u ("Teclado en pantalla");
-        if (learning)
-        {
-            if (auto b = dj::learnFrom (data, size, learnControl, learnDeck))
-            {
-                mapFor (name).add (*b);
-                learning = false;
-                lastLearned = name;
-                saveMidiMaps();
-                showMessage (u ("Asignado: ") + u (dj::controlName (learnControl)) + u (" → ") + b->describe() + u (" (") + name + ")");
-                if (onMidiChanged)
-                    onMidiChanged();
-            }
-            return;
-        }
-        const auto it = midiMaps.find (name);
-        if (it == midiMaps.end())
-            return;
-        if (const auto action = it->second.translate (data, size))
-            handleAction (*action);
-    }
-
-    void DjComponent::handleAction (const dj::Action& a)
-    {
-        using dj::Control;
-        const int d = juce::jlimit (0, 1, a.deck);
-        auto& deckView = *deckViews[static_cast<size_t> (d)];
-        auto& ch = mixer->channels[static_cast<size_t> (d)];
-        const bool press = a.pressed;
-        // Mandos con el centro en 0 dB: la mitad izquierda baja hasta quitar la banda; la derecha sube hasta +6
-        auto eqValue = [] (float v) { return v < 0.5f ? dsp::DjEq::killDb * (1.0 - v / 0.5) : 6.0 * (v - 0.5) / 0.5; };
-        auto levelDb = [] (float v) { return v < 0.8f ? -40.0 + 40.0 * v / 0.8 : 6.0 * (v - 0.8) / 0.2; };
-        switch (a.control)
-        {
-            case Control::play:      if (press) togglePlay (d); break;
-            case Control::cue:       if (press) cueDown (d); else cueUp (d); break;
-            case Control::sync:      if (press) sync (d); break;
-            case Control::keyLock:
-                if (press)
-                {
-                    state[static_cast<size_t> (d)]->keyLock = ! state[static_cast<size_t> (d)]->keyLock;
-                    applyTempo (d);
-                }
-                break;
-            case Control::pfl:
-                if (press)
-                {
-                    ch.cue.setToggleState (! ch.cue.getToggleState(), juce::dontSendNotification);
-                    mixer->applyChannel (d);
-                }
-                break;
-            case Control::load:      if (press) loadSelectedTo (d); break;
-            case Control::fader:     ch.fader.setValue (a.value, juce::sendNotificationSync); break;
-            case Control::trim:      ch.trim.setValue (a.value < 0.5f ? -24.0 * (1.0 - a.value / 0.5) : 12.0 * (a.value - 0.5) / 0.5, juce::sendNotificationSync); break;
-            case Control::eqHigh:    ch.high.setValue (eqValue (a.value), juce::sendNotificationSync); break;
-            case Control::eqMid:     ch.mid.setValue (eqValue (a.value), juce::sendNotificationSync); break;
-            case Control::eqLow:     ch.low.setValue (eqValue (a.value), juce::sendNotificationSync); break;
-            case Control::filter:    ch.filter.setValue (a.value * 2.0 - 1.0, juce::sendNotificationSync); break;
-            case Control::pitch:
-            {
-                // Fader de tempo físico: 0..127 → -alcance..+alcance (más rápido hacia el valor alto)
-                const double ratio = 1.0 + (a.value * 2.0 - 1.0) * deckView.rangeValue();
-                deckView.setPitchSlider (ratio);
-                setPitch (d, ratio);
-                break;
-            }
-            case Control::hotCue1: case Control::hotCue2: case Control::hotCue3: case Control::hotCue4:
-                if (press)
-                    hotCue (d, static_cast<int> (a.control) - static_cast<int> (Control::hotCue1));
-                break;
-            case Control::loop1: case Control::loop2: case Control::loop4: case Control::loop8:
-                if (press)
-                {
-                    const double sizes[4] = { 1.0, 2.0, 4.0, 8.0 };
-                    const double beats = sizes[static_cast<int> (a.control) - static_cast<int> (Control::loop1)];
-                    setBeatLoop (d, std::abs (state[static_cast<size_t> (d)]->loopBeats - beats) < 1e-9 ? 0.0 : beats);
-                }
-                break;
-            case Control::loopHalve:  if (press) scaleLoop (d, 0.5); break;
-            case Control::loopDouble: if (press) scaleLoop (d, 2.0); break;
-            case Control::fxAmount:   setDeckFxAmount (d, a.value); break;
-            case Control::fxSelect:
-                if (press)
-                    setDeckFx (d, (static_cast<int> (dj.getFx (d)) + 1) % dj::DjEngine::numFxTypes);
-                break;
-            case Control::loopOff:   if (press) setBeatLoop (d, 0); break;
-            case Control::nudgeDown: dj.setNudge (d, press ? 0.96 : 1.0); break;
-            case Control::nudgeUp:   dj.setNudge (d, press ? 1.04 : 1.0); break;
-            case Control::crossfader: mixer->crossfader.setValue (a.value * 2.0 - 1.0, juce::sendNotificationSync); break;
-            case Control::master:    mixer->masterKnob.setValue (levelDb (a.value), juce::sendNotificationSync); break;
-            case Control::cueMix:    mixer->cueMix.setValue (a.value, juce::sendNotificationSync); break;
-            case Control::cueVolume: mixer->cueVol.setValue (levelDb (a.value), juce::sendNotificationSync); break;
-            case Control::record:
-                if (press)
-                {
-                    if (dj.isRecording())
-                        stopRecording();
-                    else
-                        startRecording();
-                }
-                break;
-            case Control::browse:
-            {
-                const int step = a.relative ? juce::roundToInt (a.value) : (press ? 1 : 0);
-                if (step != 0 && ! shown.isEmpty())
-                {
-                    const int row = juce::jlimit (0, shown.size() - 1, std::max (0, browser.getSelectedRow()) + step);
-                    browser.selectRow (row);
-                    browser.scrollToEnsureRowIsOnscreen (row);
-                }
-                break;
-            }
-            case Control::jog:
-            {
-                if (! a.relative)
-                    break;
-                // Hay controladores que mandan 64 ± pasos y otros complemento a dos: se aceptan los dos
-                const int raw = juce::roundToInt (a.value);
-                const int byte = raw < 0 ? raw + 128 : raw;
-                const int steps = (byte >= 32 && byte <= 96) ? byte - 64 : raw;
-                constexpr double ticksPerTurn = 256.0;
-                if (state[static_cast<size_t> (d)]->scratching)
-                    platterScratch (d, steps / ticksPerTurn);
-                else
-                    platterBend (d, steps / ticksPerTurn * 30.0);     // ~30 mensajes por segundo al girar
-                break;
-            }
-            case Control::jogTouch:  platterTouch (d, press); break;
-            case Control::brake:     if (press) startMove (d, Move::brake); break;
-            case Control::spinback:  if (press) startMove (d, Move::spinback); break;
-            case Control::echoOut:   if (press) startMove (d, Move::echoOut); break;
-            case Control::roll:      if (press) startMove (d, Move::roll); break;
-            case Control::sweep:     if (press) startMove (d, Move::sweep); break;
-            case Control::buildUp:   if (press) startMove (d, Move::buildUp); break;
-            case Control::autoMix:   if (press) startAutoMix(); break;
-            case Control::count: break;
-        }
-    }
-
-    double DjComponent::getCrossfaderPosition() const { return mixer->crossfader.getValue(); }
-    double DjComponent::getChannelFaderPosition (int deck) const
-    {
-        return mixer->channels[static_cast<size_t> (juce::jlimit (0, 1, deck))].fader.getValue();
-    }
-
-    void DjComponent::openMidiPanel()
-    {
-        if (midiWindow != nullptr)
-        {
-            midiWindow->toFront (true);
-            return;
-        }
-        juce::DialogWindow::LaunchOptions options;
-        options.content.setOwned (new MidiPanel (*this));
-        options.dialogTitle = u ("Controladores MIDI de la mesa de DJ");
-        options.dialogBackgroundColour = ui::Colours::background;
-        options.escapeKeyTriggersCloseButton = true;
-        options.useNativeTitleBar = true;
-        options.resizable = true;
-        options.componentToCentreAround = this;
-        if (auto* w = options.create())
-        {
-            midiWindow = w;
-            w->setVisible (true);
-            w->enterModalState (false, nullptr, true);
-        }
-    }
-
-    // =====================================================================================
     void DjComponent::paint (juce::Graphics&) {}
+
+    void DjComponent::relayout()
+    {
+        resized();
+        if (panelsDropped)
+            showMessage (u ("No caben todos los paneles: agranda la ventana o esconde alguno."));
+    }
 
     void DjComponent::resized()
     {
-        auto r = getLocalBounds().reduced (16, 10);
-        auto browserArea = r.removeFromBottom (r.getHeight() < 600 ? 96 : std::max (130, r.getHeight() * 26 / 100));
-        r.removeFromBottom (8);
-        const int mixerW = juce::jlimit (210, 300, r.getWidth() / 5);
-        const int deckW = (r.getWidth() - mixerW - 16) / 2;
-        deckViews[0]->setBounds (r.removeFromLeft (deckW));
-        r.removeFromLeft (8);
-        mixer->setBounds (r.removeFromLeft (mixerW));
-        r.removeFromLeft (8);
-        deckViews[1]->setBounds (r);
+        if (libraryView == nullptr)
+            return;
+        auto r = getLocalBounds().reduced (8, 5);
+        constexpr int gap = 4;
+        toolbar->setBounds (r.removeFromTop (toolbar->heightFor (r.getWidth())));
+        r.removeFromTop (gap);
+        const bool big = settings.getBoolValue (Keys::bigLibrary, false);
+        const bool four = visibleDecks == 4;
+        const int row = four ? juce::jlimit (30, 56, r.getHeight() * 6 / 100) : juce::jlimit (42, 90, r.getHeight() * 95 / 1000);
+        // Lo que no puede faltar: las ondas, los platos y unas filas de la biblioteca. Los paneles, si queda sitio
+        int spare = r.getHeight() - row * visibleDecks - gap - (big ? 0 : four ? 300 : 214) - gap - 130;
+        panelsDropped = false;
+        const auto panel = [&] (juce::Component& c, const char* key, int height)
+        {
+            const bool wanted = settings.getBoolValue (key, false), show = wanted && spare >= height + gap;
+            panelsDropped = panelsDropped || (wanted && ! show);
+            c.setVisible (show);
+            if (show)
+                spare -= height + gap;
+            if (show)
+            {
+                c.setBounds (r.removeFromTop (height));
+                r.removeFromTop (gap);
+            }
+        };
+        waves->setBounds (r.removeFromTop (row * visibleDecks));
+        r.removeFromTop (gap);
+        panel (*fxPanel, Keys::showFx, 32);
+        panel (*samplerPanel, Keys::showSampler, 44);
+        panel (*micPanel, Keys::showMic, 48);
 
-        auto top = browserArea.removeFromTop (28);
-        // Con la ventana estrecha, los avisos van en una línea propia (no deben quedarse sin sitio)
-        const bool narrow = top.getWidth() < 1250;
-        if (narrow)
+        mixer->setVisible (! big);
+        for (int d = 0; d < numDecks; ++d)
+            deckViews[static_cast<size_t> (d)]->setVisible (! big && d < visibleDecks);
+        if (! big)
         {
-            browserArea.removeFromTop (2);
-            statusLabel.setBounds (browserArea.removeFromTop (18));
+            // La biblioteca se queda al menos con unas filas
+            const int room = r.getHeight() - 130;
+            const int height = four ? juce::jlimit (300, 430, std::min (room, r.getHeight() * 62 / 100)) : juce::jlimit (214, 340, std::min (room, r.getHeight() * 55 / 100));
+            auto decks = r.removeFromTop (height);
+            r.removeFromTop (gap);
+            const int mixerW = std::min (mixer->idealWidth(), decks.getWidth() * (four ? 40 : 30) / 100);
+            const int side = (decks.getWidth() - mixerW - 2 * gap) / 2;
+            auto left = decks.removeFromLeft (side);
+            auto right = decks.removeFromRight (side);
+            mixer->setBounds (decks.reduced (gap, 0));
+            if (four)
+            {
+                const int h = (height - gap) / 2;
+                deckViews[0]->setBounds (left.removeFromTop (h));
+                deckViews[2]->setBounds (left.withTrimmedTop (gap));
+                deckViews[1]->setBounds (right.removeFromTop (h));
+                deckViews[3]->setBounds (right.withTrimmedTop (gap));
+            }
+            else
+            {
+                deckViews[0]->setBounds (left);
+                deckViews[1]->setBounds (right);
+            }
         }
-        browserTitle.setBounds (top.removeFromLeft (narrow ? 120 : 220));
-        folderButton.setBounds (top.removeFromLeft (narrow ? 80 : 100));
-        top.removeFromLeft (6);
-        midiButton.setBounds (top.removeFromLeft (narrow ? 60 : 80));
-        top.removeFromLeft (6);
-        analyseButton.setBounds (top.removeFromLeft (narrow ? 104 : 120));
-        top.removeFromLeft (8);
-        loadBButton.setBounds (top.removeFromRight (narrow ? 48 : 60));
-        top.removeFromRight (4);
-        loadAButton.setBounds (top.removeFromRight (narrow ? 48 : 60));
-        top.removeFromRight (8);
-        if (narrow)
-        {
-            sortBox.setBounds (top.removeFromRight (juce::jlimit (110, 200, top.getWidth() * 45 / 100)));
-            top.removeFromRight (6);
-            search.setBounds (top);
-        }
-        else
-        {
-            sortBox.setBounds (top.removeFromRight (std::min (210, top.getWidth() / 4)));
-            top.removeFromRight (6);
-            search.setBounds (top.removeFromRight (std::min (240, top.getWidth() / 2)));
-            top.removeFromRight (8);
-            statusLabel.setBounds (top);
-        }
-        browserArea.removeFromTop (4);
-        browser.setBounds (browserArea);
+        libraryView->setBounds (r);
+        // El número de platos cambia la distribución de los paneles aunque su tamaño no cambie
+        mixer->resized();
+        fxPanel->resized();
+        waves->resized();
+        toolbar->update();
     }
 }

@@ -183,10 +183,28 @@ TEST_CASE ("atajos: cada orden de la mesa de DJ mueve un mando que existe")
         int deck = -1;
         CHECK (dj::controlFromCommand (c.id, control, deck));
         CHECK (! dj::isContinuous (control));
-        CHECK (deck == (std::string_view (c.id).starts_with ("b.") ? 1 : 0));
+        const std::string_view id (c.id);
+        CHECK (deck == (id.size() > 2 && id[1] == '.' ? id[0] - 'a' : 0));
     }
     dj::Control control {};
     int deck = 0;
     CHECK (! dj::controlFromCommand ("play", control, deck));
     CHECK (! dj::controlFromCommand ("a.record", control, deck));
+}
+
+TEST_CASE ("MIDI de la mesa de DJ: los cuatro platos se guardan y se leen")
+{
+    dj::MidiMap map;
+    map.deviceName = "Prueba";
+    for (int d = 0; d < 4; ++d)
+        map.add ({ dj::Control::pad8, d, 0x90, d, 40, false, false });
+    map.add ({ dj::Control::fx2Amount, 0, 0xB0, 4, 7, false, false });
+    const auto xml = map.toXml();
+    REQUIRE (xml != nullptr);
+    const auto back = dj::MidiMap::fromXml (*xml);
+    CHECK (back.bindings() == map.bindings());
+    const juce::uint8 press[3] = { 0x93, 40, 127 };
+    const auto action = back.translate (press, 3);
+    REQUIRE (action.has_value());
+    CHECK (action->deck == 3 && action->control == dj::Control::pad8 && action->pressed);
 }

@@ -552,16 +552,19 @@ They all start from a ceiling of -1 dBTP.
 
 # Live: DJ decks
 ## DJ decks
-@captura dj | DJ decks: two decks, mixer and browser
+@captura dj | DJ decks: parallel waveforms, decks, mixer and library
+@captura dj4 | Four decks, with the effects and the sampler in view
 @ayuda DJ decks
 ### Technical data of the decks
-!> **Path per channel**: gain → equalizer → filter → meter → CUE → fader and crossfader → effect. Then the master and the limiter at -0.3 dB.
+!> **Path per channel**: gain → equalizer → colour → meter → CUE → fader and crossfader → pad effect → effects units. Then the sampler, the master, the booth output, the microphone and the limiter at -0.3 dB.
+!> **SYNC**: the master's tempo, also at double or half. It corrects the phase if it drifts more than 6 ms, with up to ±3 % speed, and stops within 1.5 ms.
+!> **Grid**: a straight line through most of the detected beats, with the phase on the lows. Tempo between 70 and 190 BPM.
 !> **Equalizer**: three-band isolator with 4th-order Linkwitz-Riley crossovers at 250 Hz and 2.5 kHz. With the controls centred it is flat (±0.05 dB measured). Fully to the left it cuts completely.
-!> **Filter**: low-pass down to 60 Hz towards the left, high-pass up to 10 kHz towards the right, 4th order.
+!> **Filter** (colour knob): low-pass down to 60 Hz towards the left, high-pass up to 10 kHz towards the right, 4th order.
 !> **Recording**: 24-bit WAV of the master, after the limiter. If the program closes in the middle of a session, the file is repaired when you open the decks again.
 ### Check before a session
-1. Enable outputs 3-4 in **Settings** and check the CUE in the headphones.
-2. Press **Analyze all** well in advance and check the grid of the songs you are going to mix with **SYNC**.
+1. Enable outputs 3-4 (and 5-6 if you use a booth) in **Settings** and check the CUE in the headphones.
+2. Press **Analyze all** well in advance, check the grid of the songs you are going to mix with **SYNC** and split the stems of those that need them.
 3. Test the whole controller: each brand sends messages its own way.
 4. Record two minutes and listen to the file.
 

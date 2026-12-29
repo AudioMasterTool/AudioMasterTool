@@ -137,7 +137,7 @@ CMake, Ninja, Visual Studio / MSVC, GCC y Clang, GitHub y GitHub Actions, Python
 
 ## Marcas
 
-Studio One, Cubase, Pro Tools, Ableton Live, Logic Pro, FL Studio, REAPER, rekordbox y Serato DJ son marcas de sus dueños. AudioMasterTool no tiene relación con ellos: se nombran para decir de qué programa son los atajos de teclado.
+Studio One, Cubase, Pro Tools, Ableton Live, Logic Pro, FL Studio, REAPER, rekordbox y Serato DJ son marcas de sus dueños. AudioMasterTool no tiene relación con ellos: se nombran para decir de qué programa son los atajos de teclado. De rekordbox (marca de AlphaTheta) se lee también el XML que él mismo exporta. Mixxx es un programa libre: se leen sus mapeos de controladores, y no se incluye nada suyo.
 
 ---
 

@@ -56,6 +56,42 @@ namespace amt::dj
                 { Control::sweep, "sweep", "Floritura: barrido de filtro", true, false },
                 { Control::buildUp, "buildup", "Floritura: subida", true, false },
                 { Control::autoMix, "automix", "Mezcla automática", false, false },
+                { Control::hotCue5, "hotcue5", "Memoria 5", true, false },
+                { Control::hotCue6, "hotcue6", "Memoria 6", true, false },
+                { Control::hotCue7, "hotcue7", "Memoria 7", true, false },
+                { Control::hotCue8, "hotcue8", "Memoria 8", true, false },
+                { Control::pad1, "pad1", "Pad 1 (según el modo de los pads)", true, false },
+                { Control::pad2, "pad2", "Pad 2 (según el modo de los pads)", true, false },
+                { Control::pad3, "pad3", "Pad 3 (según el modo de los pads)", true, false },
+                { Control::pad4, "pad4", "Pad 4 (según el modo de los pads)", true, false },
+                { Control::pad5, "pad5", "Pad 5 (según el modo de los pads)", true, false },
+                { Control::pad6, "pad6", "Pad 6 (según el modo de los pads)", true, false },
+                { Control::pad7, "pad7", "Pad 7 (según el modo de los pads)", true, false },
+                { Control::pad8, "pad8", "Pad 8 (según el modo de los pads)", true, false },
+                { Control::padMode, "padmode", "Pads: siguiente modo", true, false },
+                { Control::loopIn, "loopin", "Bucle: marcar el inicio (IN)", true, false },
+                { Control::loopOut, "loopout", "Bucle: marcar el final (OUT)", true, false },
+                { Control::reloop, "reloop", "Bucle: salir o volver a él (RELOOP)", true, false },
+                { Control::beatJumpBack, "beatjumpback", "Salto de pulsos hacia atrás", true, false },
+                { Control::beatJumpForward, "beatjumpforward", "Salto de pulsos hacia delante", true, false },
+                { Control::slip, "slip", "Deslizamiento (SLIP)", true, false },
+                { Control::reverse, "reverse", "Marcha atrás", true, false },
+                { Control::censor, "censor", "Censura: marcha atrás mientras se mantiene", true, false },
+                { Control::tempoMaster, "tempomaster", "Plato maestro del tempo", true, false },
+                { Control::quantize, "quantize", "Cuantizar (Q)", false, false },
+                { Control::stemVocals, "stemvocals", "Pista: voz", true, false },
+                { Control::stemDrums, "stemdrums", "Pista: batería", true, false },
+                { Control::stemBass, "stembass", "Pista: bajo", true, false },
+                { Control::stemOther, "stemother", "Pista: otros", true, false },
+                { Control::fx1On, "fx1on", "Efectos 1: encender", false, false },
+                { Control::fx2On, "fx2on", "Efectos 2: encender", false, false },
+                { Control::fx1Amount, "fx1amount", "Efectos 1: cantidad", false, true },
+                { Control::fx2Amount, "fx2amount", "Efectos 2: cantidad", false, true },
+                { Control::fx1Select, "fx1select", "Efectos 1: cambiar de efecto", false, false },
+                { Control::fx2Select, "fx2select", "Efectos 2: cambiar de efecto", false, false },
+                { Control::micOn, "micon", "Micrófono", false, false },
+                { Control::preview, "preview", "Preescuchar la canción elegida", false, false },
+                { Control::prepare, "prepare", "Añadir a «Preparar»", false, false },
             };
             return list;
         }
@@ -85,7 +121,7 @@ namespace amt::dj
     bool controlFromCommand (std::string_view command, Control& control, int& deck)
     {
         const bool ofDeck = command.size() > 2 && command[1] == '.';
-        deck = ofDeck && command[0] == 'b' ? 1 : 0;
+        deck = ofDeck && command[0] >= 'a' && command[0] <= 'd' ? command[0] - 'a' : 0;
         const auto name = ofDeck ? command.substr (2) : command;
         for (const auto& i : infos())
             if (i.deck == ofDeck && juce::String (i.key).equalsIgnoreCase (juce::String (name.data(), name.size())))
@@ -204,7 +240,7 @@ namespace amt::dj
                 {
                     Binding b;
                     b.control = i.control;
-                    b.deck = juce::jlimit (0, 1, e->getIntAttribute ("deck"));
+                    b.deck = juce::jlimit (0, 3, e->getIntAttribute ("deck"));
                     b.type = e->getIntAttribute ("type") == 0x90 ? 0x90 : 0xB0;
                     b.channel = juce::jlimit (0, 15, e->getIntAttribute ("channel"));
                     b.number = juce::jlimit (0, 127, e->getIntAttribute ("number"));
@@ -237,10 +273,16 @@ namespace amt::dj
             { "beatloop_4_toggle", Control::loop4 }, { "beatloop_8_toggle", Control::loop8 },
             { "beatloop_1_activate", Control::loop1 }, { "beatloop_2_activate", Control::loop2 },
             { "beatloop_4_activate", Control::loop4 }, { "beatloop_8_activate", Control::loop8 },
-            { "reloop_toggle", Control::loopOff }, { "reloop_exit", Control::loopOff },
+            { "reloop_toggle", Control::reloop }, { "reloop_exit", Control::loopOff },
             { "rate_temp_down", Control::nudgeDown }, { "rate_temp_up", Control::nudgeUp },
             { "loop_halve", Control::loopHalve }, { "loop_double", Control::loopDouble },
             { "jog", Control::jog },
+            { "hotcue_5_activate", Control::hotCue5 }, { "hotcue_6_activate", Control::hotCue6 },
+            { "hotcue_7_activate", Control::hotCue7 }, { "hotcue_8_activate", Control::hotCue8 },
+            { "loop_in", Control::loopIn }, { "loop_out", Control::loopOut },
+            { "beatjump_backward", Control::beatJumpBack }, { "beatjump_forward", Control::beatJumpForward },
+            { "slip_enabled", Control::slip }, { "reverse", Control::reverse }, { "reverseroll", Control::censor },
+            { "sync_leader", Control::tempoMaster },
         };
         static const std::map<juce::String, Control> masterKeys {
             { "crossfader", Control::crossfader }, { "gain", Control::master }, { "volume", Control::master },
@@ -249,10 +291,10 @@ namespace amt::dj
 
         auto deckOf = [] (const juce::String& group) -> int
         {
-            // [Channel1] y [Channel3] → A; [Channel2] y [Channel4] → B (mesas de 4 canales)
+            // [Channel1] a [Channel4] → platos A a D
             for (int ch = 1; ch <= 4; ++ch)
                 if (group.contains ("[Channel" + juce::String (ch) + "]"))
-                    return (ch - 1) % 2;
+                    return ch - 1;
             return -1;
         };
 
@@ -346,7 +388,7 @@ namespace amt::dj
             return std::nullopt;
         Binding b;
         b.control = c;
-        b.deck = isDeckControl (c) ? juce::jlimit (0, 1, deck) : 0;
+        b.deck = isDeckControl (c) ? juce::jlimit (0, 3, deck) : 0;
         b.type = type;
         b.channel = data[0] & 0x0F;
         b.number = data[1] & 0x7F;

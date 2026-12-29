@@ -4,7 +4,9 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
+#include <array>
 #include <atomic>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -27,6 +29,18 @@ namespace amt::practice
         const juce::AudioBuffer<float>& data() const noexcept { return shared != nullptr ? *shared : audio; }
         double lengthSeconds() const noexcept { return data().getNumSamples() / sampleRate; }
         void computePeaks();
+    };
+
+    /**
+        Las pistas de una canción (voz, batería...), para quitarlas o dejarlas solas en directo. Van en 16 bits, a la
+        frecuencia de la canción y alineadas con ella. Lo que suena es la canción menos lo que se quita: con todas
+        puestas es el archivo original, sin tocar.
+    */
+    struct StemSet
+    {
+        static constexpr int maxStems = 4;
+        /** Estéreo entrelazado (izquierda, derecha, izquierda...). */
+        std::array<std::vector<std::int16_t>, maxStems> samples;
     };
 
     /**
@@ -100,6 +114,25 @@ namespace amt::practice
         bool isVinylRampDone() const noexcept { return vinylRampDone.load(); }
         static constexpr double maxVinylRate = 8.0;
 
+        /**
+            Deslizamiento («slip»): desde slipBegin la canción sigue avanzando por detrás mientras se hace un bucle, un
+            scratch o una marcha atrás; slipReturn vuelve a donde estaría, exacto a la muestra (quita el bucle y el
+            modo vinilo). Con slipCancel se olvida.
+        */
+        void slipBegin() noexcept                  { slipRequest.store (1); }
+        void slipReturn() noexcept                 { slipRequest.store (2); }
+        void slipCancel() noexcept                 { slipRequest.store (3); }
+        bool isSlipping() const noexcept           { return slipActive.load(); }
+        /** Segundo por el que va la canción por detrás. */
+        double getSlipPosition() const noexcept    { return slipPosition.load(); }
+
+        /** Pistas de la canción cargada (nullptr = ninguna). Al cambiar de canción se quitan solas. */
+        void setStems (std::unique_ptr<StemSet> stems);
+        bool hasStems() const noexcept             { return stemPublisher.get() != nullptr; }
+        /** 1 = la pista suena; 0 = quitada. Con rampa. */
+        void setStemGain (int stem, float gain) noexcept { stemGain[static_cast<size_t> (stem)].store (juce::jlimit (0.0f, 1.0f, gain)); }
+        float getStemGain (int stem) const noexcept      { return stemGain[static_cast<size_t> (stem)].load(); }
+
         /** Hilo de audio: escribe (no suma) n muestras estéreo. */
         void process (float* left, float* right, int n) noexcept;
 
@@ -115,8 +148,16 @@ namespace amt::practice
         struct Impl;
         std::unique_ptr<Impl> impl;
         void processVinyl (const Track& track, int mode, float* left, float* right, int n) noexcept;
+        void removeStems (const Track& track, std::int64_t from, int count, float* const* dest) noexcept;
+        void removeStemsAt (const Track& track, double at, float& left, float& right) noexcept;
+        void updateStemGains (int n) noexcept;
 
         RtPublisher<Track> trackPublisher;
+        RtPublisher<StemSet> stemPublisher;
+        std::array<std::atomic<float>, StemSet::maxStems> stemGain { 1.0f, 1.0f, 1.0f, 1.0f };
+        std::atomic<int> slipRequest { 0 };                // 1 empezar, 2 volver, 3 olvidar
+        std::atomic<bool> slipActive { false };
+        std::atomic<double> slipPosition { 0.0 };
 
         std::atomic<double> sampleRate { 0.0 };
         std::atomic<bool> prepared { false };

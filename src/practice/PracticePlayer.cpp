@@ -93,6 +93,11 @@ namespace amt::practice
         int rampSerialSeen = -1;
         double rampElapsed = 0.0;
         double rampStart = 0.0;
+        double heard = 0.0;             // segundo que se oía al acabar el último bloque
+        const StemSet* stems = nullptr; // solo durante process()
+        std::array<float, StemSet::maxStems> stemFrom { 0.0f, 0.0f, 0.0f, 0.0f }, stemTo { 0.0f, 0.0f, 0.0f, 0.0f };   // lo que se quita de cada una
+        bool removing = false;
+        float stemRamp = 0.0f;          // 0..1 dentro del bloque (lectura muestra a muestra)
     };
 
     PracticePlayer::PracticePlayer() : impl (std::make_unique<Impl>()) {}
@@ -129,7 +134,89 @@ namespace amt::practice
         seekTarget.store (0.0);
         seekRequested.store (true);
         loopEnabled.store (false);
+        slipCancel();
+        stemPublisher.publish (nullptr);
+        for (auto& g : stemGain)
+            g.store (1.0f);
         return trackPublisher.publish (std::move (t));
+    }
+
+    void PracticePlayer::setStems (std::unique_ptr<StemSet> stems)
+    {
+        stemPublisher.publish (std::move (stems));
+    }
+
+    void PracticePlayer::updateStemGains (int) noexcept
+    {
+        auto& s = *impl;
+        s.removing = false;
+        for (size_t k = 0; k < s.stemTo.size(); ++k)
+        {
+            s.stemFrom[k] = s.stemTo[k];
+            s.stemTo[k] = s.stems != nullptr && ! s.stems->samples[k].empty() ? 1.0f - stemGain[k].load() : 0.0f;
+            s.removing = s.removing || s.stemFrom[k] > 0.0f || s.stemTo[k] > 0.0f;
+        }
+        if (s.stems == nullptr)
+            s.removing = false;
+    }
+
+    /** Resta de lo leído [from, from + count) las pistas quitadas, con rampa de un bloque a otro. */
+    void PracticePlayer::removeStems (const Track& track, std::int64_t from, int count, float* const* dest) noexcept
+    {
+        auto& s = *impl;
+        if (! s.removing || count <= 0)
+            return;
+        const auto length = static_cast<std::int64_t> (track.data().getNumSamples());
+        for (size_t k = 0; k < s.stemTo.size(); ++k)
+        {
+            if (s.stemFrom[k] <= 0.0f && s.stemTo[k] <= 0.0f)
+                continue;
+            const auto& data = s.stems->samples[k];
+            const auto frames = std::min (length, static_cast<std::int64_t> (data.size() / 2));
+            constexpr float scale = 1.0f / 32768.0f;
+            const float step = (s.stemTo[k] - s.stemFrom[k]) / static_cast<float> (count);
+            float g = s.stemFrom[k];
+            for (int i = 0; i < count; ++i, g += step)
+            {
+                const auto at = from + i;
+                if (at < 0 || at >= frames)
+                    continue;
+                dest[0][i] -= g * scale * static_cast<float> (data[static_cast<size_t> (2 * at)]);
+                dest[1][i] -= g * scale * static_cast<float> (data[static_cast<size_t> (2 * at + 1)]);
+            }
+        }
+    }
+
+    /** Lo mismo para una muestra leída entre dos (lectura directa y vinilo). */
+    void PracticePlayer::removeStemsAt (const Track& track, double at, float& left, float& right) noexcept
+    {
+        const auto& s = *impl;
+        const auto length = static_cast<std::int64_t> (track.data().getNumSamples());
+        const auto i = static_cast<std::int64_t> (std::floor (at));
+        const auto t = static_cast<float> (at - static_cast<double> (i));
+        // La misma curva que la lectura de la canción: si no, al quitar una pista quedaría un resto agudo
+        const float w0 = ((-0.5f * t + 1.0f) * t - 0.5f) * t;
+        const float w1 = (1.5f * t - 2.5f) * t * t + 1.0f;
+        const float w2 = ((-1.5f * t + 2.0f) * t + 0.5f) * t;
+        const float w3 = (0.5f * t - 0.5f) * t * t;
+        const float w[4] = { w0, w1, w2, w3 };
+        for (size_t k = 0; k < s.stemTo.size(); ++k)
+        {
+            const float g = s.stemFrom[k] + (s.stemTo[k] - s.stemFrom[k]) * s.stemRamp;
+            if (g <= 0.0f)
+                continue;
+            const auto& data = s.stems->samples[k];
+            const auto frames = std::min (length, static_cast<std::int64_t> (data.size() / 2));
+            float l = 0.0f, r = 0.0f;
+            for (int m = 0; m < 4; ++m)
+                if (const auto j = i - 1 + m; j >= 0 && j < frames)
+                {
+                    l += w[m] * static_cast<float> (data[static_cast<size_t> (2 * j)]);
+                    r += w[m] * static_cast<float> (data[static_cast<size_t> (2 * j + 1)]);
+                }
+            left -= g * l / 32768.0f;
+            right -= g * r / 32768.0f;
+        }
     }
 
     std::unique_ptr<Track> PracticePlayer::replaceTrack (std::unique_ptr<Track> t)
@@ -236,8 +323,32 @@ namespace amt::practice
         const double latencyIn = s.stretch.inputLatency() + rate * s.stretch.outputLatency();
         const bool direct = directWhenNeutral.load() && std::abs (tempo.load() - 1.0) < 1e-9 && std::abs (pitch.load()) < 1e-9;
 
+        const RtPublisher<StemSet>::Reader stemReader (stemPublisher);
+        s.stems = stemReader.get();
+        updateStemGains (n);
+
+        // Deslizamiento: la canción sigue por detrás a su velocidad
+        const int slip = slipRequest.exchange (0);
+        if (slip == 1 && ! slipActive.load())
+        {
+            slipPosition.store (s.heard);
+            slipActive.store (true);
+        }
+        if (slip == 3)
+            slipActive.store (false);
+        if (slip == 2 && slipActive.exchange (false))
+        {
+            loopEnabled.store (false);
+            vinylMode.store (0);
+            seekTarget.store (juce::jlimit (0.0, length / fileRate, slipPosition.load()));
+            seekRequested.store (true);
+        }
+        if (slipActive.load())
+            slipPosition.store (std::min (length / fileRate, slipPosition.load() + n * tempo.load() * spd / devRate));
+
         if (seekRequested.exchange (false))
         {
+            s.heard = seekTarget.load();
             s.inputPos = juce::jlimit (0.0, length, seekTarget.load() * fileRate);
             s.needsAlignedStart = true;
         }
@@ -246,6 +357,7 @@ namespace amt::practice
         if (vinyl != 0)
         {
             processVinyl (*t, vinyl, left, right, n);
+            s.heard = position.load();
             return;
         }
         if (s.wasVinyl)
@@ -289,6 +401,11 @@ namespace amt::practice
                 }
                 left[i] = hermite (l, samples, s.inputPos);
                 right[i] = r == l ? left[i] : hermite (r, samples, s.inputPos);
+                if (s.removing)
+                {
+                    s.stemRamp = static_cast<float> (i + 1) / static_cast<float> (n);
+                    removeStemsAt (*t, s.inputPos, left[i], right[i]);
+                }
                 s.inputPos += increment;
             }
             if (! loop && s.wasLooping)
@@ -301,6 +418,7 @@ namespace amt::practice
                 juce::FloatVectorOperations::multiply (right, vol, n);
             }
             position.store (juce::jlimit (0.0, length / fileRate, s.inputPos / fileRate));
+            s.heard = position.load();
             if (finished || (! loop && s.inputPos >= length))
             {
                 playing.store (false);
@@ -317,6 +435,7 @@ namespace amt::practice
             // Arranque alineado: lo que suene a continuación empieza justo en inputPos
             const int len = std::min (static_cast<int> (s.seekL.size()), s.stretch.outputSeekLength (static_cast<float> (rate)));
             copyRange (*t, static_cast<std::int64_t> (s.inputPos), len, seekPtrs);
+            removeStems (*t, static_cast<std::int64_t> (s.inputPos), len, seekPtrs);
             s.stretch.outputSeek (seekPtrs, len);
             s.inputPos += len;
             s.fraction = 0.0;
@@ -355,6 +474,7 @@ namespace amt::practice
             const int inCount = std::min (static_cast<int> (s.inL.size()), static_cast<int> (needed));
             s.fraction = needed - inCount;
             copyRange (*t, static_cast<std::int64_t> (s.inputPos), inCount, inPtrs);
+            removeStems (*t, static_cast<std::int64_t> (s.inputPos), inCount, inPtrs);
             float* outOffset[2] = { outPtrs[0] + done, outPtrs[1] + done };
             s.stretch.process (inPtrs, inCount, outOffset, outCount);
             s.inputPos += inCount;
@@ -366,6 +486,7 @@ namespace amt::practice
                 const int pre = std::min (static_cast<int> (s.seekL.size()), s.stretch.seekLength());
                 const double target = loopStart + latencyIn;
                 copyRange (*t, static_cast<std::int64_t> (target) - pre, pre, seekPtrs);
+                removeStems (*t, static_cast<std::int64_t> (target) - pre, pre, seekPtrs);
                 s.stretch.seek (seekPtrs, pre, rate);
                 s.inputPos = target;
                 loopCount.fetch_add (1);
@@ -385,6 +506,7 @@ namespace amt::practice
         s.lastLatency = latencyIn;
         const double heardSeconds = std::max (0.0, (s.inputPos - latencyIn) / fileRate);
         position.store (std::min (heardSeconds, length / fileRate));
+        s.heard = position.load();
         if (! loop && s.inputPos - latencyIn >= length)
         {
             playing.store (false);
@@ -448,6 +570,14 @@ namespace amt::practice
             const auto gain = static_cast<float> (std::min (1.0, std::abs (s.vinylRate) / 0.1));
             left[i] = gain * hermite (l, samples, s.inputPos);
             right[i] = r == l ? left[i] : gain * hermite (r, samples, s.inputPos);
+            if (s.removing)
+            {
+                float rl = 0.0f, rr = 0.0f;
+                s.stemRamp = static_cast<float> (i + 1) / static_cast<float> (n);
+                removeStemsAt (t, s.inputPos, rl, rr);
+                left[i] += gain * rl;
+                right[i] += gain * rr;
+            }
             s.inputPos += s.vinylRate * step;
             if (s.inputPos < 0.0)
             {

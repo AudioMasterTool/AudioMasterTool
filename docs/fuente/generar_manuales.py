@@ -273,6 +273,9 @@ def plain(lines):
     return re.sub(r"[*`#]", "", " ".join(l for l in lines if l.strip()))
 
 # ---------------------------------------------------------------------------------------------
+# En estas páginas la barra lateral va plegada
+NARROW_SIDEBAR = {"dj", "dj4"}
+
 def data_uri(path, max_width=None, quality=82, crop_sidebar=False):
     data = path.read_bytes()
     mime = "image/png"
@@ -282,7 +285,7 @@ def data_uri(path, max_width=None, quality=82, crop_sidebar=False):
             img = Image.open(io.BytesIO(data)).convert("RGB")
             if crop_sidebar and img.width >= 1200:
                 # Sin la barra lateral ni la barra de estado: la página sola (para el folleto)
-                side = round(img.width * 226 / 1600)
+                side = round(img.width * (74 if path.stem in NARROW_SIDEBAR else 226) / 1600)
                 img = img.crop((side, 0, img.width, img.height - round(img.height * 25 / 1000)))
             if img.width > max_width:
                 img = img.resize((max_width, round(img.height * max_width / img.width)), Image.LANCZOS)

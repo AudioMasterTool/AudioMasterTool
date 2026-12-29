@@ -19,6 +19,13 @@ namespace amt::dj
         crossfader, master, cueMix, cueVolume, record, browse,
         loopHalve, loopDouble, fxAmount, fxSelect,
         jog, jogTouch, brake, spinback, echoOut, roll, sweep, buildUp, autoMix,
+        hotCue5, hotCue6, hotCue7, hotCue8,
+        pad1, pad2, pad3, pad4, pad5, pad6, pad7, pad8, padMode,
+        loopIn, loopOut, reloop, beatJumpBack, beatJumpForward,
+        slip, reverse, censor, tempoMaster, quantize,
+        stemVocals, stemDrums, stemBass, stemOther,
+        fx1On, fx2On, fx1Amount, fx2Amount, fx1Select, fx2Select,
+        micOn, preview, prepare,
         count
     };
     constexpr int numControls = static_cast<int> (Control::count);
@@ -31,14 +38,14 @@ namespace amt::dj
     const char* controlName (Control c) noexcept;
     /** Clave estable para guardar. */
     const char* controlKey (Control c) noexcept;
-    /** Mando y plato de una orden de los atajos de teclado: «a.play», «b.hotCue1», «record»... */
+    /** Mando y plato de una orden de los atajos de teclado: «a.play», «d.hotCue1», «record»... */
     bool controlFromCommand (std::string_view command, Control& control, int& deck);
 
     /** Una asignación: un mensaje MIDI (nota o CC, canal y número) → un mando. */
     struct Binding
     {
         Control control = Control::play;
-        int deck = 0;            // 0 = A, 1 = B (los generales usan 0)
+        int deck = 0;            // 0 = A ... 3 = D (los generales usan 0)
         int type = 0xB0;         // 0x90 nota, 0xB0 control (CC)
         int channel = 0;         // 0..15
         int number = 0;          // nota o número de CC
