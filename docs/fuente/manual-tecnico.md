@@ -461,7 +461,7 @@ Milisegundos = 60.000 / BPM para la negra.
 ### Cantar con letra
 @ayuda Voz: afinación y efectos > Cantar con letra: una voz de IA
 ### Música con IA
-@ayuda Voz: afinación y efectos > Música con IA: que un modelo toque tus pistas
+@ayuda Voz: afinación y efectos > Música con IA: desde cero, con tus pistas o con un archivo
 !> El audio de las pistas se calcula sin el máster y se pasa al motor audio.cpp, un programa aparte. Cada toma se compara con el original por sus ataques: si llega tarde o pronto entre 5 y 250 ms se corrige.
 ### Orden de la cadena y consejos
 @ayuda Voz: afinación y efectos > Consejos

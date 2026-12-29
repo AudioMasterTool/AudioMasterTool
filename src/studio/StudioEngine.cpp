@@ -1553,32 +1553,7 @@ namespace amt::studio
 
     void StudioEngine::moveTrack (int from, int to)
     {
-        if (! juce::isPositiveAndBelow (from, getNumTracks()) || structureLocked())
-            return;
-        to = juce::jlimit (0, getNumTracks() - 1, to);
-        const int end = endOfFolder (from);
-        if (to >= from && to < end)
-            return;                     // el mismo sitio, o dentro de sí misma
-        pushUndo (u ("Mover pista"));
-        {
-            // Con lo que lleve dentro. Se queda en la carpeta del sitio al que llega
-            const juce::ScopedLock sl (prepareLock);
-            const int targetId = tracks[static_cast<size_t> (to)].id;
-            const int targetFolder = tracks[static_cast<size_t> (to)].folder;
-            const bool down = to > from;
-            const bool closed = isParent (to);
-            std::vector<Track> block (std::make_move_iterator (tracks.begin() + from), std::make_move_iterator (tracks.begin() + end));
-            tracks.erase (tracks.begin() + from, tracks.begin() + end);
-            block.front().folder = targetFolder;
-            int at = trackIndexForId (targetId);
-            if (down)
-                at = closed ? endOfFolder (at) : at + 1;
-            tracks.insert (tracks.begin() + at, std::make_move_iterator (block.begin()), std::make_move_iterator (block.end()));
-            tidyFolders();
-        }
-        rebuildArrangement();
-        dirty = true;
-        sendChangeMessage();
+        placeTrack (from, juce::jlimit (0, std::max (0, getNumTracks() - 1), to), to > from);
     }
 
     void StudioEngine::setTrackName (int index, const juce::String& name)

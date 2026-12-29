@@ -22,6 +22,8 @@ namespace amt::modules
             instrument,     // de la biblioteca: 'number' = EntryKind, 'id' = ubicación
             drumMachine,    // grabar lo que toca la caja de ritmos
             bus,
+            folder,
+            vca,
             trackPreset,    // 'id' = archivo
             effect,         // pedal incluido: 'id'
             effectPlugin,   // VST3: 'id'

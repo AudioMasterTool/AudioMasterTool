@@ -113,7 +113,7 @@ namespace amt::modules
             grabKeyboardFocus();
             if (track == studio::StudioEngine::masterIndex)
                 pedalboard.setTrack (PedalboardComponent::masterTrack);
-            else if (track != selectedTrack || pedalboard.isShowingMaster())
+            else if (track != selectedTrack || pedalboard.isShowingMaster() || selectedTracks.size() > 1)
                 selectTrack (track);
         };
         calls.isSelected = [this] (int track) { return isTrackSelected (track); };
@@ -134,7 +134,10 @@ namespace amt::modules
         calls.showKnobMenu = [this] (int track, const studio::AutomationId& id) { showKnobMenu (track, id); };
         calls.showTrackMenu = [this] (int track) { showTrackMenu (track); };
         calls.openMastering = [this] (int track) { openMastering (track); };
-        calls.dropEffect = [this] (int track, const BrowserItem& item) { useItem (item, track, 0); };
+        calls.knowsDrag = [this] (const juce::var& what) { return knowsDrag (what); };
+        calls.planDrop = [this] (int track, const juce::var& what, double along) { return planDrop (what, track, along, 0, -1); };
+        calls.drop = [this] (int track, const juce::var& what, const DropPlan& plan, int at) { drop (what, track, plan, at); };
+        calls.dragTracks = [this] (int track, juce::Component& from) { dragTracks (track, from); };
         calls.levels = [this] (int track) -> std::pair<float, float>
         {
             if (track == studio::StudioEngine::masterIndex)
@@ -628,18 +631,23 @@ namespace amt::modules
         const auto& t = studio.getTrack (trackIndex);
         if (t.isFrozen())
             return false;
+        // Sin tomas todavía, puede pasar de audio a MIDI o al revés
+        const bool empty = isEmptyTrack (trackIndex);
+        const bool room = studio.getNumTracks() < studio::StudioEngine::maxTracks;
         switch (item.kind)
         {
             case Kind::effect:
             case Kind::effectPlugin: return ! t.isControl();
             case Kind::builtin:
-            case Kind::instrument:   return t.isMidi();
-            case Kind::rhythm:       return t.isMidi() && studio.isDrumTrack (trackIndex);
+            case Kind::instrument:   return t.isMidi() || empty;
+            case Kind::rhythm:       return empty || (t.isMidi() && studio.isDrumTrack (trackIndex));
             case Kind::input:
-            case Kind::drumMachine:  return ! t.isMidi() && t.takesClips();
+            case Kind::drumMachine:  return empty || (! t.isMidi() && t.takesClips());
             case Kind::file:         return t.takesClips() && fileFromPath (item.id).hasFileExtension ("mid;midi") == t.isMidi();
-            case Kind::trackPreset:
-            case Kind::bus:          return false;
+            case Kind::trackPreset:  return ! t.isControl();
+            case Kind::bus:          return ! t.isControl() && room;
+            case Kind::folder:
+            case Kind::vca:          return room;
         }
         return false;
     }
@@ -652,7 +660,7 @@ namespace amt::modules
                                                        : drums ? studio::InstrumentRef { "builtin-drums", {}, u ("Batería incluida"), -1 } : studio::InstrumentRef {}, drums);
     }
 
-    void StudioComponent::useItem (const BrowserItem& item, int trackIndex, std::int64_t position)
+    void StudioComponent::useItem (const BrowserItem& item, int trackIndex, std::int64_t position, int at)
     {
         using Kind = BrowserItem::Kind;
         if (! studio.hasProject() || studio.isRecording() || exporting)
@@ -676,9 +684,9 @@ namespace amt::modules
                 return;
             }
             if (item.kind == Kind::effect)
-                pedalboard.addBuiltin (item.id);
+                pedalboard.addBuiltin (item.id, at);
             else
-                pedalboard.addPlugin (item.id, item.name);
+                pedalboard.addPlugin (item.id, item.name, at);
             if (! dockOpen || dock != Dock::mixer)
                 showDock (Dock::effects);
             studio.sendChangeMessage();
@@ -701,6 +709,10 @@ namespace amt::modules
             }
             return index;
         };
+        // Una pista sin tomas se convierte en lo que haga falta para lo que se le pone
+        const bool wantsMidi = item.kind == Kind::builtin || item.kind == Kind::instrument || item.kind == Kind::rhythm;
+        if (intoTrack && wantsMidi && ! studio.getTrack (trackIndex).isMidi())
+            studio.setTrackSource (trackIndex, studio::TrackSource::midi, 0, false);
         switch (item.kind)
         {
             case Kind::input:
@@ -716,11 +728,49 @@ namespace amt::modules
                     newTrack (item.name, studio::TrackSource::drums);
                 break;
             case Kind::bus:
-                newTrack (u ("Bus") + " " + juce::String (studio.getNumTracks() + 1), studio::TrackSource::bus);
+            {
+                const auto name = u ("Bus") + " " + juce::String (studio.getNumTracks() + 1);
+                if (! intoTrack)
+                {
+                    newTrack (name, studio::TrackSource::bus);
+                    break;
+                }
+                // Sale por él; en su sitio, para que se vea lo que ha pasado
+                const int id = studio.getTrack (trackIndex).id;
+                int bus = -1;
+                studio.asOneUndo ([&]
+                {
+                    bus = studio.addTrack (name, studio::TrackSource::bus, 0, false);
+                    if (bus >= 0)
+                        studio.setTrackOutput (studio.trackIndexForId (id), studio.getTrack (bus).id);
+                });
+                if (bus >= 0)
+                {
+                    selectTrack (bus);
+                    revealTrack (bus);
+                }
+                break;
+            }
+            case Kind::folder:
+                makeFolder (intoTrack ? chosenTracks (trackIndex) : std::vector<int> {});
+                break;
+            case Kind::vca:
+                makeVca (intoTrack ? chosenTracks (trackIndex) : std::vector<int> {});
                 break;
             case Kind::trackPreset:
-                addTrackFromPreset (fileFromPath (item.id));
+            {
+                const auto file = fileFromPath (item.id);
+                if (! intoTrack)
+                {
+                    addTrackFromPreset (file);
+                    break;
+                }
+                if (const auto xml = juce::XmlDocument::parse (file); xml != nullptr && isEmptyTrack (trackIndex))
+                    if (const bool midi = xml->getStringAttribute ("source") == "midi"; midi != studio.getTrack (trackIndex).isMidi())
+                        studio.setTrackSource (trackIndex, midi ? studio::TrackSource::midi : studio::TrackSource::none, 0, false);
+                applyTrackPreset (trackIndex, file);
                 break;
+            }
             case Kind::builtin:
                 if (const int index = intoTrack ? trackIndex : newTrack (item.name, studio::TrackSource::midi); index >= 0)
                     setBuiltinSound (index, item.id);
@@ -740,6 +790,8 @@ namespace amt::modules
                 break;
             }
             case Kind::rhythm:
+                if (intoTrack && ! studio.isDrumTrack (trackIndex))
+                    setBuiltinSound (trackIndex, "builtin-drums");
                 addRhythm (intoTrack ? trackIndex : -1, item.number, position);
                 break;
             case Kind::file:

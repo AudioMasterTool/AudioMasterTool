@@ -1,4 +1,5 @@
 #include "modules/studio/PedalboardComponent.h"
+#include "modules/studio/StudioDrop.h"
 
 #include "core/Paths.h"
 #include "fx/ImpulseFile.h"
@@ -427,7 +428,7 @@ namespace amt::modules
             {
                 colour = juce::Colour (0xff4a4f55);
                 ui::setHelp (*this, slot.getName() + u ("\nPlugin VST3 de efecto. «Interfaz» abre su ventana para ajustarlo.\n"
-                                                         "Conmutador de abajo: encender o apagar. Flechas: mover el pedal en la cadena. X: quitarlo."));
+                                                         "Conmutador de abajo: encender o apagar. Flechas, o arrastrarlo: mover el pedal en la cadena; en otra pista, copiarlo. X: quitarlo."));
                 editorButton.onClick = [this] { openEditor(); };
                 addAndMakeVisible (editorButton);
             }
@@ -539,6 +540,13 @@ namespace amt::modules
                 else if (control.meter != nullptr)
                     control.meter->setBounds (cell.withSizeKeepingCentre (cell.getWidth() - 10, 30));
             }
+        }
+
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            // Desde la carcasa: a otro sitio de la cadena, o a otra pista
+            if (e.getDistanceFromDragStart() > 7 && e.eventComponent == this && ! owner.isLocked())
+                owner.dragPedal (*this, slot);
         }
 
         void mouseUp (const juce::MouseEvent& e) override
@@ -1282,20 +1290,20 @@ namespace amt::modules
             });
     }
 
-    void PedalboardComponent::addBuiltin (const juce::String& id)
+    void PedalboardComponent::addBuiltin (const juce::String& id, int at)
     {
         if (chain == nullptr)
             return;
         if (auto slot = fx::createBuiltinSlot (id))
         {
             beforeChange (u ("Añadir pedal: ") + slot->getName());
-            chain->insert (chain->size(), std::move (slot));
+            chain->insert (at < 0 ? chain->size() : std::min (at, chain->size()), std::move (slot));
             structureChanged();
             rebuild();
         }
     }
 
-    void PedalboardComponent::addPlugin (const juce::String& identifier, const juce::String& name)
+    void PedalboardComponent::addPlugin (const juce::String& identifier, const juce::String& name, int at)
     {
         if (chain == nullptr)
             return;
@@ -1308,7 +1316,7 @@ namespace amt::modules
         hint.setText (u ("Cargando ") + name + "...", juce::dontSendNotification);
 
         libraryManager.loadEffectPlugin (identifier, sr, std::min (512, studio::StudioEngine::maxChunk),
-            [this, weak, target, identifier, name] (std::unique_ptr<juce::AudioPluginInstance> plugin, const juce::String& error)
+            [this, weak, target, identifier, name, at] (std::unique_ptr<juce::AudioPluginInstance> plugin, const juce::String& error)
             {
                 if (weak.lock() == nullptr)
                     return;
@@ -1326,11 +1334,90 @@ namespace amt::modules
                 if (! exists)
                     return;
                 beforeChange (u ("Añadir pedal: ") + name);
-                target->insert (target->size(), std::make_shared<fx::PluginSlot> (std::move (plugin), identifier));
+                target->insert (at < 0 ? target->size() : std::min (at, target->size()), std::make_shared<fx::PluginSlot> (std::move (plugin), identifier));
                 structureChanged();
                 if (target == chain)
                     rebuild();
             });
+    }
+
+    // =====================================================================================
+    void PedalboardComponent::dragPedal (Pedal& pedal, fx::ChainSlot& slot)
+    {
+        // La de un archivo o la de una toma no tienen pista a la que referirse: ahí se ordena con las flechas
+        auto* container = isExternal() ? nullptr : juce::DragAndDropContainer::findParentDragContainerFor (this);
+        if (container == nullptr || container->isDragAndDropActive())
+            return;
+        const int id = trackIndex == masterTrack ? 0 : juce::isPositiveAndBelow (trackIndex, studio.getNumTracks()) ? studio.getTrack (trackIndex).id : -1;
+        if (id >= 0)
+            container->startDragging (PedalDrag { id, slot.getUid(), slot.getName() }.toVar(), &pedal, dragImage (slot.getName()), true);
+    }
+
+    bool PedalboardComponent::isInterestedInDragSource (const SourceDetails& details)
+    {
+        if (chain == nullptr || collapsed || isLocked() || studio.isExporting())
+            return false;
+        const auto item = BrowserItem::fromVar (details.description);
+        return (item && item->isEffect()) || (! isExternal() && PedalDrag::fromVar (details.description));
+    }
+
+    int PedalboardComponent::gapAt (juce::Point<int> local) const
+    {
+        const int x = strip.getLocalPoint (this, local).x;
+        int gap = 0;
+        for (const auto& p : pedals)
+            gap += x > p->getBounds().getCentreX() ? 1 : 0;
+        return gap;
+    }
+
+    void PedalboardComponent::itemDragMove (const SourceDetails& details)
+    {
+        dropGap = gapAt (details.localPosition);
+        repaint();
+    }
+
+    void PedalboardComponent::itemDragExit (const SourceDetails&)
+    {
+        dropGap = -1;
+        repaint();
+    }
+
+    void PedalboardComponent::itemDropped (const SourceDetails& details)
+    {
+        const int gap = gapAt (details.localPosition);
+        dropGap = -1;
+        repaint();
+        // Al soltar un pedal de aquí se rehacen todos, y el que se arrastra es uno de ellos: después
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<PedalboardComponent> (this), what = details.description, gap, target = chain]
+        {
+            if (safe == nullptr || safe->chain != target || safe->isLocked())
+                return;
+            if (const auto item = BrowserItem::fromVar (what); item && item->isEffect())
+            {
+                if (item->kind == BrowserItem::Kind::effect) safe->addBuiltin (item->id, gap);
+                else                                         safe->addPlugin (item->id, item->name, gap);
+            }
+            else if (const auto pedal = PedalDrag::fromVar (what); pedal && ! safe->isExternal())
+            {
+                auto& st = safe->studio;
+                const int from = pedal->trackId == 0 ? studio::StudioEngine::masterIndex : st.trackIndexForId (pedal->trackId);
+                if (pedal->trackId == 0 || from >= 0)
+                    if (st.dropPedal (from, pedal->uid, safe->engineTrack(), gap))
+                        safe->rebuild();
+            }
+        });
+    }
+
+    void PedalboardComponent::paintOverChildren (juce::Graphics& g)
+    {
+        if (dropGap < 0)
+            return;
+        const auto view = viewport.getBounds();
+        const int inStrip = pedals.empty() ? 6 : dropGap < static_cast<int> (pedals.size()) ? pedals[static_cast<size_t> (dropGap)]->getX() - 5 : pedals.back()->getRight() + 5;
+        const int x = juce::jlimit (view.getX(), view.getRight() - 4, getLocalPoint (&strip, juce::Point<int> (inStrip, 0)).x - 2);
+        g.setColour (ui::Colours::verdigris);
+        g.fillRoundedRectangle (juce::Rectangle<int> (x, view.getY(), 4, view.getHeight()).toFloat(), 2.0f);
+        g.drawRoundedRectangle (view.toFloat().expanded (3.0f), 8.0f, 2.0f);
     }
 
     void PedalboardComponent::removePedal (int index)

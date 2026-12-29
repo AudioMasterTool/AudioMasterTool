@@ -19,6 +19,7 @@ namespace amt::modules
         reproducir y al escuchar la entrada; la grabación siempre es en seco.
     */
     class PedalboardComponent final : public juce::Component,
+                                      public juce::DragAndDropTarget,
                                       private juce::ChangeListener,
                                       private juce::Timer
     {
@@ -74,9 +75,16 @@ namespace amt::modules
         void openVoiceAssistant();
         juce::Component* getVoiceAssistant() const noexcept { return voiceAssistant.getComponent(); }
 
-        /** Añade un efecto incluido o un plugin VST3 al final de la cadena que se muestra. */
-        void addBuiltin (const juce::String& id);
-        void addPlugin (const juce::String& identifier, const juce::String& name);
+        /** Añade un efecto incluido o un plugin VST3 a la cadena que se muestra (at: en qué hueco; -1, al final). */
+        void addBuiltin (const juce::String& id, int at = -1);
+        void addPlugin (const juce::String& identifier, const juce::String& name, int at = -1);
+
+        // Efectos del explorador y pedales de esta u otra pista, en el hueco en el que se sueltan
+        bool isInterestedInDragSource (const SourceDetails& details) override;
+        void itemDragMove (const SourceDetails& details) override;
+        void itemDragExit (const SourceDetails&) override;
+        void itemDropped (const SourceDetails& details) override;
+        void paintOverChildren (juce::Graphics& g) override;
         /** La pista está congelada: su pedalera se ve pero no se toca. */
         bool isLocked() const;
 
@@ -112,6 +120,11 @@ namespace amt::modules
         void endGesture (fx::ChainSlot& slot, int param);
         void showKnobMenu (fx::ChainSlot& slot, int param, std::function<void()> typeValue);
         studio::AutomationId automationId (const fx::ChainSlot& slot, int param) const;
+
+        void dragPedal (Pedal& pedal, fx::ChainSlot& slot);
+        /** Hueco de la cadena más cercano a esa posición. */
+        int gapAt (juce::Point<int> local) const;
+        int dropGap = -1;
 
         studio::StudioEngine& studio;
         library::LibraryManager& libraryManager;

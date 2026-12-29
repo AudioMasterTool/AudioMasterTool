@@ -461,7 +461,7 @@ Milliseconds = 60,000 / BPM for the quarter note.
 ### Singing with lyrics
 @ayuda Vocals: tuning and effects > Sing with lyrics: an AI voice
 ### AI music
-@ayuda Vocals: tuning and effects > AI music: let a model play your tracks
+@ayuda Vocals: tuning and effects > AI music: from scratch, from your tracks or from a file
 !> The audio of the tracks is computed without the master and handed to the audio.cpp engine, a separate program. Each take is compared with the original by its onsets: if it is between 5 and 250 ms late or early, it is corrected.
 ### Chain order and tips
 @ayuda Vocals: tuning and effects > Tips

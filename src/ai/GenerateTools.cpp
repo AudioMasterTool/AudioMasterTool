@@ -9,16 +9,6 @@ namespace amt::ai::shared
 {
     namespace
     {
-        /** La tonalidad como la entiende el modelo: "A minor", "F# major". */
-        juce::String modelKey (const std::optional<theory::Key>& key)
-        {
-            if (! key)
-                return {};
-            static const char* const sharps[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-            static const char* const flats[] { "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B" };
-            return juce::String ((key->usesFlats() ? flats : sharps)[((key->tonic % 12) + 12) % 12]) + (key->minor ? " minor" : " major");
-        }
-
         juce::var takeVar (const generation::MusicTake& take, bool cover)
         {
             auto o = obj();
@@ -218,7 +208,8 @@ namespace amt::ai::shared
         if (std::abs (p->tempoAt (firstBeat) - p->tempoAt (lastBeat)) < 0.01)
             request.bpm = p->tempoAt (firstBeat);
         request.beatsPerBar = p->beatsPerBarAt (firstBeat);
-        request.key = modelKey (parseKey (readSongInfo (p->folder).key));
+        if (const auto key = parseKey (readSongInfo (p->folder).key))
+            request.key = generation::musicKey (*key);
         if (p->engine.getNumTracks() + takes > studio::StudioEngine::maxTracks)
             return fail (u ("No caben más pistas en el proyecto (el máximo es ") + juce::String (studio::StudioEngine::maxTracks) + ").");
 

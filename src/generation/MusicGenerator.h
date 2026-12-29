@@ -2,6 +2,7 @@
 
 #include "generation/MusicModelStore.h"
 #include "studio/StudioEngine.h"
+#include "theory/MusicTheory.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
@@ -28,6 +29,7 @@ namespace amt::generation
         MusicMode mode = MusicMode::cover;
         juce::String style;                     // en inglés va mejor: así se entrenó
         juce::AudioBuffer<float> source;        // cover: estéreo a 48 kHz
+        juce::String sourceName;                // cover: el archivo del que sale, si no son pistas (para la ficha)
         double seconds = 30.0;                  // create: cuánto dura (cover: lo que la fuente)
         double fidelity = 0.5;                  // 0..1: cuánto manda la fuente en la estructura
         double melodyHold = 0.15;               // 0..1: cuánto queda de su sonido al empezar
@@ -64,6 +66,11 @@ namespace amt::generation
         std::function<void (const juce::String& stage)> stage;      // "loading", "generating"
         std::function<bool (double)> progress;                      // 0..1; false para cancelar
     };
+
+    /** La tonalidad como la entiende el modelo: "A minor", "F# major". */
+    juce::String musicKey (const theory::Key& key);
+    /** Un trozo de un audio, listo para el modelo (estéreo a 48 kHz). Se acorta si el audio acaba antes. */
+    juce::AudioBuffer<float> sourceFrom (const juce::AudioBuffer<float>& audio, double sampleRate, double fromSeconds, double seconds);
 
     /** Vacío si la petición se puede hacer. */
     juce::String checkRequest (const MusicRequest& request);
