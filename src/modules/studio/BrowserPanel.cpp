@@ -316,6 +316,8 @@ namespace amt::modules
             addSection (u ("Mis presets de pista"), std::move (presets), false);
             std::vector<Row> other;
             other.push_back (make (Kind::bus, u ("Bus"), u ("grupo o reverb compartida"), ui::Icon::mixer));
+            other.push_back (make (Kind::folder, u ("Carpeta"), u ("ordena las pistas"), ui::Icon::folder));
+            other.push_back (make (Kind::vca, "VCA", u ("un volumen para varias"), ui::Icon::sliders));
             addSection (u ("Otros"), std::move (other), false);
         }
     }

@@ -5,7 +5,7 @@
 What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
 release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
 
-Last reviewed: 29-12-2026 (v0.45.0).
+Last reviewed: 29-12-2026 (v0.46.0).
 
 ## Not yet tested on real hardware
 
@@ -87,7 +87,7 @@ set of annotated real recordings. With real music the figures will be lower.
 - **Loop takes** stack the passes on the same track; *take lanes* show them separately. On a MIDI track, a note held across the
   loop point is cut there.
 - A **folder** controls the volume, mute and solo of what is inside, but it does not sum its sound: to put one effect on all of them, put them inside
-  a bus. PRE sends do not follow the volume of folders and VCAs. Tracks go in and out from the menu, not by dragging them.
+  a bus. PRE sends do not follow the volume of folders and VCAs.
 - **Take pedals**: only on audio takes, without automation or sidechain from another track. The tail does not go beyond 20 seconds. Manual tuning, stretching and reversing work on the original take, without them.
 - **Ripple**: tempo and meter changes do not move with the takes, except when you delete a range on all tracks.
 - With several takes selected, moving, copying, deleting, splitting and volume act on all of them; trimming, stretching and fades are one at a time.
@@ -115,6 +115,7 @@ set of annotated real recordings. With real music the figures will be lower.
 - The **arpeggiator** does not follow the pitch bends drawn on the notes. With the song playing, a key that arrives late (more than 20 % of the step) waits for the next step.
 - **Remove clicks** sometimes mistakes very dry attacks (claves, sticks) for clicks at high sensitivity. **Rebuild** does not go beyond 20 ms.
 - **Remove hum** lowers fixed harmonics: if the mains frequency drifts a lot, or the hum changes in volume, some of it stays.
+- Changing the instrument of a MIDI track is not undone with **Ctrl+Z**, not even when it is done by dragging one onto it.
 - Two notes of the same pitch that overlap in the piano roll sound as one: the second one stops when the first one ends.
 
 ## AI music
@@ -124,6 +125,8 @@ set of annotated real recordings. With real music the figures will be lower.
 - The big model (XL) is a tight fit in 16 GB: long passages may not fit. The takes that were already done are then kept.
 - The result depends on chance. It may change notes, lose the melody or add some vocals even though instrumental music is asked for.
 - The offset from the original is corrected if it is constant. If the take drifts little by little, it is only measured (`drift_ms`).
+- What comes from a file keeps the file's tempo: it is not adjusted to the song's. From scratch the tempo is asked for, but the model may not follow it exactly.
+- The window only makes instrumental music: it cannot be given lyrics yet.
 - Redoing part of a take is not possible yet: you have to generate another one.
 
 ## Singing AI voice

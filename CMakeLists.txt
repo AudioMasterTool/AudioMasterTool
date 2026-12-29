@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.45.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.46.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -550,6 +550,7 @@ if (AMT_BUILD_APP)
         src/modules/studio/StudioComponent.cpp
         src/modules/studio/StudioWorkspace.cpp
         src/modules/studio/StudioArrange.cpp
+        src/modules/studio/StudioDrop.cpp
         src/modules/studio/BrowserPanel.cpp
         src/modules/studio/MixerPanel.cpp
         src/modules/content/ContentComponent.cpp

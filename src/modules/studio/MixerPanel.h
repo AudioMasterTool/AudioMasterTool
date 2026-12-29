@@ -1,6 +1,6 @@
 #pragma once
 
-#include "modules/studio/BrowserPanel.h"
+#include "modules/studio/StudioDrop.h"
 #include "studio/StudioEngine.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -28,7 +28,11 @@ namespace amt::modules
             std::function<void (int track, const studio::AutomationId&)> showKnobMenu;
             std::function<void (int track)> showTrackMenu;
             std::function<void (int track)> openMastering;
-            std::function<void (int track, const BrowserItem&)> dropEffect;
+            // Arrastrar y soltar: qué es de aquí, qué pasaría, hacerlo ('at': hueco de los pedales, -1 al final) y llevarse pistas
+            std::function<bool (const juce::var& what)> knowsDrag;
+            std::function<DropPlan (int track, const juce::var& what, double along)> planDrop;
+            std::function<void (int track, const juce::var& what, const DropPlan& plan, int at)> drop;
+            std::function<void (int track, juce::Component& from)> dragTracks;
             std::function<std::pair<float, float> (int track)> levels;                // lo que marca su medidor
         };
 
@@ -41,6 +45,8 @@ namespace amt::modules
         void tick();
         /** Lleva a la vista la tira de una pista. */
         void reveal (int track);
+        /** Con algo arrastrándose cerca de un lado, desplaza los canales. */
+        void scrollWhileDragging();
 
         void paint (juce::Graphics&) override;
         void resized() override;

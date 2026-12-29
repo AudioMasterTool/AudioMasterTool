@@ -1,9 +1,14 @@
 #include "modules/studio/MusicPanel.h"
 #include "i18n/I18n.h"
 
+#include "core/Paths.h"
+#include "practice/TrackLoader.h"
+#include "theory/MusicTheory.h"
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Drawing.h"
 
+#include <utility>
+#include <initializer_list>
 #include <algorithm>
 #include <cmath>
 
@@ -14,6 +19,26 @@ namespace amt::modules
         juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
         constexpr const char* styleKey = "music.style";
         constexpr const char* modelKey = "music.model";
+        constexpr const char* fromKey = "music.from";
+        constexpr const char* fileKey = "music.file";
+        constexpr const char* secondsKey = "music.seconds";
+        constexpr double longestFile = practice::maxTrackMinutes * 60.0;
+
+        juce::String clock (double seconds)
+        {
+            const int whole = std::max (0, juce::roundToInt (seconds));
+            return juce::String (whole / 60) + ":" + juce::String (whole % 60).paddedLeft ('0', 2);
+        }
+
+        /** «1:30», «90» o «90 s». */
+        double secondsIn (const juce::String& text)
+        {
+            const auto t = text.trim().replaceCharacter (',', '.');
+            return t.containsChar (':') ? t.upToFirstOccurrenceOf (":", false, false).getDoubleValue() * 60.0 + t.fromFirstOccurrenceOf (":", false, false).getDoubleValue()
+                                        : t.getDoubleValue();
+        }
+
+        bool isAudioFile (const juce::File& f) { return f.existsAsFile() && f.hasFileExtension ("wav;aif;aiff;flac;ogg;mp3;m4a;aac;opus;wma"); }
 
         void style (juce::Label& l, const juce::String& text, bool dim = false, float size = 14.0f)
         {
@@ -100,12 +125,18 @@ namespace amt::modules
         titleLabel.setFont (ui::makeFont (18.0f, true));
         titleLabel.setColour (juce::Label::textColourId, ui::Colours::brassLight);
         titleLabel.setText (u ("Música con IA"), juce::dontSendNotification);
-        style (introLabel, u ("Un modelo de IA vuelve a tocar tus pistas con un sonido más real. Funciona en tu tarjeta gráfica, sin enviar nada. "
-                              "Cada toma sale distinta y va a una pista nueva: las tuyas no se cambian."), true);
+        style (introLabel, {}, true);
         introLabel.setJustificationType (juce::Justification::topLeft);
         style (styleLabel, u ("Cómo tiene que sonar (en inglés funciona mejor)"));
         style (modelLabel, u ("Modelo"));
-        style (sourceLabel, u ("A partir de"));
+        style (fromLabel, u ("A partir de"));
+        style (sourceLabel, juce::String::fromUTF8 (amt::i18n::trc ("música", "Pistas")));
+        style (fileLabel, u ("Archivo"));
+        style (startLabel, u ("Desde"));
+        style (lengthLabel, juce::String::fromUTF8 (amt::i18n::trc ("música", "Duración")));
+        style (placeLabel, u ("Se pone"));
+        style (keyLabel, u ("Tonalidad"));
+        style (barsLabel, {}, true, 13.0f);
         style (rangeLabel, u ("Tramo"));
         style (takesLabel, u ("Tomas"));
         style (fidelityLabel, u ("Parecido"));
@@ -113,7 +144,8 @@ namespace amt::modules
         style (statusLabel, {});
         statusLabel.setJustificationType (juce::Justification::topLeft);
         style (creditLabel, {}, true, 13.0f);
-        for (auto* l : { &titleLabel, &introLabel, &styleLabel, &modelLabel, &sourceLabel, &rangeLabel, &takesLabel, &fidelityLabel, &holdLabel, &statusLabel, &creditLabel })
+        for (auto* l : { &titleLabel, &introLabel, &styleLabel, &modelLabel, &sourceLabel, &rangeLabel, &takesLabel, &fidelityLabel, &holdLabel, &statusLabel, &creditLabel,
+                         &fromLabel, &fileLabel, &startLabel, &lengthLabel, &placeLabel, &keyLabel, &barsLabel })
             addAndMakeVisible (*l);
 
         for (auto* l : { &introLabel, &statusLabel })
@@ -133,6 +165,15 @@ namespace amt::modules
         modelBox.setSelectedId (saved != nullptr ? static_cast<int> (saved - models.data()) + 1 : 1, juce::dontSendNotification);
         modelBox.onChange = [this] { refresh(); };
 
+        const bool anyAudio = studio.getProjectLength() > 0;
+        fromBox.addItem (u ("Desde cero: solo con la descripción"), static_cast<int> (From::nothing));
+        fromBox.addItem (anyAudio ? u ("Las pistas de la canción, con otro sonido") : u ("Las pistas de la canción (todavía no hay tomas)"), static_cast<int> (From::tracks));
+        fromBox.setItemEnabled (static_cast<int> (From::tracks), anyAudio);
+        fromBox.addItem (u ("Un archivo de audio, con otro sonido"), static_cast<int> (From::file));
+        const int wanted = juce::jlimit (1, 3, settings.getIntValue (fromKey, static_cast<int> (anyAudio ? From::tracks : From::nothing)));
+        fromBox.setSelectedId (wanted == static_cast<int> (From::tracks) && ! anyAudio ? static_cast<int> (From::nothing) : wanted, juce::dontSendNotification);
+        fromBox.onChange = [this] { fromChanged(); };
+
         sourceBox.addItem (u ("Todas las pistas que suenan"), 1);
         if (juce::isPositiveAndBelow (selectedTrack, studio.getNumTracks()) && ! studio.getTrack (selectedTrack).clips.empty())
         {
@@ -151,7 +192,56 @@ namespace amt::modules
         for (int i = 1; i <= 6; ++i)
             takesBox.addItem (juce::String (i), i);
         takesBox.setSelectedId (3, juce::dontSendNotification);
-        for (auto* b : { &modelBox, &sourceBox, &rangeBox, &takesBox })
+        placeBox.addItem (u ("En el cursor") + " (" + clock (rate > 0.0 ? static_cast<double> (studio.getPosition()) / rate : 0.0) + ")", 1);
+        placeBox.addItem (u ("Al principio de la canción"), 2);
+        if (loop > 0)
+            placeBox.addItem (u ("En el bucle") + " (" + seconds (loop) + ")", 3);
+        placeBox.setSelectedId (1, juce::dontSendNotification);
+        placeBox.onChange = [this] { showLength(); refresh(); };
+
+        keyBox.addItem (u ("La que elija el modelo"), 1);
+        const auto naming = settings.getIntValue ("compose.naming", settings.getIntValue ("tuner.naming", 1)) == 2 ? theory::NoteNaming::Solfege : theory::NoteNaming::English;
+        for (const bool minor : { false, true })
+        {
+            keyBox.addSeparator();
+            for (int tonic = 0; tonic < 12; ++tonic)
+                keyBox.addItem (juce::String::fromUTF8 (theory::keyName ({ tonic, minor }, naming).c_str()), 2 + tonic + (minor ? 12 : 0));
+        }
+        keyBox.setSelectedId (1, juce::dontSendNotification);
+        tempoToggle.setButtonText (u ("Al tempo de la canción") + " (" + juce::String (juce::roundToInt (studio.getTempo())) + ")");
+        tempoToggle.setTooltip (u ("Se le pide el tempo y el compás de la canción, y dura compases enteros. Si no, los elige el modelo"));
+        tempoToggle.setToggleState (true, juce::dontSendNotification);
+        tempoToggle.onClick = [this] { showLength(); };
+        addAndMakeVisible (tempoToggle);
+
+        for (auto* slider : { &startSlider, &lengthSlider })
+        {
+            slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 24);
+            slider->textFromValueFunction = [] (double v) { return clock (v); };
+            slider->valueFromTextFunction = [] (const juce::String& t) { return secondsIn (t); };
+            addAndMakeVisible (*slider);
+        }
+        startSlider.setRange (0.0, longestFile, 1.0);
+        startSlider.setTooltip (u ("En qué punto del archivo empieza el trozo que se usa"));
+        startSlider.onValueChange = [this] { showLength(); };
+        lengthSlider.setRange (generation::shortestMusic, generation::longestMusic, 1.0);
+        lengthSlider.setSkewFactorFromMidPoint (90.0);
+        lengthSlider.setValue (settings.getDoubleValue (secondsKey, 60.0), juce::dontSendNotification);
+        lengthSlider.setTooltip (u ("De 10 segundos a 10 minutos. Cuanto más largo, más tarda y más memoria pide"));
+        lengthSlider.onValueChange = [this] { showLength(); };
+
+        fileBox.setTextWhenNothingSelected (u ("Elige un audio o suéltalo aquí"));
+        fileBox.setTextWhenNoChoicesAvailable (u ("No hay audio en esa carpeta"));
+        fileBox.onChange = [this]
+        {
+            if (const int i = fileBox.getSelectedId() - 1; juce::isPositiveAndBelow (i, static_cast<int> (folderFiles.size())))
+                setFile (folderFiles[static_cast<std::size_t> (i)]);
+        };
+        browseButton.setButtonText (u ("Examinar..."));
+        browseButton.setTooltip (u ("Elegir un audio de cualquier carpeta. Los demás de esa carpeta salen después en la lista"));
+        browseButton.onClick = [this] { chooseFile(); };
+        addAndMakeVisible (browseButton);
+        for (auto* b : { &modelBox, &sourceBox, &rangeBox, &takesBox, &fromBox, &fileBox, &placeBox, &keyBox })
             addAndMakeVisible (*b);
 
         const auto knob = [this] (juce::Slider& slider, double value, const juce::String& tip)
@@ -162,8 +252,8 @@ namespace amt::modules
             slider.setTooltip (tip);
             addAndMakeVisible (slider);
         };
-        knob (fidelity, 50.0, u ("Más alto: sigue más tu canción. Más bajo: el modelo se toma más libertades"));
-        knob (hold, 15.0, u ("Cuánto queda de tu sonido. Súbelo un poco si pierde la melodía"));
+        knob (fidelity, 50.0, u ("Más alto: sigue más el original. Más bajo: el modelo se toma más libertades"));
+        knob (hold, 15.0, u ("Cuánto queda del sonido original. Súbelo un poco si pierde la melodía"));
         muteToggle.setButtonText (u ("Silenciar las pistas de origen al terminar"));
         muteToggle.setToggleState (true, juce::dontSendNotification);
         muteToggle.setTooltip (u ("Suena la primera toma en lugar de tus pistas. Si no, las tomas quedan en silencio"));
@@ -179,8 +269,11 @@ namespace amt::modules
         closeButton.onClick = [this] { if (onClose) onClose(); };
         for (auto* b : { &installButton, &removeButton, &generateButton, &closeButton })
             addAndMakeVisible (*b);
-        refresh();
-        setSize (760, 600);
+        const auto last = fileFromPath (settings.getValue (fileKey));
+        if (isAudioFile (last))
+            showFolder (last.getParentDirectory(), last);
+        setSize (760, 640);
+        fromChanged();
     }
 
     MusicPanel::~MusicPanel()
@@ -193,6 +286,158 @@ namespace amt::modules
     {
         settings.setValue (styleKey, styleEditor.getText());
         settings.setValue (modelKey, chosenModel().id);
+        settings.setValue (fromKey, static_cast<int> (from()));
+        settings.setValue (secondsKey, lengthSlider.getValue());
+        if (file != juce::File())
+            settings.setValue (fileKey, file.getFullPathName());
+    }
+
+    // =====================================================================================
+    // De dónde sale
+    // =====================================================================================
+    MusicPanel::From MusicPanel::from() const { return static_cast<From> (juce::jlimit (1, 3, fromBox.getSelectedId())); }
+
+    void MusicPanel::fromChanged()
+    {
+        const auto now = from();
+        introLabel.setText (now == From::nothing ? u ("Un modelo de IA hace música nueva a partir de lo que escribas. Funciona en tu tarjeta gráfica, sin enviar nada. "
+                                                      "Cada toma sale distinta y va a una pista nueva.")
+                          : now == From::tracks  ? u ("Un modelo de IA vuelve a tocar tus pistas con un sonido más real. Funciona en tu tarjeta gráfica, sin enviar nada. "
+                                                      "Cada toma sale distinta y va a una pista nueva: las tuyas no se cambian.")
+                                                 : u ("Un modelo de IA vuelve a tocar un audio tuyo con otro sonido. Funciona en tu tarjeta gráfica, sin enviar nada. "
+                                                      "Cada toma sale distinta y va a una pista nueva: el archivo no se cambia."), juce::dontSendNotification);
+        const auto show = [] (bool visible, std::initializer_list<juce::Component*> list) { for (auto* c : list) c->setVisible (visible); };
+        show (now == From::tracks, { &sourceLabel, &sourceBox, &rangeLabel, &rangeBox, &muteToggle });
+        show (now != From::nothing, { &fidelityLabel, &fidelity, &holdLabel, &hold });
+        show (now == From::file, { &fileLabel, &fileBox, &browseButton, &startLabel, &startSlider });
+        show (now == From::nothing, { &keyLabel, &keyBox, &tempoToggle });
+        show (now != From::tracks, { &lengthLabel, &lengthSlider, &placeLabel, &placeBox, &barsLabel });
+        showLength();
+        refresh();
+        resized();
+    }
+
+    std::int64_t MusicPanel::placeAt() const
+    {
+        return placeBox.getSelectedId() == 2 ? 0 : placeBox.getSelectedId() == 3 ? studio.getLoopStart() : studio.getPosition();
+    }
+
+    /** La música nueva puesta en el bucle dura lo que él, si cabe en lo que admite el modelo. */
+    bool MusicPanel::fillsLoop() const
+    {
+        const double rate = studio.getSampleRate();
+        const double seconds = rate > 0.0 ? static_cast<double> (studio.getLoopEnd() - studio.getLoopStart()) / rate : 0.0;
+        return from() == From::nothing && placeBox.getSelectedId() == 3 && seconds >= generation::shortestMusic && seconds <= generation::longestMusic;
+    }
+
+    double MusicPanel::newSeconds() const
+    {
+        const double rate = studio.getSampleRate();
+        if (fillsLoop())
+            return static_cast<double> (studio.getLoopEnd() - studio.getLoopStart()) / rate;
+        const double wanted = lengthSlider.getValue();
+        if (! tempoToggle.getToggleState() || rate <= 0.0)
+            return wanted;
+        const auto& map = studio.getTempoMap();
+        const double first = map.beatAt (placeAt(), rate), start = map.secondsAtBeat (first);
+        const int perBar = std::max (1, map.beatsPerBarOfBar (map.positionAtBeat (first).bar));
+        const double bars = std::max (1.0, std::round ((map.beatAtSeconds (start + wanted) - first) / perBar));
+        const double seconds = map.secondsAtBeat (first + bars * perBar) - start;
+        return seconds >= generation::shortestMusic && seconds <= generation::longestMusic ? seconds : wanted;
+    }
+
+    void MusicPanel::showLength()
+    {
+        juce::String text;
+        if (from() == From::file)
+        {
+            if (fileSeconds > 0.0)
+            {
+                const double left = std::max (0.0, fileSeconds - startSlider.getValue());
+                text = u ("El archivo dura ") + clock (fileSeconds)
+                     + (left < generation::shortestMusic ? u (": quedan menos de 10 segundos desde ahí") : left < lengthSlider.getValue() ? u ("; se usa hasta el final") : juce::String());
+            }
+        }
+        else if (from() == From::nothing)
+        {
+            const double seconds = newSeconds();
+            text = clock (seconds);
+            if (tempoToggle.getToggleState() && studio.getSampleRate() > 0.0)
+            {
+                const auto& map = studio.getTempoMap();
+                const double first = map.beatAt (placeAt(), studio.getSampleRate());
+                const int perBar = std::max (1, map.beatsPerBarOfBar (map.positionAtBeat (first).bar));
+                text << juce::String::fromUTF8 (" · ") << juce::String (juce::roundToInt ((map.beatAtSeconds (map.secondsAtBeat (first) + seconds) - first) / perBar)) << u (" compases");
+            }
+        }
+        barsLabel.setText (text, juce::dontSendNotification);
+        lengthSlider.setEnabled (! fillsLoop());
+    }
+
+    void MusicPanel::chooseFile()
+    {
+        const auto folder = file.existsAsFile() ? file.getParentDirectory() : juce::File::getSpecialLocation (juce::File::userMusicDirectory);
+        chooser = std::make_unique<juce::FileChooser> (u ("Elige el audio de base"), folder, practice::trackPatterns());
+        std::weak_ptr<bool> weak = alive;
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this, weak] (const juce::FileChooser& fc)
+        {
+            if (weak.lock() != nullptr && fc.getResult().existsAsFile())
+                showFolder (fc.getResult().getParentDirectory(), fc.getResult());
+        });
+    }
+
+    void MusicPanel::showFolder (const juce::File& folder, const juce::File& selected)
+    {
+        constexpr std::size_t most = 500;           // una carpeta enorme no cabe en una lista
+        folderFiles.clear();
+        for (const auto& f : folder.findChildFiles (juce::File::findFiles, false))
+            if (isAudioFile (f))
+                folderFiles.push_back (f);
+        std::sort (folderFiles.begin(), folderFiles.end(), [] (const juce::File& a, const juce::File& b) { return a.getFileName().compareNatural (b.getFileName()) < 0; });
+        if (folderFiles.size() > most)
+            folderFiles.resize (most);
+        // Un vídeo, o lo que se haya quedado fuera de la lista, también vale
+        if (std::find (folderFiles.begin(), folderFiles.end(), selected) == folderFiles.end())
+            folderFiles.insert (folderFiles.begin(), selected);
+        fileBox.clear (juce::dontSendNotification);
+        for (std::size_t i = 0; i < folderFiles.size(); ++i)
+            fileBox.addItem (folderFiles[i].getFileName(), static_cast<int> (i) + 1);
+        const auto at = std::find (folderFiles.begin(), folderFiles.end(), selected) - folderFiles.begin();
+        fileBox.setSelectedId (static_cast<int> (at) + 1, juce::dontSendNotification);
+        fileBox.setTooltip (folder.getFullPathName());
+        setFile (selected);
+    }
+
+    void MusicPanel::setFile (const juce::File& f)
+    {
+        file = f;
+        fileSeconds = 0.0;
+        if (const std::unique_ptr<juce::AudioFormatReader> reader (studio.getFormatManager().createReaderFor (f)); reader != nullptr && reader->sampleRate > 0.0)
+            fileSeconds = static_cast<double> (reader->lengthInSamples) / reader->sampleRate;
+        startSlider.setRange (0.0, std::max (1.0, (fileSeconds > 0.0 ? fileSeconds : longestFile) - generation::shortestMusic), 1.0);
+        startSlider.setValue (0.0, juce::dontSendNotification);
+        showLength();
+        refresh();
+    }
+
+    bool MusicPanel::isInterestedInFileDrag (const juce::StringArray& files)
+    {
+        return ! busy && std::any_of (files.begin(), files.end(), [] (const juce::String& f) { return isAudioFile (fileFromPath (f)); });
+    }
+    void MusicPanel::fileDragEnter (const juce::StringArray&, int, int) { dropping = true; repaint(); }
+    void MusicPanel::fileDragExit (const juce::StringArray&)            { dropping = false; repaint(); }
+    void MusicPanel::filesDropped (const juce::StringArray& files, int, int)
+    {
+        dropping = false;
+        repaint();
+        for (const auto& path : files)
+            if (const auto f = fileFromPath (path); isAudioFile (f))
+            {
+                fromBox.setSelectedId (static_cast<int> (From::file), juce::dontSendNotification);
+                fromChanged();
+                showFolder (f.getParentDirectory(), f);
+                return;
+            }
     }
 
     const generation::MusicModel& MusicPanel::chosenModel() const
@@ -216,7 +461,7 @@ namespace amt::modules
         installButton.setEnabled (! busy);
         removeButton.setVisible (installed);
         removeButton.setEnabled (! busy);
-        generateButton.setEnabled (installed && ! busy && styleEditor.getText().trim().isNotEmpty());
+        generateButton.setEnabled (installed && ! busy && styleEditor.getText().trim().isNotEmpty() && (from() != From::file || file != juce::File()));
         closeButton.setEnabled (! busy);
     }
 
@@ -290,6 +535,84 @@ namespace amt::modules
             showMessage (title, problem, true);
             return;
         }
+        const auto request = std::make_shared<generation::MusicRequest>();
+        request->style = styleEditor.getText().trim();
+        request->fidelity = fidelity.getValue() / 100.0;
+        request->melodyHold = hold.getValue() / 100.0;
+        for (int i = 0; i < takesBox.getSelectedId(); ++i)
+            request->seeds.push_back (static_cast<juce::uint32> (juce::Random::getSystemRandom().nextInt64()));
+        const auto& map = studio.getTempoMap();
+        const double rate = studio.getSampleRate();
+        if (rate <= 0.0)
+        {
+            showMessage (title, u ("No hay dispositivo de audio activo."), true);
+            return;
+        }
+        // El tempo, solo si es el mismo en todo el tramo
+        const auto useSongTempo = [&] (double fromBeat, double toBeat)
+        {
+            if (const double bpm = map.bpmAtSeconds (map.secondsAtBeat (fromBeat)); std::abs (bpm - map.bpmAtSeconds (map.secondsAtBeat (toBeat))) < 0.01)
+                request->bpm = bpm;
+            request->beatsPerBar = map.beatsPerBarOfBar (map.positionAtBeat (fromBeat).bar);
+        };
+        const auto fail = [this, title] (const juce::String& error)
+        {
+            busy = false;
+            refresh();
+            if (error.isNotEmpty() && error != u ("Cancelado.") && error != u ("Exportación cancelada."))
+                showMessage (title, error, true);
+        };
+        std::weak_ptr<bool> weak = alive;
+        rememberSettings();
+
+        if (from() == From::nothing)
+        {
+            request->mode = generation::MusicMode::create;
+            request->seconds = newSeconds();
+            const auto position = placeAt();
+            if (tempoToggle.getToggleState())
+            {
+                const double first = map.beatAt (position, rate);
+                useSongTempo (first, map.beatAtSeconds (map.secondsAtBeat (first) + request->seconds - 0.001));
+            }
+            if (const int k = keyBox.getSelectedId() - 2; k >= 0)
+                request->key = generation::musicKey ({ k % 12, k >= 12 });
+            studio.stop();
+            busy = true;
+            refresh();
+            start (request, *install, position, {}, true);
+            return;
+        }
+
+        if (from() == From::file)
+        {
+            const auto position = placeAt();
+            request->sourceName = file.getFileName();
+            busy = true;
+            refresh();
+            runStudioJob (u ("Leyendo el archivo..."),
+                [request, source = file, ffmpeg = fileFromPath (settings.getValue ("converter.ffmpegFolder")), first = startSlider.getValue(), length = lengthSlider.getValue()]
+                (const std::function<bool (double)>& keepGoing) -> juce::String
+                {
+                    juce::String error;
+                    const auto track = practice::loadTrack (source, ffmpeg, error, [&keepGoing] { return ! keepGoing (0.3); });
+                    if (track == nullptr)
+                        return error.isNotEmpty() ? error : u ("Cancelado.");
+                    request->source = generation::sourceFrom (track->data(), track->sampleRate, first, length);
+                    return generation::checkRequest (*request);
+                },
+                [this, weak, fail, install = *install, request, position] (const juce::String& error)
+                {
+                    if (weak.lock() == nullptr)
+                        return;
+                    if (error.isNotEmpty())
+                        fail (error);
+                    else
+                        start (request, install, position, {}, true);
+                });
+            return;
+        }
+
         std::vector<int> tracks;
         if (sourceBox.getSelectedId() == 2)
         {
@@ -303,60 +626,50 @@ namespace amt::modules
             ids.push_back (studio.getTrack (t).id);
         const auto range = rangeBox.getSelectedId() == 2 ? studio::StudioEngine::RenderRange { studio.getLoopStart(), studio.getLoopEnd() }
                                                          : studio::StudioEngine::RenderRange { 0, studio.getProjectLength() };
-
-        const auto request = std::make_shared<generation::MusicRequest>();
-        request->style = styleEditor.getText().trim();
-        request->fidelity = fidelity.getValue() / 100.0;
-        request->melodyHold = hold.getValue() / 100.0;
-        for (int i = 0; i < takesBox.getSelectedId(); ++i)
-            request->seeds.push_back (static_cast<juce::uint32> (juce::Random::getSystemRandom().nextInt64()));
-        const auto& map = studio.getTempoMap();
-        const double rate = studio.getSampleRate();
-        const double first = map.beatAt (range.from, rate), last = map.beatAt (range.to - 1, rate);
-        if (const double bpm = map.bpmAtSeconds (map.secondsAtBeat (first)); std::abs (bpm - map.bpmAtSeconds (map.secondsAtBeat (last))) < 0.01)
-            request->bpm = bpm;
-        request->beatsPerBar = map.beatsPerBarOfBar (map.positionAtBeat (first).bar);
-
+        useSongTempo (map.beatAt (range.from, rate), map.beatAt (range.to - 1, rate));
         busy = true;
-        rememberSettings();
         refresh();
-        std::weak_ptr<bool> weak = alive;
-        const bool mute = muteToggle.getToggleState();
-        const auto finish = [this, title] (const juce::String& error)
-        {
-            busy = false;
-            refresh();
-            if (error.isNotEmpty() && error != u ("Cancelado.") && error != u ("Exportación cancelada."))
-                showMessage (title, error, true);
-        };
         // Primero, el audio de las pistas (con el motor del estudio); después, el modelo, que ya no lo necesita
         runStudioJob (u ("Preparando el audio de las pistas..."),
             [&engine = studio, tracks, range, request] (const std::function<bool (double)>& keepGoing) { return generation::renderSource (engine, tracks, range, request->source, keepGoing); },
-            [this, weak, finish, install, request, ids, mute, range, title] (const juce::String& error)
+            [this, weak, fail, install = *install, request, ids, range, mute = muteToggle.getToggleState()] (const juce::String& error)
             {
                 if (weak.lock() == nullptr)
                     return;
                 if (error.isNotEmpty())
-                {
-                    finish (error);
-                    return;
-                }
-                auto* job = new GenerateJob (*install, request, [this, weak, finish, install, request, ids, mute, range, title] (juce::String failure, juce::String warning, std::vector<generation::MusicTake> takes)
-                {
-                    if (weak.lock() == nullptr)
-                        return;
-                    if (failure.isEmpty() && studio.getProjectFolder() != project)
-                        failure = u ("El proyecto ha cambiado: las tomas no se han puesto en ninguna pista.");
-                    std::vector<generation::PlacedMusic> placed;
-                    if (failure.isEmpty())
-                        failure = generation::placeMusic (studio, takes, *request, *install->info, "IA", range.from, ids, mute, placed);
-                    finish (failure);
-                    if (failure.isEmpty())
-                        showMessage (title, juce::String (static_cast<int> (placed.size())) + u (" tomas en pistas nuevas. Escúchalas una a una (quita el silencio a la que quieras oír) y borra las que no te gusten.")
-                                                + (warning.isNotEmpty() ? "\n\n" + warning : juce::String()), warning.isNotEmpty());
-                });
-                job->launchThread();
+                    fail (error);
+                else
+                    start (request, install, range.from, ids, mute);
             });
+    }
+
+    /** El modelo, en su hilo; al terminar, las tomas van a pistas nuevas. */
+    void MusicPanel::start (std::shared_ptr<generation::MusicRequest> request, generation::MusicInstall install, std::int64_t position, const std::vector<int>& sourceIds, bool mute)
+    {
+        const auto* info = install.info;
+        std::weak_ptr<bool> weak = alive;
+        auto* job = new GenerateJob (std::move (install), request, [this, weak, info, request, position, sourceIds, mute] (juce::String failure, juce::String warning, std::vector<generation::MusicTake> takes)
+        {
+            if (weak.lock() == nullptr)
+                return;
+            const auto title = u ("Música con IA");
+            if (failure.isEmpty() && studio.getProjectFolder() != project)
+                failure = u ("El proyecto ha cambiado: las tomas no se han puesto en ninguna pista.");
+            std::vector<generation::PlacedMusic> placed;
+            if (failure.isEmpty())
+                failure = generation::placeMusic (studio, takes, *request, *info, "IA", position, sourceIds, mute, placed);
+            busy = false;
+            refresh();
+            if (failure.isNotEmpty())
+            {
+                if (failure != u ("Cancelado."))
+                    showMessage (title, failure, true);
+                return;
+            }
+            showMessage (title, juce::String (static_cast<int> (placed.size())) + u (" tomas en pistas nuevas. Escúchalas una a una (quita el silencio a la que quieras oír) y borra las que no te gusten.")
+                                    + (warning.isNotEmpty() ? "\n\n" + warning : juce::String()), warning.isNotEmpty());
+        });
+        job->launchThread();
     }
 
     // =====================================================================================
@@ -364,6 +677,14 @@ namespace amt::modules
     {
         g.fillAll (ui::Colours::background);
         ui::drawPlate (g, getLocalBounds().reduced (6).toFloat(), true, 10.0f);
+    }
+
+    void MusicPanel::paintOverChildren (juce::Graphics& g)
+    {
+        if (! dropping)
+            return;
+        g.setColour (ui::Colours::verdigris);
+        g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (8.0f), 9.0f, 3.0f);
     }
 
     void MusicPanel::resized()
@@ -389,24 +710,57 @@ namespace amt::modules
         statusLabel.setBounds (status);
         area.removeFromBottom (gap);
 
-        auto controls = area.removeFromBottom (4 * rowHeight + 3 * gap);
-        const auto row = [&controls] { const auto r = controls.removeFromTop (rowHeight); controls.removeFromTop (gap); return r; };
         const auto pair = [] (juce::Rectangle<int> r, juce::Component& label, juce::Component& control)
         {
             label.setBounds (r.removeFromLeft (labelWidth));
             control.setBounds (r);
         };
-        const auto two = [&row, &pair] (juce::Component& l1, juce::Component& c1, juce::Component& l2, juce::Component& c2)
+        pair (area.removeFromTop (rowHeight), fromLabel, fromBox);
+        area.removeFromTop (gap);
+
+        const auto now = from();
+        const int rows = now == From::file ? 5 : 4;
+        auto controls = area.removeFromBottom (rows * rowHeight + (rows - 1) * gap);
+        const auto row = [&controls] { const auto r = controls.removeFromTop (rowHeight); controls.removeFromTop (gap); return r; };
+        const auto halves = [&row]
         {
             auto r = row();
-            pair (r.removeFromLeft (r.getWidth() / 2 - 8), l1, c1);
+            const auto left = r.removeFromLeft (r.getWidth() / 2 - 8);
             r.removeFromLeft (16);
-            pair (r, l2, c2);
+            return std::pair (left, r);
+        };
+        const auto two = [&halves, &pair] (juce::Component& l1, juce::Component& c1, juce::Component& l2, juce::Component& c2)
+        {
+            const auto [left, right] = halves();
+            pair (left, l1, c1);
+            pair (right, l2, c2);
         };
         two (modelLabel, modelBox, takesLabel, takesBox);
-        two (sourceLabel, sourceBox, rangeLabel, rangeBox);
-        two (fidelityLabel, fidelity, holdLabel, hold);
-        muteToggle.setBounds (row());
+        if (now == From::tracks)
+        {
+            two (sourceLabel, sourceBox, rangeLabel, rangeBox);
+            two (fidelityLabel, fidelity, holdLabel, hold);
+            muteToggle.setBounds (row());
+        }
+        else if (now == From::file)
+        {
+            auto r = row();
+            browseButton.setBounds (r.removeFromRight (130).withTrimmedLeft (8));
+            pair (r, fileLabel, fileBox);
+            two (startLabel, startSlider, lengthLabel, lengthSlider);
+            const auto [left, right] = halves();
+            pair (left, placeLabel, placeBox);
+            barsLabel.setBounds (right);
+            two (fidelityLabel, fidelity, holdLabel, hold);
+        }
+        else
+        {
+            const auto [left, right] = halves();
+            pair (left, lengthLabel, lengthSlider);
+            barsLabel.setBounds (right);
+            two (placeLabel, placeBox, keyLabel, keyBox);
+            tempoToggle.setBounds (row());
+        }
         area.removeFromBottom (10);
         styleLabel.setBounds (area.removeFromTop (24));
         styleEditor.setBounds (area);

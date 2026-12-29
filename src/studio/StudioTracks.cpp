@@ -182,6 +182,89 @@ namespace amt::studio
         return true;
     }
 
+    bool StudioEngine::placeTrack (int trackIndex, int besideIndex, bool after)
+    {
+        if (! juce::isPositiveAndBelow (trackIndex, getNumTracks()) || ! juce::isPositiveAndBelow (besideIndex, getNumTracks()) || structureLocked())
+            return false;
+        const int end = endOfFolder (trackIndex);
+        if (besideIndex >= trackIndex && besideIndex < end)
+            return false;                       // la misma, o algo que lleva dentro
+        const int id = tracks[static_cast<size_t> (trackIndex)].id, besideId = tracks[static_cast<size_t> (besideIndex)].id;
+        const int folder = tracks[static_cast<size_t> (besideIndex)].folder;
+        const bool sameFolder = tracks[static_cast<size_t> (trackIndex)].folder == folder;
+        if (sameFolder && (after ? endOfFolder (besideIndex) == trackIndex : end == besideIndex))
+            return false;                       // ya está ahí
+        asOneUndo ([&]
+        {
+            if (! sameFolder)
+                setTrackFolder (trackIndex, folder);         // si es un bus, también cambia por dónde sale
+            pushUndo (u ("Mover pista"));
+            const int from = trackIndexForId (id), to = endOfFolder (from);
+            {
+                const juce::ScopedLock sl (prepareLock);
+                std::vector<Track> block (std::make_move_iterator (tracks.begin() + from), std::make_move_iterator (tracks.begin() + to));
+                tracks.erase (tracks.begin() + from, tracks.begin() + to);
+                const int beside = trackIndexForId (besideId);
+                const int at = after ? endOfFolder (beside) : beside;
+                tracks.insert (tracks.begin() + at, std::make_move_iterator (block.begin()), std::make_move_iterator (block.end()));
+                tidyFolders();
+            }
+        });
+        undoStack.back().description = u ("Mover pista");
+        changed();
+        return true;
+    }
+
+    bool StudioEngine::dropPedal (int fromTrack, int pedalUid, int toTrack, int at)
+    {
+        auto* source = chainOf (fromTrack);
+        auto* target = chainOf (toTrack);
+        if (source == nullptr || target == nullptr || exporting.load())
+            return false;
+        if (toTrack != masterIndex && (tracks[static_cast<size_t> (toTrack)].isFrozen() || tracks[static_cast<size_t> (toTrack)].isControl()))
+            return false;
+        int index = 0;
+        while (index < source->size() && source->getSlot (index)->getUid() != pedalUid)
+            ++index;
+        if (index == source->size())
+            return false;
+        const int place = at < 0 ? target->size() : std::min (at, target->size());
+        if (source == target)
+        {
+            const int to = place > index ? place - 1 : place;
+            if (to == index)
+                return false;
+            beginMixerChange ({}, u ("Mover pedal"));
+            target->move (index, to);
+            chainStructureChanged (toTrack);
+            return true;
+        }
+
+        const auto whole = source->saveState();
+        const auto* saved = whole->getChildElement (index);
+        if (saved == nullptr)
+            return false;
+        juce::XmlElement one (whole->getTagName());
+        auto copy = std::make_unique<juce::XmlElement> (*saved);
+        copy->removeAttribute ("uid");
+        if (const int key = source->getSlot (index)->getKeyTrack(); key > 0
+            && (toTrack == masterIndex || tracks[static_cast<size_t> (toTrack)].id == key || sidechainWouldLoop (toTrack, key)))
+            copy->removeAttribute ("keyTrack");
+        one.addChildElement (copy.release());
+
+        const int before = target->size();
+        beginMixerChange ({}, u ("Copiar pedal"));
+        auto plugins = target->restoreBuiltins (one);
+        if (target->size() == before)
+            return false;
+        if (place < before)
+            target->move (before, place);
+        if (! plugins.empty())
+            restorePlugins (toTrack == masterIndex ? masterId : tracks[static_cast<size_t> (toTrack)].id, std::move (plugins));
+        chainStructureChanged (toTrack);
+        return true;
+    }
+
     int StudioEngine::addFolder (const juce::String& name, const std::vector<int>& trackIndexes)
     {
         if (! hasProject() || structureLocked() || getNumTracks() >= maxTracks)

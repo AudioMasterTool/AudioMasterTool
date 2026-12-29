@@ -68,7 +68,7 @@ It uses the work of many people and free projects: JUCE, sfizz, TinySoundFont, S
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, the Chakra Petch, Cinzel Decorative, Share Tech Mono and Bravura fonts,
 and the authors of the library instruments. The full list, with authors and licenses, is in [`CREDITS.md`](CREDITS.md).
 
-## Current status — v0.45.0
+## Current status — v0.46.0
 
 | Module | Status |
 |---|---|
@@ -201,6 +201,7 @@ with glowing nixie-style digits and coloured pilot lights.
 - **Several takes at once** (Ctrl or Shift + click), take groups and **ripple** editing on the track or on the whole song.
 - **Take lanes**: each pass on its own row; drag over the one you want to hear in each section.
 - **Folders**, **VCAs** and **track groups**, and **pedals for a single take**, with their tail.
+- **Drag and drop**: tracks (also into folders, buses and VCAs), instruments, effects, pedals, presets and files, onto the song, the mixer or the pedalboard. A label says what will happen.
 
 | Key (Studio) | Action |
 |---|---|
@@ -698,7 +699,7 @@ When publishing, give the credit: *Vocal: CHiAKi (DiffSinger)*.
 
 **AI music**: `generate_music` makes a model (ACE-Step 1.5, MIT) play some tracks again with a more real sound, or create instrumental music from a description.
 `list_music_models` tells whether it is installed and which graphics card there is. It runs on the computer with Vulkan (AMD, NVIDIA or Intel), on Windows only. The user installs
-the model from the Studio (*Track → AI music...*) or with `AudioMasterToolCLI install-music [ace-step-turbo|ace-step-xl-turbo]` (6.2 or 10.7 GB).
+the model from the Studio (*Track → AI music...*, which also starts from scratch or from an audio file) or with `AudioMasterToolCLI install-music [ace-step-turbo|ace-step-xl-turbo]` (6.2 or 10.7 GB).
 
 ### Command line
 

@@ -176,6 +176,26 @@ namespace amt::generation
         return gpu;
     }
 
+    juce::String musicKey (const theory::Key& key)
+    {
+        static const char* const sharps[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        static const char* const flats[] { "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B" };
+        return juce::String ((key.usesFlats() ? flats : sharps)[((key.tonic % 12) + 12) % 12]) + (key.minor ? " minor" : " major");
+    }
+
+    juce::AudioBuffer<float> sourceFrom (const juce::AudioBuffer<float>& audio, double sampleRate, double fromSeconds, double seconds)
+    {
+        const int total = audio.getNumSamples();
+        if (sampleRate <= 0.0 || audio.getNumChannels() == 0 || total == 0)
+            return {};
+        const int from = juce::jlimit (0, total, static_cast<int> (std::llround (std::min (fromSeconds, 1.0e5) * sampleRate)));
+        const int count = juce::jlimit (0, total - from, static_cast<int> (std::llround (std::min (seconds, longestMusic) * sampleRate)));
+        juce::AudioBuffer<float> part (2, count);
+        for (int ch = 0; ch < 2; ++ch)
+            part.copyFrom (ch, 0, audio, std::min (ch, audio.getNumChannels() - 1), from, count);
+        return count == 0 || std::abs (sampleRate - musicRate) < 0.5 ? part : studio::resample (part, sampleRate, musicRate);
+    }
+
     juce::String checkRequest (const MusicRequest& r)
     {
         if (r.style.trim().isEmpty())
@@ -184,7 +204,7 @@ namespace amt::generation
         if (seconds < shortestMusic || seconds > longestMusic)
             return u ("El modelo trabaja con tramos de 10 segundos a 10 minutos; este dura ") + juce::String (seconds, 1) + " s.";
         if (r.mode == MusicMode::cover && measure (r.source).lufs < -60.0)
-            return u ("Las pistas elegidas no suenan en ese tramo.");
+            return r.sourceName.isNotEmpty() ? u ("El archivo no suena en ese trozo.") : u ("Las pistas elegidas no suenan en ese tramo.");
         return {};
     }
 
@@ -420,6 +440,8 @@ namespace amt::generation
             o->setProperty ("credit", model.credit);
             o->setProperty ("mode", musicModeKey (request.mode));
             o->setProperty ("style", request.style);
+            if (request.sourceName.isNotEmpty())
+                o->setProperty ("source_file", request.sourceName);
             o->setProperty ("fidelity", request.fidelity);
             o->setProperty ("melody_hold", request.melodyHold);
             o->setProperty ("seed", static_cast<juce::int64> (take.seed));

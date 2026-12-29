@@ -125,10 +125,13 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - **Mixer** (**F3**), **Pedalboard** (**F11**) and **Notes** (**F2**) share the space below. Drag the edge to give it more room, or close it with the **✕**. **F5** hides the browser.
 - The studio is on its own: its **Play** only plays the song. The drum machine, practice and the DJ decks each have theirs.
 ## Browser: drag into the song
-- **Instruments** (**F6**): each one is marked **AUDIO** (real ones: microphone, guitar, line) or **MIDI** (the ones the program plays from notes). Drag one to an empty area and its track is created; onto a MIDI track, it changes its sound. Double-click: new track.
-- **Effects** (**F7**): drag them onto a track or a mixer channel, including the master.
+- **Instruments** (**F6**): each one is marked **AUDIO** (real ones: microphone, guitar, line) or **MIDI** (the ones the program plays from notes). Drag one to an empty area and its track is created; onto a MIDI track or an empty one, that track plays with it. Double-click: new track.
+- **Effects** (**F7**): drag them onto a track, a mixer channel (including the master) or the place you want on the pedalboard. With **Alt**, only onto the take underneath.
 - **Beats** (**F8**): they go in as MIDI notes, at the song's tempo.
 - **Files** (**F9**): audio and MIDI on your computer. When you select one you can **listen to it** first with the play button.
+- **Bus**, **Folder**, **VCA** and **track presets** (in Instruments): onto a track, they are applied to it; in an empty area, they are created separately.
+- While you drag, a label says **what will happen** when you drop. **Ctrl+Z** undoes it, except for changing the sound of a track that was already MIDI.
+- Several files from Windows at once: each one goes to a new track.
 - Type in **Search** to find things by name.
 ## Tools
 - **Arrow** (**1**): move, trim, stretch and select. **Range** (**2**): select a section. **Split** (**3**): cut where you click. **Eraser** (**4**): delete the take you click. **Pencil** (**5**): draw an empty take on a MIDI track.
@@ -137,7 +140,8 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - **Ctrl+wheel** zooms in and out where the mouse is. **Alt+Z** shows the whole song.
 ## Mixer
 - One channel per track plus the master: effects, sends, output, pan, **M**, **S**, arm, volume and meter. Double-click the volume: initial value.
-- The light on each effect turns it off and on; its name opens the pedalboard.
+- The light on each effect turns it off and on; its name opens the pedalboard. **Drag an effect** within its channel to change the order, or to another channel to copy it with its settings.
+- Drag the **name** of a channel to move the track.
 - The meter button on each channel **masters that track**, and **Mastering**, on the master, the whole mix.
 ## Projects
 - **New** creates a folder in *Documents\AudioMasterTool\Proyectos* with the name you give it, and lets you choose what to start with: one of the included **templates** or one of yours. **Open** opens an existing one, or the **.zip** of a song someone gave you.
@@ -164,6 +168,7 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - Each track records an **audio input** (microphone, guitar…; mono or a stereo pair), the **virtual instrument** (as audio), the **drum machine** or **MIDI** (notes you edit in the piano roll).
 - Buttons on each track: **red dot** = arm for recording; **headphones** = monitor what comes in (with the effects); **M** = mute; **S** = solo; **FX** = open its pedalboard; **A** = show its automation; **BUS** = where it goes and what it sends to the buses.
 - **Height**: drag the bottom edge of the header (with **Alt**, all of them at once) or use **Ctrl+↓** and **Ctrl+↑**. The shortest one only keeps the name, record, **M** and **S**. Double-click the edge: the normal one.
+- **Order**: drag the header up or down. With several selected, they all move. Dropped in the middle of a folder or a bus, the track goes inside; in the middle of a VCA, it follows it.
 - Volume and pan with their knobs. The **pan law** is chosen in **Transport → Latency...**: *constant power with 0 dB at the centre* (used by new projects: a mono source sounds equally loud in any position), *constant power with -3 dB at the centre* or *balance* (used by projects from earlier versions, which keep sounding the same).
 ## Recording
 - Arm the tracks you want to record and press the round button (or **Ctrl+Space**). It records over what is already there: the new take covers the previous one only where you recorded.
@@ -247,7 +252,7 @@ A **bus** is a track without takes: it sums what other tracks send to it and app
 - A bus can go to another bus, but not in a circle. If a pedal delays the sound, the other paths wait the same amount and everything arrives together.
 ## Folders, groups and VCAs
 Three ways to handle several tracks together. Select them first: **Ctrl+click** on their names, or **Shift+click** to select from one to another.
-- **Folder**: tidies the tracks, and opens and closes with its triangle. Its volume, mute and solo control everything inside. In *Track → Folder*, or in a track's menu → *Folder*.
+- **Folder**: tidies the tracks, and opens and closes with its triangle. Its volume, mute and solo control everything inside. In *Track → Folder*, or in a track's menu → *Folder*. To put tracks in or take them out, drag them.
 - A folder does not sum the sound, so it has no pedals. To treat several tracks with the same effect, put them **inside a bus**: they will go out through it, and it folds too.
 - **VCA**: a volume that controls tracks that can be anywhere, without changing their knobs or where they go. A track can be in a folder and also follow a VCA.
 - **Group** (**Ctrl+G** with several tracks selected): moving the volume of one moves the others, keeping the difference, and mute and solo too. With linked editing, selecting a take selects the ones that go with it on the other tracks.
@@ -439,15 +444,17 @@ Write a melody on a MIDI track, add the lyrics and the **CHiAKi** voice sings it
 - If the song starts singing at the very first instant, the consonants before the first note don't fit: leave an empty bar in front.
 - It sings better in English than in Spanish: its author warns that Spanish may have some inaccurate pronunciation.
 - **When you publish** a song with it, also if you sell it, give the credit: *Vocal: CHiAKi (DiffSinger)*. The full terms are under the **Terms of use** button.
-## AI music: let a model play your tracks
-An AI model (**ACE-Step 1.5**) listens to your tracks and plays them again with a more real sound. It runs on your graphics card: nothing is sent to the Internet. It is in the **Studio**, menu **Track** → **AI music...**.
+## AI music: from scratch, from your tracks or from a file
+An AI model (**ACE-Step 1.5**) makes new music from a description, or plays your tracks or an audio file again with another sound. It runs on your graphics card: nothing is sent to the Internet. It is in the **Studio**, menu **Track** → **AI music...**.
 - **The first time** the model has to be downloaded: 6.2 GB for the normal one and 10.7 GB for the big one (**XL**), plus 59 MB for the engine. If it is interrupted or you cancel, next time it continues where it left off.
 - **What you need**: Windows and a graphics card with Vulkan (AMD, NVIDIA or Intel). With 8 GB of memory, the normal model; the big one asks for 16 GB and is a tight fit.
 - **How it should sound**: describe it in English and in detail: genre, instruments, room and character (*electro swing with a live brass section, upright piano, small club room*). There is no need to give the tempo: the program already does.
-- **Passage**: the whole song or the loop passage, from 10 seconds to 10 minutes. Start with 30 or 60 seconds: it takes less time and you soon see whether it works.
+- **Based on → From scratch**: only the description counts. You choose the length, the key and where it goes. **At the song's tempo** asks for your tempo and lasts whole bars. It works with an empty song. The music is instrumental: it does not sing lyrics.
+- **Based on → An audio file**: choose one with **Browse...** or drop it on the window; the list shows the others in that folder. **From** and **Length** set which part is used. The file is not changed and the take keeps its own tempo, not the song's.
+- **Based on → The tracks**: the whole song or the loop passage, from 10 seconds to 10 minutes. Start with 30 or 60 seconds: it takes less time and you soon see whether it works.
 - **Takes**: each one comes out different, because the model starts from chance. Make several and keep the best.
-- **Likeness**: higher, it follows your song more closely; lower, it takes more liberties. **Melody**: how much of your sound remains; raise it a little if the melody gets lost.
-- **When it finishes**, each take is on a new track (*IA*, *IA (take 2)*...), in its place and at the volume of the original. The first one sounds and your tracks are muted, with nothing changed in them. To hear another take, unmute it and mute the first one.
+- **Likeness**: higher, it follows the original more closely; lower, it takes more liberties. **Melody**: how much of the original sound remains; raise it a little if the melody gets lost.
+- **When it finishes**, each take is on a new track (*IA*, *IA (take 2)*...), in its place, and the first one sounds. If it came from your tracks, it is at their same volume and they are muted, with nothing else changed. To hear another take, unmute it and mute the first one.
 - If it says that **it does not fit in the memory** of the card, choose a shorter passage or the normal model, and close games and other programs that use it.
 - **When you publish**: you can use and sell the result. YouTube asks you to state that the video contains AI-made audio.
 ## Tips

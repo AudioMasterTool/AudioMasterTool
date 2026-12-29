@@ -5,7 +5,7 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 29-12-2026 (v0.45.0).
+Última revisión: 29-12-2026 (v0.46.0).
 
 ## Sin probar en un equipo real
 
@@ -87,7 +87,7 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - **Grabar por tomas** apila las pasadas en la misma pista; los *carriles de tomas* las enseñan por separado. En una pista MIDI, una nota que cruza la
   vuelta del bucle se corta ahí.
 - Una **carpeta** manda en el volumen, el silencio y el solo de lo que lleva dentro, pero no suma su sonido: para poner un efecto a todas a la vez hay que
-  meterlas en un bus. Los envíos PRE no siguen el volumen de carpetas y VCA. Las pistas se meten y se sacan desde el menú, no arrastrándolas.
+  meterlas en un bus. Los envíos PRE no siguen el volumen de carpetas y VCA.
 - **Pedales de una toma**: solo en tomas de audio, sin automatización ni sidechain desde otra pista. La cola no pasa de 20 segundos. Afinar a mano, estirar o dar la vuelta trabajan con la toma original, sin ellos.
 - **Ripple**: los cambios de tempo y de compás no se mueven con las tomas, salvo al borrar un tramo en todas las pistas.
 - Con varias tomas elegidas se mueven, copian, borran, dividen y cambian de volumen todas; recortar, estirar y los fundidos son de una en una.
@@ -115,6 +115,7 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - El **arpegiador** no sigue las inflexiones dibujadas en las notas. Con la canción sonando, una tecla que llega tarde (más de un 20 % de la figura) espera al paso siguiente.
 - **Quitar clics** confunde a veces con clics los ataques muy secos (claves, palillos) con la sensibilidad alta. **Rehacer** no pasa de 20 ms.
 - **Quitar zumbido** baja armónicos fijos: si la frecuencia de la red baila mucho, o el zumbido cambia de volumen, queda algo.
+- Cambiar el instrumento de una pista MIDI no se deshace con **Ctrl+Z**, tampoco si se hace arrastrando uno encima.
 - Dos notas iguales que se solapan en el piano roll suenan como una: la segunda se corta cuando termina la primera.
 
 ## Música con IA
@@ -124,6 +125,8 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - El modelo grande (XL) va justo en 16 GB: con tramos largos puede no caber. Entonces se conservan las tomas que ya estuvieran.
 - El resultado depende del azar. Puede cambiar notas, perder la melodía o meter alguna voz aunque se le pida música instrumental.
 - El desfase con el original se corrige si es constante. Si la toma se va retrasando poco a poco, solo se mide (`drift_ms`).
+- Lo que sale de un archivo conserva el tempo del archivo: no se ajusta al de la canción. Desde cero se le pide el tempo, pero el modelo puede no seguirlo exacto.
+- La ventana solo hace música instrumental: todavía no se le puede dar una letra.
 - Rehacer un trozo de una toma todavía no se puede: hay que generar otra.
 
 ## Voz cantada con IA

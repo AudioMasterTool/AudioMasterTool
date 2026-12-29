@@ -707,3 +707,65 @@ TEST_CASE ("Deshacer: lo mismo a varias pistas es un solo paso")
     r.st.asOneUndo ([] {});
     CHECK (r.st.canUndo() && r.st.getUndoDescription() == juce::String::fromUTF8 ("Crear VCA"));
 }
+
+TEST_CASE ("Arrastrar pistas: antes o después de otra, en su carpeta, con lo que llevan dentro")
+{
+    Room r;
+    for (const char* n : { "A", "B", "C", "D" })
+        r.addConstant (n, 0.1f);
+    const auto at = [&r] (const char* name)
+    {
+        for (int i = 0; i < r.st.getNumTracks(); ++i)
+            if (r.st.getTrack (i).name == name)
+                return i;
+        return -1;
+    };
+    using Names = std::vector<std::string>;
+    CHECK (r.st.placeTrack (at ("D"), at ("A"), false) && (r.names() == Names { "D", "A", "B", "C" }));
+    CHECK (r.st.placeTrack (at ("D"), at ("B"), true) && (r.names() == Names { "A", "B", "D", "C" }));
+    CHECK (! r.st.placeTrack (at ("D"), at ("B"), true) && ! r.st.placeTrack (at ("D"), at ("C"), false) && ! r.st.placeTrack (at ("D"), at ("D"), true));
+    CHECK (r.st.undo() && (r.names() == Names { "D", "A", "B", "C" }));
+    CHECK (r.st.undo() && (r.names() == Names { "A", "B", "C", "D" }));
+
+    // Un bus que hace de carpeta: entrar al lado de una de dentro la manda por él; salir, al máster. Cada cosa, un solo paso
+    const int bus = r.st.addBus ("Grupo");
+    const int busId = r.id (bus);
+    CHECK (r.st.setTrackFolder (at ("A"), busId));
+    REQUIRE ((r.names() == Names { "B", "C", "D", "Grupo", "A" }));
+    CHECK (r.st.placeTrack (at ("C"), at ("A"), false) && (r.names() == Names { "B", "D", "Grupo", "C", "A" }));
+    CHECK (r.st.getTrack (at ("C")).folder == busId && r.st.getTrack (at ("C")).outputBus == busId);
+    CHECK (r.st.placeTrack (at ("Grupo"), at ("B"), false) && (r.names() == Names { "Grupo", "C", "A", "B", "D" }));
+    CHECK (! r.st.placeTrack (at ("Grupo"), at ("C"), true));
+    CHECK (r.st.placeTrack (at ("C"), at ("D"), true) && (r.names() == Names { "Grupo", "A", "B", "D", "C" }));
+    CHECK (r.st.getTrack (at ("C")).folder == 0 && r.st.getTrack (at ("C")).outputBus == 0);
+    CHECK (r.st.undo() && (r.names() == Names { "Grupo", "C", "A", "B", "D" }) && r.st.getTrack (at ("C")).outputBus == busId);
+}
+
+TEST_CASE ("Arrastrar pedales: ordenar, copiar con sus mandos a otra pista o al máster, y deshacer")
+{
+    Room r;
+    const int a = r.addConstant ("A", 0.1f), b = r.addConstant ("B", 0.1f);
+    auto& from = r.st.getChain (a);
+    for (const char* id : { "treble", "delay", "sidechain" })
+        from.insert (from.size(), fx::createBuiltinSlot (juce::String (id)));
+    REQUIRE (from.size() == 3);
+    const auto uid = [&from] (int i) { return from.getSlot (i)->getUid(); };
+    const int first = uid (0), second = uid (1), key = uid (2);
+    CHECK (r.st.dropPedal (a, first, a, 2) && uid (0) == second && uid (1) == first);
+    CHECK (! r.st.dropPedal (a, first, a, 1) && ! r.st.dropPedal (a, first, a, 2) && ! r.st.dropPedal (a, 999, a, 0));
+    CHECK (r.st.undo() && uid (0) == first);
+
+    from.getSlot (1)->setAutomatable (0, 321.0f);
+    from.getSlot (1)->setBypassed (true);
+    from.getSlot (2)->setKeyTrack (r.id (b));
+    auto& to = r.st.getChain (b);
+    CHECK (r.st.dropPedal (a, second, b) && to.size() == 1 && from.size() == 3);
+    CHECK (near (to.getSlot (0)->getAutomatable (0), 321.0f, 0.5f) && to.getSlot (0)->isBypassed() && to.getSlot (0) != from.getSlot (1));
+    CHECK (r.st.dropPedal (a, first, b, 0) && to.size() == 2 && to.getSlot (1)->getName() == from.getSlot (1)->getName());
+    // El sidechain que sigue a B no puede ir a B siguiéndose a sí misma
+    CHECK (r.st.dropPedal (a, key, b) && to.size() == 3 && to.getSlot (2)->getKeyTrack() <= 0);
+    CHECK (r.st.dropPedal (a, key, Engine::masterIndex) && r.st.getMasterChain().size() == 1 && r.st.getMasterChain().getSlot (0)->getKeyTrack() <= 0);
+    CHECK (r.st.undo() && r.st.getMasterChain().size() == 0 && r.st.undo() && to.size() == 2);
+    const int folder = r.st.addFolder ("Carpeta");
+    CHECK (! r.st.dropPedal (r.st.trackIndexForId (r.id (0)), first, folder));
+}

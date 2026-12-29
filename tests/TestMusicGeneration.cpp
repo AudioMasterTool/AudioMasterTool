@@ -268,3 +268,40 @@ TEST_CASE ("Música con IA: tomas en pistas nuevas, con su ficha, sin tocar lo q
     REQUIRE (placed.size() == 2);
     CHECK (placed[0].name == "IA 2" && engine.getControls (placed[0].track).mute.load() && engine.getNumTracks() == before + 4);
 }
+
+TEST_CASE ("Música con IA: un trozo de un archivo, en estéreo a 48 kHz y sin pasarse del final")
+{
+    juce::AudioBuffer<float> mono (1, 44100 * 30);
+    for (int i = 0; i < mono.getNumSamples(); ++i)
+        mono.setSample (0, i, static_cast<float> (i) / static_cast<float> (mono.getNumSamples()));
+    const auto part = sourceFrom (mono, 44100.0, 5.0, 12.0);
+    CHECK (part.getNumChannels() == 2 && std::abs (part.getNumSamples() - 12 * 48000) <= 2);
+    CHECK (std::abs (part.getSample (0, 48000) - 6.0f / 30.0f) < 0.001f && std::abs (part.getSample (1, 48000) - part.getSample (0, 48000)) < 1.0e-6f);
+    CHECK (std::abs (sourceFrom (mono, 44100.0, 20.0, 60.0).getNumSamples() - 10 * 48000) <= 2);
+    CHECK (sourceFrom (mono, 44100.0, 31.0, 60.0).getNumSamples() == 0 && sourceFrom ({}, 44100.0, 0.0, 10.0).getNumSamples() == 0);
+    CHECK (musicKey ({ 9, true }) == "A minor" && musicKey ({ 6, false }).endsWith (" major") && musicKey ({ 10, false }) == "Bb major");
+}
+
+TEST_CASE ("Música con IA: música nueva en una canción vacía")
+{
+    TempFolder t;
+    studio::StudioEngine engine;
+    engine.prepare (musicRate, 512, 0, 2);
+    REQUIRE (engine.newProject (t.folder.getChildFile ("vacia"), false).isEmpty());
+    MusicRequest request;
+    request.mode = MusicMode::create;
+    request.style = "lofi piano";
+    request.seconds = 12.0;
+    request.key = musicKey ({ 0, false });
+    request.bpm = 100.0;
+    request.seeds = { 1, 2 };
+    CHECK (requestJson (request, {}).contains ("text2music") && requestJson (request, {}).contains ("C major") && ! requestJson (request, {}).contains ("audio_cover_strength"));
+    std::vector<MusicTake> takes;
+    juce::String warning;
+    REQUIRE (generateMusic (fakeInstall (t), request, takes, warning, {}).isEmpty() && takes.size() == 2);
+    std::vector<PlacedMusic> placed;
+    CHECK (placeMusic (engine, takes, request, musicModels().front(), "IA", 0, {}, true, placed).isEmpty());
+    REQUIRE (engine.getNumTracks() == 2);
+    CHECK (! engine.getControls (0).mute.load() && engine.getControls (1).mute.load());
+    CHECK (engine.getProjectLength() == static_cast<std::int64_t> (12.0 * musicRate));
+}

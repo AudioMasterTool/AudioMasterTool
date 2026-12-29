@@ -67,7 +67,7 @@ Usa el trabajo de muchas personas y proyectos libres: JUCE, sfizz, TinySoundFont
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, las tipografías Chakra Petch, Cinzel Decorative, Share Tech Mono y Bravura,
 y los autores de los instrumentos de la biblioteca. La lista completa, con autores y licencias, está en [`CREDITOS.md`](CREDITOS.md).
 
-## Estado actual — v0.45.0
+## Estado actual — v0.46.0
 
 | Módulo | Estado |
 |---|---|
@@ -201,6 +201,7 @@ con cifras luminosas tipo nixie y pilotos de colores.
 - **Varias tomas a la vez** (Ctrl o Mayús + clic), grupos de tomas y edición **ripple** en la pista o en toda la canción.
 - **Carriles de tomas**: cada pasada en su fila; se arrastra sobre la que se quiere oír en cada trozo.
 - **Carpetas**, **VCA** y **grupos de pistas**, y **pedales propios de una toma** con su cola.
+- **Arrastrar y soltar**: pistas (también a carpetas, buses y VCA), instrumentos, efectos, pedales, presets y archivos, sobre la canción, el mezclador o la pedalera. Un cartel dice qué va a pasar.
 
 | Tecla (Estudio) | Acción |
 |---|---|
@@ -695,7 +696,7 @@ Al publicar hay que poner el crédito: *Vocal: CHiAKi (DiffSinger)*.
 
 **Música con IA**: `generate_music` hace que un modelo (ACE-Step 1.5, MIT) vuelva a tocar unas pistas con un sonido más real, o cree música instrumental desde una
 descripción. `list_music_models` dice si está instalado y qué tarjeta gráfica hay. Funciona en el equipo con Vulkan (AMD, NVIDIA o Intel) y solo en Windows. El modelo lo
-instala el usuario desde el Estudio (*Pista → Música con IA...*) o con `AudioMasterToolCLI install-music [ace-step-turbo|ace-step-xl-turbo]` (6,2 o 10,7 GB).
+instala el usuario desde el Estudio (*Pista → Música con IA...*, que también parte de cero o de un archivo de audio) o con `AudioMasterToolCLI install-music [ace-step-turbo|ace-step-xl-turbo]` (6,2 o 10,7 GB).
 
 ### Línea de órdenes
 

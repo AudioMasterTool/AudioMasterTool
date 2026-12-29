@@ -8,6 +8,7 @@
 #include "modules/studio/AutomationEditor.h"
 #include "modules/studio/BrowserPanel.h"
 #include "modules/studio/MixerPanel.h"
+#include "modules/studio/StudioDrop.h"
 #include "modules/studio/PedalboardComponent.h"
 #include "modules/studio/Shortcuts.h"
 #include "modules/studio/StudioControls.h"
@@ -280,7 +281,22 @@ namespace amt::modules
         void revealTrack (int trackIndex);
         void closePluginWindow (int trackIndex);
         /** Pone algo del explorador en una pista (-1: donde encaje o en una nueva) y en un momento de la canción. */
-        void useItem (const BrowserItem& item, int trackIndex, std::int64_t position);
+        /** 'at': en qué hueco de la pedalera, si es un efecto (-1: el último). */
+        void useItem (const BrowserItem& item, int trackIndex, std::int64_t position, int at = -1);
+        // --- Arrastrar y soltar (StudioDrop.cpp)
+        bool isEmptyTrack (int index) const;
+        bool knowsDrag (const juce::var& what) const;
+        /** 'track': una pista, masterIndex o cualquier otra cosa (fuera de las pistas). 'along': por dónde de la pista, de 0 a 1. */
+        DropPlan planDrop (const juce::var& what, int track, double along, std::int64_t position, int clip) const;
+        DropPlan planTrackDrop (const std::vector<int>& ids, int target, double along) const;
+        void drop (const juce::var& what, int track, const DropPlan& plan, int at = -1);
+        void dropTracks (const std::vector<int>& ids, int target, DropPlan::Where where);
+        void dropFiles (const juce::StringArray& files, int track, std::int64_t position);
+        void dragTracks (int index, juce::Component& from);
+        void scrollWhileDragging();
+        /** La pista elegida sigue siendo la misma aunque haya cambiado de sitio. */
+        void followSelectedTrack();
+        static constexpr int noTrack = -2;
         bool canUseItem (const BrowserItem& item, int trackIndex) const;
         void setBuiltinSound (int trackIndex, const juce::String& id);
         void addRhythm (int trackIndex, int preset, std::int64_t position);
@@ -418,6 +434,7 @@ namespace amt::modules
 
         juce::Rectangle<int> displayBounds, masterMeterBounds, toolbarBounds, transportBounds, dockBarBounds;
         int selectedTrack = -1;
+        int selectedTrackId = 0;
         int selectedClip = -1;
         float masterPeak[2] {};
         std::int64_t shownPosition = -1;  // último cursor dibujado (parado, la página se redibuja mucho menos)

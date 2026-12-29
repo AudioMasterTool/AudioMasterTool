@@ -494,6 +494,13 @@ namespace amt::studio
         /** Pone el sonido de un preset en una pista que ya existe (sus tomas, su nombre y su entrada no cambian). */
         juce::String applyTrackPreset (int index, const juce::XmlElement& preset);
         void moveTrack (int from, int to);
+        /** La pone justo antes o después de otra, en la misma carpeta que ella, con lo que lleve dentro. */
+        bool placeTrack (int trackIndex, int besideIndex, bool after);
+        /**
+            Lleva un pedal a otra pista (o al máster, masterIndex): lo copia con sus mandos. En la misma, lo cambia de sitio.
+            'at' es el hueco (-1: el último). La pista a la que siga un sidechain se quita si cerraría un círculo.
+        */
+        bool dropPedal (int fromTrack, int pedalUid, int toTrack, int at = -1);
         void setTrackName (int index, const juce::String& name);
         void setTrackSource (int index, TrackSource source, int inputChannel, bool stereo);
         void setTrackColour (int index, juce::Colour colour);

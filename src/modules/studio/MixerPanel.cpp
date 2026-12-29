@@ -123,10 +123,10 @@ namespace amt::modules
             const auto body = getLocalBounds().toFloat().reduced (2.0f);
             g.setColour (selected ? ui::Colours::panelRaised.brighter (0.08f) : isMaster ? ui::Colours::panelRaised.darker (0.15f) : ui::Colours::panelRaised);
             g.fillRoundedRectangle (body, 5.0f);
-            if (selected || dropping)
+            if (selected)
             {
-                g.setColour (dropping ? ui::Colours::verdigris : ui::Colours::brass);
-                g.drawRoundedRectangle (body.reduced (0.5f), 5.0f, dropping ? 2.0f : 1.2f);
+                g.setColour (ui::Colours::brass);
+                g.drawRoundedRectangle (body.reduced (0.5f), 5.0f, 1.2f);
             }
 
             if (control)
@@ -233,55 +233,131 @@ namespace amt::modules
             volume.setBounds (area);
         }
 
+        void paintOverChildren (juce::Graphics& g) override
+        {
+            if (! dropping || ! plan.valid())
+                return;
+            using Where = DropPlan::Where;
+            g.setColour (ui::Colours::verdigris);
+            if (plan.where == Where::before || plan.where == Where::after)
+                g.fillRect (getLocalBounds().withWidth (4).withX (plan.where == Where::before ? 0 : getWidth() - 4));
+            else
+            {
+                g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (2.5f), 5.0f, 2.5f);
+                if (dropAt >= 0)
+                    g.fillRect (insertArea.withHeight (3).translated (0, std::min (dropAt, insertLines) * lineHeight - 1));
+            }
+            // El cartel no cabe en una línea: arriba de la tira, en varias
+            const auto box = getLocalBounds().reduced (6).withHeight (54).withY (nameArea.getY() - 60);
+            g.setColour (ui::Colours::verdigris.darker (0.55f).withAlpha (0.95f));
+            g.fillRoundedRectangle (box.toFloat(), 4.0f);
+            g.setColour (juce::Colours::white);
+            g.setFont (ui::makeFont (12.0f, true));
+            g.drawFittedText (plan.text, box.reduced (3), juce::Justification::centred, 4, 0.7f);
+        }
+
         void mouseDown (const juce::MouseEvent& e) override
         {
+            pressed = Pressed::nothing;
+            selectOnUp = false;
             if (! isMaster && ! e.mods.isPopupMenu() && (e.mods.isCommandDown() || e.mods.isShiftDown()))
             {
                 panel.calls.selectMore (index, e.mods);
                 return;
             }
-            if (isMaster || ! e.mods.isPopupMenu() || ! panel.calls.isSelected (index))
+            if (isMaster || ! panel.calls.isSelected (index))
                 panel.calls.select (index);
+            else
+                selectOnUp = ! e.mods.isPopupMenu();        // puede ser para arrastrar todas las elegidas
             if (e.mods.isPopupMenu())
             {
                 if (! isMaster)
                     panel.calls.showTrackMenu (index);
                 return;
             }
-            if (control)
+            if (nameArea.contains (e.getPosition()) && ! isMaster)
+                pressed = Pressed::name;
+            else if (insertArea.contains (e.getPosition()) && ! control)
+                pressed = Pressed::insert;
+            else if (sendArea.contains (e.getPosition()) && ! control)
+                pressed = Pressed::send;
+        }
+
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            if (e.getDistanceFromDragStart() < 7 || pressed == Pressed::nothing)
                 return;
-            if (insertArea.contains (e.getPosition()))
+            const auto what = std::exchange (pressed, Pressed::nothing);
+            selectOnUp = false;
+            if (what == Pressed::name)
+                panel.calls.dragTracks (index, *this);
+            else if (const int line = insertAt (e.getMouseDownPosition()); what == Pressed::insert && line >= 0)
+                if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor (this))
+                {
+                    const auto& slot = inserts[static_cast<size_t> (line)];
+                    const PedalDrag drag { isMaster ? 0 : panel.studio.getTrack (index).id, slot.uid, slot.name };
+                    container->startDragging (drag.toVar(), this, dragImage (slot.name), true);
+                }
+        }
+
+        void mouseUp (const juce::MouseEvent& e) override
+        {
+            if (std::exchange (selectOnUp, false))
+                panel.calls.select (index);
+            const auto what = std::exchange (pressed, Pressed::nothing);
+            if (what == Pressed::insert)
             {
-                const int line = (e.y - insertArea.getY()) / lineHeight;
-                const bool named = line < static_cast<int> (inserts.size()) && ! (line == insertLines - 1 && static_cast<int> (inserts.size()) > insertLines);
                 // El piloto lo apaga o lo enciende; el nombre abre la pedalera
-                if (named && e.x < insertArea.getX() + 15)
+                if (const int line = insertAt (e.getMouseDownPosition()); line >= 0 && e.getMouseDownX() < insertArea.getX() + 15)
                     toggleInsert (inserts[static_cast<size_t> (line)].uid);
                 else
                     panel.calls.showEffects (index);
             }
-            else if (sendArea.contains (e.getPosition()))
+            else if (what == Pressed::send)
                 panel.calls.showRouting (index, output);
         }
+
+        /** El efecto que hay en ese punto, o -1 (hueco, o «+N»). */
+        int insertAt (juce::Point<int> p) const
+        {
+            if (! insertArea.contains (p))
+                return -1;
+            const int line = (p.y - insertArea.getY()) / lineHeight;
+            const bool more = line == insertLines - 1 && static_cast<int> (inserts.size()) > insertLines;
+            return line < static_cast<int> (inserts.size()) && ! more ? line : -1;
+        }
+
         void mouseDoubleClick (const juce::MouseEvent& e) override
         {
             if (nameArea.contains (e.getPosition()) && ! control)
                 panel.calls.showEffects (index);
         }
 
-        bool isInterestedInDragSource (const SourceDetails& details) override
+        bool isInterestedInDragSource (const SourceDetails& details) override { return panel.calls.knowsDrag (details.description); }
+        void itemDragMove (const SourceDetails& details) override
         {
+            const auto p = details.localPosition;
             const auto item = BrowserItem::fromVar (details.description);
-            return item && item->isEffect() && ! control && ! panel.studio.isRecording();
+            dropping = true;
+            plan = panel.calls.planDrop (index, details.description, static_cast<double> (p.x) / std::max (1, getWidth()));
+            // Aquí no hay canción donde ponerlo: los archivos y los ritmos, en las pistas
+            if (item && (item->kind == BrowserItem::Kind::file || item->kind == BrowserItem::Kind::rhythm))
+                plan = {};
+            const bool pedal = PedalDrag::fromVar (details.description) || (item && item->isEffect());
+            dropAt = pedal && insertArea.contains (p) ? std::min ((p.y - insertArea.getY() + lineHeight / 2) / lineHeight, static_cast<int> (inserts.size())) : -1;
+            repaint();
         }
-        void itemDragEnter (const SourceDetails&) override { dropping = true; repaint(); }
         void itemDragExit (const SourceDetails&) override  { dropping = false; repaint(); }
         void itemDropped (const SourceDetails& details) override
         {
+            itemDragMove (details);
             dropping = false;
             repaint();
-            if (const auto item = BrowserItem::fromVar (details.description))
-                panel.calls.dropEffect (index, *item);
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MixerPanel> (&panel), track = index, what = details.description, now = plan, at = dropAt]
+            {
+                if (safe != nullptr && now.valid())
+                    safe->calls.drop (track, what, now, at);
+            });
         }
 
     private:
@@ -318,6 +394,10 @@ namespace amt::modules
         juce::Rectangle<float> meter;
         std::pair<float, float> level { 0.0f, 0.0f };
         bool dropping = false;
+        DropPlan plan;
+        int dropAt = -1;                   // hueco de los efectos en el que caería (-1: al final)
+        enum class Pressed { nothing, name, insert, send } pressed = Pressed::nothing;
+        bool selectOnUp = false;
         MixSlider volume { juce::Slider::LinearVertical, juce::Slider::NoTextBox };
         MixSlider pan { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
         juce::Label reading;
@@ -376,6 +456,12 @@ namespace amt::modules
             viewport.setViewPosition (b.getRight() - w, 0);
         for (auto& s : strips)
             s->repaint();
+    }
+
+    void MixerPanel::scrollWhileDragging()
+    {
+        if (const auto p = viewport.getMouseXYRelative(); viewport.getLocalBounds().contains (p))
+            viewport.autoScroll (p.x, p.y, 30, 14);
     }
 
     void MixerPanel::paint (juce::Graphics& g) { ui::drawPlate (g, getLocalBounds().toFloat(), false, 8.0f); }

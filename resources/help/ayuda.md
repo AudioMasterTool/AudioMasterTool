@@ -125,10 +125,13 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 - **Mezclador** (**F3**), **Pedalera** (**F11**) y **Notas** (**F2**) comparten el hueco de abajo. Arrastra el borde para darle más sitio, o ciérralo con la **✕**. El explorador se esconde con **F5**.
 - El estudio va por su cuenta: su **Reproducir** solo toca la canción. La caja de ritmos, la práctica o la mesa de DJ tienen el suyo.
 ## Explorador: arrastra a la canción
-- **Instrumentos** (**F6**): cada uno lleva la marca **AUDIO** (los de verdad: micrófono, guitarra, línea) o **MIDI** (los que toca el programa a partir de notas). Arrástralo a un hueco y se crea su pista; encima de una pista MIDI, le cambia el sonido. Doble clic: pista nueva.
-- **Efectos** (**F7**): arrástralos encima de una pista o de un canal del mezclador, también el del máster.
+- **Instrumentos** (**F6**): cada uno lleva la marca **AUDIO** (los de verdad: micrófono, guitarra, línea) o **MIDI** (los que toca el programa a partir de notas). Arrástralo a un hueco y se crea su pista; encima de una pista MIDI o de una vacía, suena con él. Doble clic: pista nueva.
+- **Efectos** (**F7**): arrástralos encima de una pista, de un canal del mezclador (también el del máster) o al sitio de la pedalera que quieras. Con **Alt**, solo a la toma que hay debajo.
 - **Ritmos** (**F8**): se ponen como notas MIDI, con el tempo de la canción.
 - **Archivos** (**F9**): audio y MIDI del ordenador. Al elegir uno puedes **escucharlo** antes con el botón de reproducir.
+- **Bus**, **Carpeta**, **VCA** y **presets de pista** (en Instrumentos): encima de una pista se le aplican; en un hueco, se crean aparte.
+- Mientras arrastras, un cartel dice **qué va a pasar** al soltar. Se deshace con **Ctrl+Z**, menos el cambio de sonido de una pista que ya era MIDI.
+- Varios archivos de Windows a la vez: cada uno va a una pista nueva.
 - Escribe en **Buscar** para encontrar por el nombre.
 ## Herramientas
 - **Flecha** (**1**): mover, recortar, estirar y seleccionar. **Tramo** (**2**): seleccionar un trozo. **Tijera** (**3**): dividir donde pulses. **Goma** (**4**): borrar la toma que pulses. **Lápiz** (**5**): dibujar una toma vacía en una pista MIDI.
@@ -137,7 +140,8 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 - **Ctrl+rueda** acerca y aleja donde está el ratón. **Alt+Z** enseña la canción entera.
 ## Mezclador
 - Un canal por pista y el del máster: efectos, envíos, salida, panorama, **M**, **S**, armar, volumen y medidor. Doble clic en el volumen: valor inicial.
-- El piloto de cada efecto lo apaga y lo enciende; su nombre abre la pedalera.
+- El piloto de cada efecto lo apaga y lo enciende; su nombre abre la pedalera. **Arrastra un efecto** dentro de su canal para cambiar el orden, o a otro canal para copiarlo con sus ajustes.
+- Arrastra el **nombre** de un canal para mover la pista.
 - El botón del medidor de cada canal **masteriza esa pista**, y **Masterizar**, en el máster, la mezcla entera.
 ## Proyectos
 - **Nuevo** crea una carpeta en *Documentos\AudioMasterTool\Proyectos* con el nombre que pongas, y te deja elegir con qué empezar: una de las **plantillas** incluidas o una tuya. **Abrir** abre uno existente, o el **.zip** de una canción que te han pasado.
@@ -164,6 +168,7 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 - Cada pista graba una **entrada de audio** (micrófono, guitarra…; mono o un par estéreo), el **instrumento virtual** (como audio), la **caja de ritmos** o **MIDI** (notas que se editan en el piano roll).
 - Botones de cada pista: **punto rojo** = armar para grabar; **auriculares** = escuchar lo que entra (con los efectos); **M** = silencio; **S** = solo; **FX** = abrir su pedalera; **A** = ver su automatización; **BUS** = por dónde sale y qué manda a los buses.
 - **Altura**: arrastra el borde de abajo de la cabecera (con **Alt**, todas a la vez) o usa **Ctrl+↓** y **Ctrl+↑**. En la más baja solo quedan el nombre, grabar, **M** y **S**. Doble clic en el borde: la normal.
+- **Orden**: arrastra la cabecera arriba o abajo. Con varias elegidas se mueven todas. Soltada en el centro de una carpeta o de un bus, entra en él; en el de un VCA, lo sigue.
 - Volumen y panorama con sus mandos. La **ley de panorama** se elige en **Transporte → Latencia...**: *potencia constante con 0 dB en el centro* (la de los proyectos nuevos: una fuente mono suena igual de fuerte en cualquier posición), *potencia constante con -3 dB en el centro* o *balance* (la de los proyectos de versiones anteriores, que siguen sonando igual).
 ## Grabar
 - Arma las pistas que quieras grabar y pulsa el botón redondo (o **Ctrl+Espacio**). Graba encima de lo que ya hay: la toma nueva tapa a la anterior solo en el tramo grabado.
@@ -247,7 +252,7 @@ Un **bus** es una pista sin tomas: suma lo que le mandan otras y le aplica su pe
 - Un bus puede ir a otro bus, pero no en círculo. Si un pedal retrasa el sonido, los demás caminos esperan lo mismo y todo llega a la vez.
 ## Carpetas, grupos y VCA
 Tres formas de manejar varias pistas juntas. Primero elígelas: **Ctrl+clic** en sus nombres, o **Mayús+clic** para elegir de una a otra.
-- **Carpeta**: ordena las pistas y se abre y se cierra con su triángulo. Su volumen, su silencio y su solo mandan en todo lo de dentro. En *Pista → Carpeta*, o en el menú de una pista → *Carpeta*.
+- **Carpeta**: ordena las pistas y se abre y se cierra con su triángulo. Su volumen, su silencio y su solo mandan en todo lo de dentro. En *Pista → Carpeta*, o en el menú de una pista → *Carpeta*. Para meter o sacar pistas, arrástralas.
 - Una carpeta no junta el sonido, así que no lleva pedales. Para tratar varias pistas con un mismo efecto, mételas **dentro de un bus**: saldrán por él y también se pliegan.
 - **VCA**: un volumen que manda en pistas que pueden estar en cualquier sitio, sin cambiar sus mandos ni por dónde salen. Una pista puede estar en una carpeta y además seguir a un VCA.
 - **Grupo** (**Ctrl+G** con varias pistas elegidas): al mover el volumen de una se mueven las demás, guardando la diferencia, y también el silencio y el solo. Con la edición enlazada, elegir una toma elige las que van a la vez en las otras.
@@ -439,15 +444,17 @@ Escribe una melodía en una pista MIDI, pon la letra y la voz **CHiAKi** la cant
 - Si la canción empieza cantando en el primer instante, las consonantes de antes de la primera nota no caben: deja un compás vacío delante.
 - Canta mejor en inglés que en español: su autora avisa de que en español puede haber alguna pronunciación inexacta.
 - **Al publicar** una canción suya, también si la vendes, pon el crédito: *Vocal: CHiAKi (DiffSinger)*. Sus condiciones completas están en el botón **Condiciones de uso**.
-## Música con IA: que un modelo toque tus pistas
-Un modelo de IA (**ACE-Step 1.5**) escucha tus pistas y las vuelve a tocar con un sonido más real. Funciona en tu tarjeta gráfica: no se envía nada a Internet. Está en el **Estudio**, menú **Pista** → **Música con IA...**.
+## Música con IA: desde cero, con tus pistas o con un archivo
+Un modelo de IA (**ACE-Step 1.5**) hace música nueva a partir de una descripción, o vuelve a tocar tus pistas o un audio con otro sonido. Funciona en tu tarjeta gráfica: no se envía nada a Internet. Está en el **Estudio**, menú **Pista** → **Música con IA...**.
 - **La primera vez** hay que descargar el modelo: 6,2 GB el normal y 10,7 GB el grande (**XL**), más 59 MB del motor. Si se corta o cancelas, la próxima vez sigue donde se quedó.
 - **Qué hace falta**: Windows y una tarjeta gráfica con Vulkan (AMD, NVIDIA o Intel). Con 8 GB de memoria, el modelo normal; el grande pide 16 GB y va justo.
 - **Cómo tiene que sonar**: descríbelo en inglés y con detalle: género, instrumentos, sala y carácter (*electro swing with a live brass section, upright piano, small club room*). No hace falta decir el tempo: ya se lo dice el programa.
-- **Tramo**: toda la canción o el tramo del bucle, de 10 segundos a 10 minutos. Empieza con 30 o 60 segundos: tarda menos y se ve enseguida si vale.
+- **A partir de → Desde cero**: solo cuenta la descripción. Eliges la duración, la tonalidad y dónde se pone. **Al tempo de la canción** le pide tu tempo y dura compases enteros. Vale con una canción vacía. Es música instrumental: no canta una letra.
+- **A partir de → Un archivo**: elige un audio con **Examinar...** o suéltalo en la ventana; en la lista salen los demás de esa carpeta. **Desde** y **Duración** dicen qué trozo se usa. El archivo no se cambia y la toma conserva su propio tempo, no el de la canción.
+- **A partir de → Las pistas**: toda la canción o el tramo del bucle, de 10 segundos a 10 minutos. Empieza con 30 o 60 segundos: tarda menos y se ve enseguida si vale.
 - **Tomas**: cada una sale distinta, porque el modelo parte del azar. Haz varias y quédate con la mejor.
-- **Parecido**: más alto, sigue más tu canción; más bajo, se toma más libertades. **Melodía**: cuánto queda de tu sonido; súbelo un poco si se pierde la melodía.
-- **Al terminar**, cada toma está en una pista nueva (*IA*, *IA (toma 2)*...), en su sitio y al volumen del original. Suena la primera y tus pistas quedan en silencio, sin cambiar nada en ellas. Para oír otra toma, quítale el silencio y pónselo a la primera.
+- **Parecido**: más alto, sigue más el original; más bajo, se toma más libertades. **Melodía**: cuánto queda del sonido original; súbelo un poco si se pierde la melodía.
+- **Al terminar**, cada toma está en una pista nueva (*IA*, *IA (toma 2)*...), en su sitio, y suena la primera. Si partía de tus pistas, está a su mismo volumen y ellas quedan en silencio, sin más cambios. Para oír otra toma, quítale el silencio y pónselo a la primera.
 - Si dice que **no cabe en la memoria** de la tarjeta, elige un tramo más corto o el modelo normal, y cierra juegos y otros programas que la usen.
 - **Al publicar**: puedes usar y vender el resultado. YouTube pide indicar que el vídeo tiene audio hecho con IA.
 ## Consejos

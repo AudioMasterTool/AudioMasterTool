@@ -372,24 +372,44 @@ namespace amt::modules
                 g.setColour (track.colour.withAlpha (0.45f));
                 g.fillRoundedRectangle (juce::Rectangle<float> (x1, 5.0f, x2 - x1, static_cast<float> (getHeight() - 10)), 5.0f);
             }
-            if (dropping)
+            if (dropping && plan.valid())
+                paintDrop (g);
+        }
+
+        /** Dónde caerá lo que se arrastra y qué hará. */
+        void paintDrop (juce::Graphics& g)
+        {
+            using Where = DropPlan::Where;
+            const auto lane = getLocalBounds().withTrimmedLeft (headerWidth);
+            auto textArea = lane.reduced (8, 3);
+            g.setColour (ui::Colours::verdigris);
+            switch (plan.where)
             {
-                g.setColour (ui::Colours::verdigris);
-                if (dropAsNew)
-                {
-                    const auto zone = getLocalBounds().withTrimmedLeft (headerWidth).toFloat().reduced (6.0f, 0.0f).removeFromBottom (24.0f);
+                case Where::before:
+                case Where::after:
+                    g.fillRect (getLocalBounds().withTrimmedLeft (indent()).withHeight (4).withY (plan.where == Where::before ? 0 : getHeight() - 4));
+                    textArea = plan.where == Where::before ? textArea.removeFromTop (26) : textArea.removeFromBottom (26);
+                    break;
+                case Where::newTrack:
                     g.setColour (ui::Colours::verdigris.withAlpha (0.35f));
-                    g.fillRoundedRectangle (zone, 4.0f);
-                    g.setColour (ui::Colours::text);
-                    g.setFont (ui::makeFont (13.0f, true));
-                    g.drawText (u ("Pista nueva"), zone, juce::Justification::centred);
+                    g.fillRoundedRectangle (lane.toFloat().reduced (6.0f, 0.0f).removeFromBottom (24.0f), 4.0f);
                     g.setColour (ui::Colours::verdigris);
-                }
-                else
-                    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.5f), 5.0f, 2.0f);
-                if (dropPosition >= 0)
-                    g.fillRect (static_cast<float> (headerWidth + owner.secondsToX (owner.samplesToSeconds (dropPosition))) - 1.0f, 2.0f, 2.0f, static_cast<float> (getHeight() - 4));
+                    textArea = textArea.removeFromBottom (24);
+                    break;
+                case Where::clip:
+                    if (juce::isPositiveAndBelow (plan.clip, static_cast<int> (visibleClips().size())))
+                        g.drawRoundedRectangle (clipRect (shownClip (plan.clip)).reduced (1.0f), 5.0f, 3.0f);
+                    break;
+                case Where::track:
+                case Where::inside:
+                    g.drawRoundedRectangle (getLocalBounds().withTrimmedLeft (indent()).toFloat().reduced (1.5f), 5.0f, 2.5f);
+                    break;
+                case Where::nowhere:
+                    return;
             }
+            if (plan.position >= 0)
+                g.fillRect (static_cast<float> (headerWidth + owner.secondsToX (owner.samplesToSeconds (plan.position))) - 1.0f, 2.0f, 2.0f, static_cast<float> (getHeight() - 4));
+            drawDropText (g, textArea, plan.text);
         }
 
         /** Tramo seleccionado (para copiar, cortar, pegar...). */
@@ -822,10 +842,18 @@ namespace amt::modules
         void pressHeader (const juce::MouseEvent& e)
         {
             owner.grabKeyboardFocus();
+            headerPressed = selectOnUp = false;
             if (owner.studio.isParent (index) && foldArea().contains (e.getPosition()) && ! e.mods.isPopupMenu())
                 owner.toggleFolder (index);
             else if (! e.mods.isPopupMenu())
-                owner.selectTracksWith (index, e.mods);
+            {
+                headerPressed = true;           // si se arrastra, se mueve la pista
+                // Pulsar una de varias elegidas no las suelta hasta saber que no se van a arrastrar
+                if (owner.selectedTracks.size() > 1 && owner.isTrackSelected (index) && ! e.mods.isCommandDown() && ! e.mods.isShiftDown())
+                    selectOnUp = true;
+                else
+                    owner.selectTracksWith (index, e.mods);
+            }
             else
             {
                 if (! owner.isTrackSelected (index))
@@ -1035,6 +1063,12 @@ namespace amt::modules
 
         void mouseDrag (const juce::MouseEvent& e) override
         {
+            if (headerPressed && e.getDistanceFromDragStart() > 6)
+            {
+                headerPressed = selectOnUp = false;
+                owner.dragTracks (index, *this);
+                return;
+            }
             if (e.eventComponent != this)
                 return;                 // el nombre: ya lo hace él
             if (resizingFrom > 0)
@@ -1109,6 +1143,9 @@ namespace amt::modules
 
         void mouseUp (const juce::MouseEvent& e) override
         {
+            headerPressed = false;
+            if (std::exchange (selectOnUp, false))
+                owner.selectTrack (index);
             if (e.eventComponent != this)
                 return;                 // el nombre: ya lo hace él
             if (std::exchange (resizingFrom, 0) > 0)
@@ -1388,28 +1425,43 @@ namespace amt::modules
         // --- Arrastrar archivos ----------------------------------------------------------------
         bool isInterestedInFileDrag (const juce::StringArray& files) override
         {
-            return owner.studio.hasProject() && ! owner.studio.isRecording() && ! owner.studio.isExporting() && files.size() == 1;
+            return owner.studio.hasProject() && ! owner.studio.isRecording() && ! owner.studio.isExporting()
+                   && std::any_of (files.begin(), files.end(), [] (const juce::String& f) { return BrowserPanel::isMediaFile (fileFromPath (f)); });
+        }
+        void fileDragMove (const juce::StringArray& files, int x, int) override
+        {
+            BrowserItem item;
+            item.id = files[0];
+            const bool here = files.size() == 1 && owner.canUseItem (item, index);
+            dropping = true;
+            plan = {};
+            plan.where = here ? DropPlan::Where::track : DropPlan::Where::newTrack;
+            plan.text = here ? u ("Poner aquí") : files.size() > 1 ? u ("Cada archivo, en una pista nueva") : u ("Pista nueva");
+            plan.position = owner.dropPositionAt (item, x);
+            repaint();
+        }
+        void fileDragExit (const juce::StringArray&) override { dropping = false; repaint(); }
+        void filesDropped (const juce::StringArray& files, int x, int y) override
+        {
+            fileDragMove (files, x, y);
+            dropping = false;
+            repaint();
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<StudioComponent> (&owner), files, track = index, at = plan.position]
+            {
+                if (safe != nullptr)
+                    safe->dropFiles (files, track, at);
+            });
         }
 
-        void filesDropped (const juce::StringArray& files, int x, int) override
-        {
-            const double seconds = x > headerWidth ? std::max (0.0, owner.xToSeconds (x - headerWidth)) : 0.0;
-            owner.importAudio (index, fileFromPath (files[0]), owner.secondsToSamples (seconds));
-        }
-
-        // --- Del explorador --------------------------------------------------------------------
-        bool isInterestedInDragSource (const SourceDetails& details) override
-        {
-            const auto item = BrowserItem::fromVar (details.description);
-            return item && (owner.canUseItem (*item, index) || owner.canUseItem (*item, -1));
-        }
+        // --- Del explorador, otras pistas y pedales -------------------------------------------
+        bool isInterestedInDragSource (const SourceDetails& details) override { return owner.knowsDrag (details.description); }
         void itemDragMove (const SourceDetails& details) override
         {
+            const auto p = details.localPosition;
             const auto item = BrowserItem::fromVar (details.description);
-            const bool placed = item && (item->kind == BrowserItem::Kind::file || item->kind == BrowserItem::Kind::rhythm);
             dropping = true;
-            dropAsNew = item && ! owner.canUseItem (*item, index);      // aquí no encaja: irá en una pista nueva
-            dropPosition = placed ? owner.dropPositionAt (*item, details.localPosition.x) : -1;
+            plan = owner.planDrop (details.description, index, static_cast<double> (p.y) / std::max (1, getHeight()),
+                                   item ? owner.dropPositionAt (*item, p.x) : 0, p.x >= headerWidth ? clipAt (p) : -1);
             repaint();
         }
         void itemDragExit (const SourceDetails&) override { dropping = false; repaint(); }
@@ -1418,12 +1470,11 @@ namespace amt::modules
             itemDragMove (details);
             dropping = false;
             repaint();
-            if (const auto item = BrowserItem::fromVar (details.description))
-                juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<StudioComponent> (&owner), item = *item, track = dropAsNew ? -1 : index, at = std::max<std::int64_t> (0, dropPosition)]
-                {
-                    if (safe != nullptr)
-                        safe->useItem (item, track, at);
-                });
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<StudioComponent> (&owner), what = details.description, track = index, now = plan]
+            {
+                if (safe != nullptr)
+                    safe->drop (what, track, now);
+            });
         }
 
     private:
@@ -1438,8 +1489,9 @@ namespace amt::modules
         MixSlider volume { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
         MixSlider pan { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
         float level = 0.0f, sides[2] {};
-        bool dropping = false, dropAsNew = false;   // se está arrastrando algo del explorador encima
-        std::int64_t dropPosition = 0;
+        bool dropping = false;            // se está arrastrando algo encima: 'plan' dice qué hará
+        DropPlan plan;
+        bool headerPressed = false, selectOnUp = false;
         int clipHold = 0;                 // marca de saturación de la entrada (en refrescos del medidor)
 
         int shownLayout = -1;
@@ -1923,7 +1975,7 @@ namespace amt::modules
                 g.setColour (ui::Colours::verdigris);
                 g.drawRoundedRectangle (zone, 6.0f, 1.5f);
                 g.setFont (ui::makeFont (14.0f, true));
-                g.drawText (u ("Pista nueva"), zone, juce::Justification::centred);
+                g.drawText (plan.text, zone, juce::Justification::centred);
                 return;
             }
             g.setColour (ui::Colours::textDim);
@@ -2043,42 +2095,36 @@ namespace amt::modules
 
         void resized() override { layout(); }
 
-        // Soltar debajo de las pistas: una nueva
-        bool isInterestedInDragSource (const SourceDetails& details) override
+        // Soltar debajo de las pistas: una nueva, o las pistas que se arrastran al final
+        bool isInterestedInDragSource (const SourceDetails& details) override { return owner.knowsDrag (details.description); }
+        void itemDragMove (const SourceDetails& details) override
         {
             const auto item = BrowserItem::fromVar (details.description);
-            return item && owner.canUseItem (*item, -1);
+            plan = owner.planDrop (details.description, noTrack, 1.0, item ? owner.dropPositionAt (*item, details.localPosition.x) : 0, -1);
+            setDropping (plan.valid());
         }
-        void itemDragEnter (const SourceDetails&) override { setDropping (true); }
         void itemDragExit (const SourceDetails&) override  { setDropping (false); }
         void itemDropped (const SourceDetails& details) override
         {
+            itemDragMove (details);
             setDropping (false);
-            if (const auto item = BrowserItem::fromVar (details.description))
-                juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<StudioComponent> (&owner), item = *item, at = owner.dropPositionAt (*item, details.localPosition.x)]
-                {
-                    if (safe != nullptr)
-                        safe->useItem (item, -1, at);
-                });
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<StudioComponent> (&owner), what = details.description, now = plan]
+            {
+                if (safe != nullptr)
+                    safe->drop (what, noTrack, now);
+            });
         }
         bool isInterestedInFileDrag (const juce::StringArray& files) override
         {
             return ! owner.studio.isRecording() && ! owner.exporting
                    && std::any_of (files.begin(), files.end(), [] (const juce::String& f) { return BrowserPanel::isMediaFile (fileFromPath (f)); });
         }
-        void fileDragEnter (const juce::StringArray&, int, int) override { setDropping (true); }
+        void fileDragEnter (const juce::StringArray&, int, int) override { plan.text = u ("Pista nueva"); setDropping (true); }
         void fileDragExit (const juce::StringArray&) override            { setDropping (false); }
         void filesDropped (const juce::StringArray& files, int x, int) override
         {
             setDropping (false);
-            for (const auto& f : files)
-                if (const auto file = fileFromPath (f); BrowserPanel::isMediaFile (file))
-                {
-                    BrowserItem item;
-                    item.id = file.getFullPathName();
-                    item.name = file.getFileNameWithoutExtension();
-                    owner.useItem (item, -1, positionAt (x));
-                }
+            owner.dropFiles (files, noTrack, positionAt (x));
         }
 
         std::vector<std::unique_ptr<TrackRow>> rows;
@@ -2091,6 +2137,7 @@ namespace amt::modules
 
         StudioComponent& owner;
         bool dropping = false;
+        DropPlan plan;
     };
 
     // =====================================================================================
@@ -2827,10 +2874,13 @@ namespace amt::modules
             trackList->rows.push_back (std::move (row));
         }
 
+        if (const int now = studio.trackIndexForId (selectedTrackId); sameProject && now >= 0)
+            selectedTrack = now;
         if (selectedTrack >= studio.getNumTracks())
             selectedTrack = studio.getNumTracks() - 1;
         if (selectedTrack < 0 && studio.getNumTracks() > 0)
             selectedTrack = 0;
+        selectedTrackId = selectedTrack >= 0 ? studio.getTrack (selectedTrack).id : 0;
         // Una pista nueva no quita la toma elegida
         if (! sameProject)
         {
@@ -3083,6 +3133,7 @@ namespace amt::modules
         }
         else
         {
+            followSelectedTrack();
             syncCurveRows();
             syncLaneRows();
             syncClipSelection();
@@ -3230,6 +3281,7 @@ namespace amt::modules
     void StudioComponent::focusTrack (int index)
     {
         selectedTrack = index;
+        selectedTrackId = juce::isPositiveAndBelow (index, studio.getNumTracks()) ? studio.getTrack (index).id : 0;
         showChainOf (index);
         refreshTrackLooks();
         if (mixer != nullptr)
@@ -3335,6 +3387,7 @@ namespace amt::modules
         }
 
         finishTapping();
+        scrollWhileDragging();
         if (const bool can = studio.canCaptureMidi() && ! studio.isRecording() && ! exporting; captureButton.isEnabled() != can)
             captureButton.setEnabled (can);
 
@@ -3664,11 +3717,6 @@ namespace amt::modules
             }
         if (! studio.hasProject() || studio.isRecording() || exporting)
             return;
-        if (studio.getProjectLength() <= 0)
-        {
-            showWarnings ({ u ("El proyecto todavía no tiene ninguna toma.") });
-            return;
-        }
         auto* panel = new MusicPanel (studio, settings, selectedTrack, [this] (const juce::String& title, MusicPanel::Work work, MusicPanel::Done done)
         {
             studio.stop();
@@ -3693,7 +3741,7 @@ namespace amt::modules
         options.componentToCentreAround = getTopLevelComponent();
         if (auto* window = options.create())
         {
-            window->setResizeLimits (700, 560, 2400, 1600);
+            window->setResizeLimits (700, 600, 2400, 1600);
             window->setVisible (true);
             window->enterModalState (false, nullptr, true);
         }
