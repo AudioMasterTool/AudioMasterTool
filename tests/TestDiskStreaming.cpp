@@ -200,8 +200,19 @@ TEST_CASE ("Disco: si no llega a tiempo suena silencio, se avisa, y la memoria n
     CHECK (rig.st.takeDiskWarning().isEmpty());
     rig.st.play();
     rig.run (4);
-    // Muchísimo más deprisa que el tiempo real: el disco no puede seguir
-    const auto fast = rig.run (10000, false);
+    // Un bucle que se pone justo antes de su final: la vuelta cae donde no hay nada leído. Se repite por si el disco
+    // llega a tiempo de casualidad
+    std::vector<float> fast;
+    for (int i = 0; i < 20 && rig.st.getDiskMisses() == 0; ++i)
+    {
+        rig.st.setLoopEnabled (false);
+        rig.st.locate (static_cast<std::int64_t> (100 * rate));
+        rig.run (4);
+        rig.st.setLoopRange (static_cast<std::int64_t> ((10 + 4 * i) * rate), static_cast<std::int64_t> (100 * rate) + 6 * block);
+        rig.st.setLoopEnabled (true);
+        fast = rig.run (6, false);
+    }
+    rig.st.setLoopEnabled (false);
     CHECK (rig.st.getDiskMisses() > 0);
     CHECK (rig.st.takeDiskWarning().isNotEmpty());
     CHECK (rig.st.takeDiskWarning().isEmpty());
