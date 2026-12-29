@@ -1,0 +1,63 @@
+#pragma once
+
+#include "generation/MusicGenerator.h"
+#include "studio/StudioEngine.h"
+
+#include <juce_data_structures/juce_data_structures.h>
+#include <juce_gui_extra/juce_gui_extra.h>
+
+#include <functional>
+#include <memory>
+
+namespace amt::modules
+{
+    /**
+        Música con IA: un modelo que funciona en el equipo vuelve a tocar las pistas con otro sonido. Instala el
+        modelo si falta, y deja cada toma en una pista nueva.
+    */
+    class MusicPanel final : public juce::Component
+    {
+    public:
+        /** Trabajo que usa el motor del estudio: lo hace el propio estudio, con su ventana de progreso. */
+        using Work = std::function<juce::String (const std::function<bool (double)>&)>;
+        using Done = std::function<void (const juce::String& error)>;
+        using RunStudioJob = std::function<void (const juce::String& title, Work, Done)>;
+
+        MusicPanel (studio::StudioEngine& studio, juce::PropertiesFile& settings, int selectedTrack, RunStudioJob runStudioJob);
+        ~MusicPanel() override;
+
+        void paint (juce::Graphics&) override;
+        void resized() override;
+
+        std::function<void()> onClose;
+
+    private:
+        class GenerateJob;
+        class InstallJob;
+
+        const generation::MusicModel& chosenModel() const;
+        void refresh();
+        void askAndInstall();
+        void askAndRemove();
+        void generate();
+        void rememberSettings();
+        void showMessage (const juce::String& title, const juce::String& text, bool warning);
+
+        studio::StudioEngine& studio;
+        juce::PropertiesFile& settings;
+        RunStudioJob runStudioJob;
+        juce::File project;
+        int selectedTrackId = 0;
+        bool busy = false;
+
+        juce::Label titleLabel, introLabel, styleLabel, modelLabel, sourceLabel, rangeLabel, takesLabel, fidelityLabel, holdLabel, statusLabel, creditLabel;
+        juce::TextEditor styleEditor;
+        juce::ComboBox modelBox, sourceBox, rangeBox, takesBox;
+        juce::Slider fidelity { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight }, hold { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
+        juce::ToggleButton muteToggle;
+        juce::TextButton installButton, removeButton, generateButton, closeButton;
+        std::shared_ptr<bool> alive = std::make_shared<bool> (true);
+
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MusicPanel)
+    };
+}

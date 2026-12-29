@@ -5,7 +5,7 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 28-12-2026 (v0.38.0).
+Última revisión: 28-12-2026 (v0.39.0).
 
 ## Sin probar en un equipo real
 
@@ -103,6 +103,15 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - La medida automática de latencia necesita una entrada que reciba la señal (cable o micrófono) y ajusta las pistas de
   micrófono y guitarra, no las del instrumento virtual.
 - Dos notas iguales que se solapan en el piano roll suenan como una: la segunda se corta cuando termina la primera.
+
+## Música con IA
+
+- **Sin probar todavía con el modelo de verdad**: la descarga, las tomas y su sitio en el proyecto están probados con un motor de mentira. Faltan la calidad, los tiempos y la memoria en tarjetas reales.
+- Solo en **Windows** y con una tarjeta gráfica con Vulkan. No usa el procesador: tardaría demasiado.
+- El modelo grande (XL) va justo en 16 GB: con tramos largos puede no caber. Entonces se conservan las tomas que ya estuvieran.
+- El resultado depende del azar. Puede cambiar notas, perder la melodía o meter alguna voz aunque se le pida música instrumental.
+- El desfase con el original se corrige si es constante. Si la toma se va retrasando poco a poco, solo se mide (`drift_ms`).
+- Rehacer un trozo de una toma todavía no se puede: hay que generar otra.
 
 ## Voz cantada con IA
 

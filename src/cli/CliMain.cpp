@@ -8,6 +8,7 @@
 #include "ai/ComposeTools.h"
 #include "ai/McpServer.h"
 #include "core/Paths.h"
+#include "generation/MusicModelStore.h"
 #include "singing/VoiceStore.h"
 #include "update/Signature.h"
 
@@ -139,6 +140,7 @@ namespace
             "  AudioMasterToolCLI --list-tools                  Herramientas y sus argumentos (JSON Schema)\n"
             "  AudioMasterToolCLI --mcp                         Servidor MCP por stdio (para asistentes de IA)\n"
             "  AudioMasterToolCLI install-voice [zip]           Instala la voz que canta (pide --accept-terms)\n"
+            "  AudioMasterToolCLI install-music [modelo]        Descarga el motor y un modelo de música con IA (varios GB)\n"
             "  AudioMasterToolCLI make-portable <carpeta>       Quita de los proyectos las rutas de este ordenador (enseña qué\n"
             "                                                   haría; con --write lo hace)\n"
             "  AudioMasterToolCLI release-keys <carpeta>        Crea las claves para firmar las versiones publicadas\n"
@@ -153,6 +155,7 @@ namespace
             "  --ffmpeg <carpeta>  Carpeta de ffmpeg y ffprobe (por defecto, la del conversor del programa).\n"
             "  --library <archivo> library.xml con los instrumentos SFZ/SoundFont (por defecto, el del programa).\n"
             "  --voice <carpeta>   Banco de voz CHiAKi ya descomprimido (por defecto, el instalado con el programa).\n"
+            "  --music-ai <carpeta> Motor y modelos de música con IA (por defecto, los instalados con el programa).\n"
             "  --lang es|en        Idioma de los mensajes (por defecto, el del programa).\n"
             "\n"
             "Nunca se sobrescribe un archivo ni se toca el original (salvo las etiquetas con write_tags).\n"
@@ -192,6 +195,41 @@ namespace
             return 1;
         }
         writeLine (u ("Voz instalada. Al publicar una canción pon el crédito: ") + voice.credit);
+        return 0;
+    }
+
+    /** Descarga el motor y un modelo de música con IA (ACE-Step). Sin decir cuál, el de por defecto. */
+    int installMusic (const juce::String& id)
+    {
+        const auto* model = id.isEmpty() ? &generation::musicModels().front() : generation::findMusicModel (id);
+        if (model == nullptr)
+        {
+            juce::StringArray ids;
+            for (const auto& m : generation::musicModels())
+                ids.add (m.id);
+            writeError (u ("No existe el modelo «") + id + u ("». Hay: ") + ids.joinIntoString (", ") + ".");
+            return 2;
+        }
+        writeLine (juce::String (model->name) + "  ·  " + model->licence + "  ·  " + model->page);
+        int lastPercent = -10;
+        juce::String lastText;
+        const auto error = generation::installMusicModel (*model, [&] (double p, const juce::String& text)
+        {
+            const int percent = p < 0.0 ? -1 : static_cast<int> (p * 100.0);
+            if (percent >= lastPercent + 2 || (percent < 0 && text != lastText))
+            {
+                lastPercent = std::max (percent, lastPercent);
+                writeLine ((percent >= 0 ? juce::String (percent) + " %  " : juce::String()) + text);
+            }
+            lastText = text;
+            return true;
+        });
+        if (error.isNotEmpty())
+        {
+            writeError (error);
+            return 1;
+        }
+        writeLine (u ("Modelo instalado. Crédito para la canción: ") + model->credit);
         return 0;
     }
 
@@ -376,6 +414,15 @@ int main (int argc, char* argv[])
             }
             ctx.voiceFolder = fileFromPath (args[++i]);
         }
+        else if (a == "--music-ai")
+        {
+            if (i + 1 >= args.size() || ! fileFromPath (args[i + 1]).isDirectory())
+            {
+                writeError (u ("Falta la carpeta después de ") + a);
+                return 2;
+            }
+            ctx.musicFolder = fileFromPath (args[++i]);
+        }
         else if (a == "--accept-terms")                acceptTerms = true;
         else if (a == "--allow" || a == "--ffmpeg")
         {
@@ -454,6 +501,8 @@ int main (int argc, char* argv[])
         return runTool ("list_mastering_presets", {}, ctx);
     if (command == "install-voice" && rest.size() <= 2)
         return installVoice (acceptTerms, rest.size() == 2 ? fileFromPath (rest[1]) : juce::File());
+    if (command == "install-music" && rest.size() <= 2)
+        return installMusic (rest.size() == 2 ? rest[1] : juce::String());
     if (command == "make-portable" && (rest.size() == 2 || (rest.size() == 3 && rest[2] == "--write")))
         return makePortable (fileFromPath (rest[1]), rest.size() == 3, ctx.libraryFile);
     if (command == "release-keys" && rest.size() == 2)

@@ -469,6 +469,7 @@ namespace amt::modules
         const bool any = juce::isPositiveAndBelow (selectedTrack, studio.getNumTracks());
         juce::PopupMenu m;
         addCommand (m, shortcuts, C::addTrack, addTrackButton.isEnabled());
+        m.addItem (2, u ("Música con IA..."), studio.hasProject() && ! exporting && ! studio.isRecording());
         m.addSeparator();
         if (any)
         {
@@ -501,6 +502,7 @@ namespace amt::modules
             if (const auto command = commandOf (r); command != StudioCommand::none)
                 perform (command);
             else if (r == 1) showTrackMenu (selectedTrack);
+            else if (r == 2) openMusicPanel();
             else if (r == 20) setTrackHeight (0, studio::TrackControls::minViewHeight, true);
             else if (r == 21) setTrackHeight (0, 0, true);
             else if (r == 22) setTrackHeight (0, 150, true);

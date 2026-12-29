@@ -232,8 +232,8 @@ namespace amt::studio
                 return;
             }
             add (file, relative);
-            // Los datos para volver a afinarla o a cantarla, y el audio del que salió
-            for (const auto* extension : { ".amtpitch", ".amtvoz" })
+            // Los datos para volver a afinarla, a cantarla o a generarla, y el audio del que salió
+            for (const auto* extension : { ".amtpitch", ".amtvoz", ".amtia" })
                 add (file.withFileExtension (extension), file.withFileExtension (extension).getRelativePathFrom (projectFolder));
             if (const auto pitch = juce::XmlDocument::parse (file.withFileExtension (".amtpitch")); pitch != nullptr)
             {

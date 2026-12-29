@@ -36,7 +36,7 @@ un curso de autoproducción integrado y una interfaz de estudio inspirada en el 
 | **Pinchar** | **Mesa de DJ** de dos o cuatro platos: ondas en paralelo, SYNC enganchado, pads (memorias, bucles, redobles, slicer, pistas separadas...), efectos al tempo, muestras, micrófono, biblioteca con listas, Auto DJ, grabación y controladores MIDI. |
 | **Aprender** | **Curso de autoproducción** de 53 lecciones, de los fundamentos del sonido a publicar, con prácticas que abren cada herramienta. **Ayuda** con buscador y explicación de lo que hay bajo el ratón (Alt). |
 | **Componer con IA** | Un asistente de IA (Claude, por ejemplo) puede **hacer una canción de principio a fin** con el **servidor MCP**: crea el proyecto, elige instrumentos, escribe acordes, bajo, batería y melodía, monta la estructura, mezcla con los pedales, exporta, comprueba el resultado con el análisis y lo masteriza. El proyecto se abre en el Estudio y se ve cambiar en directo mientras la IA trabaja. |
-| **El programa** | En **español e inglés**. Se **actualiza solo** desde las versiones publicadas aquí (comprobadas con SHA-256), protege los altavoces de saturaciones, y trae una herramienta de consola (`AudioMasterToolCLI`) con 47 herramientas en JSON. |
+| **El programa** | En **español e inglés**. Se **actualiza solo** desde las versiones publicadas aquí (comprobadas con SHA-256), protege los altavoces de saturaciones, y trae una herramienta de consola (`AudioMasterToolCLI`) con 49 herramientas en JSON. |
 
 ## Descargar e instalar
 
@@ -67,7 +67,7 @@ Usa el trabajo de muchas personas y proyectos libres: JUCE, sfizz, TinySoundFont
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, las tipografías Chakra Petch, Cinzel Decorative, Share Tech Mono y Bravura,
 y los autores de los instrumentos de la biblioteca. La lista completa, con autores y licencias, está en [`CREDITOS.md`](CREDITOS.md).
 
-## Estado actual — v0.40.0
+## Estado actual — v0.41.0
 
 | Módulo | Estado |
 |---|---|
@@ -99,7 +99,7 @@ y los autores de los instrumentos de la biblioteca. La lista completa, con autor
 | Pedalera por pista y de máster: 30 efectos (puerta, compresor, multibanda, limitador, sidechain que sigue a otra pista, utilidad de canal con fase, anchura y retardo, saturación de cinta, válvula o transistor, recortador, overdrive, distorsión, fuzz, amplificador con pantalla, ecualizador, EQ paramétrico de estudio con curva y espectro, EQ dinámico, EQ centro/lados, filtro de agudos de precisión, wah, chorus, flanger, phaser, trémolo, delay, reverb, afinador automático, armonizador, de-esser, doblador, modulador en anillo y lo-fi), plugins VST3 de efecto, presets | ✅ |
 | Voz: afinación automática (de natural a efecto Cher / robot) y a mano nota a nota, armonizador, de-esser y doblador; 35 presets de voz en cinco apartados y asistente «Voz fácil» en tres pasos con detección de la tonalidad de la toma | ✅ |
 | Reproductor pequeño en la barra de estado: dice qué herramienta sigue sonando al cambiar de página, con pausa / seguir, parar e ir a ella | ✅ |
-| Uso con IA: AudioMasterToolCLI con 47 herramientas en JSON y servidor MCP por stdio (versiones antiguas y 2026-07-28), con carpetas permitidas y sin sobrescribir nunca: 8 de audio (analizar, medir, masterizar, convertir, etiquetas) y 39 para componer una canción entera en un proyecto del Estudio (pistas e instrumentos, acordes con enlace de voces en 8 estilos, bajo en 7 estilos, batería con 42 ritmos o patrones propios, melodías nota a nota, copiar y borrar compases, cambiar el tempo sin descolocar las notas, mezcla con pedales, presets, buses, envíos y automatización, cambios de tempo y de compás, exportación normalizada, importar audio, y cantar una letra) | ✅ |
+| Uso con IA: AudioMasterToolCLI con 49 herramientas en JSON y servidor MCP por stdio (versiones antiguas y 2026-07-28), con carpetas permitidas y sin sobrescribir nunca: 8 de audio (analizar, medir, masterizar, convertir, etiquetas) y 41 para componer una canción entera en un proyecto del Estudio (pistas e instrumentos, acordes con enlace de voces en 8 estilos, bajo en 7 estilos, batería con 42 ritmos o patrones propios, melodías nota a nota, copiar y borrar compases, cambiar el tempo sin descolocar las notas, mezcla con pedales, presets, buses, envíos y automatización, cambios de tempo y de compás, exportación normalizada, importar audio, y cantar una letra) | ✅ |
 | Estudio en directo: si otro programa (una IA con el servidor MCP) cambia el proyecto abierto, el Estudio lo vuelve a cargar solo; si hay cambios sin guardar, pregunta | ✅ |
 | Ayuda: guía detallada con buscador y ayuda de lo que hay bajo el ratón manteniendo Alt (F1 la deja fija) | ✅ |
 | Aprender: curso de autoproducción de 53 lecciones en 10 bloques, cada una con un apartado plegable «Para saber más» (fundamentos, estudio en casa, componer, grabar, editar, mezclar, masterizar, publicar...), buscador, progreso guardado y prácticas con un botón que abre la herramienta o el tema de la ayuda | ✅ |
@@ -614,7 +614,7 @@ el conversor lo avisa y deja indicar otra carpeta con `ffmpeg.exe` y `ffprobe.ex
 
 ## Uso con IA: AudioMasterToolCLI y servidor MCP
 
-`AudioMasterToolCLI` (se compila con la aplicación y se copia a su carpeta) expone sin interfaz **47 herramientas** con
+`AudioMasterToolCLI` (se compila con la aplicación y se copia a su carpeta) expone sin interfaz **49 herramientas** con
 argumentos y resultados en JSON, desde la línea de órdenes o como **servidor MCP** para un asistente de IA.
 
 ### Conectarlo a un asistente (Claude Desktop, Claude Code...)
@@ -686,6 +686,10 @@ los SoundFont y SFZ que están en la biblioteca del programa (`library.xml`) o, 
 **Voz cantada**: `sing_lyrics` canta una letra con la melodía de una pista MIDI y `list_voices` dice si la voz está instalada. Usa CHiAKi, que
 el usuario instala una vez desde el Estudio (*Cantar con letra...*), con el instalador o con `AudioMasterToolCLI install-voice --accept-terms`.
 Al publicar hay que poner el crédito: *Vocal: CHiAKi (DiffSinger)*.
+
+**Música con IA**: `generate_music` hace que un modelo (ACE-Step 1.5, MIT) vuelva a tocar unas pistas con un sonido más real, o cree música instrumental desde una
+descripción. `list_music_models` dice si está instalado y qué tarjeta gráfica hay. Funciona en el equipo con Vulkan (AMD, NVIDIA o Intel) y solo en Windows. El modelo lo
+instala el usuario desde el Estudio (*Pista → Música con IA...*) o con `AudioMasterToolCLI install-music [ace-step-turbo|ace-step-xl-turbo]` (6,2 o 10,7 GB).
 
 ### Línea de órdenes
 

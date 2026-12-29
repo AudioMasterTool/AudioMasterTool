@@ -117,6 +117,9 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: |
           $cli = "build/AudioMasterToolCLI_artefacts/Release/AudioMasterToolCLI.exe"
+          $fake = Get-ChildItem build/amt_fake_music_engine_artefacts -Recurse -Filter *.exe | Select-Object -First 1
+          if (-not $fake) { throw "Falta el motor de mentira de la música con IA (amt_fake_music_engine)." }
+          $env:AMT_FAKE_MUSIC = $fake.FullName
           python tests/cli/mcp_smoke.py $cli
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python tests/cli/compose_e2e.py $cli

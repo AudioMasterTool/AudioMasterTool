@@ -29,6 +29,13 @@ else:
 VOICE = os.environ.get("AMT_VOICE")
 no_voice = os.path.join(root, "sin-voz"); os.makedirs(no_voice)
 args += ["--voice", VOICE or no_voice]
+# Y con la música con IA: el motor de mentira que se compila con las pruebas (AMT_FAKE_MUSIC), o nada instalado
+FAKE_MUSIC = os.environ.get("AMT_FAKE_MUSIC")
+music = os.path.join(root, "musica"); os.makedirs(os.path.join(music, "motor")); os.makedirs(os.path.join(music, "ace-step-turbo"))
+if FAKE_MUSIC:
+    shutil.copy(FAKE_MUSIC, os.path.join(music, "motor", "audiocpp_cli" + (".exe" if os.name == "nt" else "")))
+    open(os.path.join(music, "ace-step-turbo", "ace-step-1.5-turbo-q8_0.gguf"), "w").write("modelo")
+args += ["--music-ai", music]
 p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 q = queue.Queue()
 threading.Thread(target=lambda: [q.put(l) for l in p.stdout], daemon=True).start()
@@ -73,7 +80,7 @@ r = recv(); check("create_project" in r["result"]["instructions"], "las instrucc
 send({"jsonrpc": "2.0", "method": "notifications/initialized"})
 send({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
 r = recv(); names = [t["name"] for t in r["result"]["tools"]]
-check(len(names) == 47 and "write_chords" in names and "render_mix" in names, "tools/list: %d herramientas" % len(names))
+check(len(names) == 49 and "write_chords" in names and "render_mix" in names, "tools/list: %d herramientas" % len(names))
 for t in r["result"]["tools"]:
     s = t["inputSchema"]
     assert s["type"] == "object" and s["additionalProperties"] is False, t["name"]
@@ -541,6 +548,58 @@ else:
     check(not err and sc["state"] in ("cancelled", "running"), "cancelar")
     err, sc, txt = render("render_mix", {"project": PV, "output": os.path.join(allowed, "cantada.wav")}) if sc["state"] == "cancelled" else (False, {"integrated_lufs": -20}, "")
     check(not err and sc["integrated_lufs"] > -40, "mezcla con voz")
+
+# Música con IA
+PM = os.path.join(allowed, "Música")
+call("create_project", {"project": PM, "tempo": 120, "beats_per_bar": 4, "key": "Am"})
+call("add_track", {"project": PM, "name": "Tema", "type": "midi"})
+call("write_notes", {"project": PM, "track": 1, "bar": 1, "notes": [{"pitch": 57 + (i * 5) % 12, "start": i * 0.75 + (i % 3) * 0.25, "length": 0.4} for i in range(100)]})
+call("set_sections", {"project": PM, "sections": [{"name": "Tema A", "bar": 1}, {"name": "Tema B", "bar": 9}]})
+def music_job(**a):
+    err, sc, txt = call("generate_music", dict({"project": PM, "style": "warm jazz trio"}, **a))
+    while not err and sc.get("state") in ("queued", "running"):
+        err, sc, txt = call("render_status", {"job": sc["job"], "wait_s": 20})
+    return err, sc, txt
+err, sc, txt = call("list_music_models", {})
+check(not err and sc["ready"] == bool(FAKE_MUSIC) and len(sc["models"]) >= 2 and all(m["credit"] and m["licence"] for m in sc["models"]), "list_music_models: listo = %s" % sc.get("ready"))
+if not FAKE_MUSIC:
+    err, sc, txt = call("generate_music", {"project": PM, "style": "warm jazz trio"})
+    check(err and "Música con IA" in txt, "sin modelo no genera y dice cómo instalarlo: " + txt[:90])
+else:
+    err, sc, txt = call("generate_music", {"project": PM, "style": "x", "bars": 2})
+    check(err and "10 segundos" in txt, "tramo demasiado corto: " + txt[:80])
+    err, sc, txt = call("generate_music", {"project": PM, "style": "x", "mode": "create"})
+    check(err and "bars" in txt, "create sin compases: " + txt[:80])
+    err, sc, txt = call("generate_music", {"project": PM, "style": "x", "tracks": ["No existe"]})
+    check(err, "pista que no existe: " + txt[:80])
+    err, sc, txt = call("generate_music", {"project": PM, "style": "LENTO"})
+    slow = sc["job"]
+    check(not err and sc["sources_will_be_muted"], "canción entera: responde al momento y avisa de que silenciará el original")
+    err, sc, txt = call("render_mix", {"project": PM, "output": os.path.join(allowed, "pronto2.wav")})
+    check(err, "no se exporta con música a medias: " + txt[:80])
+    time.sleep(1.5)
+    err, sc, txt = call("render_cancel", {"job": slow})
+    check(not err and sc["state"] == "cancelled", "cancelar: " + str(sc.get("state")))
+    err, sc, txt = music_job(from_bar="Tema B", takes=2, seed=41)
+    takes = sc["result"]["takes"] if not err and sc["state"] == "done" else []
+    check(len(takes) == 2 and sc["result"]["placed"] and [t["seed"] for t in takes] == [41, 42], "dos tomas en su sitio: " + txt[:160])
+    check(all(t["mute"] and t["offset_corrected"] and abs(t["offset_ms"] - 40) < 5 for t in takes), "un trozo: nacen en silencio y con el retraso corregido: " + str(takes)[:200])
+    err, sc, txt = call("get_project", {"project": PM})
+    names = {t["name"]: t for t in sc["tracks"]}
+    check(set(names) == {"Tema", "IA", "IA (toma 2)"} and abs(names["IA"]["clips"][0]["from_bar"] - 9) < 0.01, "pistas nuevas en el compás 9: " + str(list(names)))
+    err, sc, txt = music_job(takes=1)
+    check(not err and sc["result"]["takes"][0]["track_name"] == "IA 2" and not sc["result"]["takes"][0]["mute"], "la canción entera: suena la toma y no pisa las de antes")
+    err, sc, txt = call("get_project", {"project": PM})
+    check([t.get("mute") for t in sc["tracks"] if t["name"] == "Tema"] == [True], "y el original queda en silencio")
+    call("undo", {"project": PM})
+    err, sc, txt = call("get_project", {"project": PM})
+    check(len(sc["tracks"]) == 3 and not [t for t in sc["tracks"] if t["name"] == "Tema"][0].get("mute"), "undo lo deshace todo de una vez")
+    err, sc, txt = music_job(takes=3, style="FALLA", from_bar=1, bars=8)
+    check(not err and len(sc["result"]["takes"]) == 1 and "memoria" in str(sc["result"]["warnings"]), "sin memoria en la segunda: se queda la primera y avisa")
+    err, sc, txt = music_job(takes=1, style="ROTO", from_bar=1, bars=8)
+    check(not err and sc["state"] == "error" and "unsupported tensor" in sc["error"], "fallo del motor: " + txt[:200])
+    err, sc, txt = call("generate_music", {"project": PM, "style": "calm piano", "mode": "create", "from_bar": 1, "bars": 6, "takes": 1, "output_track": "Piano IA", "wait": True})
+    check(not err and sc["placed"] and sc["takes"][0]["track_name"] == "Piano IA" and not sc["takes"][0]["mute"] and abs(sc["duration_s"] - 12) < 0.05, "create con wait: " + txt[:100])
 
 # --- Diagnóstico del 23-12-2026: lo que se corrigió en la v0.35.0
 PD = os.path.join(allowed, "Diagnóstico")
