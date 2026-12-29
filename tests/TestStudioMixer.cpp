@@ -954,7 +954,7 @@ TEST_CASE ("Masterizar una pista: suena el resultado y descongelar la deja como 
     studio::StudioEngine::FrozenRender render;
     REQUIRE (d.st.renderFrozen (a, {}, render).isEmpty());
     juce::AudioBuffer<float> louder;
-    louder.makeCopyOf (render.clip->audio);
+    louder.makeCopyOf (*render.clip->memory);
     louder.applyGain (2.0f);
     render.clip->file.deleteFile();
     // El doble de fuerte, devuelto a su volumen: la mezcla no cambia

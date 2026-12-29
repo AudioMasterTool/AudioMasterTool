@@ -1,6 +1,7 @@
 #include "studio/AudioClip.h"
 #include "i18n/I18n.h"
 #include "dsp/Resampler.h"
+#include "studio/ClipCache.h"
 
 #include <cmath>
 
@@ -20,31 +21,156 @@ namespace amt::studio
         return output;
     }
 
-    void computePeaks (ClipData& clip)
+    std::shared_ptr<const juce::AudioBuffer<float>> ClipData::samples() const
+    {
+        if (stream == nullptr)
+            return memory;
+        auto audio = std::make_shared<juce::AudioBuffer<float>> (stream->numChannels(), static_cast<int> (stream->length()));
+        return stream->read (*audio, 0, audio->getNumSamples()) ? audio : nullptr;
+    }
+
+    bool ClipData::read (juce::AudioBuffer<float>& destination, std::int64_t from, int count) const
+    {
+        if (isMidi() || from < 0 || count < 0 || from + count > length())
+            return false;
+        destination.setSize (numChannels(), count, false, false, true);
+        if (count == 0)
+            return true;
+        if (stream != nullptr)
+            return stream->read (destination, from, count);
+        for (int c = 0; c < destination.getNumChannels(); ++c)
+            destination.copyFrom (c, 0, *memory, c, static_cast<int> (from), count);
+        return true;
+    }
+
+    void ClipData::moveToDisk()
+    {
+        if (memory == nullptr || sampleRate <= 0.0 || static_cast<double> (length()) < minStreamSeconds * sampleRate)
+            return;
+        auto opened = ClipStream::open (file);
+        if (opened == nullptr || opened->length() != length() || opened->numChannels() != numChannels() || std::abs (opened->getSampleRate() - sampleRate) > 0.5)
+            return;
+        stream = std::move (opened);
+        memory.reset();
+    }
+
+    bool computePeaks (ClipData& clip)
     {
         const auto length = clip.length();
         const auto bins = static_cast<size_t> ((length + ClipData::samplesPerPeak - 1) / ClipData::samplesPerPeak);
         clip.peakMin.assign (bins, 0.0f);
         clip.peakMax.assign (bins, 0.0f);
-        const int channels = clip.audio.getNumChannels();
+        const int channels = clip.numChannels();
+        if (clip.isMidi() || channels == 0)
+            return true;
 
-        for (size_t b = 0; b < bins; ++b)
+        // Por trozos, para no cargar entera una toma que está en el disco
+        constexpr int piece = 1024 * ClipData::samplesPerPeak;
+        juce::AudioBuffer<float> audio;
+        for (std::int64_t at = 0; at < length; at += piece)
         {
-            const auto start = static_cast<int> (b) * ClipData::samplesPerPeak;
-            const int count = static_cast<int> (std::min<std::int64_t> (ClipData::samplesPerPeak, length - start));
-            float lo = 0.0f, hi = 0.0f;
-            for (int i = 0; i < count; ++i)
+            const int n = static_cast<int> (std::min<std::int64_t> (piece, length - at));
+            if (! clip.read (audio, at, n))
+                return false;
+            for (int start = 0; start < n; start += ClipData::samplesPerPeak)
             {
-                float v = 0.0f;
-                for (int ch = 0; ch < channels; ++ch)
-                    v += clip.audio.getSample (ch, start + i);
-                v /= static_cast<float> (std::max (1, channels));
-                lo = std::min (lo, v);
-                hi = std::max (hi, v);
+                const int count = std::min (ClipData::samplesPerPeak, n - start);
+                float lo = 0.0f, hi = 0.0f;
+                for (int i = 0; i < count; ++i)
+                {
+                    float v = 0.0f;
+                    for (int ch = 0; ch < channels; ++ch)
+                        v += audio.getSample (ch, start + i);
+                    v /= static_cast<float> (channels);
+                    lo = std::min (lo, v);
+                    hi = std::max (hi, v);
+                }
+                const auto b = static_cast<size_t> ((at + start) / ClipData::samplesPerPeak);
+                clip.peakMin[b] = lo;
+                clip.peakMax[b] = hi;
             }
-            clip.peakMin[b] = lo;
-            clip.peakMax[b] = hi;
         }
+        return true;
+    }
+
+    juce::String convertToWav (juce::AudioFormatManager& formats, const juce::File& file, const juce::File& destination,
+                               double targetSampleRate, bool floatingPoint, const std::function<bool (double)>& keepGoing)
+    {
+        const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+        if (reader == nullptr)
+            return juce::String::fromUTF8 (amt::i18n::tr ("No se puede leer el audio: ")) + file.getFileName();
+        if (reader->sampleRate <= 0.0 || reader->numChannels == 0 || targetSampleRate <= 0.0)
+            return juce::String::fromUTF8 (amt::i18n::tr ("El archivo no tiene audio válido: ")) + file.getFileName();
+
+        const int channels = static_cast<int> (std::min (2u, reader->numChannels));
+        const dsp::Resampler resampler (reader->sampleRate, targetSampleRate);
+        const auto total = resampler.outputLength (reader->lengthInSamples);
+        juce::TemporaryFile temp (destination);
+        auto writer = createWavWriter (temp.getFile(), targetSampleRate, channels, floatingPoint);
+        if (writer == nullptr)
+            return juce::String::fromUTF8 (amt::i18n::tr ("No se puede crear el archivo: ")) + destination.getFullPathName();
+
+        constexpr int piece = 1 << 18;
+        juce::AudioBuffer<float> in, out (channels, piece);
+        for (std::int64_t at = 0; at < total; at += piece)
+        {
+            if (keepGoing && ! keepGoing (static_cast<double> (at) / static_cast<double> (total)))
+                return juce::String::fromUTF8 (amt::i18n::tr ("Cancelado."));
+            const int n = static_cast<int> (std::min<std::int64_t> (piece, total - at));
+            const auto needed = resampler.inputFor (at, n);
+            const auto from = juce::jlimit<std::int64_t> (0, reader->lengthInSamples, needed.first);
+            const auto to = juce::jlimit<std::int64_t> (from, reader->lengthInSamples, needed.end);
+            const int count = static_cast<int> (to - from);
+            in.setSize (channels, std::max (1, count), false, false, true);
+            in.clear();
+            if (count > 0 && ! reader->read (&in, 0, count, from, true, channels > 1))
+                return juce::String::fromUTF8 (amt::i18n::tr ("Error al leer el audio: ")) + file.getFileName();
+            for (int c = 0; c < channels; ++c)
+                resampler.processPart (in.getReadPointer (c), from, count, at, out.getWritePointer (c), n);
+            if (! writer->writeFromAudioSampleBuffer (out, 0, n))
+                return juce::String::fromUTF8 (amt::i18n::tr ("Error al escribir: ")) + destination.getFullPathName();
+        }
+        const bool flushed = writer->flush();
+        writer.reset();
+        if (! flushed || ! temp.overwriteTargetFileWithTemporary())
+            return juce::String::fromUTF8 (amt::i18n::tr ("Error al escribir: ")) + destination.getFullPathName();
+        return {};
+    }
+
+    std::shared_ptr<ClipData> openClip (juce::AudioFormatManager& formats, const juce::File& file, double targetSampleRate,
+                                        bool fromDisk, juce::String& error)
+    {
+        double seconds = 0.0;
+        if (fromDisk && targetSampleRate > 0.0)
+            if (const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file)); reader != nullptr && reader->sampleRate > 0.0)
+                seconds = static_cast<double> (reader->lengthInSamples) / reader->sampleRate;
+        if (seconds < minStreamSeconds || seconds > maxClipMinutes * 60.0)
+            return loadClip (formats, file, targetSampleRate, 0, error);
+
+        const auto fits = [targetSampleRate] (const std::shared_ptr<ClipStream>& s) { return s != nullptr && std::abs (s->getSampleRate() - targetSampleRate) < 1.0e-6; };
+        auto stream = ClipStream::open (file);
+        if (! fits (stream))
+        {
+            stream = nullptr;
+            if (const auto copy = ClipCache::converted (formats, file, targetSampleRate); copy != juce::File())
+                stream = ClipStream::open (copy);
+            if (! fits (stream))
+                return loadClip (formats, file, targetSampleRate, 0, error);      // sin sitio para la copia: en memoria, como siempre
+        }
+        auto clip = std::make_shared<ClipData>();
+        clip->file = file;
+        clip->sampleRate = targetSampleRate;
+        clip->stream = std::move (stream);
+        if (! ClipCache::loadPeaks (*clip))
+        {
+            if (! computePeaks (*clip))
+            {
+                error = juce::String::fromUTF8 (amt::i18n::tr ("Error al leer el audio: ")) + file.getFileName();
+                return nullptr;
+            }
+            ClipCache::savePeaks (*clip);
+        }
+        return clip;
     }
 
     std::shared_ptr<ClipData> loadClip (juce::AudioFormatManager& formats, const juce::File& file,
@@ -86,9 +212,7 @@ namespace amt::studio
         auto clip = std::make_shared<ClipData>();
         clip->file = file;
         clip->sampleRate = targetSampleRate;
-        clip->audio = resample (raw, reader->sampleRate, targetSampleRate);
-        if (available <= 0)
-            clip->audio.setSize (channels, 0);
+        clip->setAudio (available > 0 ? resample (raw, reader->sampleRate, targetSampleRate) : juce::AudioBuffer<float> (channels, 0));
         computePeaks (*clip);
         return clip;
     }

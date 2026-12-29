@@ -356,6 +356,7 @@ namespace amt::modules
         std::unique_ptr<juce::FileChooser> chooser;
         std::shared_ptr<bool> alive = std::make_shared<bool> (true);
         int diskCheckTicks = 0;
+        juce::uint32 lastDiskWarning = 0;
         int autosaveTicks = 0;
         bool askingReload = false;
         library::DownloadManager* downloads = nullptr;

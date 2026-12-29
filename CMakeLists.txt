@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.43.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.44.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -472,6 +472,9 @@ if (AMT_BUILD_APP)
         src/fx/EffectChain.cpp
         src/fx/ImpulseFile.cpp
         src/studio/AudioClip.cpp
+        src/studio/ClipCache.cpp
+        src/studio/ClipStream.cpp
+        src/studio/DiskStreamer.cpp
         src/studio/StudioEngine.cpp
         src/studio/StudioMixer.cpp
         src/drums/DrumEngine.cpp
@@ -788,6 +791,9 @@ if (AMT_BUILD_APP)
         src/instruments/Sf2Instrument.cpp
         src/instruments/SfzInstrument.cpp
         src/studio/AudioClip.cpp
+        src/studio/ClipCache.cpp
+        src/studio/ClipStream.cpp
+        src/studio/DiskStreamer.cpp
         src/studio/StudioEngine.cpp
         src/studio/StudioMixer.cpp
         src/ui/EffectHelp.cpp
@@ -896,6 +902,7 @@ if (AMT_BUILD_APP)
         target_sources(amt_studio_tests PRIVATE
             tests/TestMain.cpp
             tests/TestStudioEngine.cpp
+            tests/TestDiskStreaming.cpp
             tests/TestStudioMixer.cpp
             tests/TestInstrumentHost.cpp
             tests/TestLayerRack.cpp
@@ -933,6 +940,9 @@ if (AMT_BUILD_APP)
             src/studio/StudioEngine.cpp
             src/studio/StudioMixer.cpp
             src/studio/AudioClip.cpp
+            src/studio/ClipCache.cpp
+            src/studio/ClipStream.cpp
+            src/studio/DiskStreamer.cpp
             src/fx/EffectChain.cpp
             src/fx/ImpulseFile.cpp
             src/instruments/InstrumentHost.cpp

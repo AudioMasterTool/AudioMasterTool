@@ -18,10 +18,10 @@ Este manual es para quien graba, mezcla o masteriza con AudioMasterTool y quiere
 | Frecuencia de trabajo | La del dispositivo de audio |
 | Formato interno | 32 bits en coma flotante |
 | Tomas | WAV de 32 bits en coma flotante (inicial) o 24 bits |
-| Pistas por proyecto | 32, buses incluidos |
+| Pistas por proyecto | 256, buses incluidos |
 | Envíos por pista | 8, antes o después del volumen |
 | Pedales incluidos | 30, más plugins VST3 de efecto |
-| Duración máxima de una toma | 30 minutos |
+| Duración máxima de una toma | 2 horas |
 | Tempo | 30 a 300 BPM; hasta 200 cambios por canción |
 | Deshacer en el estudio | 100 pasos |
 | Exportación | WAV 16, 24 o 32 bits, FLAC y MP3 de 320 kbps; 44,1, 48 o 96 kHz o la del proyecto |
@@ -169,7 +169,9 @@ Desde la v0.42 también se compensa el sobremuestreo ×2 de Overdrive, Distorsi�
 
 ### Plantillas y presets de pista
 @ayuda Estudio > Plantillas y presets de pista
-!> **Memoria.** Todo el audio del proyecto se carga en memoria: unos 23 MB por minuto estéreo a 48 kHz. Doce pistas mono de cuatro minutos ocupan unos 550 MB. No hay lectura desde disco.
+!> **Memoria.** Las tomas de más de 30 segundos se leen del disco con unos 4 segundos de adelanto: unos 4 MB por pista estéreo que esté sonando, dure lo que dure. Las cortas se cargan enteras (unos 23 MB por minuto estéreo a 48 kHz). Con *Leer las tomas largas desde el disco* quitado (**Transporte → Latencia...**), todas se cargan enteras.
+
+!> **Copias para leer.** Un archivo comprimido o a otra frecuencia que la tarjeta se convierte a un WAV aparte, en *%LOCALAPPDATA%\AudioMasterTool\cache\tomas*, junto con el dibujo de las ondas. Es audio de tus canciones fuera de su carpeta: se borra solo a los 30 días sin usarse, y puedes borrar esa carpeta cuando quieras con el programa cerrado.
 
 ## Pistas
 @ayuda Estudio > Pistas

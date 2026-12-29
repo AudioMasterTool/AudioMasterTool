@@ -4495,7 +4495,6 @@
 "Guardar preset de pista": "Save track preset",
 "Guarda la entrada, el instrumento, los pedales, el volumen, el panorama, el color y a qué buses va. Sin las tomas. Nombre:": "Saves the input, the instrument, the pedals, the volume, the pan, the colour and which buses it goes to. Without the takes. Name:",
 "Estirar o transponer": "Stretch or transpose",
-"Una toma no puede pasar de 30 minutos.": "A take can't be longer than 30 minutes.",
 "Estirando la toma...": "Stretching the take...",
 "No es un preset de pista.": "It isn't a track preset.",
 "El preset se creó con una versión más nueva del programa.": "The preset was made with a newer version of the program.",
@@ -5473,5 +5472,12 @@
 "Mezcla: 100 % = todo pasa por la pantalla.": "Mix: 100 % = everything goes through the cabinet.",
 "1ª": "1st",
 "2ª": "2nd",
-"3ª": "3rd"
+"3ª": "3rd",
+"Una toma no puede pasar de ": "A take can't be longer than ",
+"Tomas de más de 30 segundos": "Takes longer than 30 seconds",
+"Leer las tomas largas desde el disco (ocupa mucha menos memoria)": "Read long takes from disk (uses much less memory)",
+"Las tomas que ya están abiertas cambian al volver a abrir el proyecto.": "Takes that are already open change when you open the project again.",
+"No se puede leer el audio de estas tomas (¿disco desconectado o archivo movido?): ": "The audio of these takes can't be read (disk disconnected or file moved?): ",
+"El disco no llega a tiempo: a alguna toma larga le ha faltado un trozo al sonar (al exportar no pasa). Si se repite, pasa el proyecto a un disco más rápido o quita «Leer las tomas largas desde el disco» en Transporte → Latencia.": "The disk can't keep up: a piece of a long take was missing while playing (this doesn't happen when exporting). If it happens again, move the project to a faster disk or turn off “Read long takes from disk” in Transport → Latency.",
+"Importando el audio...": "Importing audio..."
 }

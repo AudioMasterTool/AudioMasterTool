@@ -222,7 +222,7 @@ TEST_CASE ("Estudio: grabar en 32 bits coma flotante no recorta lo que pasa de 0
         REQUIRE (! clips.empty());
         const auto data = rig.studio.getClip (clips.back().clipId);
         REQUIRE (data != nullptr);
-        const float peak = data->audio.getMagnitude (0, 0, data->audio.getNumSamples());
+        const float peak = data->memory->getMagnitude (0, 0, data->memory->getNumSamples());
         if (floating)
             CHECK (std::abs (peak - 1.5f) < 1.0e-3f);
         else
@@ -287,9 +287,9 @@ TEST_CASE ("Estudio: grabar desde el principio con latencia deja el archivo ya r
     CHECK (clips[0].start == 0);
     const auto data = rig.studio.getClip (clips[0].clipId);
     REQUIRE (data != nullptr);
-    CHECK (data->audio.getNumSamples() == 100 * block - 150);
+    CHECK (data->memory->getNumSamples() == 100 * block - 150);
     // La primera muestra de la toma es lo que entró 150 muestras después de empezar (lo que se tocó en el 0)
-    CHECK (std::abs (data->audio.getSample (0, 0) - 150.0e-6f) < 1.0e-7f);
+    CHECK (std::abs (data->memory->getSample (0, 0) - 150.0e-6f) < 1.0e-7f);
 
     // El archivo tiene exactamente lo mismo (no se reescribe al parar) y no queda su ficha
     juce::AudioFormatManager formats;
@@ -916,7 +916,7 @@ namespace
     std::int64_t countAt (const studio::StudioEngine& studio, const studio::TrackClip& c, std::int64_t at)
     {
         const auto clip = studio.getClip (c.clipId);
-        return std::llround (static_cast<double> (clip->audio.getSample (0, static_cast<int> (c.offset + at - c.start))) * 1048576.0);
+        return std::llround (static_cast<double> (clip->memory->getSample (0, static_cast<int> (c.offset + at - c.start))) * 1048576.0);
     }
 
     constexpr std::int64_t latency = 500;      // entrada 300 + salida 200

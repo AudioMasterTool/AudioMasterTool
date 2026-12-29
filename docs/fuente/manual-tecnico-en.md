@@ -18,10 +18,10 @@ This manual is for people who record, mix or master with AudioMasterTool and wan
 | Working rate | That of the audio device |
 | Internal format | 32-bit floating point |
 | Takes | 32-bit floating point WAV (default) or 24-bit |
-| Tracks per project | 32, buses included |
+| Tracks per project | 256, buses included |
 | Sends per track | 8, before or after the volume |
 | Built-in pedals | 30, plus VST3 effect plugins |
-| Maximum take length | 30 minutes |
+| Maximum take length | 2 hours |
 | Tempo | 30 to 300 BPM; up to 200 changes per song |
 | Undo in the studio | 100 steps |
 | Export | 16, 24 or 32-bit WAV, FLAC and 320 kbps MP3; 44.1, 48 or 96 kHz or the project's rate |
@@ -169,7 +169,9 @@ Since v0.42 the ×2 oversampling of Overdrive, Distortion, Fuzz and Amplifier is
 
 ### Templates and track presets
 @ayuda Studio > Templates and track presets
-!> **Memory.** All the project's audio is loaded into memory: about 23 MB per stereo minute at 48 kHz. Twelve four-minute mono tracks take about 550 MB. There is no disk streaming.
+!> **Memory.** Takes longer than 30 seconds are read from disk about 4 seconds ahead: about 4 MB per stereo track that is playing, however long it is. Short ones are loaded whole (about 23 MB per stereo minute at 48 kHz). With *Read long takes from disk* turned off (**Transport → Latency...**), all of them are loaded whole.
+
+!> **Copies for reading.** A compressed file, or one at a different sample rate from the sound card, is converted to a separate WAV in *%LOCALAPPDATA%\AudioMasterTool\cache\tomas*, along with the waveform drawings. It is audio from your songs outside their folder: it is deleted by itself after 30 days without use, and you can delete that folder whenever you want with the program closed.
 
 ## Tracks
 @ayuda Studio > Tracks

@@ -90,8 +90,8 @@ TEST_CASE ("Zip para compartir: solo lo que usa la canción, y se abre igual")
     REQUIRE (e.openProject (opened).isEmpty());
     REQUIRE (e.getNumTracks() == 1 && e.getTrack (0).clips.size() == 1);
     const auto clip = e.getClip (e.getTrack (0).clips[0].clipId);
-    REQUIRE (clip != nullptr && clip->audio.getNumSamples() == 48000);
-    CHECK (std::abs (clip->audio.getSample (0, 77) - audio.getSample (0, 77)) < 1.0e-5f);
+    REQUIRE (clip != nullptr && clip->memory->getNumSamples() == 48000);
+    CHECK (std::abs (clip->memory->getSample (0, 77) - audio.getSample (0, 77)) < 1.0e-5f);
     // Otra vez: no pisa la que ya hay
     juce::File again;
     REQUIRE (studio::unpackProject (zip, parent, {}, again).isEmpty());

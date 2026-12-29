@@ -347,7 +347,10 @@ namespace amt::ai::shared
                 const double seconds = from.secondsAtBeat (to.beatAt (next.start + n, engineRate));
                 return static_cast<double> (placed.offset) + seconds * engineRate - static_cast<double> (placed.start);
             };
-            auto audio = practice::warpAudio (data->audio, engineRate, next.length, sourceAt, 0.0);
+            const auto whole = data->samples();
+            if (whole == nullptr)
+                return u ("Error al leer el audio: ") + data->file.getFileName();
+            auto audio = practice::warpAudio (*whole, engineRate, next.length, sourceAt, 0.0);
             const double ratio = static_cast<double> (next.length) / static_cast<double> (placed.length);
             next.offset = 0;
             next.fadeIn = static_cast<std::int64_t> (static_cast<double> (placed.fadeIn) * ratio);
@@ -491,6 +494,8 @@ namespace amt::ai::shared
         {
             // Solo lo que suena: lo recortado se queda en el archivo original
             auto audio = studio::soundingAudio (*data, next);
+            if (audio.getNumSamples() == 0)
+                return p->discard (u ("Error al leer el audio: ") + data->file.getFileName());
             if (reverse)
             {
                 audio.reverse (0, audio.getNumSamples());

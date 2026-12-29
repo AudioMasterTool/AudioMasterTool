@@ -55,7 +55,7 @@ namespace
             return st.setTempoMap (map, "Tempo", std::move (plan));
         }
         const studio::TrackClip& clip (int track, int k = 0) const { return st.getTrack (track).clips[static_cast<size_t> (k)]; }
-        const float* audio (int track, int k = 0) const { return st.getClip (clip (track, k).clipId)->audio.getReadPointer (0); }
+        const float* audio (int track, int k = 0) const { return st.getClip (clip (track, k).clipId)->memory->getReadPointer (0); }
         int files() const { return folder.getChildFile ("Audio").getNumberOfChildFiles (juce::File::findFiles, "*.wav"); }
     };
 
