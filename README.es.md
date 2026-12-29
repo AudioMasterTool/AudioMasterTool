@@ -52,7 +52,7 @@ El programa se actualiza solo con cada versión nueva. Se desinstala desde *Conf
 proyectos y bibliotecas se quedan donde estaban.
 
 Windows puede mostrar «Windows protegió su PC» porque el instalador aún no está firmado: pulsa **Más información →
-Ejecutar de todas formas**.
+Ejecutar de todas formas**. La firma está preparada y pendiente de solicitar: [política de firma](POLITICA-DE-FIRMA.md) y [guía](packaging/FIRMA-INSTALADOR.md).
 
 **Versión portable** (sin instalar): descarga `AudioMasterTool-windows-x64.zip` de la pestaña
 [Releases](https://github.com/AudioMasterTool/AudioMasterTool/releases/latest), descomprímelo en una carpeta tuya (no en

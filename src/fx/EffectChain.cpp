@@ -1,5 +1,10 @@
 #include "fx/EffectChain.h"
 
+#include "core/Paths.h"
+#include "dsp/fx/ImpulseEffect.h"
+#include "fx/ImpulseFile.h"
+#include "library/PortablePath.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -14,6 +19,8 @@ namespace amt::fx
         xml->setAttribute ("bypass", isBypassed());
         if (getKeyTrack() != noKeyTrack)
             xml->setAttribute ("keyTrack", getKeyTrack());
+        if (file.isNotEmpty())
+            xml->setAttribute ("file", library::portable::toPortable (file));
         for (int i = 0; i < effect->numParams(); ++i)
         {
             auto* p = xml->createNewChildElement ("PARAM");
@@ -23,12 +30,27 @@ namespace amt::fx
         return xml;
     }
 
+    bool BuiltinSlot::usesFile() const noexcept
+    {
+        return dynamic_cast<const dsp::fx::ImpulseEffect*> (effect.get()) != nullptr;
+    }
+
+    void BuiltinSlot::setFile (const juce::String& location)
+    {
+        auto* impulse = dynamic_cast<dsp::fx::ImpulseEffect*> (effect.get());
+        if (impulse == nullptr || location == file)
+            return;
+        file = location;
+        fileError.clear();
+        impulse->setUserImpulse (location.isEmpty() ? nullptr : loadImpulse (fileFromPath (location), fileError));
+    }
+
     std::vector<ChainSlot::AutomatableParam> BuiltinSlot::getAutomatableParams() const
     {
         std::vector<AutomatableParam> list;
         for (const auto& p : effect->descriptor().params)
         {
-            AutomatableParam a { p.id, juce::String::fromUTF8 (p.name), p.min, p.max, p.toggle || ! p.choices.empty(), juce::String::fromUTF8 (p.unit), {} };
+            AutomatableParam a { p.id, juce::String::fromUTF8 (p.name), p.min, p.max, p.toggle || ! p.choices.empty(), p.fixed, juce::String::fromUTF8 (p.unit), {} };
             for (const auto* c : p.choices)
                 a.choices.add (juce::String::fromUTF8 (c));
             list.push_back (std::move (a));
@@ -57,6 +79,8 @@ namespace amt::fx
             if (index >= 0)
                 effect.setParam (index, static_cast<float> (p->getDoubleAttribute ("value")));
         }
+        if (const auto file = xml.getStringAttribute ("file"); file.isNotEmpty())
+            slot->setFile (library::portable::resolve (file));
         slot->setBypassed (xml.getBoolAttribute ("bypass", false));
         slot->setKeyTrack (xml.getIntAttribute ("keyTrack", ChainSlot::noKeyTrack));
         return slot;
@@ -109,7 +133,7 @@ namespace amt::fx
         std::vector<AutomatableParam> list;
         for (const auto* p : plugin->getParameters())
             if (p->isAutomatable())
-                list.push_back ({ pluginParamId (*p), p->getName (40), 0.0f, 1.0f, p->isBoolean() || p->isDiscrete(), {}, {} });
+                list.push_back ({ pluginParamId (*p), p->getName (40), 0.0f, 1.0f, p->isBoolean() || p->isDiscrete(), false, {}, {} });
         return list;
     }
 
@@ -465,7 +489,7 @@ namespace amt::fx
         State state;
         for (const auto& s : slots)
         {
-            State::Item item { s, s->isBypassed(), s->getKeyTrack(), {} };
+            State::Item item { s, s->isBypassed(), s->getKeyTrack(), {}, s->getFile() };
             if (const auto* builtin = dynamic_cast<const BuiltinSlot*> (s.get()))
                 for (int i = 0; i < static_cast<int> (builtin->getAutomatableParams().size()); ++i)
                     item.values.push_back (s->getAutomatable (i));
@@ -494,6 +518,7 @@ namespace amt::fx
             slot->setKeyTrack (item.keyTrack);
             for (size_t i = 0; i < item.values.size(); ++i)
                 slot->setAutomatable (static_cast<int> (i), item.values[i]);
+            slot->setFile (item.file);
             next.push_back (std::move (slot));
         }
         if (next != slots)
@@ -624,6 +649,13 @@ namespace amt::fx
             slot->run (left, right, numSamples, keyLeft, keyRight);
         }
         transportBeat = -1.0;
+    }
+
+    void EffectChain::settle()
+    {
+        const juce::ScopedLock sl (prepareLock);
+        for (const auto& slot : slots)
+            slot->settle();
     }
 
     void EffectChain::advance (double seconds) noexcept

@@ -63,7 +63,7 @@ TEST_CASE ("Efectos: catalogo completo y parametros validos")
         CHECK (fx != nullptr);
         CHECK (&fx->descriptor() == &d);
     }
-    CHECK (effectCatalog().size() == 30);
+    CHECK (effectCatalog().size() == 32);
     CHECK (createEffect ("noexiste") == nullptr);
 
     auto fx = createEffect (EffectType::delay);

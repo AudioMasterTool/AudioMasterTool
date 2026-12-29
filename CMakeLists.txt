@@ -70,6 +70,10 @@ add_library(amt_dsp STATIC
     src/dsp/SongAnalysis.cpp
     src/dsp/Mastering.cpp
     src/dsp/AudioEdit.cpp
+    src/dsp/Repair.cpp
+    src/dsp/Convolver.cpp
+    src/dsp/fx/Impulses.cpp
+    src/dsp/fx/ImpulseEffect.cpp
     src/dsp/DjEq.cpp
     src/dsp/DjFx.cpp
     src/dsp/Resampler.cpp
@@ -196,6 +200,9 @@ if (AMT_BUILD_TESTS)
         tests/TestMastering.cpp
         tests/TestEditing.cpp
         tests/TestStripSilence.cpp
+        tests/TestRepair.cpp
+        tests/TestConvolver.cpp
+        tests/TestImpulses.cpp
         tests/TestAudioEdit.cpp
         tests/TestMidiSequence.cpp
         tests/TestMusicTheory.cpp
@@ -461,6 +468,7 @@ if (AMT_BUILD_APP)
         src/library/DownloadManager.cpp
         src/library/OnlineSearch.cpp
         src/fx/EffectChain.cpp
+        src/fx/ImpulseFile.cpp
         src/studio/AudioClip.cpp
         src/studio/StudioEngine.cpp
         src/studio/StudioMixer.cpp
@@ -771,6 +779,7 @@ if (AMT_BUILD_APP)
         src/library/SampleScan.cpp
         src/instruments/LevelMatch.cpp
         src/fx/EffectChain.cpp
+        src/fx/ImpulseFile.cpp
         src/instruments/BuiltinInstrument.cpp
         src/instruments/InstrumentHost.cpp
         src/instruments/Sf2Instrument.cpp
@@ -922,6 +931,7 @@ if (AMT_BUILD_APP)
             src/studio/StudioMixer.cpp
             src/studio/AudioClip.cpp
             src/fx/EffectChain.cpp
+            src/fx/ImpulseFile.cpp
             src/instruments/InstrumentHost.cpp
             src/instruments/LayerRack.cpp
             src/instruments/SfzInstrument.cpp

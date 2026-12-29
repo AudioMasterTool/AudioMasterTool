@@ -25,7 +25,7 @@ namespace amt::studio
             instrument.host.setGain (0.8f * std::pow (10.0f, ref.gainDb / 20.0f));
         }
 
-        constexpr int projectVersion = 4;     // 2: buses, envíos, automatización, congeladas y cambios de tempo. 3: sintetizador, baterías elegidas
+        constexpr int projectVersion = 5;     // 2: buses, envíos, automatización, congeladas y cambios de tempo. 3: sintetizador, baterías elegidas
                                               // e inflexiones. 4: rutas de instrumentos que valen en cualquier ordenador
         static_assert (projectVersion >= library::portable::projectVersionWithPortablePaths);
 
@@ -80,6 +80,42 @@ namespace amt::studio
         {
             for (const auto* tag : tags)
                 parent.deleteAllChildElementsWithTagName (tag);
+        }
+
+        /** Cambia las rutas de los archivos que usan los pedales de una cadena guardada. */
+        template <typename Fn>
+        void mapPedalFiles (juce::XmlElement& chain, Fn&& change)
+        {
+            for (auto* pedal : chain.getChildWithTagNameIterator ("PEDAL"))
+                if (const auto file = pedal->getStringAttribute ("file"); file.isNotEmpty())
+                    pedal->setAttribute ("file", change (file));
+        }
+
+        /** La cadena tal como se guarda en un proyecto: lo que está en su carpeta, con ruta desde ella. */
+        std::unique_ptr<juce::XmlElement> chainForProject (const fx::EffectChain& chain, const juce::File& projectFolder)
+        {
+            auto xml = chain.saveState();
+            mapPedalFiles (*xml, [&projectFolder] (const juce::String& file)
+            {
+                return library::portable::toPortable (library::portable::resolve (file, projectFolder), projectFolder);
+            });
+            return xml;
+        }
+
+        std::vector<fx::EffectChain::PendingPlugin> restoreFromProject (fx::EffectChain& chain, const juce::XmlElement& saved, const juce::File& projectFolder)
+        {
+            juce::XmlElement xml (saved);
+            mapPedalFiles (xml, [&projectFolder] (const juce::String& file) { return library::portable::resolve (file, projectFolder); });
+            return chain.restoreBuiltins (xml);
+        }
+
+        /** Pedales que una versión anterior a la 0.43 no conoce (los perdería al guardar). */
+        bool usesImpulses (const fx::EffectChain& chain)
+        {
+            for (int i = 0; i < chain.size(); ++i)
+                if (chain.getSlot (i)->usesFile())
+                    return true;
+            return false;
         }
 
         /** Un instrumento guardado dentro de este proyecto no estará dentro del que use la plantilla: se guarda dónde está. */
@@ -3020,6 +3056,16 @@ namespace amt::studio
                     if (const auto file = fileFromPath (t.instrument->ref.location); file != juce::File() && file.isAChildOf (from))
                         if (const auto moved = to.getChildFile (file.getRelativePathFrom (from)); moved.existsAsFile())
                             t.instrument->ref.location = moved.getFullPathName();
+            const auto movePedals = [&from, &to] (fx::EffectChain& chain)
+            {
+                for (int i = 0; i < chain.size(); ++i)
+                    if (const auto file = fileFromPath (chain.getSlot (i)->getFile()); file != juce::File() && file.isAChildOf (from))
+                        if (const auto moved = to.getChildFile (file.getRelativePathFrom (from)); moved.existsAsFile())
+                            chain.getSlot (i)->setFile (moved.getFullPathName());
+            };
+            for (auto& t : tracks)
+                movePedals (*t.chain);
+            movePedals (*masterChain);
             projectFolder = to;
         };
         move (before, folder);
@@ -3068,7 +3114,8 @@ namespace amt::studio
                            || std::any_of (it->second->midi->notes.begin(), it->second->midi->notes.end(), [] (const MidiNote& n) { return ! n.bend.empty(); }));
             });
         });
-        xml->setAttribute ("version", needsPortable ? library::portable::projectVersionWithPortablePaths : needsSynth ? 3 : needsNew ? 2 : 1);
+        const bool needsImpulses = usesImpulses (*masterChain) || std::any_of (tracks.begin(), tracks.end(), [] (const Track& t) { return usesImpulses (*t.chain); });
+        xml->setAttribute ("version", needsImpulses ? 5 : needsPortable ? library::portable::projectVersionWithPortablePaths : needsSynth ? 3 : needsNew ? 2 : 1);
 
         auto writeAutomationTo = [sr] (juce::XmlElement& parent, const std::vector<AutomationLane>& lanes)
         {
@@ -3112,7 +3159,7 @@ namespace amt::studio
         }
 
         auto* masterXml = xml->createNewChildElement ("MASTER");
-        masterXml->addChildElement (masterChain->saveState().release());
+        masterXml->addChildElement (chainForProject (*masterChain, projectFolder).release());
         writeAutomationTo (*masterXml, masterAutomation);
 
         for (const auto& t : tracks)
@@ -3135,7 +3182,7 @@ namespace amt::studio
                 tx->setAttribute ("mastered", true);
             if (const int height = t.controls->viewHeight.load(); height > 0)
                 tx->setAttribute ("height", height);
-            tx->addChildElement (t.chain->saveState().release());
+            tx->addChildElement (chainForProject (*t.chain, projectFolder).release());
             if (t.outputBus != 0)
                 tx->setAttribute ("output", t.outputBus);
             for (const auto& send : t.sends)
@@ -3433,7 +3480,7 @@ namespace amt::studio
             t.chain->prepare (sampleRate.load(), std::min (blockSize.load(), maxChunk));
         if (auto* chainXml = tx.getChildByName ("CHAIN"))
         {
-            auto plugins = t.chain->restoreBuiltins (*chainXml);
+            auto plugins = restoreFromProject (*t.chain, *chainXml, projectFolder);
             if (! plugins.empty())
                 pending.plugins.emplace_back (t.id, std::move (plugins));
         }
@@ -3693,7 +3740,7 @@ namespace amt::studio
         if (auto* master = xml.getChildByName ("MASTER"))
             if (auto* chainXml = master->getChildByName ("CHAIN"))
             {
-                auto pending = masterChain->restoreBuiltins (*chainXml);
+                auto pending = restoreFromProject (*masterChain, *chainXml, projectFolder);
                 if (! pending.empty())
                     pendingLoads.plugins.emplace_back (masterId, std::move (pending));
                 readAutomationFrom (*master, masterAutomation);

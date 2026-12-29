@@ -490,6 +490,7 @@ namespace amt::studio
             AutomationShape shape = AutomationShape::linear;
             juce::String unit;          // "dB", "Hz"... Volumen y envíos: "gain" (lineal, se enseña en dB)
             juce::StringArray choices;  // listas: el valor es la posición
+            bool fixed = false;         // se mueve a mano, pero no admite curva (cambiarlo recalcula el efecto)
         };
         /** Un valor escrito como lo lee una persona: «-3,5 dB», «2,50 kHz», «Izq. 30 %». */
         static juce::String formatAutomation (const AutomationInfo& info, float value);

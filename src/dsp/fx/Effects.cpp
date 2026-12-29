@@ -2,6 +2,8 @@
 #include "dsp/fx/Clipper.h"
 #include "dsp/fx/Effect.h"
 #include "dsp/fx/Filters.h"
+#include "dsp/fx/ImpulseEffect.h"
+#include "dsp/fx/Impulses.h"
 #include "dsp/fx/ParametricEq.h"
 #include "dsp/fx/Saturation.h"
 #include "dsp/fx/Sidechain.h"
@@ -42,6 +44,13 @@ namespace amt::dsp::fx
         std::vector<const char*> intervalNames()
         {
             return { "3ª arriba", "4ª arriba", "5ª arriba", "6ª arriba", "Octava arriba", "3ª abajo", "4ª abajo", "Octava abajo" };
+        }
+
+        /** Las respuestas propias y, al final, la del usuario. */
+        std::vector<const char*> withOwnFile (std::vector<const char*> names)
+        {
+            names.push_back ("Archivo propio");
+            return names;
         }
 
         /** Catálogo de pedales. Los textos están en UTF-8 (MSVC compila con /utf-8). */
@@ -140,6 +149,13 @@ namespace amt::dsp::fx
                     { "treble",   "Agudos", 0.0f, 1.0f, 0.55f, "%" },
                     { "master",   "Master", -30.0f, 6.0f, -8.0f, "dB" },
                     { "cabinet",  "Pantalla", 0.0f, 1.0f, 1.0f, "", true } } },
+
+                { EffectType::cabinet, "cabinet", "Pantalla (IR)", "Saturación", 0xff46382a,
+                  { { "model",   "Pantalla", 0.0f, static_cast<float> (cabinetNames().size()), 0.0f, "", false, withOwnFile (cabinetNames()), true },
+                    { "lowCut",  "Quitar graves", 20.0f, 500.0f, 20.0f, "Hz" },
+                    { "highCut", "Quitar agudos", 1000.0f, 20000.0f, 20000.0f, "Hz" },
+                    { "level",   "Nivel", -24.0f, 24.0f, 0.0f, "dB" },
+                    { "mix",     "Mezcla", 0.0f, 1.0f, 1.0f, "%" } } },
 
                 { EffectType::eq, "eq", "Ecualizador", "Filtro", 0xff4d5560,
                   { { "low",     "Graves", -15.0f, 15.0f, 0.0f, "dB" },
@@ -261,6 +277,17 @@ namespace amt::dsp::fx
                     { "predelay", "Retardo previo", 0.0f, 250.0f, 0.0f, "ms" },
                     { "decay",    "Duración", 0.0f, 20.0f, 0.0f, "s" },
                     { "lowCut",   "Quitar graves", 20.0f, 1000.0f, 20.0f, "Hz" },
+                    { "wetOnly",  "Solo el efecto", 0.0f, 1.0f, 0.0f, "", true } } },
+
+                { EffectType::convolution, "convolution", "Reverb de convolución", "Tiempo", 0xff3a3f6e,
+                  { { "space",    "Espacio", 0.0f, static_cast<float> (spaceNames().size()), 2.0f, "", false, withOwnFile (spaceNames()), true },
+                    { "size",     "Tamaño", 0.5f, 2.0f, 1.0f, "%", false, {}, true },
+                    { "length",   "Duración", 0.05f, 1.0f, 1.0f, "%", false, {}, true },
+                    { "predelay", "Retardo previo", 0.0f, 250.0f, 0.0f, "ms" },
+                    { "lowCut",   "Quitar graves", 20.0f, 1000.0f, 20.0f, "Hz" },
+                    { "highCut",  "Quitar agudos", 1000.0f, 20000.0f, 20000.0f, "Hz" },
+                    { "width",    "Anchura", 0.0f, 1.5f, 1.0f, "%" },
+                    { "mix",      "Mezcla", 0.0f, 1.0f, 0.25f, "%" },
                     { "wetOnly",  "Solo el efecto", 0.0f, 1.0f, 0.0f, "", true } } },
 
                 // --- Voz -----------------------------------------------------------------
@@ -1720,6 +1747,8 @@ namespace amt::dsp::fx
             case EffectType::treble:     return std::make_unique<TrebleFilter>();
             case EffectType::utility:    return std::make_unique<Utility>();
             case EffectType::saturation: return std::make_unique<Saturation>();
+            case EffectType::convolution:
+            case EffectType::cabinet:    return std::make_unique<ImpulseEffect> (type);
             case EffectType::clipper:    return std::make_unique<Clipper>();
         }
         return nullptr;

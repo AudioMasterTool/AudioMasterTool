@@ -52,7 +52,8 @@ a built-in self-production course and a studio interface inspired by audio hardw
 The program updates itself with each new version. Uninstall it from *Settings → Apps*; your settings, projects and
 libraries stay where they were.
 
-Windows may show "Windows protected your PC" because the installer is not signed yet: press **More info → Run anyway**.
+Windows may show "Windows protected your PC" because the installer is not signed yet: press **More info → Run anyway**. Signing is set up and
+pending application: see the [code signing policy](POLITICA-DE-FIRMA.md).
 
 **Portable version** (no installation): download `AudioMasterTool-windows-x64.zip` from the
 [Releases](https://github.com/AudioMasterTool/AudioMasterTool/releases/latest) tab, unzip it into a folder of your own (not

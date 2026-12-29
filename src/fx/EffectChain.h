@@ -75,12 +75,25 @@ namespace amt::fx
             juce::String name;
             float min = 0.0f, max = 1.0f;
             bool stepped = false;      // interruptor o lista de opciones
+            bool fixed = false;        // se mueve a mano, pero no se le puede dibujar una curva
             juce::String unit;
             juce::StringArray choices;
         };
         virtual std::vector<AutomatableParam> getAutomatableParams() const { return {}; }
         /** Posición del mando con ese identificador para get/setAutomatable, o -1. Hilo de interfaz. */
         virtual int automatableIndex (const std::string& /*id*/) const { return -1; }
+        /** Termina lo que el pedal esté calculando aparte (fuera del hilo de audio; antes de exportar). */
+        virtual void settle() {}
+
+        // --- Archivo ---------------------------------------------------------------------------
+        /** El pedal usa un archivo del usuario (una respuesta al impulso). */
+        virtual bool usesFile() const noexcept { return false; }
+        /** Su ruta completa o, si aquí falta, la portátil (library/PortablePath). Hilo de interfaz. */
+        virtual juce::String getFile() const { return {}; }
+        /** Lo carga. Si no se puede, se conserva la ruta y el sonido pasa sin cambios (getFileError dice por qué). */
+        virtual void setFile (const juce::String& /*location*/) {}
+        virtual juce::String getFileError() const { return {}; }
+
         /** Cualquier hilo. */
         virtual void setAutomatable (int /*index*/, float /*value*/) noexcept {}
         virtual float getAutomatable (int /*index*/) const noexcept { return 0.0f; }
@@ -145,9 +158,15 @@ namespace amt::fx
         int automatableIndex (const std::string& id) const override { return effect->paramIndex (id); }
         void setAutomatable (int index, float value) noexcept override { effect->setParam (index, value); }
         float getAutomatable (int index) const noexcept override { return effect->getParam (index); }
+        void settle() override { effect->settle(); }
+        bool usesFile() const noexcept override;
+        juce::String getFile() const override { return file; }
+        void setFile (const juce::String& location) override;
+        juce::String getFileError() const override { return fileError; }
 
     private:
         std::unique_ptr<dsp::fx::Effect> effect;
+        juce::String file, fileError;
     };
 
     /** Plugin VST3 de efecto. */
@@ -256,6 +275,7 @@ namespace amt::fx
                 bool bypassed = false;
                 int keyTrack = 0;
                 std::vector<float> values;
+                juce::String file;
             };
             std::vector<Item> items;
         };
@@ -293,6 +313,8 @@ namespace amt::fx
         void process (float* left, float* right, int numSamples, const KeySource* keys = nullptr) noexcept;
         /** Tempo y pulso de la canción para el siguiente process() (vale solo para ese). Sin llamarlo, no hay canción. */
         void setTransport (double bpm, double beat) noexcept { transportBpm = bpm; transportBeat = beat; }
+        /** Fuera del hilo de audio, con la cadena sin cambiar: los pedales terminan lo que calculan aparte. */
+        void settle();
         /** Coloca los LFO como si la cadena llevara sonando estos segundos. */
         void advance (double seconds) noexcept;
 

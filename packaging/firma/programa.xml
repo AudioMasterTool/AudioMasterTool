@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath, configuración de artefacto «programa»: solo los ejecutables que se compilan aquí. Las DLL de terceros no se firman. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="AudioMasterTool.exe" product-name="AudioMasterTool">
+      <authenticode-sign description="AudioMasterTool" description-url="https://github.com/AudioMasterTool/AudioMasterTool" />
+    </pe-file>
+    <pe-file path="AudioMasterToolCLI.exe" product-name="AudioMasterToolCLI">
+      <authenticode-sign description="AudioMasterTool (consola)" description-url="https://github.com/AudioMasterTool/AudioMasterTool" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
