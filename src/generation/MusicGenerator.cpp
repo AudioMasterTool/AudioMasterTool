@@ -115,6 +115,9 @@ namespace amt::generation
                     return u ("No cabe en la memoria de la tarjeta gráfica: prueba con un tramo más corto o con el modelo normal, y cierra los juegos y programas que la usen.");
             if (all.containsIgnoreCase ("ErrorDeviceLost"))
                 return u ("El controlador de la tarjeta gráfica se ha reiniciado a mitad: actualízalo y prueba con un tramo más corto.");
+            // STATUS_ILLEGAL_INSTRUCTION: el motor usa instrucciones que este procesador no tiene
+            if (static_cast<juce::uint32> (code) == 0xC000001Du)
+                return u ("El motor de música no es compatible con el procesador de este equipo (instrucción no admitida).");
             juce::String last;
             for (const auto& line : log)
                 if (line.containsIgnoreCase ("failed:") || line.containsIgnoreCase ("error"))

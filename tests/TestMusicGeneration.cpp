@@ -75,6 +75,8 @@ TEST_CASE ("Música con IA: todo lo que se descarga tiene versión, tamaño y hu
     }
     CHECK (ids.size() == musicModels().size());
     CHECK (juce::String (musicEngine().sha256).length() == 64 && juce::String (musicEngine().url).contains (musicEngine().version));
+    // El paquete que no es «portable» lleva AVX-512 fijo: se cierra en los procesadores que no lo tienen
+    CHECK (juce::String (musicEngine().url).endsWith ("-vulkan-portable.zip"));
     CHECK (findMusicModel ("no-existe") == nullptr);
 }
 
