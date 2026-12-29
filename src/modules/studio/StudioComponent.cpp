@@ -25,6 +25,9 @@
 #include "studio/ClipCache.h"
 #include "studio/ClipStretch.h"
 #include "studio/ProjectPackage.h"
+#include "exchange/Aaf.h"
+#include "exchange/DawProject.h"
+#include "plugins/Vst3Preset.h"
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Drawing.h"
 #include "ui/Help.h"
@@ -4975,6 +4978,8 @@ namespace amt::modules
             return;
         if (file.hasFileExtension ("zip"))
             openPackage (file);
+        else if (isForeignSong (file))
+            importForeignSong (file);
         else
             openProjectFolder (file.isDirectory() ? file : file.getParentDirectory());
     }
@@ -4986,7 +4991,7 @@ namespace amt::modules
 
         const auto start = studio::StudioEngine::defaultProjectsFolder();
         start.createDirectory();
-        chooser = std::make_unique<juce::FileChooser> (u ("Abrir proyecto (project.xml, o el .zip que te han pasado)"), start, "project.xml;*.zip");
+        chooser = std::make_unique<juce::FileChooser> (u ("Abrir proyecto (project.xml, el .zip que te han pasado, un DAWproject o un AAF)"), start, "project.xml;*.zip;*.dawproject;*.aaf");
         std::weak_ptr<bool> weak = alive;
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
             [this, weak] (const juce::FileChooser& fc)
@@ -6142,6 +6147,130 @@ namespace amt::modules
                 showWarnings ({ error });
             else
                 openProjectFolder (*folder);
+        });
+    }
+
+    namespace
+    {
+        /** Lo que no ha ido (o venido) tal cual. */
+        juce::String exchangeNotes (const exchange::Report& report)
+        {
+            juce::String text;
+            const auto list = [&text] (const juce::String& title, const juce::StringArray& lines)
+            {
+                if (lines.isEmpty())
+                    return;
+                constexpr int most = 14;
+                text << "\n\n" << title;
+                for (int i = 0; i < std::min (most, lines.size()); ++i)
+                    text << "\n- " << lines[i];
+                if (lines.size() > most)
+                    text << "\n" << u ("y otros ") << lines.size() - most;
+            };
+            list (u ("A tener en cuenta:"), report.notes);
+            list (u ("Faltan estos archivos de audio. Cópialos en la carpeta Audio del proyecto y vuelve a abrirlo:"), report.missingAudio);
+            return text;
+        }
+    }
+
+    void StudioComponent::exportToOther (bool aaf)
+    {
+        if (! studio.hasProject() || exporting || studio.isRecording())
+            return;
+        studio.completeRecording (true);
+        // Va lo guardado
+        if (const auto error = studio.saveProject(); error.isNotEmpty())
+        {
+            showWarnings ({ error });
+            return;
+        }
+        const juce::String extension (aaf ? ".aaf" : ".dawproject");
+        const auto folder = documentsFolder ("Exportaciones");
+        folder.createDirectory();
+        chooser = std::make_unique<juce::FileChooser> (u ("Exportar a otro programa"), folder.getChildFile (studio.getProjectName() + extension), "*" + extension);
+        std::weak_ptr<bool> weak = alive;
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+            [this, weak, aaf, extension] (const juce::FileChooser& fc)
+        {
+            if (weak.lock() == nullptr || fc.getResult() == juce::File())
+                return;
+            const auto chosen = fc.getResult();
+            const auto file = chosen.hasFileExtension (extension) ? chosen : chosen.getSiblingFile (chosen.getFileName() + extension).getNonexistentSibling (true);
+            const auto report = std::make_shared<exchange::Report>();
+            runJob (u ("Exportando a otro programa..."), [project = studio.getProjectFolder(), file, aaf, report] (const auto& keepGoing)
+            {
+                exchange::Song song;
+                if (const auto error = exchange::readProject (project, song, *report); error.isNotEmpty())
+                    return error;
+                return aaf ? exchange::writeAaf (song, file, keepGoing, *report) : exchange::writeDawProject (song, file, keepGoing, *report);
+            },
+            [this, file, report] (const juce::String& error)
+            {
+                if (error.isNotEmpty())
+                {
+                    showWarnings ({ error });
+                    return;
+                }
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, u ("Exportar a otro programa"),
+                                                        u ("Lista: ") + file.getFileName() + exchangeNotes (*report));
+                file.revealToUser();
+            });
+        });
+    }
+
+    void StudioComponent::chooseForeignSong()
+    {
+        if (studio.isRecording() || exporting)
+            return;
+        chooser = std::make_unique<juce::FileChooser> (u ("Importar de otro programa (DAWproject o AAF)"), juce::File::getSpecialLocation (juce::File::userDocumentsDirectory), "*.dawproject;*.aaf");
+        std::weak_ptr<bool> weak = alive;
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this, weak] (const juce::FileChooser& fc)
+        {
+            if (weak.lock() != nullptr && fc.getResult().existsAsFile())
+                importForeignSong (fc.getResult());
+        });
+    }
+
+    void StudioComponent::importForeignSong (const juce::File& file)
+    {
+        if (studio.isRecording() || exporting || ! confirmDiscard())
+            return;
+        const auto parent = studio::StudioEngine::defaultProjectsFolder();
+        parent.createDirectory();
+        // Los plugins que hay aquí, por el final de su identificador: la biblioteca es de este hilo y se busca en otro
+        std::map<juce::String, juce::String> installed;
+        for (const auto& e : libraryManager.index().entries())
+            if (e.kind == library::EntryKind::pluginInstrument || e.kind == library::EntryKind::pluginEffect)
+            {
+                const auto id = juce::String::fromUTF8 (e.location.c_str());
+                installed.emplace ((e.kind == library::EntryKind::pluginInstrument ? "i" : "e") + id.fromLastOccurrenceOf ("-", false, false).toLowerCase(), id);
+            }
+        const auto find = [installed = std::move (installed)] (const juce::String& classId, bool instrument)
+        {
+            const auto found = installed.find ((instrument ? "i" : "e") + plugins::juceIdForClass (classId).toLowerCase());
+            return found != installed.end() ? found->second : juce::String();
+        };
+        const auto report = std::make_shared<exchange::Report>();
+        const auto folder = std::make_shared<juce::File>();
+        const auto wanted = parent.getChildFile (juce::File::createLegalFileName (file.getFileNameWithoutExtension()));
+        runJob (u ("Importando la canción..."), [file, wanted, find, report, folder] (const auto& keepGoing)
+        {
+            return exchange::importSong (wanted, [&] (const juce::File& audio, exchange::Song& song)
+            {
+                return file.hasFileExtension ("aaf") ? exchange::readAaf (file, audio, song, keepGoing, *report) : exchange::readDawProject (file, audio, song, keepGoing, *report);
+            }, find, keepGoing, *report, *folder);
+        },
+        [this, report, folder] (const juce::String& error)
+        {
+            if (error.isNotEmpty())
+            {
+                showWarnings ({ error });
+                return;
+            }
+            openProjectFolder (*folder);
+            if (const auto notes = exchangeNotes (*report); notes.isNotEmpty())
+                juce::AlertWindow::showMessageBoxAsync (report->missingAudio.isEmpty() ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon,
+                                                        u ("Importar de otro programa"), u ("La canción está abierta como proyecto nuevo.") + notes);
         });
     }
 

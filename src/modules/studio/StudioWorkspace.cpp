@@ -456,6 +456,14 @@ namespace amt::modules
         addCommand (m, shortcuts, C::masterMix);
         addCommand (m, shortcuts, C::exportMix);
         m.addItem (2, u ("Preparar para compartir (.zip)..."));
+        m.addSeparator();
+        juce::PopupMenu others;
+        const bool ready = studio.hasProject() && ! exporting && ! studio.isRecording();
+        others.addItem (5, u ("DAWproject (Bitwig, Studio One, Cubase...): pistas, notas, plugins y mezcla"), ready);
+        others.addItem (6, u ("AAF (Pro Tools, Premiere, Resolve, Logic...): solo el montaje de audio"), ready);
+        m.addSubMenu (u ("Exportar a otro programa"), others);
+        m.addItem (7, u ("Importar de otro programa (DAWproject o AAF)..."), ! exporting && ! studio.isRecording());
+        m.addSeparator();
         m.addItem (3, u ("Abrir la carpeta del proyecto"));
         std::weak_ptr<bool> weak = alive;
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&menuButtons[fileMenu]), [this, weak, templates] (int r)
@@ -467,6 +475,9 @@ namespace amt::modules
             else if (r == 2) packForSharing();
             else if (r == 3) studio.getProjectFolder().revealToUser();
             else if (r == 4) saveAsTemplate();
+            else if (r == 5) exportToOther (false);
+            else if (r == 6) exportToOther (true);
+            else if (r == 7) chooseForeignSong();
             else if (juce::isPositiveAndBelow (r - 100, templates.size())) confirmDelete (templates[r - 100]);
         });
     }

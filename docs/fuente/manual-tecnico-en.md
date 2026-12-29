@@ -150,6 +150,8 @@ Since v0.42 the ×2 oversampling of Overdrive, Distortion, Fuzz and Amplifier is
 
 ### Sharing a song
 @ayuda Studio > Sharing a song
+### Taking a song to another program, or bringing one in
+@ayuda Studio > Taking a song to another program, or bringing one in
 ### How an instrument's location is stored
 | In project.xml | Where it is looked for when opening |
 |---|---|

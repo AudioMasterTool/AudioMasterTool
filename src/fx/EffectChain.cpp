@@ -4,6 +4,7 @@
 #include "dsp/fx/ImpulseEffect.h"
 #include "fx/ImpulseFile.h"
 #include "library/PortablePath.h"
+#include "plugins/Vst3Preset.h"
 
 #include <algorithm>
 #include <cmath>
@@ -266,6 +267,10 @@ namespace amt::fx
         juce::MemoryBlock state;
         plugin->getStateInformation (state);
         xml->setAttribute ("state", state.toBase64Encoding());
+        if (classId.isEmpty())
+            classId = plugins::vst3ClassIdOf (*plugin);
+        if (classId.isNotEmpty())
+            xml->setAttribute ("class", classId);           // para reconocerlo en otros programas (DAWproject)
         return xml;
     }
 

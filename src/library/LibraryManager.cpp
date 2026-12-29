@@ -1,4 +1,5 @@
 #include "library/LibraryManager.h"
+#include "plugins/RemotePlugin.h"
 #include "library/PortablePath.h"
 #include "i18n/I18n.h"
 
@@ -49,6 +50,7 @@ namespace amt::library
     {
         dataFolder.createDirectory();
         formatManager.addFormat (std::make_unique<juce::VST3PluginFormat>());
+        knownPlugins.setCustomScanner (plugins::createRemoteScanner());
         load();
     }
 
@@ -381,6 +383,14 @@ namespace amt::library
     // -------------------------------------------------------------------------
     // Carga
     // -------------------------------------------------------------------------
+    void LibraryManager::createPlugin (const juce::PluginDescription& description, double sampleRate, int blockSize, EffectLoadCallback done)
+    {
+        if (plugins::RemotePlugin::isWanted())
+            plugins::RemotePlugin::create (description, sampleRate, blockSize, std::move (done));
+        else
+            formatManager.createPluginInstanceAsync (description, sampleRate, blockSize, std::move (done));
+    }
+
     void LibraryManager::loadInstrument (const LibraryEntry& entry, double sampleRate, int blockSize, LoadCallback callback,
                                          std::function<void (instruments::Instrument&)> prepare)
     {
@@ -430,7 +440,7 @@ namespace amt::library
         }
 
         const auto identifier = fromStd (entry.location);
-        formatManager.createPluginInstanceAsync (*desc, sampleRate, blockSize,
+        createPlugin (*desc, sampleRate, blockSize,
             [weak, callback, identifier] (std::unique_ptr<juce::AudioPluginInstance> plugin, const juce::String& error)
             {
                 if (weak.lock() == nullptr)
@@ -463,7 +473,7 @@ namespace amt::library
         }
 
         std::weak_ptr<bool> weak = alive;
-        formatManager.createPluginInstanceAsync (*desc, sampleRate, blockSize,
+        createPlugin (*desc, sampleRate, blockSize,
             [weak, callback] (std::unique_ptr<juce::AudioPluginInstance> plugin, const juce::String& error)
             {
                 if (weak.lock() == nullptr)

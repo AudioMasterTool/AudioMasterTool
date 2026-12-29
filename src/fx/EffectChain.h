@@ -198,6 +198,7 @@ namespace amt::fx
     private:
         std::unique_ptr<juce::AudioPluginInstance> plugin;
         juce::String identifier;
+        mutable juce::String classId;       // se le pregunta al guardar por primera vez
         juce::AudioBuffer<float> buffer;    // reservado en prepare()
         juce::MidiBuffer midi;
         int maxBlock = 0;

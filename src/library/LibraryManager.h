@@ -91,6 +91,8 @@ namespace amt::library
 
     private:
         void run() override;
+        /** En un proceso aparte o en este, según los ajustes. */
+        void createPlugin (const juce::PluginDescription& description, double sampleRate, int blockSize, EffectLoadCallback done);
         void scanPluginFolders();
         std::vector<LibraryEntry> pluginEntries() const;
         void finishScan (std::vector<LibraryEntry> samples, bool includedPlugins, const juce::String& summary);

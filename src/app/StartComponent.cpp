@@ -95,7 +95,7 @@ namespace amt::app
             ui::styleSectionHeader (recentTitle, "Canciones recientes");
             openButton.setButtonText (u ("Abrir otra..."));
             openButton.setIcon (ui::Icon::open);
-            openButton.setTooltip (u ("Un project.xml o el .zip de una canción que te han pasado"));
+            openButton.setTooltip (u ("Un project.xml, el .zip de una canción que te han pasado, o la de otro programa (DAWproject, AAF)"));
             openButton.onClick = [this] { chooseFile(); };
             list.setModel (this);
             list.setRowHeight (34);
@@ -252,7 +252,7 @@ namespace amt::app
         {
             const auto start = studio::StudioEngine::defaultProjectsFolder();
             start.createDirectory();
-            chooser = std::make_unique<juce::FileChooser> (u ("Abrir proyecto (project.xml, o el .zip que te han pasado)"), start, "project.xml;*.zip");
+            chooser = std::make_unique<juce::FileChooser> (u ("Abrir proyecto (project.xml, el .zip que te han pasado, un DAWproject o un AAF)"), start, "project.xml;*.zip;*.dawproject;*.aaf");
             chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                                   [safe = juce::Component::SafePointer<SongsPage> (this)] (const juce::FileChooser& fc)
                                   {

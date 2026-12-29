@@ -67,7 +67,7 @@ Usa el trabajo de muchas personas y proyectos libres: JUCE, sfizz, TinySoundFont
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, las tipografías Chakra Petch, Cinzel Decorative, Share Tech Mono y Bravura,
 y los autores de los instrumentos de la biblioteca. La lista completa, con autores y licencias, está en [`CREDITOS.md`](CREDITOS.md).
 
-## Estado actual — v0.48.0
+## Estado actual — v0.49.0
 
 | Módulo | Estado |
 |---|---|
@@ -93,6 +93,8 @@ y los autores de los instrumentos de la biblioteca. La lista completa, con autor
 | Afinador: elección de la entrada de audio donde está el instrumento | ✅ |
 | Estudio: pistas MIDI con su propio instrumento (incluido, SFZ, SoundFont o VST3), grabación de notas desde el teclado MIDI (con pedal de sostenido y compensación de latencia), arpegiador, acordes y escala por pista, piano roll (añadir, mover, alargar, fuerza, inflexiones, controladores, cuantizar al 100/50 %, transponer, copiar y duplicar), importar y exportar .mid, baterías por el canal 10 con nombres General MIDI | ✅ |
 | Estudio multipista: grabación por capas desde cualquier entrada o el instrumento virtual, metrónomo que no se graba (también solo por las salidas 3-4, 5-6 o 7-8), cuenta previa, grabar solo un tramo o por tomas en bucle, marcadores, buses y envíos con todos los caminos alineados, automatización de volumen, panorama, envíos, pedales y máster (escrita moviendo los mandos o dibujada), congelar pistas, cambios de tempo y de compás, escucha en mono y correlación de fase, compensación de latencia (con medida automática), tomas en WAV de 32 bits coma flotante (o 24) que se recuperan solas si el programa se cierra grabando, fundidos cruzados al grabar encima y sin chasquidos al arrancar, parar, saltar o en el bucle, importación de audio con conversión de frecuencia sin aliasing, recortar, dividir, fundidos, comping, bucle, deshacer, ley de panorama a elegir, máster con medidor LUFS, exportación a WAV de 16 (con tramado), 24 o 32 bits / FLAC / MP3, a otra frecuencia y normalizada, y de cada pista o grupo por separado (stems); autoguardado y copias de seguridad del proyecto | ✅ |
+| Intercambio con otros programas: exportar e importar **DAWproject** (Bitwig, Studio One, Cubase...) con pistas, notas, mezcla, automatización y plugins VST3 con sus ajustes, y **AAF** (Pro Tools, Premiere, Resolve...) con el montaje de audio | ✅ |
+| Plugins VST3 en un proceso aparte: si uno falla o se cuelga, el programa sigue y el plugin se vuelve a abrir con sus ajustes | ✅ |
 | Comodidad en el estudio: tempo a golpes, capturar lo que acabas de tocar en el teclado MIDI aunque no estuvieras grabando, estirar y transponer tomas, plantillas de proyecto y presets de pista completos, guardar como, empaquetar la canción en un .zip para compartirla, altura de pista, atajos de teclado configurables, y analizador de espectro y vectorscopio del máster | ✅ |
 | Estudio con la disposición de un DAW: explorador lateral para arrastrar instrumentos (marcados como audio o MIDI), efectos, ritmos y archivos; mezclador; pedalera y notas debajo de las pistas; herramientas; atajos y sitio de los paneles como en Studio One, Cubase, Pro Tools, Ableton Live, Logic Pro, FL Studio o REAPER; masterizar la mezcla o una pista sin salir; el audio sigue al tempo | ✅ |
 | Pantalla de arranque con canción nueva (plantillas), recientes y herramientas; configuración inicial (idioma, para qué, de qué programa vienes, sonido); elegir qué herramientas se ven; atajos de teclado configurables en todo el programa, también como en rekordbox o Serato DJ, que se guardan en un archivo | ✅ |
@@ -141,7 +143,7 @@ con cifras luminosas tipo nixie y pilotos de colores.
 - Si desenchufas la interfaz de audio, el programa sigue con la de Windows y, al volver a enchufarla, la recupera sola.
 - **Biblioteca**: en *Instrumentos → Carpetas…* indica dónde guardas bibliotecas SFZ o SoundFont (.sf2) y pulsa
   *Escanear*. Los plugins VST3 instalados en las carpetas estándar se encuentran con *Escanear → muestras y plugins*.
-  Si un plugin se cuelga al escanearse, la próxima vez se salta (se puede volver a probar desde *Carpetas…*).
+  Si un plugin se cierra o se cuelga al escanearlo, se aparta y la búsqueda sigue (se puede volver a probar desde *Carpetas…*).
 - **Varios instrumentos a la vez** (botón *Añadir*, hasta 8): cada uno con su tramo de teclado, octava y volumen, para
   dividir el teclado o superponer sonidos.
 - **Teclas** (en *Instrumentos*, con un SFZ cargado): cambia en qué teclas suena cada sonido, sin modificar el archivo
@@ -855,6 +857,8 @@ src/midi/       Cola de MIDI hacia el hilo de audio (sin bloqueos), con tests
 src/library/    Catálogo de la biblioteca (con tests) y gestor de escaneo y carga
 src/instruments/ Instrumentos (incluido, SFZ, SoundFont, VST3) y su alojamiento en el motor
 src/dsp/fx/     Efectos de pedal y presets (C++ puro, con tests)
+src/plugins/    Plugins VST3 en un proceso aparte: memoria compartida, mensajes y recuperación
+src/exchange/   Intercambio con otros programas: DAWproject y AAF, con tests
 src/fx/         Cadena de efectos por pista (incluidos y VST3), cambios sin bloquear el audio
 src/studio/     Estudio: línea de tiempo (con tests), tomas (en memoria y desde el disco), grabación, proyecto y exportación
 src/drums/      Caja de ritmos: patrones, canción, ritmos de fábrica y MIDI (C++ puro, con tests) y su motor

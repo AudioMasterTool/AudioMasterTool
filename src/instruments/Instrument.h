@@ -57,6 +57,8 @@ namespace amt::instruments
             tiene que sonar igual que en directo. Con el audio parado.
         */
         virtual void setOffline (bool) {}
+        /** Clase del VST3 (ver plugins::vst3ClassIdOf). Vacía si no lo es. */
+        virtual juce::String pluginClassId() { return {}; }
 
         // --- Programas (presets de SoundFont, programas de plugins) ----------
         virtual juce::StringArray programNames() const { return {}; }

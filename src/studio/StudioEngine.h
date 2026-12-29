@@ -99,6 +99,9 @@ namespace amt::studio
         loopTakes = 2   // el tramo en bucle: cada vuelta es una toma
     };
 
+    /** Los efectos MIDI de una pista, tal como se guardan en el proyecto (<MIDIFX>). */
+    MidiEffectSettings readMidiEffects (const juce::XmlElement& xml);
+
     /** Punto con nombre en la regla (estrofa, estribillo...). */
     struct Marker
     {

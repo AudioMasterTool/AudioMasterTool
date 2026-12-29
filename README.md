@@ -68,7 +68,7 @@ It uses the work of many people and free projects: JUCE, sfizz, TinySoundFont, S
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, the Chakra Petch, Cinzel Decorative, Share Tech Mono and Bravura fonts,
 and the authors of the library instruments. The full list, with authors and licenses, is in [`CREDITS.md`](CREDITS.md).
 
-## Current status — v0.48.0
+## Current status — v0.49.0
 
 | Module | Status |
 |---|---|
@@ -94,6 +94,8 @@ and the authors of the library instruments. The full list, with authors and lice
 | Tuner: choosing the audio input where the instrument is | ✅ |
 | Studio: MIDI tracks with their own instrument (built-in, SFZ, SoundFont or VST3), recording notes from the MIDI keyboard (with sustain pedal and latency compensation), arpeggiator, chords and scale per track, piano roll (add, move, lengthen, velocity, pitch bends, controllers, quantize at 100/50 %, transpose, copy and duplicate), importing and exporting .mid, drums on channel 10 with General MIDI names | ✅ |
 | Multitrack studio: layered recording from any input or the virtual instrument, a metronome that is never recorded (also only on outputs 3-4, 5-6 or 7-8), count-in, punch in/out or loop takes, markers, buses and sends with every path aligned, automation of volume, pan, sends, pedals and master (written by moving the controls or drawn), track freezing, tempo and time signature changes, mono monitoring and phase correlation, latency compensation (with automatic measurement), takes in 32-bit floating-point WAV (or 24-bit) that are recovered by themselves if the program closes while recording, crossfades when recording over and no clicks when starting, stopping, jumping or looping, audio import with alias-free sample-rate conversion, trim, split, fades, comping, loop, undo, selectable pan law, master with LUFS meter, export to 16-bit (dithered), 24-bit or 32-bit WAV / FLAC / MP3, at another sample rate and normalized, and of each track or group separately (stems); project autosave and backups | ✅ |
+| Exchange with other programs: export and import of **DAWproject** (Bitwig, Studio One, Cubase...) with tracks, notes, mix, automation and VST3 plugins with their settings, and of **AAF** (Pro Tools, Premiere, Resolve...) with the audio edit | ✅ |
+| VST3 plugins in a separate process: if one fails or hangs, the program goes on and the plugin is reopened with its settings | ✅ |
 | Studio workflow: tap tempo, capturing what you just played on the MIDI keyboard even if you were not recording, stretching and transposing takes, project templates and full track presets, save as, packing the song into a .zip to share it, track height, configurable keyboard shortcuts, and a spectrum analyzer and vectorscope for the master | ✅ |
 | Studio laid out like a DAW: side browser to drag instruments (marked as audio or MIDI), effects, beats and files; mixer; pedalboard and notes below the tracks; tools; shortcuts and panel positions like Studio One, Cubase, Pro Tools, Ableton Live, Logic Pro, FL Studio or REAPER; mastering the mix or a track without leaving; audio follows the tempo | ✅ |
 | Start screen with new song (templates), recent songs and tools; initial setup (language, purpose, which program you come from, sound); choosing which tools are shown; configurable keyboard shortcuts throughout the program, also like rekordbox or Serato DJ, saved to a file | ✅ |
@@ -142,7 +144,7 @@ with glowing nixie-style digits and coloured pilot lights.
 - If you unplug the audio interface, the program carries on with the Windows one and, when you plug it back in, picks it up by itself.
 - **Library**: in *Instruments → Folders…* say where you keep SFZ or SoundFont (.sf2) libraries and press
   *Scan*. VST3 plugins installed in the standard folders are found with *Scan → samples and plugins*.
-  If a plugin crashes while being scanned, it is skipped next time (it can be tried again from *Folders…*).
+  If a plugin crashes while being scanned, it is set aside and the scan goes on (it can be tried again from *Folders…*).
 - **Several instruments at once** (*Add* button, up to 8): each with its own keyboard range, octave and volume, to split
   the keyboard or layer sounds.
 - **Keys** (in *Instruments*, with an SFZ loaded): change which keys play each sound without modifying the original file
@@ -860,6 +862,8 @@ src/midi/       Lock-free MIDI queue to the audio thread, with tests
 src/library/    Library catalogue (with tests) and scanning and loading manager
 src/instruments/ Instruments (built-in, SFZ, SoundFont, VST3) and their hosting in the engine
 src/dsp/fx/     Pedal effects and presets (pure C++, with tests)
+src/plugins/    VST3 plugins in a separate process: shared memory, messages and recovery
+src/exchange/   Exchange with other programs: DAWproject and AAF, with tests
 src/fx/         Per-track effects chain (built-in and VST3), changes without blocking the audio
 src/studio/     Studio: timeline (with tests), takes (in memory and from disk), recording, project and export
 src/drums/      Drum machine: patterns, song, factory beats and MIDI (pure C++, with tests) and its engine

@@ -34,10 +34,11 @@ namespace amt::modules
         juce::Label sizeCaption, interfaceLabel, textLabel, sizeNote;
         juce::ComboBox interfaceBox, textBox;
         juce::Label startCaption;
-        juce::ToggleButton startToggle;
+        juce::ToggleButton startToggle, pluginsToggle;
+        juce::Label pluginsCaption, pluginsNote;
         juce::TextButton shortcutsButton, toolsButton, setupButton;
         juce::Label help;
-        juce::Rectangle<int> languageBounds, sizeBounds, startBounds, plateBounds, helpBounds;
+        juce::Rectangle<int> languageBounds, sizeBounds, startBounds, pluginsBounds, plateBounds, helpBounds;
         juce::AudioDeviceSelectorComponent selector;
         juce::Viewport viewport;
 

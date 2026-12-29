@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.48.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.49.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -401,6 +401,7 @@ if (AMT_BUILD_APP)
         "ONNX Runtime (sus componentes de terceros están en ONNXRUNTIME-TERCEROS.txt)|${AMT_ORT_LICENSE}"
         "Signalsmith Linear (parte de Signalsmith Stretch)|${signalsmith_linear_SOURCE_DIR}/LICENSE.txt"
         "TagLib (se usa bajo la LGPL 2.1; el código fuente está en https://github.com/taglib/taglib)|${taglib_SOURCE_DIR}/COPYING.LGPL"
+        "pyaaf2 (genera las definiciones comunes de los AAF)|${CMAKE_CURRENT_SOURCE_DIR}/resources/exchange/PYAAF2-LICENSE.txt"
         "utfcpp (parte de TagLib)|${utfcpp_SOURCE_DIR}/LICENSE"
         "Abseil (parte de sfizz)|${sfizz_SOURCE_DIR}/external/abseil-cpp/LICENSE"
         "ghc::filesystem (parte de sfizz)|${sfizz_SOURCE_DIR}/external/filesystem/LICENSE"
@@ -471,6 +472,15 @@ if (AMT_BUILD_APP)
         src/instruments/InstrumentHost.cpp
         src/instruments/LayerRack.cpp
         src/library/LibraryManager.cpp
+        src/plugins/PluginBridge.cpp
+        src/plugins/PluginWorker.cpp
+        src/plugins/RemotePlugin.cpp
+        src/plugins/Vst3Preset.cpp
+        src/exchange/AafReader.cpp
+        src/exchange/AafWriter.cpp
+        src/exchange/CompoundFile.cpp
+        src/exchange/DawProject.cpp
+        src/exchange/Song.cpp
         src/library/PortablePath.cpp
         src/library/SampleScan.cpp
         src/library/DownloadManager.cpp
@@ -614,6 +624,13 @@ if (AMT_BUILD_APP)
         SOURCES
             resources/lyrics/cmudict.txt.gz)
 
+    # Lo que es igual en todos los AAF (packaging/aaf/generar-plantilla.py)
+    juce_add_binary_data(amt_exchange_data
+        HEADER_NAME AmtExchangeData.h
+        NAMESPACE   AmtExchange
+        SOURCES
+            resources/exchange/aaf-plantilla.bin.gz)
+
     juce_add_binary_data(amt_resources
         HEADER_NAME AmtBinaryData.h
         NAMESPACE   AmtBinary
@@ -695,6 +712,7 @@ if (AMT_BUILD_APP)
             amt_core_logic
             amt_resources
             amt_i18n_data
+            amt_exchange_data
             amt_lyrics_data
             tag
             amt_sfz
@@ -797,6 +815,7 @@ if (AMT_BUILD_APP)
         src/library/PortablePath.cpp
         src/library/SampleScan.cpp
         src/instruments/LevelMatch.cpp
+        src/plugins/Vst3Preset.cpp
         src/fx/EffectChain.cpp
         src/fx/ImpulseFile.cpp
         src/instruments/BuiltinInstrument.cpp
@@ -931,6 +950,13 @@ if (AMT_BUILD_APP)
             tests/TestMusicGeneration.cpp
             tests/TestPortablePath.cpp
             tests/TestProjectPackage.cpp
+            tests/TestExchange.cpp
+            src/exchange/AafReader.cpp
+            src/exchange/AafWriter.cpp
+            src/exchange/CompoundFile.cpp
+            src/exchange/DawProject.cpp
+            src/exchange/Song.cpp
+            src/plugins/Vst3Preset.cpp
             tests/TestStudioTemplates.cpp
             tests/TestTempoAudio.cpp
             tests/TestShortcuts.cpp
@@ -978,6 +1004,7 @@ if (AMT_BUILD_APP)
                 amt_dsp
                 amt_core_logic
                 amt_i18n
+                amt_exchange_data
                 amt_lyrics_data
                 amt_sfz
                 sfizz::sfizz
@@ -1007,6 +1034,47 @@ if (AMT_BUILD_APP)
                 juce::juce_recommended_config_flags
                 juce::juce_recommended_warning_flags)
         add_test(NAME amt_i18n_tests COMMAND amt_i18n_tests)
+
+        # amt_plugin_tests: plugins en un proceso aparte, con un VST3 de verdad que falla cuando se le pide
+        juce_add_plugin(amt_test_plugin
+            PRODUCT_NAME "AMT Test"
+            COMPANY_NAME "AudioMasterTool"
+            BUNDLE_ID "org.audiomastertool.testplugin"
+            PLUGIN_MANUFACTURER_CODE Amtt
+            PLUGIN_CODE Test
+            FORMATS VST3
+            NEEDS_MIDI_INPUT TRUE
+            VST3_AUTO_MANIFEST FALSE
+            COPY_PLUGIN_AFTER_BUILD FALSE)
+        target_sources(amt_test_plugin PRIVATE tests/plugin/TestPlugin.cpp)
+        target_compile_definitions(amt_test_plugin PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+        target_link_libraries(amt_test_plugin
+            PRIVATE juce::juce_audio_utils
+            PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+        juce_add_console_app(amt_plugin_tests PRODUCT_NAME "amt_plugin_tests")
+        target_sources(amt_plugin_tests PRIVATE
+            tests/TestRemotePlugin.cpp
+            src/i18n/LanguageSetup.cpp
+            src/plugins/PluginBridge.cpp
+            src/plugins/PluginWorker.cpp
+            src/plugins/RemotePlugin.cpp
+            src/plugins/Vst3Preset.cpp)
+        target_include_directories(amt_plugin_tests PRIVATE src tests)
+        target_compile_definitions(amt_plugin_tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1
+            JUCE_MODAL_LOOPS_PERMITTED=1
+            AMT_TEST_PLUGIN="$<GENEX_EVAL:$<TARGET_PROPERTY:amt_test_plugin_VST3,JUCE_PLUGIN_ARTEFACT_FILE>>")
+        add_dependencies(amt_plugin_tests amt_test_plugin_VST3)
+        target_link_libraries(amt_plugin_tests
+            PRIVATE
+                amt_i18n
+                amt_i18n_data
+                juce::juce_audio_processors
+                juce::juce_data_structures
+            PUBLIC
+                juce::juce_recommended_config_flags
+                juce::juce_recommended_warning_flags)
+        add_test(NAME amt_plugin_tests COMMAND amt_plugin_tests)
     endif()
 
     add_dependencies(AudioMasterTool AudioMasterToolCLI)

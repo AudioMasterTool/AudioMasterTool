@@ -8,6 +8,8 @@
 #include "core/DeviceHub.h"
 #include "core/Restart.h"
 #include "library/LibraryManager.h"
+#include "plugins/PluginWorker.h"
+#include "plugins/RemotePlugin.h"
 #include "dsp/fx/Effect.h"
 #include "dsp/fx/Presets.h"
 #include "ui/AmtLookAndFeel.h"
@@ -131,10 +133,19 @@ namespace amt
         const juce::String getApplicationName() override    { return JUCE_APPLICATION_NAME_STRING; }
         const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
         // Al reiniciar (para cambiar de idioma) el programa nuevo convive un momento con el anterior
-        bool moreThanOneInstanceAllowed() override          { return getCommandLineParameters().contains (restartedArgument); }
+        bool moreThanOneInstanceAllowed() override          { return getCommandLineParameters().contains (restartedArgument) || plugins::isWorkerCommand (getCommandLineParameters()); }
 
         void initialise (const juce::String&) override
         {
+            // Este mismo programa, arrancado por otro para alojar un plugin: ni ventanas, ni audio, ni ajustes
+            if (plugins::isWorkerCommand (getCommandLineParameters()))
+            {
+                pluginProcess = true;
+                if (! plugins::startWorker (getCommandLineParameters()))
+                    quit();
+                return;
+            }
+
             // Si viene de un reinicio, espera a que el programa anterior suelte el audio y los ajustes
             runningLock = std::make_unique<juce::InterProcessLock> ("AudioMasterTool.running");
             runningLock->enter (getCommandLineParameters().contains (restartedArgument) ? 10000 : 0);
@@ -166,6 +177,14 @@ namespace amt
                 support::AppLog::start (settings.getFile().getParentDirectory(), getApplicationVersion(),
                                         i18n::isEnglish() ? "en" : "es");
 
+            plugins::RemotePlugin::setWanted (settings.getBoolValue (plugins::separateProcessSetting, true));
+            plugins::RemotePlugin::setTroubleHandler ([] (const juce::String& plugin, const juce::String& what)
+            {
+                support::AppLog::write ("Plugin " + plugin + ": " + what);
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, plugin,
+                                                        juce::String::fromUTF8 (amt::i18n::tr ("El plugin ")) + what);
+            });
+
             shortcuts = std::make_unique<keys::Shortcuts> (settings);
             keys::setShortcuts (shortcuts.get());
 
@@ -196,6 +215,8 @@ namespace amt
 
         void shutdown() override
         {
+            if (pluginProcess)
+                return;
             closing = true;
             keys::ShortcutsPanel::destroyWindow();
             startWindow = nullptr;
@@ -203,6 +224,7 @@ namespace amt
                 if (auto state = devices->createPreferredAudioStateXml())
                     properties.getUserSettings()->setValue ("audioDeviceState", state.get());
 
+            plugins::RemotePlugin::setTroubleHandler ({});
             app::shell() = {};
             mainWindow = nullptr;   // los módulos guardan sus ajustes y se desconectan del motor
             libraryManager = nullptr;
@@ -504,7 +526,7 @@ namespace amt
         }
 
         std::unique_ptr<juce::InterProcessLock> runningLock;
-        bool toolRun = false;            // --snapshot, --export-pedals o --export-icons: sin registro de sesión
+        bool toolRun = false, pluginProcess = false;            // --snapshot, --export-pedals o --export-icons: sin registro de sesión
         ui::AmtLookAndFeel lookAndFeel;
         juce::ApplicationProperties properties;
         std::unique_ptr<keys::Shortcuts> shortcuts;      // lo usan todas las ventanas: se destruye después

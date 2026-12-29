@@ -1,4 +1,5 @@
 #include "core/AudioEngine.h"
+#include "plugins/RemotePlugin.h"
 #include "support/AppLog.h"
 
 #include <algorithm>
@@ -138,6 +139,7 @@ namespace amt
                                                        const juce::AudioIODeviceCallbackContext&)
     {
         const juce::ScopedNoDenormals noDenormals;
+        plugins::RemotePlugin::markAudioThread();       // a un plugin lento, aquí no se le espera
 
         for (int ch = 0; ch < numOutputs; ++ch)
             if (outputs[ch] != nullptr)

@@ -170,6 +170,12 @@ namespace amt::modules
         // --- Menú del proyecto: guardar como, zip, plantillas y presets de pista --------------------
         void saveProjectAs();
         void packForSharing();
+        /** DAWproject o, con 'aaf', AAF. */
+        void exportToOther (bool aaf);
+        void chooseForeignSong();
+        /** Convierte una canción de otro programa en un proyecto nuevo y lo abre. */
+        void importForeignSong (const juce::File& file);
+        static bool isForeignSong (const juce::File& file) { return file.hasFileExtension ("dawproject;aaf"); }
         void startPacking (bool includeInstruments);
         void saveAsTemplate();
         void saveTrackPreset (int trackIndex);
