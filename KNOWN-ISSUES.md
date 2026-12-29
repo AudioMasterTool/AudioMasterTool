@@ -5,7 +5,7 @@
 What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
 release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
 
-Last reviewed: 29-12-2026 (v0.46.0).
+Last reviewed: 29-12-2026 (v0.47.0).
 
 ## Not yet tested on real hardware
 
@@ -96,7 +96,7 @@ set of annotated real recordings. With real music the figures will be lower.
   is playing at that moment, so repeating it loses some quality. The length goes from a quarter to four times the original.
 - **Capture what was played** keeps the notes, their velocity and the sustain pedal, not the pitch wheel or other controllers. It remembers the last 32,768 messages since the
   program was opened or since the last recording.
-- **Track presets** and **templates** do not include automation. Putting a preset on a MIDI track changes its instrument, and that is not undone.
+- **Track presets** and **templates** do not include automation.
 - The **zip for sharing** cannot be larger than 4 GB and does not carry VST3 plugins.
 - **Mastering a track** leaves it frozen with the result: to touch its takes or pedals you have to unfreeze it and master it again. Buses cannot be mastered. The panel remembers the last settings used, not those of each track.
 - **Other programs' shortcuts** cover the commands that exist here, not all of theirs, and come from their documentation: they have not been compared against each program running. Logic Pro's are converted from Mac to Windows. Keys that do two things depending on context (for example, the space bar with the mouse over a window) always do the same one.
@@ -115,7 +115,7 @@ set of annotated real recordings. With real music the figures will be lower.
 - The **arpeggiator** does not follow the pitch bends drawn on the notes. With the song playing, a key that arrives late (more than 20 % of the step) waits for the next step.
 - **Remove clicks** sometimes mistakes very dry attacks (claves, sticks) for clicks at high sensitivity. **Rebuild** does not go beyond 20 ms.
 - **Remove hum** lowers fixed harmonics: if the mains frequency drifts a lot, or the hum changes in volume, some of it stays.
-- Changing the instrument of a MIDI track is not undone with **Ctrl+Z**, not even when it is done by dragging one onto it.
+- When a change of instrument is undone, the last three come back at once; older ones are loaded again from their file, and the built-in sound plays meanwhile.
 - Two notes of the same pitch that overlap in the piano roll sound as one: the second one stops when the first one ends.
 
 ## AI music
@@ -125,9 +125,9 @@ set of annotated real recordings. With real music the figures will be lower.
 - The big model (XL) is a tight fit in 16 GB: long passages may not fit. The takes that were already done are then kept.
 - The result depends on chance. It may change notes, lose the melody or add some vocals even though instrumental music is asked for.
 - The offset from the original is corrected if it is constant. If the take drifts little by little, it is only measured (`drift_ms`).
-- What comes from a file keeps the file's tempo: it is not adjusted to the song's. From scratch the tempo is asked for, but the model may not follow it exactly.
-- The window only makes instrumental music: it cannot be given lyrics yet.
-- Redoing part of a take is not possible yet: you have to generate another one.
+- **Fit to the song's tempo** needs a clear beat: with audio without percussion or attacks it may not find it or may get it wrong. From scratch the tempo is asked for, but the model may not follow it exactly.
+- Lyrics may come out with changed words or skipped lines, above all if there are more than fit in the length.
+- When redoing a part, the model hears at most 30 seconds on each side.
 
 ## Singing AI voice
 

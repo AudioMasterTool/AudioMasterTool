@@ -130,7 +130,7 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 - **Ritmos** (**F8**): se ponen como notas MIDI, con el tempo de la canción.
 - **Archivos** (**F9**): audio y MIDI del ordenador. Al elegir uno puedes **escucharlo** antes con el botón de reproducir.
 - **Bus**, **Carpeta**, **VCA** y **presets de pista** (en Instrumentos): encima de una pista se le aplican; en un hueco, se crean aparte.
-- Mientras arrastras, un cartel dice **qué va a pasar** al soltar. Se deshace con **Ctrl+Z**, menos el cambio de sonido de una pista que ya era MIDI.
+- Mientras arrastras, un cartel dice **qué va a pasar** al soltar. Todo se deshace con **Ctrl+Z**, también el cambio de instrumento.
 - Varios archivos de Windows a la vez: cada uno va a una pista nueva.
 - Escribe en **Buscar** para encontrar por el nombre.
 ## Herramientas
@@ -449,9 +449,11 @@ Un modelo de IA (**ACE-Step 1.5**) hace música nueva a partir de una descripci�
 - **La primera vez** hay que descargar el modelo: 6,2 GB el normal y 10,7 GB el grande (**XL**), más 59 MB del motor. Si se corta o cancelas, la próxima vez sigue donde se quedó.
 - **Qué hace falta**: Windows y una tarjeta gráfica con Vulkan (AMD, NVIDIA o Intel). Con 8 GB de memoria, el modelo normal; el grande pide 16 GB y va justo.
 - **Cómo tiene que sonar**: descríbelo en inglés y con detalle: género, instrumentos, sala y carácter (*electro swing with a live brass section, upright piano, small club room*). No hace falta decir el tempo: ya se lo dice el programa.
-- **A partir de → Desde cero**: solo cuenta la descripción. Eliges la duración, la tonalidad y dónde se pone. **Al tempo de la canción** le pide tu tempo y dura compases enteros. Vale con una canción vacía. Es música instrumental: no canta una letra.
-- **A partir de → Un archivo**: elige un audio con **Examinar...** o suéltalo en la ventana; en la lista salen los demás de esa carpeta. **Desde** y **Duración** dicen qué trozo se usa. El archivo no se cambia y la toma conserva su propio tempo, no el de la canción.
+- **A partir de → Desde cero**: solo cuenta la descripción. Eliges la duración, la tonalidad y dónde se pone. **Al tempo de la canción** le pide tu tempo y dura compases enteros. Vale con una canción vacía.
+- **A partir de → Un archivo**: elige un audio con **Examinar...** o suéltalo en la ventana; en la lista salen los demás de esa carpeta. **Desde** y **Duración** dicen qué trozo se usa. El archivo no se cambia. **Ajustar al tempo de la canción** busca sus pulsos y los lleva a los tuyos; sin ello, la toma conserva el tempo del archivo.
 - **A partir de → Las pistas**: toda la canción o el tramo del bucle, de 10 segundos a 10 minutos. Empieza con 30 o 60 segundos: tarda menos y se ve enseguida si vale.
+- **A partir de → Rehacer un trozo de la toma**: aparece si hay una toma de audio elegida (o con el botón derecho en ella → **Rehacer un trozo con IA...**). El modelo rehace solo ese trozo y respeta lo de alrededor. Las tomas nuevas van encima, en la misma pista: para oír otra, botón derecho → *Elegir toma para este trozo*. La toma tiene que durar 10 segundos o más.
+- **Letra**: escríbela y elige su idioma, y el modelo la canta. Las partes se marcan con *[verse]*, *[chorus]* o *[bridge]* en su propia línea. Di en la descripción qué voz quieres (*warm female vocal*). Vacía, la música es instrumental.
 - **Tomas**: cada una sale distinta, porque el modelo parte del azar. Haz varias y quédate con la mejor.
 - **Parecido**: más alto, sigue más el original; más bajo, se toma más libertades. **Melodía**: cuánto queda del sonido original; súbelo un poco si se pierde la melodía.
 - **Al terminar**, cada toma está en una pista nueva (*IA*, *IA (toma 2)*...), en su sitio, y suena la primera. Si partía de tus pistas, está a su mismo volumen y ellas quedan en silencio, sin más cambios. Para oír otra toma, quítale el silencio y pónselo a la primera.
@@ -609,11 +611,12 @@ El panel de abajo cambia el sonido sin tocar el archivo hasta que pulsas **Aplic
 2. **Quitar ruido... → Aprender el ruido de la selección**.
 3. Selecciona lo que quieras limpiar (o nada, para todo) y **Quitar ruido...**. **Reducción** es cuánto se baja el ruido como mucho; **Sensibilidad**, cuánto se fía del perfil.
 Mejor poco que mucho: si te pasas, la voz suena «a agua». Funciona bien con ruido constante; con ruidos que cambian (tráfico, gente hablando) hace poco.
-## Reparar: clics, cortes y zumbido
+## Reparar: clics, cortes, zumbido y reverberación
 El botón **Reparar...** actúa en la selección o, si no hay, en todo el archivo.
 - **Quitar clics y crujidos**: chasquidos de un vinilo, de un cable o de un corte digital. Solo cambia las muestras rotas; el resto queda idéntico. Empieza con sensibilidad 5: más alta quita crujidos finos, pero puede tocar algún ataque.
 - **Rehacer la selección**: acerca la vista, selecciona un corte de hasta 20 ms y lo reconstruye con lo que suena a los dos lados.
 - **Quitar el zumbido de la red**: busca los 50 o 60 Hz y sus armónicos y enseña lo que ha encontrado antes de quitarlos. Necesita al menos dos segundos.
+- **Quitar la reverberación**: mide cuánto tarda en apagarse la sala y baja su cola sin tocar el sonido directo. Va mejor con una voz o un instrumento solos. Empieza con el 70 %: más alto puede dejar la voz algo seca o metálica.
 ## Guardar y lotes
 - **Guardar** (Ctrl+S) escribe encima del archivo abierto, en su formato. Se escribe primero en un archivo temporal y se sustituye al final, así que si algo falla no se estropea el original. Ojo: guardar encima de un MP3 lo vuelve a comprimir y pierde algo de calidad cada vez.
 - **Guardar como...**: WAV 24 bits, WAV 16 bits con tramado, FLAC 24 bits o MP3 320 kbps (con FFmpeg).
@@ -819,7 +822,7 @@ También puede **cantar**: si has instalado la voz CHiAKi (tema *Voz: afinación
 - **Componer**: **list_instruments** · **list_effects** · **list_styles** · **create_project** · **get_project** · **set_project** (tempo, compás, título, tonalidad, notas y letra) · **add_track** · **set_track** · **remove_track** · **write_chords** · **write_bass** · **write_drums** · **write_notes** · **read_notes** · **copy_bars** · **clear_bars** · **set_master** · **import_audio** · **write_automation** · **read_automation** · **clear_automation** · **humanize_notes** · **list_voices** · **sing_lyrics** · **list_music_models** · **generate_music** · **edit_notes** (borrar, mover, transportar o cambiar la fuerza por filtro) · **write_controls** (expresión, modulación, pedal) · **edit_clip** (recortar, fundir, estirar, transportar, invertir o dividir audio) · **set_sections** · **batch** · **undo** · **duplicate_project** · **scan_library** · **measure_mix** · **compare_audio** · **check_song** · **render_mix** · **render_stems** · **render_status** · **render_cancel**.
 - **render_mix** (la mezcla) y **render_stems** (pistas o grupos por separado, todos desde el segundo 0) trabajan en segundo plano: responden con un identificador, **render_status** dice cómo va y **render_cancel** lo para. Mientras, se puede seguir componiendo.
 - **sing_lyrics** también trabaja en segundo plano. Con *preview: true* no canta: enseña qué sílaba va en cada nota. Mientras una voz se está cantando, no se puede exportar ese proyecto.
-- **generate_music** también trabaja en segundo plano: un modelo de IA vuelve a tocar unas pistas (*mode: cover*) o hace música nueva (*mode: create*). Necesita el modelo instalado (tema *Voz: afinación y efectos*, apartado *Música con IA*).
+- **generate_music** también trabaja en segundo plano: un modelo de IA vuelve a tocar unas pistas (*mode: cover*) hace música nueva (*mode: create*) o rehace unos compases (*mode: redo*). Con *lyrics*, canta. Necesita el modelo instalado (tema *Voz: afinación y efectos*, apartado *Música con IA*).
 - **copy_bars** y **clear_bars** no tocan la automatización salvo que se les pida (*automation: true*).
 - **set_sections** pone nombre a las partes de la canción. Después vale «Estribillo 2» donde se piden compases, también para exportar solo ese trozo (**from_bar**), que suena igual que en la canción entera.
 - **Antes de borrar**: con *simulate: true* una orden dice qué pasaría sin cambiar nada; **undo** deshace lo hecho en la sesión; **duplicate_project** hace una copia para probar; **batch** hace varias órdenes, todas o ninguna.

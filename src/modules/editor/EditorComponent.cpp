@@ -31,6 +31,7 @@ namespace amt::modules
             constexpr const char* sensitivity = "editor.denoiseSensitivity";
             constexpr const char* clicks = "editor.clickSensitivity";
             constexpr const char* humReduction = "editor.humReduction";
+            constexpr const char* reverbAmount = "editor.reverbAmount";
             constexpr const char* fadeCurve = "editor.fadeCurve";
             constexpr const char* monitorDb = "editor.monitorDb";
             constexpr const char* processOpen = "editor.processOpen";
@@ -426,7 +427,7 @@ namespace amt::modules
                   fade (false, static_cast<edit::FadeCurve> (juce::jlimit (0, 2, settings.getIntValue (Keys::fadeCurve, 1)))); } },
             { &normalizeButton, "Normalizar...", "Llevar el pico o la sonoridad a un valor (la selección o todo)", [this] { askNormalize(); } },
             { &noiseButton, "Quitar ruido...", "Aprende el ruido de un tramo donde solo haya ruido y quítalo del resto", [this] { askDenoise(); } },
-            { &repairButton, "Reparar...", "Quitar clics y crujidos, rehacer un corte y quitar el zumbido de la red eléctrica", [this] { showRepairMenu(); } },
+            { &repairButton, "Reparar...", "Quitar clics y crujidos, rehacer un corte, quitar el zumbido de la red eléctrica y quitar la reverberación", [this] { showRepairMenu(); } },
             { &effectsButton, "Más...", "Volumen, dar la vuelta, polaridad, continua, mono/estéreo, insertar silencio y curva de los fundidos", [this] { showEffectsMenu(); } },
             { &zoomInButton, "+", "Acercar (+ o Ctrl+rueda)", [this] { zoom (0.5, waveform->viewStart + waveform->visibleSamples() * 0.5); } },
             { &zoomOutButton, "-", "Alejar (- o Ctrl+rueda)", [this] { zoom (2.0, waveform->viewStart + waveform->visibleSamples() * 0.5); } },
@@ -1078,6 +1079,70 @@ namespace amt::modules
             });
     }
 
+    bool EditorComponent::removeReverb (const dsp::DereverbSettings& s, bool background)
+    {
+        if (audio == nullptr || busy)
+            return false;
+        const auto range = rangeOrAll();
+        return runLongEdit (u ("Quitar reverberación"), u ("Quitando la reverberación..."), background,
+            [range, s, sr = sampleRate] (edit::Channels& a, const auto& keepGoing) { return dsp::removeReverb (a, range.first, range.second, sr, s, keepGoing); },
+            [this] (bool applied, bool cancelled)
+            {
+                if (! applied && ! cancelled)
+                    statusLabel.setText (u ("La selección es demasiado corta para quitarle la reverberación."), juce::dontSendNotification);
+            });
+    }
+
+    void EditorComponent::measureReverbThenAsk()
+    {
+        if (audio == nullptr || busy)
+            return;
+        const auto range = rangeOrAll();
+        auto source = audio;
+        auto seconds = std::make_shared<double> (0.0);
+        busy = true;
+        refreshAll();
+        std::weak_ptr<bool> weak = alive;
+        auto* job = new Job (u ("Midiendo la sala..."),
+            [source, seconds, range, sr = sampleRate] (Job& j)
+            {
+                j.keepGoing (-1.0);
+                *seconds = dsp::estimateReverbTime (toChannels (*source), range.first, range.second, sr);
+                return juce::String();
+            },
+            [this, weak, seconds, source] (juce::String, bool cancelled)
+            {
+                if (weak.lock() == nullptr)
+                    return;
+                busy = false;
+                refreshAll();
+                if (! cancelled && source == audio)
+                    askReverb (*seconds);
+            });
+        job->launchThread();
+    }
+
+    void EditorComponent::askReverb (double measured)
+    {
+        const auto text = (measured > 0.0 ? u ("La sala tarda unos ") + number (measured, 1) + u (" s en apagarse. El valor sale de medirlo; puedes cambiarlo.")
+                                          : u ("No se ha podido medir la sala. Indica lo que tarda en apagarse: 0,3-0,6 s en una habitación, 1-2 s en un local grande."))
+                        + "\n\n" + u ("Funciona mejor con una voz o un instrumento solos que con una mezcla. Compara con Deshacer.");
+        auto* w = new juce::AlertWindow (u ("Quitar la reverberación"), text, juce::MessageBoxIconType::QuestionIcon, this);
+        w->addTextEditor ("amount", number (settings.getDoubleValue (Keys::reverbAmount, 70.0), 0), u ("Cantidad (10-100 %):"));
+        w->addTextEditor ("decay", number (measured > 0.0 ? measured : 0.6, 1), u ("Duración de la sala (0,1-8 s):"));
+        w->addButton (u ("Quitar reverberación"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton (u ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        std::weak_ptr<bool> weak = alive;
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([this, weak, w] (int result)
+        {
+            if (weak.lock() == nullptr || result != 1)
+                return;
+            const double percent = juce::jlimit (10.0, 100.0, parseNumber (w->getTextEditorContents ("amount"), 70.0));
+            settings.setValue (Keys::reverbAmount, percent);
+            removeReverb ({ percent / 100.0, juce::jlimit (0.1, 8.0, parseNumber (w->getTextEditorContents ("decay"), 0.6)) });
+        }), true);
+    }
+
     void EditorComponent::showRepairMenu()
     {
         if (audio == nullptr || busy)
@@ -1088,6 +1153,7 @@ namespace amt::modules
         menu.addItem (2, u ("Rehacer la selección (un corte de hasta 20 ms)"), ! selection.isEmpty());
         menu.addSeparator();
         menu.addItem (3, u ("Quitar el zumbido de la red...") + scope);
+        menu.addItem (4, u ("Quitar la reverberación...") + scope);
         std::weak_ptr<bool> weak = alive;
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&repairButton), [this, weak] (int r)
         {
@@ -1098,6 +1164,7 @@ namespace amt::modules
                 case 1: askClicks(); break;
                 case 2: rebuildSelection(); break;
                 case 3: findHumThenAsk(); break;
+                case 4: measureReverbThenAsk(); break;
                 default: break;
             }
         });

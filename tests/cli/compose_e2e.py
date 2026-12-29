@@ -617,6 +617,12 @@ else:
     check(not err and sc["state"] == "error" and "unsupported tensor" in sc["error"], "fallo del motor: " + txt[:200])
     err, sc, txt = call("generate_music", {"project": PM, "style": "calm piano", "mode": "create", "from_bar": 1, "bars": 6, "takes": 1, "output_track": "Piano IA", "wait": True})
     check(not err and sc["placed"] and sc["takes"][0]["track_name"] == "Piano IA" and not sc["takes"][0]["mute"] and abs(sc["duration_s"] - 12) < 0.05, "create con wait: " + txt[:100])
+    err, sc, txt = call("generate_music", {"project": PM, "style": "calm piano", "mode": "redo", "tracks": ["Piano IA"], "from_bar": 3, "bars": 1, "takes": 2, "lyrics": "[verse]\nhola", "language": "es", "wait": True})
+    check(not err and sc["placed"] and len(sc["takes"]) == 2 and abs(sc["duration_s"] - 2) < 0.05 and sc["takes"][0]["track_name"] == "Piano IA", "redo: " + txt[:200])
+    err, sc, txt = call("generate_music", {"project": PM, "style": "x", "mode": "redo", "from_bar": 3, "bars": 1})
+    check(err, "redo sin pista: se niega")
+    err, sc, txt = call("generate_music", {"project": PM, "style": "x", "mode": "create", "bars": 6, "lyrics": "la", "language": "xx"})
+    check(err and "language" in txt, "idioma desconocido: se niega")
 
 # --- Diagnóstico del 23-12-2026: lo que se corrigió en la v0.35.0
 PD = os.path.join(allowed, "Diagnóstico")

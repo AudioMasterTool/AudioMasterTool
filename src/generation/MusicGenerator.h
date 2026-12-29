@@ -20,7 +20,8 @@ namespace amt::generation
     enum class MusicMode
     {
         cover,      // toca de nuevo un audio (el de unas pistas) con otro sonido
-        create      // hace música solo con la descripción
+        create,     // hace música solo con la descripción
+        redo        // rehace un trozo de un audio y deja lo demás igual
     };
     const char* musicModeKey (MusicMode mode) noexcept;
 
@@ -29,9 +30,12 @@ namespace amt::generation
         MusicMode mode = MusicMode::cover;
         juce::String style;                     // en inglés va mejor: así se entrenó
         juce::AudioBuffer<float> source;        // cover: estéreo a 48 kHz
+        juce::String lyrics;                    // vacía: instrumental. Con [verse], [chorus]... entre las líneas si se quiere
+        juce::String language = "es";           // de la letra
+        double redoFrom = 0.0, redoTo = 0.0;    // redo: el trozo, en segundos desde el principio de la fuente
         juce::String sourceName;                // cover: el archivo del que sale, si no son pistas (para la ficha)
         double seconds = 30.0;                  // create: cuánto dura (cover: lo que la fuente)
-        double fidelity = 0.5;                  // 0..1: cuánto manda la fuente en la estructura
+        double fidelity = 0.5;                  // 0..1: cuánto manda la fuente en la estructura (redo: cuánto se parece a lo de alrededor)
         double melodyHold = 0.15;               // 0..1: cuánto queda de su sonido al empezar
         std::vector<juce::uint32> seeds;        // una toma por semilla
         double bpm = 0.0;                       // 0: no se dice
@@ -41,7 +45,7 @@ namespace amt::generation
 
     struct MusicTake
     {
-        juce::AudioBuffer<float> audio;         // estéreo a 48 kHz, justo lo que dura el tramo
+        juce::AudioBuffer<float> audio;         // estéreo a 48 kHz, justo lo que dura el tramo (redo: solo el trozo)
         juce::uint32 seed = 0;
         double offsetMs = 0.0;                  // desfase medido con la fuente
         bool aligned = false;                   // true si se ha corregido
@@ -71,6 +75,27 @@ namespace amt::generation
     juce::String musicKey (const theory::Key& key);
     /** Un trozo de un audio, listo para el modelo (estéreo a 48 kHz). Se acorta si el audio acaba antes. */
     juce::AudioBuffer<float> sourceFrom (const juce::AudioBuffer<float>& audio, double sampleRate, double fromSeconds, double seconds);
+
+    constexpr int longestLyrics = 4000;                     // letras (caracteres)
+    constexpr double shortestRedo = 1.0;                    // segundos
+    constexpr double redoContext = 30.0;                    // lo que oye el modelo a cada lado del trozo, como mucho
+    struct LyricsLanguage { const char* code; const char* name; };
+    /** Los idiomas de la letra que se ofrecen. */
+    const std::vector<LyricsLanguage>& lyricsLanguages();
+
+    struct TempoFit
+    {
+        juce::AudioBuffer<float> audio;         // estirado: sus pulsos caen en los de la canción
+        double bpm = 0.0;                       // el que tenía
+        double ratio = 1.0;                     // cuánto dura respecto a antes
+        juce::String error;                     // no se le encuentra un pulso claro
+    };
+    /**
+        Ajusta un audio (a musicRate) al tempo de la canción: busca sus pulsos y los lleva a los de la canción desde
+        'positionSeconds', donde se va a poner, aunque el tempo de una u otra varíe. Elige el doble o la mitad si se
+        estira menos. Bloquea.
+    */
+    TempoFit fitToTempo (const juce::AudioBuffer<float>& audio, const studio::TempoMap& map, double positionSeconds);
 
     /** Vacío si la petición se puede hacer. */
     juce::String checkRequest (const MusicRequest& request);
@@ -105,4 +130,17 @@ namespace amt::generation
     juce::String placeMusic (studio::StudioEngine& engine, const std::vector<MusicTake>& takes, const MusicRequest& request, const MusicModel& model,
                              const juce::String& name, std::int64_t position, const std::vector<int>& sourceTrackIds, bool muteSources,
                              std::vector<PlacedMusic>& placed);
+
+    /** El trozo de una toma que se va a rehacer, con lo de alrededor para que el modelo lo siga. */
+    struct RedoPlan
+    {
+        juce::AudioBuffer<float> source;        // a musicRate
+        double from = 0.0, to = 0.0;            // segundos dentro de 'source'
+        std::int64_t position = 0;              // dónde va el trozo en la canción (muestras del proyecto)
+    };
+    /** 'from' y 'to', en muestras de la canción. Lee la toma: bloquea. */
+    juce::String planRedo (const studio::ClipData& data, const studio::PlacedClip& clip, std::int64_t from, std::int64_t to, RedoPlan& plan);
+    /** Pone las tomas rehechas encima de la suya, en la misma pista: suena la primera y las demás quedan debajo. Un paso de deshacer. */
+    juce::String placeRedo (studio::StudioEngine& engine, const std::vector<MusicTake>& takes, const MusicRequest& request, const MusicModel& model,
+                            int track, std::int64_t position);
 }

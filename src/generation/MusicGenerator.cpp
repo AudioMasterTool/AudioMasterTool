@@ -2,9 +2,12 @@
 #include "i18n/I18n.h"
 
 #include "core/LineProcess.h"
+#include "dsp/BeatTracker.h"
 #include "dsp/Loudness.h"
 #include "dsp/OnsetAlign.h"
+#include "practice/PracticePlayer.h"
 #include "studio/AudioClip.h"
+#include "studio/ClipStretch.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -89,6 +92,28 @@ namespace amt::generation
             return true;
         }
 
+        /** Cuánto hay que subir 'out' para que lo que no se ha rehecho quede como estaba en 'in'. */
+        double gainOutside (const juce::AudioBuffer<float>& in, const juce::AudioBuffer<float>& out, double from, double to)
+        {
+            const int n = std::min (in.getNumSamples(), out.getNumSamples());
+            const int margin = static_cast<int> (0.1 * musicRate);
+            const int a = static_cast<int> (from * musicRate) - margin, b = static_cast<int> (to * musicRate) + margin;
+            double io = 0.0, oo = 0.0, ii = 0.0;
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < n; ++i)
+                    if (i < a || i > b)
+                    {
+                        const double x = in.getSample (ch, i), y = out.getSample (ch, i);
+                        io += x * y;
+                        oo += y * y;
+                        ii += x * x;
+                    }
+            if (oo <= 1.0e-9 || ii <= 1.0e-9)
+                return 0.0;                     // fuera del trozo no suena nada: no hay con qué comparar
+            // El motor deja lo de fuera igual que entró; si no se parecen, al menos la misma fuerza
+            return io > 0.5 * std::sqrt (ii * oo) ? io / oo : std::sqrt (ii / oo);
+        }
+
         /** El mismo largo que el tramo: lo que sobra se corta y lo que falta es silencio, con un fundido corto al final. */
         juce::AudioBuffer<float> fit (const juce::AudioBuffer<float>& in, int delay, int length)
         {
@@ -128,7 +153,7 @@ namespace amt::generation
         }
     }
 
-    const char* musicModeKey (MusicMode mode) noexcept { return mode == MusicMode::cover ? "cover" : "create"; }
+    const char* musicModeKey (MusicMode mode) noexcept { return mode == MusicMode::cover ? "cover" : mode == MusicMode::redo ? "redo" : "create"; }
 
     // =====================================================================================
     std::optional<GpuInfo> bestGpuIn (const juce::String& text)
@@ -200,9 +225,13 @@ namespace amt::generation
     {
         if (r.style.trim().isEmpty())
             return u ("Falta describir cómo tiene que sonar.");
-        const double seconds = r.mode == MusicMode::cover ? r.source.getNumSamples() / musicRate : r.seconds;
+        if (r.lyrics.length() > longestLyrics)
+            return u ("La letra es demasiado larga: como mucho, ") + juce::String (longestLyrics) + u (" caracteres.");
+        const double seconds = r.mode == MusicMode::create ? r.seconds : r.source.getNumSamples() / musicRate;
         if (seconds < shortestMusic || seconds > longestMusic)
             return u ("El modelo trabaja con tramos de 10 segundos a 10 minutos; este dura ") + juce::String (seconds, 1) + " s.";
+        if (r.mode == MusicMode::redo && (r.redoFrom < 0.0 || r.redoTo > seconds + 0.01 || r.redoTo - r.redoFrom < shortestRedo))
+            return u ("El trozo que se rehace tiene que durar al menos 1 segundo y estar dentro de la toma.");
         if (r.mode == MusicMode::cover && measure (r.source).lufs < -60.0)
             return r.sourceName.isNotEmpty() ? u ("El archivo no suena en ese trozo.") : u ("Las pistas elegidas no suenan en ese tramo.");
         return {};
@@ -216,9 +245,12 @@ namespace amt::generation
             auto* o = new juce::DynamicObject();
             const juce::var item (o);
             o->setProperty ("id", "toma-" + juce::String (static_cast<int> (i) + 1));
-            o->setProperty ("task_route", r.mode == MusicMode::cover ? "cover" : "text2music");
+            o->setProperty ("task_route", r.mode == MusicMode::cover ? "cover" : r.mode == MusicMode::redo ? "repaint" : "text2music");
             o->setProperty ("text", r.style.trim());
-            o->setProperty ("lyrics", "[Instrumental]");
+            const auto lyrics = r.lyrics.trim();
+            o->setProperty ("lyrics", lyrics.isNotEmpty() ? lyrics : juce::String ("[Instrumental]"));
+            if (lyrics.isNotEmpty())
+                o->setProperty ("language", r.language);
             o->setProperty ("seed", static_cast<juce::int64> (r.seeds[i]));
             auto* options = new juce::DynamicObject();
             const juce::var optionsVar (options);
@@ -228,6 +260,14 @@ namespace amt::generation
                 o->setProperty ("audio", source.getFullPathName());
                 options->setProperty ("audio_cover_strength", juce::String (juce::jlimit (0.0, 1.0, r.fidelity), 3));
                 options->setProperty ("cover_noise_strength", juce::String (juce::jlimit (0.0, 1.0, r.melodyHold), 3));
+            }
+            else if (r.mode == MusicMode::redo)
+            {
+                o->setProperty ("audio", source.getFullPathName());
+                options->setProperty ("repainting_start", juce::String (r.redoFrom, 3));
+                options->setProperty ("repainting_end", juce::String (r.redoTo, 3));
+                options->setProperty ("repaint_mode", "balanced");
+                options->setProperty ("repaint_strength", juce::String (juce::jlimit (0.0, 0.9, 1.0 - r.fidelity), 3));
             }
             else
                 options->setProperty ("duration_sec", juce::String (r.seconds, 2));
@@ -266,9 +306,10 @@ namespace amt::generation
         if (! outputs.createDirectory())
             return u ("No se puede crear ") + outputs.getFullPathName();
         const auto input = temp.folder.getChildFile ("fuente.wav"), requests = temp.folder.getChildFile ("peticion.json");
-        const bool cover = request.mode == MusicMode::cover;
-        const auto sourceLevel = cover ? measure (request.source) : Level {};
-        if (cover)
+        const bool cover = request.mode == MusicMode::cover, redo = request.mode == MusicMode::redo;
+        const bool hasSource = cover || redo;
+        const auto sourceLevel = hasSource ? measure (request.source) : Level {};
+        if (hasSource)
             if (error = writeWav (input, request.source, juce::Decibels::decibelsToGain (static_cast<float> (juce::jmin (60.0, -1.0 - sourceLevel.peakDb)))); error.isNotEmpty())
                 return error;
         if (! requests.replaceWithText (requestJson (request, input), false, false, "\n"))
@@ -309,7 +350,7 @@ namespace amt::generation
 
         // Lo que haya terminado, aunque después fallara (la memoria de la tarjeta puede acabarse en la segunda)
         const auto sourceMono = cover ? mono (request.source) : std::vector<float>();
-        const int length = cover ? request.source.getNumSamples() : static_cast<int> (std::llround (request.seconds * musicRate));
+        const int length = hasSource ? request.source.getNumSamples() : static_cast<int> (std::llround (request.seconds * musicRate));
         for (std::size_t i = 0; i < request.seeds.size(); ++i)
         {
             const auto file = outputs.getChildFile ("toma-" + juce::String (static_cast<int> (i) + 1) + ".wav");
@@ -322,6 +363,22 @@ namespace amt::generation
                 continue;
             MusicTake take;
             take.seed = request.seeds[i];
+            if (redo)
+            {
+                const double gain = gainOutside (request.source, audio, request.redoFrom, request.redoTo);
+                const double gainDb = gain > 0.0 ? 20.0 * std::log10 (gain) : sourceLevel.lufs - level.lufs;
+                const int at = static_cast<int> (std::llround (request.redoFrom * musicRate));
+                const int n = std::min (static_cast<int> (std::llround (request.redoTo * musicRate)), audio.getNumSamples()) - at;
+                if (n < static_cast<int> (0.5 * shortestRedo * musicRate))
+                    continue;
+                take.gainDb = juce::jlimit (-60.0, 40.0, gainDb);
+                take.audio.setSize (2, n);
+                for (int ch = 0; ch < 2; ++ch)
+                    take.audio.copyFrom (ch, 0, audio, ch, at, n);
+                take.audio.applyGain (juce::Decibels::decibelsToGain (static_cast<float> (take.gainDb)));
+                takes.push_back (std::move (take));
+                continue;
+            }
             int delay = 0;
             if (cover)
             {
@@ -349,6 +406,61 @@ namespace amt::generation
         if (takes.size() < request.seeds.size())
             warning = juce::String (static_cast<int> (takes.size())) + u (" de ") + juce::String (static_cast<int> (request.seeds.size())) + u (" tomas. ") + problem;
         return {};
+    }
+
+    const std::vector<LyricsLanguage>& lyricsLanguages()
+    {
+        static const std::vector<LyricsLanguage> list { { "es", "Español" }, { "en", "Inglés" }, { "fr", "Francés" }, { "it", "Italiano" },
+                                                        { "pt", "Portugués" }, { "de", "Alemán" }, { "ja", "Japonés" }, { "ko", "Coreano" }, { "zh", "Chino" } };
+        return list;
+    }
+
+    TempoFit fitToTempo (const juce::AudioBuffer<float>& audio, const studio::TempoMap& map, double positionSeconds)
+    {
+        TempoFit fit;
+        const auto noPulse = [] { return u ("No se encuentra un pulso claro en ese trozo del archivo: quita «Ajustar al tempo de la canción» o prueba con otro trozo."); };
+        if (audio.getNumChannels() == 0 || audio.getNumSamples() < static_cast<int> (4.0 * musicRate))
+        {
+            fit.error = noPulse();
+            return fit;
+        }
+        const auto grid = [&audio] { const auto m = mono (audio); return dsp::detectBeats (m.data(), m.size(), musicRate); }();
+        if (grid.bpm <= 0.0 || grid.beats.size() < 4 || grid.confidence < 0.1)
+        {
+            fit.error = noPulse();
+            return fit;
+        }
+        fit.bpm = grid.bpm;
+        const double firstBeat = map.beatAtSeconds (positionSeconds);
+        const double songBpm = map.bpmAtSeconds (positionSeconds);
+        // 90 y 180 pueden ser lo mismo: el que menos cambie
+        double perBeat = 1.0;                   // pulsos de la canción por cada pulso del archivo
+        for (const double m : { 0.5, 2.0 })
+            if (std::abs (std::log (m * grid.bpm / songBpm)) < std::abs (std::log (perBeat * grid.bpm / songBpm)))
+                perBeat = m;
+        // El primer pulso del archivo cae en un pulso; lo de antes se conserva, salvo que sea casi nada
+        const double lead = perBeat * dsp::beatIndexAt (grid.beats, 0.0);
+        const double shift = std::ceil (firstBeat - lead - 0.15);
+        const auto songSeconds = [&] (double source) { return map.secondsAtBeat (perBeat * dsp::beatIndexAt (grid.beats, source) + shift) - positionSeconds; };
+        const double length = audio.getNumSamples() / musicRate, total = songSeconds (length);
+        if (total < 1.0 || total > longestMusic + 60.0 || total / length < 0.25 || total / length > 4.0)
+        {
+            fit.error = noPulse();
+            return fit;
+        }
+        fit.ratio = grid.bpm * perBeat / songBpm;
+        const auto outLength = static_cast<std::int64_t> (std::llround (total * musicRate));
+        const auto sourceAt = [&] (std::int64_t n)
+        {
+            const double beat = map.beatAtSeconds (positionSeconds + static_cast<double> (n) / musicRate);
+            return dsp::beatTimeAt (grid.beats, (beat - shift) / perBeat) * musicRate;       // antes de empezar o después de acabar: silencio
+        };
+        fit.audio = practice::warpAudio (audio, musicRate, outLength, sourceAt, 0.0);
+        // Si el archivo empieza después del punto, hasta ahí no suena nada
+        const auto silent = static_cast<int> (std::clamp<std::int64_t> (std::llround (songSeconds (0.0) * musicRate), 0, fit.audio.getNumSamples()));
+        if (silent > 0)
+            fit.audio.clear (0, silent);
+        return fit;
     }
 
     // =====================================================================================
@@ -396,6 +508,39 @@ namespace amt::generation
         return {};
     }
 
+    namespace
+    {
+        /** Con qué se hizo una toma, junto a su audio. */
+        juce::String writeSidecar (const juce::File& file, const MusicTake& take, const MusicRequest& request, const MusicModel& model)
+        {
+            auto* o = new juce::DynamicObject();
+            const juce::var json (o);
+            o->setProperty ("generated_by", "AudioMasterTool");
+            o->setProperty ("model", model.name);
+            o->setProperty ("model_id", model.id);
+            o->setProperty ("model_sha256", model.sha256);
+            o->setProperty ("licence", model.licence);
+            o->setProperty ("credit", model.credit);
+            o->setProperty ("mode", musicModeKey (request.mode));
+            o->setProperty ("style", request.style);
+            if (request.lyrics.trim().isNotEmpty())
+            {
+                o->setProperty ("lyrics", request.lyrics.trim());
+                o->setProperty ("language", request.language);
+            }
+            if (request.sourceName.isNotEmpty())
+                o->setProperty ("source_file", request.sourceName);
+            o->setProperty ("fidelity", request.fidelity);
+            o->setProperty ("melody_hold", request.melodyHold);
+            o->setProperty ("seed", static_cast<juce::int64> (take.seed));
+            o->setProperty ("offset_ms", take.offsetMs);
+            o->setProperty ("aligned", take.aligned);
+            if (! musicSidecar (file).replaceWithText (juce::JSON::toString (json), false, false, "\n"))
+                return u ("No se puede escribir en ") + musicSidecar (file).getFullPathName();
+            return {};
+        }
+    }
+
     juce::String placeMusic (studio::StudioEngine& engine, const std::vector<MusicTake>& takes, const MusicRequest& request, const MusicModel& model,
                              const juce::String& name, std::int64_t position, const std::vector<int>& sourceTrackIds, bool muteSources,
                              std::vector<PlacedMusic>& placed)
@@ -430,25 +575,8 @@ namespace amt::generation
             if (i > 0 || (request.mode == MusicMode::cover && ! muteSources))
                 engine.getControls (index).mute.store (true);
 
-            auto* o = new juce::DynamicObject();
-            const juce::var json (o);
-            o->setProperty ("generated_by", "AudioMasterTool");
-            o->setProperty ("model", model.name);
-            o->setProperty ("model_id", model.id);
-            o->setProperty ("model_sha256", model.sha256);
-            o->setProperty ("licence", model.licence);
-            o->setProperty ("credit", model.credit);
-            o->setProperty ("mode", musicModeKey (request.mode));
-            o->setProperty ("style", request.style);
-            if (request.sourceName.isNotEmpty())
-                o->setProperty ("source_file", request.sourceName);
-            o->setProperty ("fidelity", request.fidelity);
-            o->setProperty ("melody_hold", request.melodyHold);
-            o->setProperty ("seed", static_cast<juce::int64> (take.seed));
-            o->setProperty ("offset_ms", take.offsetMs);
-            o->setProperty ("aligned", take.aligned);
-            if (! musicSidecar (file).replaceWithText (juce::JSON::toString (json), false, false, "\n"))
-                return u ("No se puede escribir en ") + musicSidecar (file).getFullPathName();
+            if (const auto error = writeSidecar (file, take, request, model); error.isNotEmpty())
+                return error;
             placed.push_back ({ trackName, index });
         }
         if (muteSources)
@@ -456,6 +584,51 @@ namespace amt::generation
                 if (const int t = engine.trackIndexForId (id); t >= 0)
                     engine.getControls (t).mute.store (true);
         engine.markDirty();
+        return {};
+    }
+
+    // =====================================================================================
+    juce::String planRedo (const studio::ClipData& data, const studio::PlacedClip& clip, std::int64_t from, std::int64_t to, RedoPlan& plan)
+    {
+        const double rate = data.sampleRate;
+        if (data.isMidi() || rate <= 0.0)
+            return u ("Solo se puede rehacer un trozo de una toma de audio.");
+        from = std::max (from, clip.start);
+        to = std::min (to, clip.start + clip.length);
+        if (static_cast<double> (to - from) / rate < shortestRedo)
+            return u ("El trozo que se rehace tiene que durar al menos 1 segundo y estar dentro de la toma.");
+        const auto around = static_cast<std::int64_t> (redoContext * rate);
+        const auto first = std::max (clip.start, from - around), last = std::min (clip.start + clip.length, to + around);
+        const double seconds = static_cast<double> (last - first) / rate;
+        if (seconds < shortestMusic)
+            return u ("La toma es demasiado corta: el modelo necesita oír al menos 10 segundos, contando lo de alrededor del trozo.");
+        if (seconds > longestMusic)
+            return u ("El modelo trabaja con tramos de 10 segundos a 10 minutos; este dura ") + juce::String (seconds, 1) + " s.";
+        juce::AudioBuffer<float> audio;
+        if (! data.read (audio, clip.offset + (first - clip.start), static_cast<int> (last - first)))
+            return u ("Error al leer el audio: ") + data.file.getFileName();
+        plan.source = sourceFrom (audio, rate, 0.0, seconds);
+        plan.from = static_cast<double> (from - first) / rate;
+        plan.to = static_cast<double> (to - first) / rate;
+        plan.position = from;
+        return {};
+    }
+
+    juce::String placeRedo (studio::StudioEngine& engine, const std::vector<MusicTake>& takes, const MusicRequest& request, const MusicModel& model,
+                            int track, std::int64_t position)
+    {
+        const double rate = engine.getSampleRate();
+        if (rate <= 0.0)
+            return u ("No hay dispositivo de audio activo.");
+        std::vector<juce::AudioBuffer<float>> audio;
+        for (const auto& take : takes)
+            audio.push_back (std::abs (rate - musicRate) < 0.5 ? take.audio : studio::resample (take.audio, musicRate, rate));
+        std::vector<juce::File> files;
+        if (const auto error = engine.layTakes (track, "IA", u ("Rehacer un trozo con IA"), audio, position, files); error.isNotEmpty())
+            return error;
+        for (std::size_t i = 0; i < files.size(); ++i)
+            if (const auto error = writeSidecar (files[i], takes[i], request, model); error.isNotEmpty())
+                return error;
         return {};
     }
 }

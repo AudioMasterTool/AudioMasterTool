@@ -305,3 +305,97 @@ TEST_CASE ("Música con IA: música nueva en una canción vacía")
     CHECK (! engine.getControls (0).mute.load() && engine.getControls (1).mute.load());
     CHECK (engine.getProjectLength() == static_cast<std::int64_t> (12.0 * musicRate));
 }
+
+TEST_CASE ("Música con IA: la letra y su idioma llegan al motor, y sin letra es instrumental")
+{
+    MusicRequest r;
+    r.mode = MusicMode::create;
+    r.style = "pop";
+    r.seeds = { 1 };
+    CHECK (requestJson (r, {}).contains ("[Instrumental]") && ! requestJson (r, {}).contains ("language"));
+    r.lyrics = " [verse]\nUna línea «con comillas» \"dobles\"\n ";
+    r.language = "es";
+    const auto one = (*juce::JSON::parse (requestJson (r, {})).getProperty ("requests", {}).getArray())[0];
+    CHECK (one.getProperty ("lyrics", {}).toString() == r.lyrics.trim() && one.getProperty ("language", {}).toString() == "es");
+    r.lyrics = juce::String::repeatedString ("a", longestLyrics + 1);
+    CHECK (checkRequest (r).isNotEmpty());
+    CHECK (lyricsLanguages().size() >= 5);
+}
+
+TEST_CASE ("Música con IA: un archivo se ajusta al tempo de la canción y sus golpes caen en los pulsos")
+{
+    // Un golpe por pulso a 96 BPM, y la canción a 120: se pone en el pulso 8
+    for (const double bpm : { 96.0, 62.0 })
+    {
+        juce::AudioBuffer<float> b (2, static_cast<int> (30.0 * musicRate));
+        b.clear();
+        juce::Random random (1);
+        for (double t = 0.3; t < 29.8; t += 60.0 / bpm)
+            for (int i = 0; i < 2400; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    b.addSample (ch, static_cast<int> (t * musicRate) + i, 0.7f * (random.nextFloat() - 0.5f) * std::exp (-static_cast<float> (i) / 500.0f));
+        const studio::TempoMap map (120.0, 4);
+        const auto fit = fitToTempo (b, map, 4.0);
+        REQUIRE (fit.error.isEmpty() && fit.audio.getNumSamples() > 0);
+        CHECK (std::abs (fit.ratio - (bpm > 80.0 ? 96.0 / 120.0 : 124.0 / 120.0)) < 0.02);
+        // Dónde caen los golpes ahora: la envolvente más fuerte, cerca de un múltiplo de 0,5 s
+        int good = 0, all = 0;
+        float previous = 0.0f;
+        for (int at = 0; at + 240 < fit.audio.getNumSamples(); at += 240)
+        {
+            const float level = fit.audio.getRMSLevel (0, at, 240);
+            if (level > 0.05f && previous < 0.02f)
+            {
+                const double beat = at / musicRate / 0.5;
+                ++all;
+                good += std::abs (beat - std::round (beat)) * 0.5 < 0.03 ? 1 : 0;
+            }
+            previous = level;
+        }
+        CHECK (all >= 20);
+        CHECK (good >= all * 9 / 10);
+    }
+    juce::AudioBuffer<float> silence (2, static_cast<int> (12.0 * musicRate));
+    silence.clear();
+    CHECK (fitToTempo (silence, studio::TempoMap(), 0.0).error.isNotEmpty());
+}
+
+TEST_CASE ("Música con IA: rehacer un trozo deja lo demás igual y pone las tomas encima de la suya")
+{
+    TempFolder t;
+    studio::StudioEngine engine;
+    engine.prepare (44100.0, 512, 0, 2);
+    REQUIRE (engine.newProject (t.folder.getChildFile ("rehacer"), false).isEmpty());
+    juce::AudioBuffer<float> song (2, 44100 * 90);
+    juce::Random random (9);
+    for (int i = 0; i < song.getNumSamples(); ++i)
+        for (int ch = 0; ch < 2; ++ch)
+            song.setSample (ch, i, 0.05f * (random.nextFloat() - 0.5f));
+    REQUIRE (engine.addRenderedClip ("Guitarra", song, 44100).isEmpty());
+    const auto clip = engine.getTrack (0).clips.front();
+    RedoPlan plan;
+    CHECK (planRedo (*engine.getClip (clip.clipId), clip, 0, 44100, plan).isNotEmpty());          // solo hay aire
+    REQUIRE (planRedo (*engine.getClip (clip.clipId), clip, 44100 * 50, 44100 * 54, plan).isEmpty());
+    CHECK (std::abs (plan.from - 30.0) < 0.001 && std::abs (plan.to - 34.0) < 0.001 && plan.position == 44100 * 50 && std::abs (plan.source.getNumSamples() - 64 * 48000) < 4);
+
+    MusicRequest request;
+    request.mode = MusicMode::redo;
+    request.style = "acoustic guitar";
+    request.source = plan.source;
+    request.redoFrom = plan.from;
+    request.redoTo = plan.to;
+    request.seeds = { 5, 6 };
+    std::vector<MusicTake> takes;
+    juce::String warning;
+    REQUIRE (generateMusic (fakeInstall (t), request, takes, warning, {}).isEmpty() && takes.size() == 2);
+    CHECK (std::abs (takes[0].audio.getNumSamples() - 4 * 48000) < 4);
+    // Entró subido a casi tope de escala y vuelve a su volumen
+    CHECK (takes[0].gainDb < -20.0);
+    REQUIRE (placeRedo (engine, takes, request, musicModels().front(), 0, plan.position).isEmpty());
+    REQUIRE (engine.getTrack (0).clips.size() == 3 && engine.getNumTracks() == 1);
+    const auto& top = engine.getTrack (0).clips.back();
+    CHECK (top.start == 44100 * 50 && std::abs (top.length - 44100 * 4) < 4 && musicSidecar (engine.getClip (top.clipId)->file).existsAsFile());
+    CHECK (engine.undo() && engine.getTrack (0).clips.size() == 1);
+    request.redoTo = request.redoFrom + 0.5;
+    CHECK (checkRequest (request).isNotEmpty());
+}

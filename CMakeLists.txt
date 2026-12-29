@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.46.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.47.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -70,6 +70,7 @@ add_library(amt_dsp STATIC
     src/dsp/SongAnalysis.cpp
     src/dsp/Mastering.cpp
     src/dsp/AudioEdit.cpp
+    src/dsp/Dereverb.cpp
     src/dsp/Repair.cpp
     src/dsp/Convolver.cpp
     src/dsp/fx/Impulses.cpp
@@ -201,6 +202,7 @@ if (AMT_BUILD_TESTS)
         tests/TestMastering.cpp
         tests/TestEditing.cpp
         tests/TestStripSilence.cpp
+        tests/TestDereverb.cpp
         tests/TestRepair.cpp
         tests/TestConvolver.cpp
         tests/TestImpulses.cpp
