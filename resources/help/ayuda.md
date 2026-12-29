@@ -388,7 +388,7 @@ Escribe una melodía en una pista MIDI, pon la letra y la voz **CHiAKi** la cant
 - **Al publicar** una canción suya, también si la vendes, pon el crédito: *Vocal: CHiAKi (DiffSinger)*. Sus condiciones completas están en el botón **Condiciones de uso**.
 ## Música con IA: que un modelo toque tus pistas
 Un modelo de IA (**ACE-Step 1.5**) escucha tus pistas y las vuelve a tocar con un sonido más real. Funciona en tu tarjeta gráfica: no se envía nada a Internet. Está en el **Estudio**, menú **Pista** → **Música con IA...**.
-- **La primera vez** hay que descargar el modelo: 6,2 GB el normal y 10,7 GB el grande (**XL**), más 92 MB del motor. Si se corta o cancelas, la próxima vez sigue donde se quedó.
+- **La primera vez** hay que descargar el modelo: 6,2 GB el normal y 10,7 GB el grande (**XL**), más 59 MB del motor. Si se corta o cancelas, la próxima vez sigue donde se quedó.
 - **Qué hace falta**: Windows y una tarjeta gráfica con Vulkan (AMD, NVIDIA o Intel). Con 8 GB de memoria, el modelo normal; el grande pide 16 GB y va justo.
 - **Cómo tiene que sonar**: descríbelo en inglés y con detalle: género, instrumentos, sala y carácter (*electro swing with a live brass section, upright piano, small club room*). No hace falta decir el tempo: ya se lo dice el programa.
 - **Tramo**: toda la canción o el tramo del bucle, de 10 segundos a 10 minutos. Empieza con 30 o 60 segundos: tarda menos y se ve enseguida si vale.

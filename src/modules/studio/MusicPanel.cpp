@@ -142,7 +142,7 @@ namespace amt::modules
         sourceBox.setSelectedId (1, juce::dontSendNotification);
 
         const double rate = studio.getSampleRate();
-        const auto seconds = [rate] (std::int64_t samples) { return rate > 0.0 ? juce::String (static_cast<double> (samples) / rate, 0) + " s" : juce::String(); };
+        const auto seconds = [rate] (std::int64_t samples) { return rate > 0.0 ? juce::String (juce::roundToInt (static_cast<double> (samples) / rate)) + " s" : juce::String(); };
         rangeBox.addItem (u ("Toda la canción") + " (" + seconds (studio.getProjectLength()) + ")", 1);
         const auto loop = studio.getLoopEnd() - studio.getLoopStart();
         if (loop > 0)
@@ -204,10 +204,14 @@ namespace amt::modules
     void MusicPanel::refresh()
     {
         const auto& model = chosenModel();
-        const bool installed = generation::installedEngine() != juce::File() && generation::installedModel (model) != juce::File();
-        statusLabel.setText (u (model.description) + "\n" + (installed ? u ("Instalado.") : u ("Se descarga una vez: ") + gigabytes (model.size) + "."), juce::dontSendNotification);
+        const auto& engine = generation::musicEngine();
+        const bool hasModel = generation::installedModel (model) != juce::File();
+        const bool installed = generation::installedEngine() != juce::File() && hasModel;
+        // Con el modelo ya bajado puede faltar solo el motor (al cambiar de versión)
+        const auto download = hasModel ? juce::File::descriptionOfSizeInBytes (engine.size) : gigabytes (model.size);
+        statusLabel.setText (u (model.description) + "\n" + (installed ? u ("Instalado.") : (hasModel ? u ("Falta el motor: ") : u ("Se descarga una vez: ")) + download + "."), juce::dontSendNotification);
         creditLabel.setText (u ("Crédito para la canción: ") + model.credit + u (". En YouTube hay que indicar que tiene audio hecho con IA."), juce::dontSendNotification);
-        installButton.setButtonText (u ("Descargar") + " (" + gigabytes (model.size) + ")");
+        installButton.setButtonText (u ("Descargar") + " (" + download + ")");
         installButton.setVisible (! installed);
         installButton.setEnabled (! busy);
         removeButton.setVisible (installed);
@@ -225,8 +229,12 @@ namespace amt::modules
     {
         const auto& model = chosenModel();
         const auto& engine = generation::musicEngine();
-        const auto text = u ("Se van a descargar:\n\n- ") + model.name + ", " + gigabytes (model.size) + " (" + model.licence + ")\n- " + engine.name + " " + engine.version
-                        + ", " + juce::File::descriptionOfSizeInBytes (engine.size) + " (" + engine.licence + ")\n\n"
+        juce::String list;
+        if (generation::installedModel (model) == juce::File())
+            list << "- " << model.name << ", " << gigabytes (model.size) << " (" << model.licence << ")\n";
+        if (generation::installedEngine() == juce::File())
+            list << "- " << engine.name << " " << engine.version << ", " << juce::File::descriptionOfSizeInBytes (engine.size) << " (" << engine.licence << ")\n";
+        const auto text = u ("Se van a descargar:\n\n") + list + "\n"
                         + u ("Se comprueba que son exactamente las versiones revisadas. Si cancelas, la próxima vez sigue donde se quedó.");
         std::weak_ptr<bool> weak = alive;
         juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, u ("Descargar el modelo de música"), text, u ("Descargar"), u ("Cancelar"), this,

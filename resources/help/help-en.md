@@ -388,7 +388,7 @@ Write a melody on a MIDI track, add the lyrics and the **CHiAKi** voice sings it
 - **When you publish** a song with it, also if you sell it, give the credit: *Vocal: CHiAKi (DiffSinger)*. The full terms are under the **Terms of use** button.
 ## AI music: let a model play your tracks
 An AI model (**ACE-Step 1.5**) listens to your tracks and plays them again with a more real sound. It runs on your graphics card: nothing is sent to the Internet. It is in the **Studio**, menu **Track** → **AI music...**.
-- **The first time** the model has to be downloaded: 6.2 GB for the normal one and 10.7 GB for the big one (**XL**), plus 92 MB for the engine. If it is interrupted or you cancel, next time it continues where it left off.
+- **The first time** the model has to be downloaded: 6.2 GB for the normal one and 10.7 GB for the big one (**XL**), plus 59 MB for the engine. If it is interrupted or you cancel, next time it continues where it left off.
 - **What you need**: Windows and a graphics card with Vulkan (AMD, NVIDIA or Intel). With 8 GB of memory, the normal model; the big one asks for 16 GB and is a tight fit.
 - **How it should sound**: describe it in English and in detail: genre, instruments, room and character (*electro swing with a live brass section, upright piano, small club room*). There is no need to give the tempo: the program already does.
 - **Passage**: the whole song or the loop passage, from 10 seconds to 10 minutes. Start with 30 or 60 seconds: it takes less time and you soon see whether it works.

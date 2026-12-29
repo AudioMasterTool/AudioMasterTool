@@ -102,10 +102,12 @@ namespace amt::generation
 
     const MusicEngineInfo& musicEngine()
     {
+        // El «portable»: elige las instrucciones del procesador al arrancar. El otro paquete (vulkan.zip) lleva
+        // AVX-512 fijo y se cierra (0xC000001D) en los procesadores que no lo tienen, como los Ryzen 5000
         static const MusicEngineInfo engine {
             "audio.cpp", "0.9.9",
-            "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.9/audio-v0.9.9-bin-windows-x64-vulkan.zip",
-            "5e85e515f4d0e61bc4ed531633ace5c424e9ff502e826f8a1d202cba3dd91d2b", 92304926ll,
+            "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.9/audio-v0.9.9-bin-windows-x64-vulkan-portable.zip",
+            "99e8a05111441e504b9c3df7a4f8c4a3d79abc3fd2c4ea14e50d09e11718295f", 59411087ll,
             "Apache 2.0", "https://github.com/0xShug0/audio.cpp" };
         return engine;
     }
