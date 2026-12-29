@@ -257,7 +257,7 @@ Abre el mismo panel de **Masterizar** en una ventana, sin exportar antes ni toca
 ## Pistas MIDI y piano roll
 Una pista **MIDI** graba las **notas** que tocas en el teclado MIDI, no el sonido: luego se pueden corregir una a una y cambiar de instrumento sin volver a tocar.
 - **Pista → Pista MIDI**, o elige *MIDI (notas)* en la entrada de una pista vacía. Cada pista MIDI tiene **su propio sonido**: en el engranaje → *Sonido* elige el sintetizador incluido, la batería incluida o cualquier SFZ, SoundFont o plugin de la biblioteca (y su programa o preset). *Abrir la ventana del plugin* muestra sus mandos.
-- **Grabar**: arma la pista y graba como siempre. Al parar, lo tocado se convierte en notas (el pedal de sostenido alarga las que sueltas mientras está pisado). Se descuenta el retraso de la salida, porque reaccionas a lo que oyes.
+- **Grabar**: arma la pista y graba como siempre. Al parar, lo tocado se convierte en notas (el pedal de sostenido alarga las que sueltas mientras está pisado; la rueda de tono y la modulación también se guardan). Se descuenta el retraso de la salida, porque reaccionas a lo que oyes.
 - **Capturar lo tocado** (botón del teclado, en la barra de abajo, o **Mayús+R**): si estabas tocando sin grabar, lo último que has tocado se convierte en una toma. Con la canción sonando cae en su sitio, y si repetías un bucle hay una toma por vuelta. Con la canción parada se pone en el cursor, desde la última pausa de más de 8 segundos. Va a la pista MIDI seleccionada o a una nueva.
 - **Escribir sin teclado**: doble clic en un hueco de la pista MIDI crea una toma vacía de 4 compases y abre el **piano roll**. También en el engranaje → *Nueva toma MIDI vacía*.
 - **Importar un .mid**: arrástralo a la pista o engranaje → *Importar MIDI*. Si es una batería (canal 10) y la pista está vacía, pasa sola a la batería incluida.
@@ -265,6 +265,12 @@ Una pista **MIDI** graba las **notas** que tocas en el teclado MIDI, no el sonid
 - **Tocar por el canal 10**: para baterías General MIDI (SoundFont con kit de batería).
 - **Batería del SoundFont**: en una pista por el canal 10, el menú *Sonido* deja elegir el kit (por ejemplo TR-808), si el SoundFont trae varios.
 - Los SFZ y los SoundFont que pones desde *Sonido* se igualan de nivel solos, para que ninguno quede enterrado.
+## Arpegiador, acordes y escala
+Engranaje de la pista MIDI → **Arpegiador, acordes y escala** (también en su menú *Sonido*). Actúan entre las notas y el instrumento, en lo grabado y en lo que tocas. Las notas de las tomas no cambian.
+- **Escala**: lleva cada nota a la más cercana de la escala, para no dar notas falsas.
+- **Acordes**: cada tecla toca un acorde. Los *de la escala* salen mayores, menores o disminuidos según la tecla. Se pueden invertir, rasguear y llevar el bajo una octava por debajo.
+- **Arpegiador**: toca una a una las notas pulsadas, al paso de la canción (o desde la primera tecla, si está parada). Con **Mantener al soltar** sigue solo hasta la siguiente tecla o hasta parar. El pedal de sostenido también lo mantiene.
+- Al grabar se guarda lo que tocas, no el arpegio: puedes cambiarlo después. **Escribir en las notas** deja en las tomas lo que se oye, para retocarlo en el piano roll.
 ## Sintetizador con mandos
 Engranaje de la pista MIDI → *Sonido* → **Sintetizador con mandos**. Sirve para bajos, 808, leads, pads y subidas, y se abre con sus mandos a la vista (también en el engranaje → *Mandos del sintetizador*).
 - Empieza por un **sonido** de la lista y cámbialo: tres osciladores, sub y ruido, unísono, filtro con su envolvente, LFO que puede ir al tempo y portamento.
@@ -277,6 +283,8 @@ Doble clic en una toma MIDI (o **F2** con ella elegida). Se abre debajo de las p
 - **Mover**: arrastra la nota (arriba y abajo cambia de nota). **Alargar**: arrastra su borde derecho. Con **Mayús**, sin rejilla.
 - **Seleccionar**: clic; **Mayús+clic** para añadir; arrastra en un hueco para seleccionar con un recuadro; **Ctrl+A** todo.
 - **Fuerza**: en la franja de abajo, arrastra el palito de cada nota (si está seleccionada, cambian todas las seleccionadas). El deslizador *Fuerza* de arriba también.
+- **Debajo**: cambia la franja de abajo por la **inflexión del tono** o un **controlador** (modulación, expresión, pedal…). Clic pone un punto, arrastrar lo mueve y doble clic lo quita. Con el **Lápiz** se dibuja a mano alzada. Arrastra su borde de arriba para darle más sitio.
+- **Inflexión**: es de cada nota, y se ve como una línea sobre ella. Botón derecho en las notas elegidas: entrar desde abajo o desde arriba, caída al final o vibrato. En el carril, los valores van de medio en medio semitono; con **Alt**, libres.
 - **Cuantizar** (tecla **Q**): lleva las notas a la **Rejilla** (1/4, 1/8, 1/16, tresillos…). Al 50 % las acerca a medias, para que no suene robótico.
 - **Transponer**: **↑ / ↓** un semitono, con **Mayús** una octava. **← / →** mueven una casilla de la rejilla.
 - **Ctrl+C / Ctrl+V / Ctrl+D**: copiar, pegar en el cursor y duplicar detrás. **Ctrl+Z / Ctrl+Y** deshacen en el estudio. **Espacio**: escuchar desde el principio de la toma.
@@ -334,6 +342,9 @@ Cada pista del estudio tiene su pedalera: una fila de pedales por los que pasa e
 - **Reverb**: ambiente de sala (tamaño, brillo, anchura y mezcla).
 - **Al tempo**: el delay, el trémolo, el chorus, el flanger y el phaser pueden ir con la canción. Elige una figura (1/8, 1/8 con puntillo, 1/4...) y siguen los cambios de tempo.
 - La reverb tiene **Retardo previo**, **Duración** en segundos y **Quitar graves**. **Solo el efecto** (también en el delay) es para ponerla en un bus y mandarle varias pistas.
+- **Reverb de convolución**: suena como un sitio concreto a partir de su **respuesta al impulso** (IR). Trae seis espacios calculados (de una habitación a una catedral, una placa y un muelle) y **Abrir...** carga las tuyas en WAV, AIFF, FLAC u Ogg, de hasta 12 segundos. **Tamaño** la estira y **Duración** la acorta. No retrasa el sonido.
+- **Pantalla (IR)**: el altavoz y el micrófono de una guitarra o un bajo. Trae cinco calculadas y **Abrir...** carga cualquier IR de pantalla en WAV. Ponla detrás del **Amplificador** y apaga la *Pantalla* de ese pedal.
+- El archivo de una respuesta no se copia al proyecto: si lo mueves, el pedal avisa y el sonido pasa sin él. *Compartir* sí lo mete en el zip.
 - **Afinador automático**, **Armonizador**, **De-esser** y **Doblador**: para voces, explicados en el tema siguiente.
 - **Modulador en anillo**: multiplica el sonido por un tono; con frecuencias graves da la voz de robot y con agudas sonidos metálicos o de otro mundo. **Movimiento** hace que la frecuencia suba y baje despacio.
 - **Lo-fi**: baja la calidad a propósito (**Bits** y **Muestreo**): teléfono, walkie-talkie o videojuego antiguo.
@@ -556,6 +567,11 @@ El panel de abajo cambia el sonido sin tocar el archivo hasta que pulsas **Aplic
 2. **Quitar ruido... → Aprender el ruido de la selección**.
 3. Selecciona lo que quieras limpiar (o nada, para todo) y **Quitar ruido...**. **Reducción** es cuánto se baja el ruido como mucho; **Sensibilidad**, cuánto se fía del perfil.
 Mejor poco que mucho: si te pasas, la voz suena «a agua». Funciona bien con ruido constante; con ruidos que cambian (tráfico, gente hablando) hace poco.
+## Reparar: clics, cortes y zumbido
+El botón **Reparar...** actúa en la selección o, si no hay, en todo el archivo.
+- **Quitar clics y crujidos**: chasquidos de un vinilo, de un cable o de un corte digital. Solo cambia las muestras rotas; el resto queda idéntico. Empieza con sensibilidad 5: más alta quita crujidos finos, pero puede tocar algún ataque.
+- **Rehacer la selección**: acerca la vista, selecciona un corte de hasta 20 ms y lo reconstruye con lo que suena a los dos lados.
+- **Quitar el zumbido de la red**: busca los 50 o 60 Hz y sus armónicos y enseña lo que ha encontrado antes de quitarlos. Necesita al menos dos segundos.
 ## Guardar y lotes
 - **Guardar** (Ctrl+S) escribe encima del archivo abierto, en su formato. Se escribe primero en un archivo temporal y se sustituye al final, así que si algo falla no se estropea el original. Ojo: guardar encima de un MP3 lo vuelve a comprimir y pierde algo de calidad cada vez.
 - **Guardar como...**: WAV 24 bits, WAV 16 bits con tramado, FLAC 24 bits o MP3 320 kbps (con FFmpeg).

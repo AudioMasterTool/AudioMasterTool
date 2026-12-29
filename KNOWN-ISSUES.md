@@ -5,7 +5,7 @@
 What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
 release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
 
-Last reviewed: 29-12-2026 (v0.42.0).
+Last reviewed: 29-12-2026 (v0.43.0).
 
 ## Not yet tested on real hardware
 
@@ -102,6 +102,10 @@ set of annotated real recordings. With real music the figures will be lower.
 - The automatic fades (10 ms when recording over, 5 ms when starting, stopping or jumping) have a fixed length.
 - Automatic latency measurement needs an input that receives the signal (cable or microphone) and adjusts microphone
   and guitar tracks, not virtual-instrument tracks.
+- The included **convolution reverb** spaces and **cabinets** are computed, not recordings of real rooms or speakers. Only the first two channels of a four-channel (*true stereo*) response are used. When you change room while the song plays, the previous tail is cut in 50 ms.
+- The **arpeggiator** does not follow the pitch bends drawn on the notes. With the song playing, a key that arrives late (more than 20 % of the step) waits for the next step.
+- **Remove clicks** sometimes mistakes very dry attacks (claves, sticks) for clicks at high sensitivity. **Rebuild** does not go beyond 20 ms.
+- **Remove hum** lowers fixed harmonics: if the mains frequency drifts a lot, or the hum changes in volume, some of it stays.
 - Two notes of the same pitch that overlap in the piano roll sound as one: the second one stops when the first one ends.
 
 ## AI music
@@ -153,7 +157,7 @@ set of annotated real recordings. With real music the figures will be lower.
   that picks samples at random or in turns may play different ones.
 - **undo** only reverts what was done in the server session, and not if the project has changed elsewhere. Audio files nobody uses any more stay in the *Audio* folder.
 - **check_song** looks at the written notes, not at the audio, and can't tell whether a clash is on purpose.
-- A note's **bend** is heard in the synthesizer, SFZ and SoundFonts. In the piano roll it sounds and is kept, but it is neither drawn nor edited.
+- A note's **bend** is heard in the synthesizer, SFZ and SoundFonts. In a VST3 plugin it goes through the pitch wheel: it moves every sounding note at once and almost always stays within ±2 semitones.
 - The export's reverb tail can leave up to 20 s of near silence at the end.
 
 - **Background exports** run one at a time and are forgotten when the MCP server closes; the one under way is cancelled. While one runs, its

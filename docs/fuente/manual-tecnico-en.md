@@ -219,14 +219,18 @@ Since v0.42 the ×2 oversampling of Overdrive, Distortion, Fuzz and Amplifier is
 
 ## MIDI tracks and piano roll
 @ayuda Studio > MIDI tracks and piano roll
+### Arpeggiator, chords and scale
+@captura tec-arpegio | A track's MIDI effects: chords from the scale and a sixteenth-note arpeggio
+@ayuda Studio > Arpeggiator, chords and scale
+!> The order is scale, chords and arpeggiator. The "Random" pattern depends on the position in the song: the export sounds the same as what you heard.
 ### Synthesizer with controls
 @captura tec-sinte | The synthesizer controls, with the "Reese bass" sound
 @ayuda Studio > Synthesizer with controls
 !> Alias-free oscillators (PolyBLEP) and a 12 or 24 dB per octave state variable filter. Up to 16 voices of 7 unison oscillators. Every note starts at the same phase: the low end hits the same on every note.
 ### The piano roll
-@captura tec-piano | Piano roll: keyboard, notes and, below, the velocity of each note
+@captura tec-piano | Piano roll: keyboard, notes with their pitch bend and, below, the modulation curve
 @ayuda Studio > The piano roll
-!> A MIDI take stores notes: pitch, velocity, start and length. The sustain pedal becomes note length. Pitch bend, modulation and other controllers are heard while playing, but **they are not stored in the take**. If you need them, record the instrument as audio.
+!> A MIDI take stores notes: pitch, velocity, start and length. The sustain pedal becomes note length. The pitch wheel is stored as the pitch bend of each note, and modulation, expression and the other controllers as curves: they are shown and edited in the lane below (*Below*).
 !> Files are exported in format 0, at 960 ticks per quarter note, with the project's tempo and time signature changes.
 
 ## Drum machine

@@ -5,7 +5,7 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 29-12-2026 (v0.42.0).
+Última revisión: 29-12-2026 (v0.43.0).
 
 ## Sin probar en un equipo real
 
@@ -102,6 +102,10 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - Los fundidos automáticos (10 ms al grabar encima, 5 ms al arrancar, parar o saltar) tienen una duración fija.
 - La medida automática de latencia necesita una entrada que reciba la señal (cable o micrófono) y ajusta las pistas de
   micrófono y guitarra, no las del instrumento virtual.
+- La **reverb de convolución** y la **pantalla** incluidas son calculadas, no grabaciones de salas ni de altavoces reales. De una respuesta de cuatro canales (*true stereo*) se usan los dos primeros. Al cambiar de sala con la canción sonando, la cola de la anterior se corta en 50 ms.
+- El **arpegiador** no sigue las inflexiones dibujadas en las notas. Con la canción sonando, una tecla que llega tarde (más de un 20 % de la figura) espera al paso siguiente.
+- **Quitar clics** confunde a veces con clics los ataques muy secos (claves, palillos) con la sensibilidad alta. **Rehacer** no pasa de 20 ms.
+- **Quitar zumbido** baja armónicos fijos: si la frecuencia de la red baila mucho, o el zumbido cambia de volumen, queda algo.
 - Dos notas iguales que se solapan en el piano roll suenan como una: la segunda se corta cuando termina la primera.
 
 ## Música con IA
@@ -153,7 +157,7 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
   elige muestras al azar o por turnos puede tocar otras.
 - **undo** solo deshace lo hecho en la sesión del servidor, y no si el proyecto ha cambiado por otro lado. Los archivos de audio que ya no usa nadie se quedan en la carpeta *Audio*.
 - **check_song** mira las notas escritas, no el audio, y no sabe si un choque es a propósito.
-- La **inflexión** de una nota se nota en el sintetizador, los SFZ y los SoundFont. En el piano roll suena y se conserva, pero no se dibuja ni se edita.
+- La **inflexión** de una nota se nota en el sintetizador, los SFZ y los SoundFont. En un plugin VST3 va por la rueda de tono: mueve a la vez todas las notas que suenen y casi siempre se queda en ±2 semitonos.
 - La cola de reverb de la exportación puede dejar hasta 20 s casi en silencio al final.
 
 - Las **exportaciones en segundo plano** se hacen de una en una y se olvidan al cerrar el servidor MCP; la que esté a medias se cancela.

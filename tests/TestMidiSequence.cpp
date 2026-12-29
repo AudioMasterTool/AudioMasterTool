@@ -188,3 +188,23 @@ TEST_CASE ("MIDI: dibujar controladores e inflexiones a mano")
             CHECK (seq.notes[0].bend.empty() || seq.notes[0].bend.size() == points);
         }
 }
+
+TEST_CASE ("MIDI: grabar guarda la rueda de tono en las notas y los controladores")
+{
+    const auto wheel = [] (double t, double semitones) -> TimedMidiMessage
+    {
+        const int v = std::min (16383, static_cast<int> (std::lround (8192.0 + semitones / 2.0 * 8192.0)));
+        return { t, 0xe0, static_cast<std::uint8_t> (v & 0x7f), static_cast<std::uint8_t> (v >> 7) };
+    };
+    const auto s = sequenceFromMessages ({ { 0.0, 0x90, 60, 100 }, { 0.2, 0xb0, 1, 40 }, { 0.3, 0xb0, 1, 40 }, { 0.4, 0xb0, 1, 90 }, wheel (0.5, 1.0), wheel (0.51, 2.0), { 1.0, 0x80, 60, 0 },
+                                           { 1.0, 0x90, 64, 100 }, { 1.2, 0xb0, 64, 127 }, { 1.2, 0xb0, 0, 3 }, wheel (1.5, 0.0), { 2.0, 0xb0, 64, 0 }, { 2.0, 0x80, 64, 0 }, { 2.5, 0x90, 67, 90 }, { 2.8, 0x80, 67, 0 } }, 3.0);
+    REQUIRE (s.notes.size() == 3);
+    CHECK_NEAR (bendAt (s.notes[0].bend, 0.4), 0.0, 0.01);          // quieta hasta que se mueve
+    CHECK_NEAR (bendAt (s.notes[0].bend, 0.9), 2.0, 0.01);
+    CHECK_NEAR (bendAt (s.notes[1].bend, 0.0), 2.0, 0.01);          // la siguiente nace con la rueda subida
+    CHECK_NEAR (bendAt (s.notes[1].bend, 0.45), 2.0, 0.01);
+    CHECK_NEAR (bendAt (s.notes[1].bend, 0.8), 0.0, 0.01);
+    CHECK (s.notes[2].bend.empty());
+    REQUIRE (s.controls.size() == 2);                              // sin repetidos, sin pedal ni banco
+    CHECK (s.controls[0].number == 1 && s.controls[1].value > 89.0);
+}

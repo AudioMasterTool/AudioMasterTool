@@ -75,7 +75,8 @@ namespace amt::studio
 
     /**
         Notas a partir de mensajes grabados (en orden de llegada). Empareja encendidos y
-        apagados por nota (cualquier canal); las notas que siguen pulsadas al final se cierran
+        apagados por nota (cualquier canal); la rueda de tono pasa a ser la inflexión de las notas que suenan y los
+        controladores (modulación, expresión...) se guardan. Las notas que siguen pulsadas al final se cierran
         en 'length'. El pedal de sostenido (CC 64) alarga las notas soltadas mientras está pisado.
     */
     MidiSequence sequenceFromMessages (const std::vector<TimedMidiMessage>& messages, double length);

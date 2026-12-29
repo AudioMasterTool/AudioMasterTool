@@ -229,20 +229,29 @@ namespace amt::studio
     }
 
     // =====================================================================================
+    /** Controladores que son parte de la interpretación: no el pedal (alarga las notas), ni bancos, ni ajustes del instrumento. */
+    static bool isPerformanceControl (int number) noexcept
+    {
+        return number != 0 && number != 32 && number != 64 && number != 6 && number != 38 && ! (number >= 96 && number <= 101) && number < 120;
+    }
+
     MidiSequence sequenceFromMessages (const std::vector<TimedMidiMessage>& messages, double length)
     {
         MidiSequence seq;
         seq.length = std::max (0.0, length);
-        struct Held { double start = -1.0; int velocity = 0; bool released = false; };
+        struct Held { double start = -1.0; int velocity = 0; bool released = false; std::vector<PitchPoint> bend {}; };
         std::array<Held, 128> held {};
         bool sustain = false;
+        double wheel = 0.0;                         // semitonos
+        std::array<int, 128> lastControl;
+        lastControl.fill (-1);
 
         auto close = [&] (int pitch, double at)
         {
             auto& h = held[static_cast<size_t> (pitch)];
             if (h.start < 0.0)
                 return;
-            seq.notes.push_back ({ h.start, std::max (minNoteLength, at - h.start), pitch, h.velocity });
+            seq.notes.push_back ({ h.start, std::max (minNoteLength, at - h.start), pitch, h.velocity, std::move (h.bend) });
             h = {};
         };
 
@@ -254,7 +263,9 @@ namespace amt::studio
             if (type == 0x90 && m.data2 > 0)
             {
                 close (pitch, t);           // la misma nota otra vez: termina la anterior
-                held[static_cast<size_t> (pitch)] = { t, m.data2 & 0x7f, false };
+                held[static_cast<size_t> (pitch)] = { t, m.data2 & 0x7f, false, {} };
+                if (std::abs (wheel) > 1.0e-6)
+                    held[static_cast<size_t> (pitch)].bend.push_back ({ 0.0, wheel });
             }
             else if (type == 0x80 || (type == 0x90 && m.data2 == 0))
             {
@@ -275,6 +286,26 @@ namespace amt::studio
             {
                 for (int p = 0; p < 128; ++p)
                     close (p, t);
+            }
+            else if (type == 0xe0)
+            {
+                // La rueda de tono, en las notas que suenan (±2 semitonos, lo habitual)
+                const double before = wheel;
+                wheel = std::round (((m.data1 & 0x7f) + 128 * (m.data2 & 0x7f) - 8192) / 8192.0 * 2.0 * 100.0) / 100.0;
+                for (auto& h : held)
+                    if (h.start >= 0.0)
+                    {
+                        const double at = t - h.start;
+                        // La rueda estaba quieta: el tono se mantiene hasta ahora en vez de ir cambiando en recta
+                        if (at - (h.bend.empty() ? 0.0 : h.bend.back().seconds) > 0.03)
+                            h.bend.push_back ({ at - 0.001, before });
+                        h.bend.push_back ({ at, wheel });
+                    }
+            }
+            else if (type == 0xb0 && isPerformanceControl (pitch) && lastControl[static_cast<size_t> (pitch)] != m.data2)
+            {
+                lastControl[static_cast<size_t> (pitch)] = m.data2;
+                seq.controls.push_back ({ t, pitch, static_cast<double> (m.data2 & 0x7f), false });
             }
         }
         for (int p = 0; p < 128; ++p)
