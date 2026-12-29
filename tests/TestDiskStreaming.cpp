@@ -4,7 +4,11 @@
 #include "studio/ClipCache.h"
 #include "studio/StudioEngine.h"
 
+#include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <memory>
 #include <thread>
 #include <vector>
 

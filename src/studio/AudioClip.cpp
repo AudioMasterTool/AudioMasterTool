@@ -3,6 +3,7 @@
 #include "dsp/Resampler.h"
 #include "studio/ClipCache.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace amt::studio

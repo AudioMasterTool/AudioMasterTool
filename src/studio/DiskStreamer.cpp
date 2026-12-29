@@ -1,6 +1,7 @@
 #include "studio/DiskStreamer.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace amt::studio
 {

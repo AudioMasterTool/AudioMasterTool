@@ -1,6 +1,7 @@
 #include "TestFramework.h"
 #include "dsp/Resampler.h"
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <vector>
