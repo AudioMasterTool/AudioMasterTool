@@ -39,8 +39,11 @@ int main (int argc, char* argv[])
     }
     juce::StringPairArray values;
     for (int i = 1; i + 1 < argc; ++i)
-        if (const juce::String name (juce::CharPointer_UTF8 (argv[i])); name.startsWith ("--"))
-            values.set (name, juce::String (juce::CharPointer_UTF8 (argv[i + 1])));
+    {
+        const auto name = juce::String::fromUTF8 (argv[i]);
+        if (name.startsWith ("--"))
+            values.set (name, juce::String::fromUTF8 (argv[i + 1]));
+    }
     // Lo que el motor de verdad exige
     if (values["--task"] != "gen" || values["--family"] != "ace_step" || values["--backend"] != "vulkan" || values["--device"] != "1" || values["--out-format"] != "float32")
         return fail ("bad arguments");
