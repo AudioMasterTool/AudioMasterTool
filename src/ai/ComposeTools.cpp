@@ -582,6 +582,8 @@ namespace amt::ai
         {
             if (e.getTrack (index).isBus())
                 return "bus";
+            if (e.getTrack (index).isControl())
+                return e.getTrack (index).isFolder() ? "folder" : "vca";
             if (! isMidiTrack (e, index))
                 return "audio";
             return e.isDrumTrack (index) ? "drums" : "midi";
@@ -1961,6 +1963,38 @@ namespace amt::ai
             return {};
         }
 
+        /** "folder" y "vca" de set_track. Meterla en una carpeta la cambia de sitio: 'index' queda donde esté. */
+        juce::String applyParents (Project& p, int& index, const juce::var& args, juce::StringArray& changed)
+        {
+            for (const char* key : { "vca", "folder" })
+            {
+                if (! args.hasProperty (key))
+                    continue;
+                juce::String error;
+                const auto value = args.getProperty (key, {});
+                const bool vca = juce::String (key) == "vca";
+                int id = 0;
+                if (! (value.isString() && value.toString().equalsIgnoreCase ("none")))
+                {
+                    const int other = trackIndex (p.engine, args, key, error);
+                    if (other < 0)
+                        return error;
+                    id = p.engine.getTrack (other).id;
+                }
+                const int own = p.engine.getTrack (index).id;
+                if (vca ? ! p.engine.canSetTrackVca (index, id) : ! p.engine.canSetTrackFolder (index, id))
+                    return vca ? u ("«vca» tiene que ser un VCA (créalo con add_track type=vca) que no dependa de esta pista, o \"none\".")
+                               : u ("«folder» tiene que ser una carpeta o un bus que no esté dentro de esta pista, o \"none\".");
+                if (vca)
+                    p.engine.setTrackVca (index, id);
+                else
+                    p.engine.setTrackFolder (index, id);
+                index = p.engine.trackIndexForId (own);
+                changed.add (vca ? juce::String ("VCA") : u ("carpeta"));
+            }
+            return {};
+        }
+
         void addTempoChanges (juce::DynamicObject& o, const Project& p)
         {
             juce::Array<juce::var> list;
@@ -1998,6 +2032,10 @@ namespace amt::ai
             if (isMidiTrack (p.engine, index))
                 o->setProperty ("instrument", instrumentVar (p.engine, index, full));
             o->setProperty ("volume_db", dbVar (t.controls->volume.load()));
+            if (const int folder = p.engine.trackIndexForId (t.folder); t.folder != 0 && folder >= 0)
+                o->setProperty ("folder", p.engine.getTrack (folder).name);
+            if (const int vca = p.engine.trackIndexForId (t.vca); t.vca != 0 && vca >= 0)
+                o->setProperty ("vca", p.engine.getTrack (vca).name);
             if (full || std::abs (t.controls->pan.load()) > 0.005f)
                 o->setProperty ("pan", num (t.controls->pan.load(), 2));
             if (full || t.controls->mute.load())
@@ -2672,8 +2710,8 @@ namespace amt::ai
             if (error.isNotEmpty())
                 return fail (error);
             const auto kind = type.value_or ("midi");
-            if (kind != "midi" && kind != "drums" && kind != "audio" && kind != "bus")
-                return fail (u ("«type» tiene que ser midi, drums, audio o bus."));
+            if (kind != "midi" && kind != "drums" && kind != "audio" && kind != "bus" && kind != "folder" && kind != "vca")
+                return fail (u ("«type» tiene que ser midi, drums, audio, bus, folder o vca."));
             if (name->trim().isEmpty() || name->length() > 60)
                 return fail (u ("El nombre de la pista tiene que tener de 1 a 60 caracteres."));
             SessionHolder holder (ctx);
@@ -2684,7 +2722,10 @@ namespace amt::ai
                 return fail (u ("El proyecto ya tiene el máximo de pistas (") + juce::String (studio::StudioEngine::maxTracks) + ").");
 
             const bool midi = kind == "midi" || kind == "drums";
-            const int index = p->engine.addTrack (name->trim(), midi ? studio::TrackSource::midi : kind == "bus" ? studio::TrackSource::bus : studio::TrackSource::input, 0, false);
+            const bool control = kind == "folder" || kind == "vca";
+            const int index = p->engine.addTrack (name->trim(), midi ? studio::TrackSource::midi : kind == "bus" ? studio::TrackSource::bus
+                                                                : kind == "folder" ? studio::TrackSource::folder : kind == "vca" ? studio::TrackSource::vca
+                                                                                   : studio::TrackSource::input, 0, false);
             if (index < 0)
                 return fail (u ("No se pudo crear la pista."));
             juce::String chosen;
@@ -2703,10 +2744,10 @@ namespace amt::ai
             else if (args.hasProperty ("instrument"))
             {
                 p->engine.removeTrack (index);
-                return fail (u ("Las pistas de audio y los buses no llevan instrumento."));
+                return fail (u ("Solo las pistas midi y drums llevan instrumento."));
             }
             // -10 dB de entrada: con 8 o 10 pistas a 0 la mezcla satura antes de empezar. Los buses, a 0: suman lo que ya viene bajado
-            p->engine.getControls (index).volume.store (fromDb (volume.value_or (kind == "bus" ? 0.0 : -10.0)));
+            p->engine.getControls (index).volume.store (fromDb (volume.value_or (kind == "bus" || control ? 0.0 : -10.0)));
             if (pan)
                 p->engine.getControls (index).pan.store (static_cast<float> (*pan));
             p->engine.markDirty();
@@ -2724,7 +2765,7 @@ namespace amt::ai
         ToolOutcome setTrack (const juce::var& args, const ToolContext& ctx)
         {
             juce::String error = unknownArguments (args, { "project", "track", "name", "volume_db", "pan", "mute", "solo", "instrument", "instrument_params",
-                                                           "effects_preset", "effects", "output", "sends", "automation" });
+                                                           "effects_preset", "effects", "output", "sends", "folder", "vca", "automation" });
             const auto name = text (args, "name", error, false);
             const auto volume = number (args, "volume_db", -60.0, 3.5, error);
             const auto pan = number (args, "pan", -1.0, 1.0, error);
@@ -2736,9 +2777,11 @@ namespace amt::ai
             auto p = openProject (holder, ctx, args, true, error);
             if (! p)
                 return fail (error);
-            const int index = trackIndex (p->engine, args, "track", error);
+            int index = trackIndex (p->engine, args, "track", error);
             if (index < 0)
                 return fail (error);
+            if (p->engine.getTrack (index).isControl() && (args.hasProperty ("effects") || args.hasProperty ("effects_preset") || args.hasProperty ("output") || args.hasProperty ("sends") || pan))
+                return fail (u ("Una carpeta o un VCA solo tienen volumen, mute y solo."));
             juce::String effectsDescription;
             auto chain = chainXml (p->engine, index, args, "effects_preset", "effects", error, effectsDescription);
             if (error.isNotEmpty())
@@ -2790,6 +2833,8 @@ namespace amt::ai
                 if (curves > 0)
                     changed.add (u ("automatización"));
             }
+            if (error = applyParents (*p, index, args, changed); error.isNotEmpty())
+                return p->discard (error);
             if (changed.isEmpty())
                 return fail (u ("No hay nada que cambiar."));
             p->engine.markDirty();
@@ -3711,7 +3756,7 @@ namespace amt::ai
                     removed += static_cast<int> (soundingNotes (*p, t, p->barToBeat (*toBar), p->barToBeat (*toBar + *bars * count)).size());
             for (int t : tracks)
             {
-                if (p->engine.getTrack (t).isBus() || (! sameTempo && ! isMidiTrack (p->engine, t)))
+                if (! p->engine.getTrack (t).takesClips() || (! sameTempo && ! isMidiTrack (p->engine, t)))
                     continue;
                 const auto clip = p->engine.copyRange (t, t, from, to);
                 auto notes = sameTempo ? std::vector<compose::Note> {} : soundingNotes (*p, t, fromBeat, fromBeat + lengthBeats);
@@ -4110,7 +4155,7 @@ namespace amt::ai
                     index = vocal.trackId > 0 ? e.trackIndexForId (vocal.trackId) : -1;
                     if (index < 0)      // pista nueva, o la que había ya no está. Si dos frases pidieron la misma pista nueva, comparten la primera
                         for (int t = 0; t < e.getNumTracks(); ++t)
-                            if (! isMidiTrack (e, t) && ! e.getTrack (t).isBus() && e.getTrack (t).name.equalsIgnoreCase (vocal.trackName))
+                            if (! isMidiTrack (e, t) && e.getTrack (t).takesClips() && e.getTrack (t).name.equalsIgnoreCase (vocal.trackName))
                                 index = t;
                     error = singing::placeVocal (e, index, vocal.trackName, vocal.plan, *vocal.audio, vocal.melodyStart);
                     if (error.isEmpty() && vocal.muted)
@@ -4215,7 +4260,7 @@ namespace amt::ai
             if (trackId > 0)
             {
                 const int t = p->engine.trackIndexForId (trackId);
-                if (isMidiTrack (p->engine, t) || p->engine.getTrack (t).isBus())
+                if (isMidiTrack (p->engine, t) || ! p->engine.getTrack (t).takesClips())
                     return fail (u ("La voz va en una pista de audio: elige otro nombre en «vocal_track» y se crea una nueva."));
                 if (const auto locked = p->engine.clipsLocked (t); locked.isNotEmpty())
                     return fail (locked);
@@ -4318,7 +4363,7 @@ namespace amt::ai
                     break;                          // no caben más: se cantan las que han entrado
                 int takeTrack = take == 1 ? trackId : 0;
                 for (int t = 0; take > 1 && t < p->engine.getNumTracks(); ++t)
-                    if (p->engine.getTrack (t).name.equalsIgnoreCase (takeName) && ! isMidiTrack (p->engine, t) && ! p->engine.getTrack (t).isBus())
+                    if (p->engine.getTrack (t).name.equalsIgnoreCase (takeName) && ! isMidiTrack (p->engine, t) && p->engine.getTrack (t).takesClips())
                         takeTrack = p->engine.getTrack (t).id;
                 p->session.vocals.push_back ({ id, p->folder, takeTrack, takeName, origin, plan, audio, take > 1 });
                 ids.add (id);
@@ -4649,11 +4694,12 @@ namespace amt::ai
                                     { "project" }), false, false));
             list.add (tool ("add_track", u ("Añadir una pista"),
                             u ("Pista nueva al final: midi (notas con un instrumento), drums (batería por el canal 10), audio (para grabar voces o "
-                               "importar audio) o bus (suma lo que le manden otras pistas: un grupo o una reverb compartida; se usa con output y sends de set_track). Devuelve su número. "
+                               "importar audio) o bus (suma lo que le manden otras pistas: un grupo o una reverb compartida; se usa con output y sends de set_track). folder (carpeta) y vca no llevan sonido: su volumen, mute y solo valen para las pistas "
+                               "que se les pongan con folder y vca de set_track. Devuelve su número. "
                                "Sin volume_db empieza a -10 dB (los buses, a 0), para que varias juntas no saturen."),
                             schema ({ { "project", project },
                                       { "name", prop ("string", u ("Nombre de la pista (\"Piano\", \"Bajo\", \"Batería\", \"Voz\"...).")) },
-                                      { "type", enumProp ({ "midi", "drums", "audio", "bus" }, u ("Tipo de pista. Por defecto midi.")) },
+                                      { "type", enumProp ({ "midi", "drums", "audio", "bus", "folder", "vca" }, u ("Tipo de pista. Por defecto midi.")) },
                                       { "instrument", instrument },
                                       { "volume_db", volume }, { "pan", pan } },
                                     { "project", "name" }), false, false));
@@ -4673,6 +4719,8 @@ namespace amt::ai
                                       { "output", multiType ({ "string", "integer" }, u ("Por dónde sale: \"master\" o el nombre o número de un bus.")) },
                                       { "sends", arrayOf (objectProp (u ("{\"bus\": nombre o número, \"level_db\": -6, \"pre_fader\": false}")),
                                                           u ("Copias que se mandan a buses, además de su salida (sustituye a las que hubiera; [] las quita). Lo normal para compartir una reverb: su bus con la reverb a mezcla 1.")) },
+                                      { "folder", multiType ({ "string", "integer" }, u ("Carpeta (o bus) en la que va, por su nombre o su número, o \"none\" para sacarla. La cambia de sitio: la respuesta dice su número nuevo.")) },
+                                      { "vca", multiType ({ "string", "integer" }, u ("VCA al que sigue, por su nombre o su número, o \"none\".")) },
                                       { "automation", automation } },
                                     { "project", "track" }), false, false));
             list.add (tool ("remove_track", u ("Quitar una pista"),

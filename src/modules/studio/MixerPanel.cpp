@@ -55,9 +55,7 @@ namespace amt::modules
             mute.onClick = [this] { panel.studio.moveControl (index, muteId, mute.getToggleState() ? 1.0f : 0.0f); };
             solo.onClick = [this]
             {
-                panel.studio.beginMixerChange ({}, u ("Solo"));
-                panel.studio.getControls (index).solo.store (solo.getToggleState());
-                panel.studio.markDirty();
+                panel.studio.setSolo (index, solo.getToggleState());
             };
             arm.onClick = [this] { panel.studio.getControls (index).armed.store (arm.getToggleState()); panel.studio.sendChangeMessage(); };
             output.setWantsKeyboardFocus (false);
@@ -84,8 +82,13 @@ namespace amt::modules
                         sends.add (st.getTrack (bus).name + "  " + juce::Decibels::toString (juce::Decibels::gainToDecibels (s.controls->level.load()), 0));
                 const int bus = t.outputBus != 0 ? st.trackIndexForId (t.outputBus) : -1;
                 output.setButtonText (bus >= 0 ? st.getTrack (bus).name : u ("Máster"));
-                arm.setVisible (! t.isBus());
-                masterButton.setVisible (! t.isBus());
+                control = t.isControl();
+                pan.setVisible (! control);
+                output.setVisible (! control);
+                arm.setVisible (t.takesClips());
+                masterButton.setVisible (t.takesClips());
+                const auto* group = st.findGroup (t.group);
+                setTooltip (group != nullptr ? u ("Grupo: ") + group->name : juce::String());
                 masterButton.setEnabled (! t.clips.empty() && ! st.isRecording());
                 arm.setEnabled (t.source != studio::TrackSource::none && ! t.isFrozen() && ! st.isRecording());
             }
@@ -116,7 +119,7 @@ namespace amt::modules
 
         void paint (juce::Graphics& g) override
         {
-            const bool selected = ! isMaster && panel.calls.selectedTrack() == index;
+            const bool selected = ! isMaster && panel.calls.isSelected (index);
             const auto body = getLocalBounds().toFloat().reduced (2.0f);
             g.setColour (selected ? ui::Colours::panelRaised.brighter (0.08f) : isMaster ? ui::Colours::panelRaised.darker (0.15f) : ui::Colours::panelRaised);
             g.fillRoundedRectangle (body, 5.0f);
@@ -126,8 +129,14 @@ namespace amt::modules
                 g.drawRoundedRectangle (body.reduced (0.5f), 5.0f, dropping ? 2.0f : 1.2f);
             }
 
+            if (control)
+            {
+                g.setColour (ui::Colours::textDim);
+                g.setFont (ui::makeFont (12.0f, true));
+                g.drawText (panel.studio.getTrack (index).isFolder() ? u ("Carpeta") : juce::String ("VCA"), insertArea.withHeight (lineHeight), juce::Justification::centred);
+            }
             // Efectos: una línea cada uno; las que sobran, vacías
-            for (int i = 0; i < insertLines; ++i)
+            for (int i = 0; i < (control ? 0 : insertLines); ++i)
             {
                 const auto line = insertArea.withHeight (lineHeight).translated (0, i * lineHeight).reduced (0, 1);
                 const bool last = i == insertLines - 1 && static_cast<int> (inserts.size()) > insertLines;
@@ -153,7 +162,7 @@ namespace amt::modules
                     g.drawText (i == 0 ? u ("+ efecto") : juce::String ("+"), line, juce::Justification::centred);
                 }
             }
-            for (int i = 0; i < sendLines; ++i)
+            for (int i = 0; i < (control ? 0 : sendLines); ++i)
             {
                 const auto line = sendArea.withHeight (lineHeight).translated (0, i * lineHeight).reduced (0, 1);
                 g.setColour (ui::Colours::recess.withAlpha (i < sends.size() ? 1.0f : 0.55f));
@@ -170,6 +179,11 @@ namespace amt::modules
             drawMeter (g, bars.withTrimmedLeft (0.5f), level.second);
 
             // Nombre, con el color de la pista
+            if (const int group = isMaster ? 0 : panel.studio.getTrack (index).group; group != 0)
+            {
+                g.setColour (groupColour (group).withAlpha (panel.studio.areGroupsActive() ? 1.0f : 0.35f));
+                g.fillRect (nameArea.withHeight (3).translated (0, -4));
+            }
             const auto colour = isMaster ? ui::Colours::brass : panel.studio.getTrack (index).colour;
             g.setColour (colour);
             g.fillRoundedRectangle (nameArea.toFloat(), 3.0f);
@@ -221,13 +235,21 @@ namespace amt::modules
 
         void mouseDown (const juce::MouseEvent& e) override
         {
-            panel.calls.select (index);
+            if (! isMaster && ! e.mods.isPopupMenu() && (e.mods.isCommandDown() || e.mods.isShiftDown()))
+            {
+                panel.calls.selectMore (index, e.mods);
+                return;
+            }
+            if (isMaster || ! e.mods.isPopupMenu() || ! panel.calls.isSelected (index))
+                panel.calls.select (index);
             if (e.mods.isPopupMenu())
             {
                 if (! isMaster)
                     panel.calls.showTrackMenu (index);
                 return;
             }
+            if (control)
+                return;
             if (insertArea.contains (e.getPosition()))
             {
                 const int line = (e.y - insertArea.getY()) / lineHeight;
@@ -243,14 +265,14 @@ namespace amt::modules
         }
         void mouseDoubleClick (const juce::MouseEvent& e) override
         {
-            if (nameArea.contains (e.getPosition()))
+            if (nameArea.contains (e.getPosition()) && ! control)
                 panel.calls.showEffects (index);
         }
 
         bool isInterestedInDragSource (const SourceDetails& details) override
         {
             const auto item = BrowserItem::fromVar (details.description);
-            return item && item->isEffect() && ! panel.studio.isRecording();
+            return item && item->isEffect() && ! control && ! panel.studio.isRecording();
         }
         void itemDragEnter (const SourceDetails&) override { dropping = true; repaint(); }
         void itemDragExit (const SourceDetails&) override  { dropping = false; repaint(); }
@@ -288,6 +310,7 @@ namespace amt::modules
         MixerPanel& panel;
         const int index;
         const bool isMaster;
+        bool control = false;               // carpeta o VCA: por ella no pasa sonido
         std::vector<Insert> inserts;
         juce::StringArray sends;
         int insertLines = 0, sendLines = 0;
@@ -322,8 +345,8 @@ namespace amt::modules
             strips.clear();
             for (size_t i = 0; i < count; ++i)
                 row.addAndMakeVisible (*strips.emplace_back (std::make_unique<Strip> (*this, static_cast<int> (i))));
-            resized();
         }
+        resized();
         for (auto& s : strips)
         {
             s->sync();
@@ -363,13 +386,19 @@ namespace amt::modules
         master->setBounds (area.removeFromRight (masterWidth));
         area.removeFromRight (6);
         viewport.setBounds (area);
-        const int width = static_cast<int> (strips.size()) * stripWidth;
+        // Lo de una carpeta cerrada tampoco se ve aquí
+        int width = 0;
+        for (size_t i = 0; i < strips.size(); ++i)
+        {
+            strips[i]->setVisible (static_cast<int> (i) >= studio.getNumTracks() || ! studio.isInClosedFolder (static_cast<int> (i)));
+            width += strips[i]->isVisible() ? stripWidth : 0;
+        }
         row.setSize (std::max (1, width), std::max (1, area.getHeight() - (width > area.getWidth() ? viewport.getScrollBarThickness() : 0)));
         int x = 0;
         for (auto& s : strips)
         {
             s->setBounds (x, 0, stripWidth, row.getHeight());
-            x += stripWidth;
+            x += s->isVisible() ? stripWidth : 0;
         }
     }
 }

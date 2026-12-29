@@ -68,7 +68,7 @@ It uses the work of many people and free projects: JUCE, sfizz, TinySoundFont, S
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, the Chakra Petch, Cinzel Decorative, Share Tech Mono and Bravura fonts,
 and the authors of the library instruments. The full list, with authors and licenses, is in [`CREDITS.md`](CREDITS.md).
 
-## Current status — v0.44.0
+## Current status — v0.45.0
 
 | Module | Status |
 |---|---|
@@ -198,6 +198,9 @@ with glowing nixie-style digits and coloured pilot lights.
 - **Export**: mixes everything down to 24-bit WAV, FLAC or 320 kbps MP3 (with the included FFmpeg) in `Documents\AudioMasterTool\Exportaciones`,
   as it is or adjusted to -14, -16 or -23 LUFS (two passes: it measures, adjusts the volume and limits to -1 dB).
 - Up to 256 tracks. Takes longer than 30 seconds are read from disk as they play (about 4 MB per stereo track); each take can be up to 2 hours.
+- **Several takes at once** (Ctrl or Shift + click), take groups and **ripple** editing on the track or on the whole song.
+- **Take lanes**: each pass on its own row; drag over the one you want to hear in each section.
+- **Folders**, **VCAs** and **track groups**, and **pedals for a single take**, with their tail.
 
 | Key (Studio) | Action |
 |---|---|
@@ -210,6 +213,8 @@ with glowing nixie-style digits and coloured pilot lights.
 | N | Snap to grid |
 | Alt+X | Split the take at the cursor |
 | D (or Ctrl+D) | Duplicate |
+| Ctrl+G / Ctrl+Shift+G | Group / ungroup the selected takes or tracks |
+| Ctrl+Alt+R | Ripple |
 | Del | Delete |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | T | Add a track |

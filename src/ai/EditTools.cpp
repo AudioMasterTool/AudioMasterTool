@@ -391,7 +391,7 @@ namespace amt::ai::shared
         const int index = trackIndex (p->engine, args, "track", error);
         if (index < 0)
             return fail (error);
-        if (isMidiTrack (p->engine, index) || p->engine.getTrack (index).isBus())
+        if (isMidiTrack (p->engine, index) || ! p->engine.getTrack (index).takesClips())
             return fail (u ("edit_clip es para las tomas de audio; las notas se cambian con edit_notes."));
         if (const auto locked = p->engine.clipsLocked (index); locked.isNotEmpty())
             return fail (locked);

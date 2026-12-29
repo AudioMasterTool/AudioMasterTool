@@ -9,7 +9,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <functional>
+#include <iterator>
 
 namespace amt::modules
 {
@@ -18,6 +20,13 @@ namespace amt::modules
     inline const studio::AutomationId volumeId { studio::AutomationTarget::volume, 0, {} };
     inline const studio::AutomationId panId    { studio::AutomationTarget::pan, 0, {} };
     inline const studio::AutomationId muteId   { studio::AutomationTarget::mute, 0, {} };
+
+    /** Color de un grupo de pistas o de tomas. */
+    inline juce::Colour groupColour (int groupId)
+    {
+        const juce::uint32 palette[] = { 0xff55b7a8, 0xffe0a040, 0xff9a7ad0, 0xffd0605a, 0xff5a9ad8, 0xff93b850, 0xffd078a8, 0xffc8c060 };
+        return juce::Colour (palette[static_cast<size_t> (std::abs (groupId)) % std::size (palette)]);
+    }
 
     constexpr float silentLevel = 1.0e-3f;     // -60 dB: por debajo, el medidor está vacío
 

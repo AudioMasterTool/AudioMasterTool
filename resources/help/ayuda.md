@@ -133,6 +133,7 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 ## Herramientas
 - **Flecha** (**1**): mover, recortar, estirar y seleccionar. **Tramo** (**2**): seleccionar un trozo. **Tijera** (**3**): dividir donde pulses. **Goma** (**4**): borrar la toma que pulses. **Lápiz** (**5**): dibujar una toma vacía en una pista MIDI.
 - El **imán** (**N**) ajusta a la rejilla lo que arrastres. **Mayús** hace lo contrario mientras lo mantienes.
+- El botón de al lado del imán es el **ripple** (ver *Ripple: cerrar y abrir hueco*).
 - **Ctrl+rueda** acerca y aleja donde está el ratón. **Alt+Z** enseña la canción entera.
 ## Mezclador
 - Un canal por pista y el del máster: efectos, envíos, salida, panorama, **M**, **S**, armar, volumen y medidor. Doble clic en el volumen: valor inicial.
@@ -195,6 +196,31 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 Graba la misma frase varias veces encima: la última es la que suena, pero las anteriores se guardan debajo. Donde hay varias aparece «N tomas».
 - Botón derecho sobre el trozo → *Elegir toma para este trozo* → elige la pasada que mejor te salió: *Que suene en este trozo*, *en todo el bucle* o *entera*.
 - Así puedes quedarte con el principio de una pasada y el final de otra. Los cortes llevan un fundido muy corto para que no se oigan.
+- Con muchas pasadas es más cómodo verlas por separado: ver *Carriles de tomas*.
+## Varias tomas a la vez
+- **Ctrl+clic** añade o quita una toma de las elegidas, también de otra pista. **Mayús+clic** elige todas las que hay desde la última hasta esa. **Esc** no deja ninguna.
+- Arrastra una y se mueven todas, guardando la distancia entre ellas; también a otras pistas, si todas caben. Copiar, cortar, duplicar, borrar y dividir actúan sobre todas, y el botón derecho cambia el volumen de todas.
+- **Agrupar** (**Ctrl+G**): a partir de entonces, elegir una elige las demás. **Ctrl+Mayús+G** las suelta. Las agrupadas llevan un eslabón abajo a la izquierda.
+- Recortar, estirar y los fundidos cambian solo la toma en la que pulsas.
+## Ripple: cerrar y abrir hueco
+Con el ripple encendido, lo que hay después se acerca o se aleja solo cuando borras, mueves, recortas, pegas o duplicas. Se elige en el botón de al lado del imán o en **Edición**; **Ctrl+Alt+R** lo enciende y lo apaga.
+- **En la pista**: se mueve lo de después de las pistas que tocas, con su automatización y sus carriles.
+- **En todas las pistas**: se mueve también lo de las demás, los marcadores y la automatización del máster, para que nada se descoloque.
+- Los cambios de tempo no se mueven, salvo al borrar un tramo seleccionado con *En todas las pistas*, que quita ese tiempo de la canción.
+- El botón se queda iluminado mientras está encendido: míralo antes de mover algo en una canción terminada.
+## Carriles de tomas
+Cada pasada, en su propia fila debajo de la pista. En el menú de la pista o de una toma: *Carriles de tomas → Repartir las tomas en carriles*. Lo que suena no cambia al hacerlo.
+- **Elegir**: arrastra sobre un carril y ese trozo pasa a sonar. Un clic cambia el trozo entero que hay debajo, entre los cortes que ya tengas. En color se ve lo elegido; en gris, lo que no suena. Los cambios de una pasada a otra llevan un fundido cruzado de 10 ms.
+- **Auriculares**: oye esa pasada entera sin tocar lo elegido. Vuelve a pulsarlo para oír lo elegido.
+- El engranaje del carril la pone entera, en el bucle o en el tramo seleccionado, le cambia el nombre o la quita.
+- **Guardar lo que suena como otro carril** guarda una versión para probar otra y poder volver.
+- Con los carriles hechos, cada pasada que grabes añade el suyo.
+- En las pistas de un grupo con la edición enlazada (una batería con varios micrófonos), elegir en una elige lo mismo en todas.
+## Pedales de una toma
+Para poner efectos a un trozo sin tocar el resto de la pista: botón derecho sobre una toma de audio → *Pedales de la toma...*. Van antes que los de la pista, y la toma se marca con **FX**.
+- La cola de una reverb o de un eco sigue sonando cuando acaba la toma, hasta 20 segundos.
+- Si divides la toma, los trozos comparten los pedales: cambiar uno los cambia todos. *Que este trozo tenga sus propios pedales* lo separa. Al copiarla o llevarla a otra pista, la copia ya lleva los suyos.
+- Las tomas MIDI no llevan pedales propios, y los mandos de estos no se automatizan.
 ## Bucle
 - Arrastra sobre la regla de compases (encima de las pistas) para marcar el tramo que se repite. **L** o el botón **Bucle** lo activa y desactiva; botón derecho en la regla para quitarlo o poner el bucle en la toma seleccionada.
 - El mismo tramo sirve para grabar solo dentro de él o por tomas (ver *Grabar un tramo o por tomas*). En el modo de grabación normal se graba de corrido.
@@ -219,6 +245,13 @@ Un **bus** es una pista sin tomas: suma lo que le mandan otras y le aplica su pe
 - **PRE**: el envío sale antes del volumen de la pista. Si bajas la pista, lo que manda no cambia.
 - El **solo** de un bus deja oír lo que le llega; el de una pista, la pista con su parte de la reverb. Silenciar una pista calla también sus envíos.
 - Un bus puede ir a otro bus, pero no en círculo. Si un pedal retrasa el sonido, los demás caminos esperan lo mismo y todo llega a la vez.
+## Carpetas, grupos y VCA
+Tres formas de manejar varias pistas juntas. Primero elígelas: **Ctrl+clic** en sus nombres, o **Mayús+clic** para elegir de una a otra.
+- **Carpeta**: ordena las pistas y se abre y se cierra con su triángulo. Su volumen, su silencio y su solo mandan en todo lo de dentro. En *Pista → Carpeta*, o en el menú de una pista → *Carpeta*.
+- Una carpeta no junta el sonido, así que no lleva pedales. Para tratar varias pistas con un mismo efecto, mételas **dentro de un bus**: saldrán por él y también se pliegan.
+- **VCA**: un volumen que manda en pistas que pueden estar en cualquier sitio, sin cambiar sus mandos ni por dónde salen. Una pista puede estar en una carpeta y además seguir a un VCA.
+- **Grupo** (**Ctrl+G** con varias pistas elegidas): al mover el volumen de una se mueven las demás, guardando la diferencia, y también el silencio y el solo. Con la edición enlazada, elegir una toma elige las que van a la vez en las otras.
+- En el menú de la pista → *Grupo* eliges qué se enlaza, y **Grupos encendidos** los apaga todos un momento para mover una pista sola. Las del mismo grupo llevan una raya del mismo color.
 ## Automatización: que los mandos se muevan solos
 Sirve para subir la voz en el estribillo, cerrar un filtro poco a poco o terminar con un fundido. Se puede automatizar el volumen, el panorama, el silencio, los envíos, los mandos de los pedales (también los de un plugin VST3) y, en el máster, el volumen general y sus pedales.
 - **Escribirla tocando los mandos**: enciende **Escribir** (tecla **K**), reproduce y mueve el mando. Queda grabado lo que hagas. Parado, cada movimiento pone un punto en el cursor. Apaga **Escribir** al terminar.
@@ -308,7 +341,7 @@ Doble clic en una toma MIDI (o **F2** con ella elegida). Se abre debajo de las p
 ## Teclas
 Estas son las de **Studio One**. Puedes poner las de otro programa o cambiarlas una a una en **Ver → Atajos de teclado** (mira el tema *Atajos de teclado*).
 - **Espacio**: reproducir o parar. **Ctrl+Espacio** (o el asterisco del teclado numérico): grabar o parar. **,** o **Inicio**: ir al principio. **Num /** o **L**: bucle. **Mayús+P**: bucle en lo seleccionado. **C**: metrónomo. **Mayús+T**: tempo a golpes. **Mayús+R**: capturar lo tocado. **Insert**: marcador. **Alt+← / Alt+→**: marcador anterior y siguiente.
-- **1** a **5**: herramientas. **N**: imán. **D** o **Ctrl+D**: duplicar. **Alt+X**: dividir. **Supr**: borrar. **Ctrl+C / X / V**: copiar, cortar y pegar. **Ctrl+Z / Ctrl+Y**: deshacer y rehacer.
+- **1** a **5**: herramientas. **N**: imán. **D** o **Ctrl+D**: duplicar. **Alt+X**: dividir. **Supr**: borrar. **Ctrl+C / X / V**: copiar, cortar y pegar. **Ctrl+G / Ctrl+Mayús+G**: agrupar y desagrupar. **Ctrl+Alt+R**: ripple. **Ctrl+Z / Ctrl+Y**: deshacer y rehacer.
 - **T**: añadir una pista. **M**, **S**, **R**, **U**: silencio, solo, armar y escuchar la pista elegida. **A**: su automatización. **K**: escribir automatización. **Ctrl+↓ / Ctrl+↑**: pista más alta o más baja.
 - **F2**: notas. **F3**: mezclador. **F11**: pedalera. **F5**: explorador. **F6** a **F9**: sus cuatro partes. **E / W**: acercar y alejar. **Alt+Z**: la canción entera. **Mayús+S**: acercar a lo seleccionado.
 - **Ctrl+S**: guardar. **Ctrl+Mayús+S**: guardar como. **Ctrl+N / Ctrl+O**: proyecto nuevo o abrir. **Ctrl+Mayús+O**: importar. **Ctrl+E**: exportar.

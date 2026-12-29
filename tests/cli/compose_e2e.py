@@ -282,6 +282,23 @@ err, sc, txt = call("set_track", {"project": PM, "track": "Reverb", "output": "R
 check(err, "un bus no sale por sí mismo")
 err, sc, txt = call("set_track", {"project": PM, "track": "Piano", "output": "Batería"})
 check(err, "la salida tiene que ser un bus")
+# Carpetas y VCA (en otra canción: meter una pista en una carpeta cambia los números)
+PF = os.path.join(allowed, "carpetas")
+call("create_project", {"project": PF, "tempo": 120})
+for name in ("Bajo", "Teclas"):
+    call("add_track", {"project": PF, "name": name})
+err, sc, txt = call("add_track", {"project": PF, "name": "Ritmo", "type": "folder"})
+check(not err and sc["type"] == "folder" and sc["volume_db"] == 0, "add_track folder: " + txt)
+call("add_track", {"project": PF, "name": "Mando", "type": "vca"})
+err, sc, txt = call("set_track", {"project": PF, "track": "Bajo", "folder": "Ritmo", "vca": "Mando"})
+check(not err and sc["folder"] == "Ritmo" and sc["vca"] == "Mando" and sc["track"] == 3, "carpeta y VCA: " + txt)
+err, sc, txt = call("set_track", {"project": PF, "track": "Ritmo", "folder": "Ritmo"})
+check(err, "una carpeta no va dentro de sí misma")
+err, sc, txt = call("set_track", {"project": PF, "track": "Mando", "effects": [{"id": "reverb"}]})
+check(err, "un VCA no lleva efectos: " + txt)
+err, sc, txt = call("set_track", {"project": PF, "track": "Bajo", "folder": "none"})
+check(not err and "folder" not in sc, "sacar de la carpeta: " + txt)
+
 err, sc, txt = call("set_master", {"project": PM, "automation": [{"control": "volume", "points": [{"bar": 3, "value": 0}, {"bar": 5, "value": -60}]}]})
 check(not err and sc["automation"][0]["control"] == "volume", "fundido final en el máster: " + txt)
 

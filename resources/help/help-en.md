@@ -133,6 +133,7 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 ## Tools
 - **Arrow** (**1**): move, trim, stretch and select. **Range** (**2**): select a section. **Split** (**3**): cut where you click. **Eraser** (**4**): delete the take you click. **Pencil** (**5**): draw an empty take on a MIDI track.
 - The **magnet** (**N**) snaps what you drag to the grid. **Shift** does the opposite while you hold it.
+- The button next to the magnet is **ripple** (see *Ripple: closing and opening gaps*).
 - **Ctrl+wheel** zooms in and out where the mouse is. **Alt+Z** shows the whole song.
 ## Mixer
 - One channel per track plus the master: effects, sends, output, pan, **M**, **S**, arm, volume and meter. Double-click the volume: initial value.
@@ -195,6 +196,31 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 Record the same phrase several times on top: the last one is what you hear, but the earlier ones are kept underneath. Where there are several, "N takes" appears.
 - Right-click on the section → *Choose the take for this section* → choose the pass that went best: *Play in this section*, *Play across the whole loop* or *Play it whole*.
 - This way you can keep the beginning of one pass and the end of another. The cuts have a very short fade so they cannot be heard.
+- With many passes it is easier to see them separately: see *Take lanes*.
+## Several takes at once
+- **Ctrl+click** adds a take to the selection or removes it, on other tracks too. **Shift+click** selects every take from the last one to that one. **Esc** clears the selection.
+- Drag one and they all move, keeping the distance between them; to other tracks too, if they all fit. Copy, cut, duplicate, delete and split act on all of them, and the right-click menu changes the volume of all of them.
+- **Group** (**Ctrl+G**): from then on, selecting one selects the others. **Ctrl+Shift+G** releases them. Grouped takes show a chain link at the bottom left.
+- Trimming, stretching and fades only change the take you click.
+## Ripple: closing and opening gaps
+With ripple on, what comes after moves closer or away by itself when you delete, move, trim, paste or duplicate. Choose it with the button next to the magnet or in **Edit**; **Ctrl+Alt+R** turns it on and off.
+- **On the track**: what comes after moves on the tracks you touch, with their automation and their lanes.
+- **On all tracks**: the other tracks, the markers and the master's automation move too, so nothing slips out of place.
+- Tempo changes do not move, except when you delete a selected range with *On all tracks*, which removes that time from the song.
+- The button stays lit while it is on: look at it before moving anything in a finished song.
+## Take lanes
+Each pass on its own row under the track. In the menu of the track or of a take: *Take lanes → Spread the takes into lanes*. What you hear does not change when you do it.
+- **Choosing**: drag over a lane and that part starts to play. A click swaps the whole section under the mouse, between the cuts you already have. What is chosen is shown in colour; what does not play, in grey. Changes from one pass to another have a 10 ms crossfade.
+- **Headphones**: hear that whole pass without touching what you chose. Press it again to hear what you chose.
+- The lane's gear uses it whole, in the loop or in the selected range, renames it or removes it.
+- **Keep what plays now as another lane** saves a version so you can try another and come back.
+- Once the lanes are there, every pass you record adds its own.
+- On the tracks of a group with linked editing (drums with several microphones), choosing on one chooses the same on all of them.
+## Take pedals
+To put effects on one piece without touching the rest of the track: right-click an audio take → *Take pedals...*. They come before the track's, and the take is marked **FX**.
+- The tail of a reverb or an echo keeps playing when the take ends, for up to 20 seconds.
+- If you split the take, the pieces share the pedals: changing one changes them all. *Give this piece its own pedals* separates it. When you copy it or move it to another track, it gets its own.
+- MIDI takes do not have their own pedals, and these pedals' knobs cannot be automated.
 ## Loop
 - Drag over the bar ruler (above the tracks) to mark the section that repeats. **L** or the **Loop** button turns it on and off; right-click the ruler to remove it or set the loop to the selected take.
 - The same range is used to record only inside it or in loop takes (see *Recording a range or loop takes*). In the normal recording mode, recording runs straight through.
@@ -219,6 +245,13 @@ A **bus** is a track without takes: it sums what other tracks send to it and app
 - **PRE**: the send leaves before the track's volume. If you turn the track down, what it sends does not change.
 - **Solo** on a bus lets you hear what reaches it; on a track, the track with its share of the reverb. Muting a track also silences its sends.
 - A bus can go to another bus, but not in a circle. If a pedal delays the sound, the other paths wait the same amount and everything arrives together.
+## Folders, groups and VCAs
+Three ways to handle several tracks together. Select them first: **Ctrl+click** on their names, or **Shift+click** to select from one to another.
+- **Folder**: tidies the tracks, and opens and closes with its triangle. Its volume, mute and solo control everything inside. In *Track → Folder*, or in a track's menu → *Folder*.
+- A folder does not sum the sound, so it has no pedals. To treat several tracks with the same effect, put them **inside a bus**: they will go out through it, and it folds too.
+- **VCA**: a volume that controls tracks that can be anywhere, without changing their knobs or where they go. A track can be in a folder and also follow a VCA.
+- **Group** (**Ctrl+G** with several tracks selected): moving the volume of one moves the others, keeping the difference, and mute and solo too. With linked editing, selecting a take selects the ones that go with it on the other tracks.
+- In the track's menu → *Group* you choose what is linked, and **Groups on** turns them all off for a moment to move a single track. Tracks of the same group have a stripe of the same colour.
 ## Automation: controls that move by themselves
 Use it to raise the vocal in the chorus, close a filter little by little or finish with a fade-out. You can automate volume, pan, mute, sends, pedal controls (also those of a VST3 plugin) and, on the master, the master volume and its pedals.
 - **Write it by moving the controls**: turn on **Write** (**K** key), play and move the control. Whatever you do is recorded. While stopped, each move places a point at the cursor. Turn **Write** off when you finish.
@@ -308,7 +341,7 @@ Double-click a MIDI take (or **F2** with it selected). It opens below the tracks
 ## Keys
 These are **Studio One**'s. You can use another program's or change them one by one in **View → Keyboard shortcuts** (see the *Keyboard shortcuts* topic).
 - **Space**: play or stop. **Ctrl+Space** (or the asterisk on the numeric keypad): record or stop. **,** or **Home**: go to the start. **Num /** or **L**: loop. **Shift+P**: loop the selection. **C**: metronome. **Shift+T**: tap tempo. **Shift+R**: capture what was played. **Insert**: marker. **Alt+← / Alt+→**: previous and next marker.
-- **1** to **5**: tools. **N**: magnet. **D** or **Ctrl+D**: duplicate. **Alt+X**: split. **Del**: delete. **Ctrl+C / X / V**: copy, cut and paste. **Ctrl+Z / Ctrl+Y**: undo and redo.
+- **1** to **5**: tools. **N**: magnet. **D** or **Ctrl+D**: duplicate. **Alt+X**: split. **Del**: delete. **Ctrl+C / X / V**: copy, cut and paste. **Ctrl+G / Ctrl+Shift+G**: group and ungroup. **Ctrl+Alt+R**: ripple. **Ctrl+Z / Ctrl+Y**: undo and redo.
 - **T**: add a track. **M**, **S**, **R**, **U**: mute, solo, arm and monitor the selected track. **A**: its automation. **K**: write automation. **Ctrl+↓ / Ctrl+↑**: taller or shorter track.
 - **F2**: notes. **F3**: mixer. **F11**: pedalboard. **F5**: browser. **F6** to **F9**: its four parts. **E / W**: zoom in and out. **Alt+Z**: the whole song. **Shift+S**: zoom to the selection.
 - **Ctrl+S**: save. **Ctrl+Shift+S**: save as. **Ctrl+N / Ctrl+O**: new project or open. **Ctrl+Shift+O**: import. **Ctrl+E**: export.

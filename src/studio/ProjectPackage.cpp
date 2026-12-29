@@ -282,9 +282,20 @@ namespace amt::studio
                 pedal->setAttribute ("file", placed);
             }
         };
+        for (auto* fx : xml->getChildWithTagNameIterator ("CLIPFX"))
+            if (auto* chain = fx->getChildByName ("CHAIN"))
+                addChain (*chain);
         for (auto* tx : xml->getChildWithTagNameIterator ("TRACK"))
         {
+            std::vector<const juce::XmlElement*> placed;
             for (auto* cx : tx->getChildIterator())
+            {
+                placed.push_back (cx);
+                if (cx->hasTagName ("LANE"))            // las tomas alternativas también van
+                    for (auto* child : cx->getChildIterator())
+                        placed.push_back (child);
+            }
+            for (const auto* cx : placed)
                 if (cx->hasTagName ("CLIP") || cx->hasTagName ("FROZEN"))
                 {
                     addOfProject (cx->getStringAttribute ("file"));
@@ -336,8 +347,8 @@ namespace amt::studio
                 report.included.addIfNotAlreadyThere (name);
                 continue;
             }
-            auto& placed = placedInstruments[file.getFullPathName()];
-            if (placed.isEmpty())
+            auto& packedAt = placedInstruments[file.getFullPathName()];
+            if (packedAt.isEmpty())
             {
                 // Con las carpetas tal como están entre ellos: un SFZ busca sus muestras por su sitio
                 auto folderName = juce::File::createLegalFileName (file.getFileNameWithoutExtension()).trim();
@@ -348,9 +359,9 @@ namespace amt::studio
                     target = folderName + " " + juce::String (i);
                 for (const auto& f : needed)
                     add (f, "Instrumentos/" + target + "/" + slashes (f.getRelativePathFrom (common)));
-                placed = "project:Instrumentos/" + target + "/" + slashes (file.getRelativePathFrom (common));
+                packedAt = "project:Instrumentos/" + target + "/" + slashes (file.getRelativePathFrom (common));
             }
-            ix->setAttribute ("location", placed);
+            ix->setAttribute ("location", packedAt);
             if (xml->getIntAttribute ("version", 1) < portable::projectVersionWithPortablePaths)
                 xml->setAttribute ("version", portable::projectVersionWithPortablePaths);
             report.included.addIfNotAlreadyThere (name);

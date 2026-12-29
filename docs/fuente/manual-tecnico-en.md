@@ -247,6 +247,15 @@ Since v0.42 the ×2 oversampling of Overdrive, Distortion, Fuzz and Amplifier is
 !> **Non-destructive editing.** Trims, fades and volume do not touch the file. The take volume accepts -24 to +12 dB (the menu offers +6 to -12, and **Normalize** can use the full range). Fades are constant power. **Reverse** and **Manual tuning** create a new WAV and leave the original in place.
 ### Choosing the best take
 @ayuda Studio > Choosing the best take (comping)
+### Take lanes
+@ayuda Studio > Take lanes
+### Several takes at once
+@ayuda Studio > Several takes at once
+### Ripple
+@ayuda Studio > Ripple: closing and opening gaps
+### Take pedals
+@ayuda Studio > Take pedals
+!> Signal order on an audio track: take (volume and fades) → take pedals → track pedals → volume and pan → output. The delay of the take pedals is compensated by reading the take ahead of time.
 ### Copy, cut and paste
 @ayuda Studio > Copy, cut and paste
 | Automatic fade | Length |
@@ -306,6 +315,10 @@ Since v0.42 the ×2 oversampling of Overdrive, Distortion, Fuzz and Amplifier is
 3. Raise the bus volume until it adds body. The delays are already matched.
 
 @captura tec-ruta | A track's BUS button: where it goes, its sends, PRE and the send's automation
+
+## Folders, groups and VCAs
+@ayuda Studio > Folders, groups and VCAs
+!> A track's volume is multiplied by that of the folders that contain it, the VCA it follows and the ones that control those. If the same control reaches it by two paths, it counts only once. PRE sends do not change with a folder or a VCA, except when they are muted. The volume of a folder and of a VCA can be automated.
 
 ## Automation
 @ayuda Studio > Automation: controls that move by themselves

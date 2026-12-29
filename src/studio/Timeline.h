@@ -84,6 +84,9 @@ namespace amt::studio
         std::int64_t fadeIn = 0;        // muestras de fundido de entrada
         std::int64_t fadeOut = 0;       // muestras de fundido de salida
         float gainDb = 0.0f;            // ganancia de la toma (-24..+12 dB)
+        int uid = 0;                    // identidad de la colocación mientras el proyecto está abierto (0: aún sin poner)
+        int group = 0;                  // tomas que se seleccionan y se mueven juntas (0: ninguna)
+        int fx = 0;                     // pedales propios de la toma (0: sin ellos)
 
         std::int64_t end() const noexcept { return start + length; }
         bool operator== (const PlacedClip&) const = default;
@@ -167,4 +170,39 @@ namespace amt::studio
 
     /** Inserta 'length' muestras de silencio en 'at': lo que hay después se retrasa. */
     void insertTime (std::vector<PlacedClip>& clips, std::int64_t at, std::int64_t length, std::int64_t edgeFade);
+
+    // ---------------------------------------------------------------------------------------
+    // Edición ripple: al quitar, mover o recortar, lo de después se mueve con ello
+    // ---------------------------------------------------------------------------------------
+
+    /** Tramo de tiempo [from, to). */
+    struct TimeSpan
+    {
+        std::int64_t from = 0, to = 0;
+        bool operator== (const TimeSpan&) const = default;
+    };
+
+    /** Junta los tramos que se tocan o se pisan, y los ordena. Los vacíos se quitan. */
+    std::vector<TimeSpan> mergeSpans (std::vector<TimeSpan> spans);
+
+    /** Mueve 'delta' las tomas que empiezan en 'pivot' o después, salvo las de esos uid. Ninguna queda antes del 0. */
+    void shiftClipsAfter (std::vector<PlacedClip>& clips, std::int64_t pivot, std::int64_t delta, const std::vector<int>& exceptUids = {});
+
+    // ---------------------------------------------------------------------------------------
+    // Carriles de tomas alternativas
+    // ---------------------------------------------------------------------------------------
+
+    /**
+        Reparte las tomas de una pista en carriles sin que en ninguno se pisen dos. Se conserva el orden de grabación:
+        la primera toma va al primer carril y cada una de las siguientes, al primero en el que cabe.
+    */
+    std::vector<std::vector<PlacedClip>> splitIntoLanes (const std::vector<PlacedClip>& clips);
+
+    /**
+        En [from, to) pasa a sonar lo que tiene el carril 'lane' ahí: se pone encima, recortado. Donde el carril no
+        tiene audio no se cambia nada. Los cortes con lo de al lado se cruzan ('crossfade' muestras). Lo que queda tapado del todo y sigue estando en algún carril se quita.
+        Devuelve false si el carril no tiene nada en ese tramo.
+    */
+    bool useLane (std::vector<PlacedClip>& clips, const std::vector<std::vector<PlacedClip>>& lanes, std::size_t lane, std::int64_t from, std::int64_t to,
+                  std::int64_t crossfade);
 }

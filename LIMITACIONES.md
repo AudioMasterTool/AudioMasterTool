@@ -5,7 +5,7 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 29-12-2026 (v0.44.0).
+Última revisión: 29-12-2026 (v0.45.0).
 
 ## Sin probar en un equipo real
 
@@ -84,8 +84,14 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - Las que se estiran al **cambiar el tempo** siguen enteras en memoria hasta volver a abrir el proyecto.
 - Importar o abrir por primera vez una toma muy larga tarda: hay que recorrerla entera para dibujarla (y convertirla, si está a otra frecuencia). Las veces siguientes es inmediato.
 - La lectura desde el disco se ha probado en Linux con un SSD. Con un disco duro mecánico, uno USB o uno de red puede no llegar a tiempo si hay muchas pistas.
-- **Grabar por tomas** usa las tomas incluidas del comping: no hay carpetas de tomas ni varias pistas de alternativas. En una pista MIDI, una nota que cruza la
+- **Grabar por tomas** apila las pasadas en la misma pista; los *carriles de tomas* las enseñan por separado. En una pista MIDI, una nota que cruza la
   vuelta del bucle se corta ahí.
+- Una **carpeta** manda en el volumen, el silencio y el solo de lo que lleva dentro, pero no suma su sonido: para poner un efecto a todas a la vez hay que
+  meterlas en un bus. Los envíos PRE no siguen el volumen de carpetas y VCA. Las pistas se meten y se sacan desde el menú, no arrastrándolas.
+- **Pedales de una toma**: solo en tomas de audio, sin automatización ni sidechain desde otra pista. La cola no pasa de 20 segundos. Afinar a mano, estirar o dar la vuelta trabajan con la toma original, sin ellos.
+- **Ripple**: los cambios de tempo y de compás no se mueven con las tomas, salvo al borrar un tramo en todas las pistas.
+- Con varias tomas elegidas se mueven, copian, borran, dividen y cambian de volumen todas; recortar, estirar y los fundidos son de una en una.
+- Un proyecto que use carpetas, VCA, grupos, carriles o pedales de toma necesita la 0.45.0. Los demás se siguen abriendo en la 0.44.0.
 - **Estirar y transponer** sirve para las tomas de audio (las notas MIDI se transponen en el piano roll). Cada vez se calcula un archivo nuevo a partir de lo
   que suena en ese momento, así que repetirlo pierde algo de calidad. La duración va de la cuarta parte al cuádruple.
 - **Capturar lo tocado** guarda las notas, su fuerza y el pedal de sostenido, no la rueda de tono ni otros controladores. Recuerda los últimos 32 768 mensajes desde que se abrió el

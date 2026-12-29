@@ -323,7 +323,7 @@ namespace amt::modules
         for (int t = 0; t < studio.getNumTracks(); ++t)
         {
             const auto& track = studio.getTrack (t);
-            if (track.isMidi() || track.isBus() || track.isFrozen())
+            if (track.isMidi() || ! track.takesClips() || track.isFrozen())
                 continue;
             targetBox.addItem (juce::String (t + 1) + ". " + track.name, 100 + track.id);
             if (track.id == targetTrackId)

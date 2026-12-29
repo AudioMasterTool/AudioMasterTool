@@ -392,4 +392,119 @@ namespace amt::studio
                 return { volume * (pan <= 0.0f ? 1.0f : 1.0f - pan), volume * (pan >= 0.0f ? 1.0f : 1.0f + pan) };
         }
     }
+
+    // =====================================================================================
+    // Ripple
+    // =====================================================================================
+    std::vector<TimeSpan> mergeSpans (std::vector<TimeSpan> spans)
+    {
+        std::erase_if (spans, [] (const TimeSpan& s) { return s.to <= s.from; });
+        std::sort (spans.begin(), spans.end(), [] (const TimeSpan& a, const TimeSpan& b) { return a.from < b.from; });
+        std::vector<TimeSpan> out;
+        for (const auto& s : spans)
+        {
+            if (! out.empty() && s.from <= out.back().to)
+                out.back().to = std::max (out.back().to, s.to);
+            else
+                out.push_back (s);
+        }
+        return out;
+    }
+
+    void shiftClipsAfter (std::vector<PlacedClip>& clips, std::int64_t pivot, std::int64_t delta, const std::vector<int>& exceptUids)
+    {
+        for (auto& c : clips)
+            if (c.start >= pivot && std::find (exceptUids.begin(), exceptUids.end(), c.uid) == exceptUids.end())
+                c.start = std::max<std::int64_t> (0, c.start + delta);
+    }
+
+    // =====================================================================================
+    // Carriles
+    // =====================================================================================
+    std::vector<std::vector<PlacedClip>> splitIntoLanes (const std::vector<PlacedClip>& clips)
+    {
+        std::vector<std::vector<PlacedClip>> lanes;
+        for (const auto& c : clips)
+        {
+            const auto fits = [&c] (const std::vector<PlacedClip>& lane)
+            {
+                return std::none_of (lane.begin(), lane.end(), [&c] (const PlacedClip& o) { return o.start < c.end() && c.start < o.end(); });
+            };
+            const auto lane = std::find_if (lanes.begin(), lanes.end(), fits);
+            if (lane != lanes.end())
+                lane->push_back (c);
+            else
+                lanes.push_back ({ c });
+        }
+        return lanes;
+    }
+
+    bool useLane (std::vector<PlacedClip>& clips, const std::vector<std::vector<PlacedClip>>& lanes, std::size_t lane, std::int64_t from, std::int64_t to,
+                  std::int64_t crossfade)
+    {
+        if (lane >= lanes.size())
+            return false;
+        // La toma de un carril de la que salió un trozo: el mismo audio en el mismo sitio, y al menos ese trozo
+        const auto originOf = [&lanes] (const PlacedClip& c) -> const PlacedClip*
+        {
+            for (const auto& l : lanes)
+                for (const auto& o : l)
+                    if (o.clipId == c.clipId && o.start - o.offset == c.start - c.offset && o.start <= c.start && o.end() >= c.end())
+                        return &o;
+            return nullptr;
+        };
+        const auto before = clips.size();
+        for (const auto& source : lanes[lane])
+        {
+            const auto a = std::max (from, source.start), b = std::min (to, source.end());
+            if (b - a < minClipLength)
+                continue;
+            // Los que terminaban o empezaban justo en el corte siguen un poco por debajo: así se cruzan con el nuevo
+            bool joinsLeft = false, joinsRight = false;
+            for (auto& c : clips)
+            {
+                joinsLeft = joinsLeft || (c.start < a && c.end() >= a);
+                joinsRight = joinsRight || (c.start <= b && c.end() > b);
+                const auto* origin = c.end() == a || c.start == b ? originOf (c) : nullptr;
+                if (origin == nullptr)
+                    continue;
+                if (const auto more = std::min (crossfade, origin->end() - c.end()); c.end() == a && more > 0)
+                {
+                    c.length += more;
+                    c.fadeOut = 0;
+                }
+                if (const auto more = std::min (crossfade, c.start - origin->start); c.start == b && more > 0)
+                {
+                    c.start -= more;
+                    c.offset -= more;
+                    c.length += more;
+                    c.fadeIn = 0;
+                }
+            }
+            PlacedClip piece = source;
+            piece.uid = piece.group = 0;
+            piece.start = a;
+            piece.offset = source.offset + (a - source.start);
+            piece.length = b - a;
+            const auto edge = std::min<std::int64_t> (crossfade / 2, piece.length / 4);
+            piece.fadeIn = a == source.start ? source.fadeIn : joinsLeft ? 0 : edge;
+            piece.fadeOut = b == source.end() ? source.fadeOut : joinsRight ? 0 : edge;
+            clips.push_back (clampFades (piece));
+        }
+        if (clips.size() == before)
+            return false;
+
+        // Tapado del todo por lo que hay encima y, además, en un carril con el mismo audio en el mismo sitio
+        for (std::size_t i = before; i-- > 0;)
+        {
+            std::vector<TimeSpan> above;
+            for (std::size_t k = i + 1; k < clips.size(); ++k)
+                above.push_back ({ clips[k].start, clips[k].end() });
+            const auto& c = clips[i];
+            const auto merged = mergeSpans (std::move (above));
+            if (std::any_of (merged.begin(), merged.end(), [&c] (const TimeSpan& s) { return s.from <= c.start && s.to >= c.end(); }) && originOf (c) != nullptr)
+                clips.erase (clips.begin() + static_cast<std::ptrdiff_t> (i));
+        }
+        return true;
+    }
 }

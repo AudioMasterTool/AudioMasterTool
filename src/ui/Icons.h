@@ -67,7 +67,8 @@ namespace amt::ui
         pencil,
         magnet,
         mixer,
-        sidePanel
+        sidePanel,
+        ripple
     };
 
     /** Trazo del icono en coordenadas 0..24. */

@@ -356,6 +356,18 @@ namespace amt::ui
                 p.closeSubPath();
                 break;
 
+            case Icon::ripple:
+                // Un borde y dos tomas que se acercan a él
+                p.startNewSubPath (4.0f, 5.0f);
+                p.lineTo (4.0f, 19.0f);
+                p.addRectangle (15.0f, 8.0f, 6.0f, 8.0f);
+                p.startNewSubPath (13.0f, 12.0f);
+                p.lineTo (7.0f, 12.0f);
+                p.startNewSubPath (9.8f, 9.2f);
+                p.lineTo (7.0f, 12.0f);
+                p.lineTo (9.8f, 14.8f);
+                break;
+
             case Icon::range:
                 // El cursor de texto: selecciona tramos
                 for (const float x : { 6.0f, 18.0f })

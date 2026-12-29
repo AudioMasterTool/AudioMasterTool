@@ -348,7 +348,7 @@ namespace amt::generation
     {
         std::vector<int> out;
         for (int t = 0; t < engine.getNumTracks(); ++t)
-            if (const auto& track = engine.getTrack (t); ! track.isBus() && ! track.clips.empty() && ! engine.getControls (t).mute.load() && ! isGeneratedTrack (engine, t))
+            if (const auto& track = engine.getTrack (t); ! track.clips.empty() && ! engine.getControls (t).mute.load() && ! isGeneratedTrack (engine, t))
                 out.push_back (t);
         return out;
     }
