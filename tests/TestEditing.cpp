@@ -91,3 +91,63 @@ TEST_CASE ("Edición: borrar, pegar encima, quitar e insertar tiempo")
     eraseRange (t5, 10, 990, 0);
     CHECK (t5.empty());
 }
+
+TEST_CASE ("Ripple: los tramos se juntan y lo de después se mueve")
+{
+    CHECK ((mergeSpans ({ { 50, 80 }, { 10, 20 }, { 20, 30 }, { 60, 90 }, { 5, 5 } }) == std::vector<TimeSpan> { { 10, 30 }, { 50, 90 } }));
+    std::vector<PlacedClip> clips { { 1, 0, 0, 1000 }, { 2, 1000, 0, 500 }, { 3, 2000, 0, 500 } };
+    clips[2].uid = 7;
+    shiftClipsAfter (clips, 1000, -400, { 7 });
+    CHECK (clips[0].start == 0 && clips[1].start == 600 && clips[2].start == 2000);
+    shiftClipsAfter (clips, 500, -5000);
+    CHECK (clips[1].start == 0 && clips[2].start == 0);            // nunca antes del principio
+}
+
+TEST_CASE ("Carriles: se reparten sin pisarse y en orden")
+{
+    const auto lanes = splitIntoLanes ({ { 1, 0, 0, 1000 }, { 2, 500, 0, 1000 }, { 3, 1000, 0, 500 }, { 4, 0, 0, 2000 } });
+    REQUIRE (lanes.size() == 3);
+    CHECK (lanes[0].size() == 2 && lanes[0][1].clipId == 3);
+    CHECK (lanes[1].size() == 1 && lanes[1][0].clipId == 2);
+    CHECK (lanes[2].size() == 1 && lanes[2][0].clipId == 4);
+}
+
+TEST_CASE ("Carriles: elegir un trozo de cada toma, cruzados, y sin amontonar lo tapado")
+{
+    const std::vector<PlacedClip> takes { { 1, 0, 0, 10000 }, { 2, 0, 0, 10000 }, { 3, 0, 0, 10000 } };
+    const auto lanes = splitIntoLanes (takes);
+    REQUIRE (lanes.size() == 3);
+    auto clips = takes;                                             // suena la 3
+    const auto sounding = [&clips] (std::int64_t at)
+    {
+        for (const auto& s : resolveOverlaps (placementsOf (clips)))
+            if (at >= s.start && at < s.start + s.length)
+                return s.clipId;
+        return 0;
+    };
+    REQUIRE (useLane (clips, lanes, 0, 2000, 5000, 480));
+    REQUIRE (useLane (clips, lanes, 1, 5000, 8000, 480));
+    CHECK (sounding (100) == 3 && sounding (2500) == 1 && sounding (4999) == 1 && sounding (5000) == 2 && sounding (9000) == 3);
+    // La 1 sigue 480 muestras por debajo de la 2: hay con qué cruzarse, sin caer a silencio
+    const auto faded = crossfadeOverlaps (resolveOverlaps (placementsOf (clips)), placementsOf (clips), 480);
+    bool crossed = false;
+    for (const auto& s : faded)
+        if (s.clipId == 1)
+            crossed = s.start + s.length == 5480 && s.fadeOut == 480;
+    CHECK (crossed);
+    for (const auto& c : clips)
+        if (c.clipId != 3)
+            CHECK (c.fadeIn == 0 && c.fadeOut == 0);
+
+    // Volver a elegir encima muchas veces no amontona tomas
+    for (int i = 0; i < 20; ++i)
+        CHECK (useLane (clips, lanes, static_cast<std::size_t> (i % 3), 0, 10000, 480));
+    CHECK (clips.size() == 1 && clips[0].clipId == 2);
+
+    // Fuera de la toma, nada; y un trozo suelto entra y sale con un fundido corto
+    std::vector<PlacedClip> empty;
+    CHECK (! useLane (empty, lanes, 0, 20000, 30000, 480));
+    CHECK (useLane (empty, lanes, 0, 1000, 3000, 480));
+    REQUIRE (empty.size() == 1);
+    CHECK (empty[0].start == 1000 && empty[0].offset == 1000 && empty[0].length == 2000 && empty[0].fadeIn == 240 && empty[0].fadeOut == 240);
+}

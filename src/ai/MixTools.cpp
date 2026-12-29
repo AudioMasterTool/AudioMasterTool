@@ -158,7 +158,7 @@ namespace amt::ai::shared
                     {
                         const auto& r = results[s][static_cast<std::size_t> (t)];
                         // Los buses repiten lo de sus pistas; y el del propio protagonista no lo tapa
-                        if (t == lead || r.silent() || engine.getTrack (t).isBus())
+                        if (t == lead || r.silent() || ! engine.getTrack (t).takesClips())
                             continue;
                         for (int b = 0; b < MixMeter::octaves; ++b)
                         {

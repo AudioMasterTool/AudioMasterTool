@@ -39,16 +39,21 @@ namespace amt::modules
         struct External
         {
             fx::EffectChain* chain = nullptr;
+            std::shared_ptr<fx::EffectChain> keep;                    // si puede desaparecer mientras se ve
             juce::String description;                                  // texto de la barra
             std::function<double()> sampleRate;                        // para cargar plugins
             std::function<void()> changed;                             // pedales o mandos cambiados
             std::function<void (const juce::XmlElement&)> loadPreset;  // sustituir la cadena por un preset
+            std::function<void()> structureChanged;                    // pedales añadidos, quitados o movidos (si no, 'changed')
+            std::function<void (const juce::String& key, const juce::String& description)> beforeChange;   // para deshacer (los cambios seguidos con la misma clave van juntos)
         };
         /** Muestra y edita una cadena externa (sin «Voz fácil»). */
         void setExternal (External e);
         bool isExternal() const noexcept { return external.chain != nullptr; }
         /** Vuelve a leer la cadena (tras cambiarla desde fuera). */
         void refresh() { rebuild(); }
+        /** Lo mismo, solo si sus pedales ya no son los que se ven (deshacer). */
+        void refreshIfChanged() { if (! displayedMatchesChain()) rebuild(); }
 
         void paint (juce::Graphics&) override;
         void resized() override;

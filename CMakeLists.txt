@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.44.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.45.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -477,6 +477,7 @@ if (AMT_BUILD_APP)
         src/studio/DiskStreamer.cpp
         src/studio/StudioEngine.cpp
         src/studio/StudioMixer.cpp
+        src/studio/StudioTracks.cpp
         src/drums/DrumEngine.cpp
         src/ui/AmtLookAndFeel.cpp
         src/ui/Drawing.cpp
@@ -548,6 +549,7 @@ if (AMT_BUILD_APP)
         src/modules/mastering/MasteringAdvancedPanel.cpp
         src/modules/studio/StudioComponent.cpp
         src/modules/studio/StudioWorkspace.cpp
+        src/modules/studio/StudioArrange.cpp
         src/modules/studio/BrowserPanel.cpp
         src/modules/studio/MixerPanel.cpp
         src/modules/content/ContentComponent.cpp
@@ -796,6 +798,7 @@ if (AMT_BUILD_APP)
         src/studio/DiskStreamer.cpp
         src/studio/StudioEngine.cpp
         src/studio/StudioMixer.cpp
+        src/studio/StudioTracks.cpp
         src/ui/EffectHelp.cpp
         src/core/ErrorText.cpp
         src/media/AudioFileWriter.cpp
@@ -904,6 +907,7 @@ if (AMT_BUILD_APP)
             tests/TestStudioEngine.cpp
             tests/TestDiskStreaming.cpp
             tests/TestStudioMixer.cpp
+            tests/TestStudioTracks.cpp
             tests/TestInstrumentHost.cpp
             tests/TestLayerRack.cpp
             tests/TestSfzFile.cpp
@@ -939,6 +943,7 @@ if (AMT_BUILD_APP)
             src/library/PortablePath.cpp
             src/studio/StudioEngine.cpp
             src/studio/StudioMixer.cpp
+            src/studio/StudioTracks.cpp
             src/studio/AudioClip.cpp
             src/studio/ClipCache.cpp
             src/studio/ClipStream.cpp

@@ -193,13 +193,15 @@ namespace amt::studio
             for (size_t i = 0; i < std::min (a->tracks.size(), static_cast<size_t> (maxTracks)); ++i)
             {
                 const auto& t = a->tracks[i];
-                bool alone = ! t.isBus();
+                bool alone = ! t.isBus() && ! t.isControl();
                 if (t.midi != nullptr)
                     if (auto* instrument = t.midi->host.getInstrument())
                     {
                         instrument->setOffline (true);
                         alone = alone && instrument->kind() != instruments::Instrument::Kind::plugin;
                     }
+                for (const auto& f : t.clipFx)
+                    f.fx->chain->forEachSlot ([&alone] (fx::ChainSlot& slot, int) { alone = alone && ! slot.isPlugin(); });
                 t.chain->visitKeyTracks ([&alone] (int) { alone = false; });
                 t.chain->forEachSlot ([&alone] (fx::ChainSlot& slot, int) { alone = alone && ! slot.isPlugin(); });
                 if (alone)
@@ -238,7 +240,10 @@ namespace amt::studio
         if (t.midi != nullptr)
             processMidiTrack (t, nullptr, {}, left, right, n, pos, ahead, pos, true, true, tempoMapOf, true);
         else
+        {
             readSegments (t, left, right, 0, pos + t.latency() + ahead, n, true);
+            processClipFx (t, tempoMapOf, left, right, n, pos + t.latency() + ahead, true);
+        }
         if (! t.frozen)
             t.chain->process (left, right, n, &keys);
     }
@@ -304,6 +309,14 @@ namespace amt::studio
             {
                 t.chain->settle();
                 t.chain->reset();
+                for (const auto& f : t.clipFx)
+                {
+                    f.fx->chain->settle();
+                    f.fx->chain->reset();
+                    f.fx->nextRead = -1;
+                    f.fx->tailLeft = 0;
+                    f.fx->last[0] = f.fx->last[1] = 0.0f;
+                }
                 t.controls->gainLeft = t.controls->gainRight = -1.0f;   // sin rampa al empezar
                 if (t.controls->outputDelay != nullptr)
                     t.controls->outputDelay->reset();
@@ -369,6 +382,8 @@ namespace amt::studio
             for (const auto& t : a->tracks)
             {
                 t.chain->advance (seconds);
+                for (const auto& f : t.clipFx)
+                    f.fx->chain->advance (seconds);
                 if (t.midi != nullptr)
                     if (auto* instrument = t.midi->host.getInstrument())
                         instrument->advance (seconds);
@@ -429,7 +444,7 @@ namespace amt::studio
 
     bool StudioEngine::setTrackOutput (int trackIndex, int busId)
     {
-        if (! juce::isPositiveAndBelow (trackIndex, getNumTracks()) || structureLocked())
+        if (! juce::isPositiveAndBelow (trackIndex, getNumTracks()) || structureLocked() || tracks[static_cast<size_t> (trackIndex)].isControl())
             return false;
         if (busId != 0)
         {
@@ -465,7 +480,7 @@ namespace amt::studio
             if (sends[i].busId == busId)
                 return static_cast<int> (i);
         const int bus = trackIndexForId (busId);
-        if (bus < 0 || ! tracks[static_cast<size_t> (bus)].isBus() || static_cast<int> (sends.size()) >= maxSends || routeWouldLoop (trackIndex, busId))
+        if (tracks[static_cast<size_t> (trackIndex)].isControl() || bus < 0 || ! tracks[static_cast<size_t> (bus)].isBus() || static_cast<int> (sends.size()) >= maxSends || routeWouldLoop (trackIndex, busId))
             return -1;
         pushUndo (u ("Añadir envío"));
         Send send;
@@ -597,6 +612,11 @@ namespace amt::studio
         if (trackIndex != masterIndex)
         {
             const auto& t = tracks[static_cast<size_t> (trackIndex)];
+            if (t.isControl())
+            {
+                list.push_back ({ { AutomationTarget::mute, 0, {} }, u ("Silencio"), 0.0f, 1.0f, AutomationShape::stepped, {}, { u ("Suena"), u ("En silencio") } });
+                return list;
+            }
             list.push_back ({ { AutomationTarget::pan, 0, {} }, u ("Panorama"), -1.0f, 1.0f, linear, "pan", {} });
             list.push_back ({ { AutomationTarget::mute, 0, {} }, u ("Silencio"), 0.0f, 1.0f, AutomationShape::stepped, {}, { u ("Suena"), u ("En silencio") } });
             if (const auto* instrument = getTrackInstrument (trackIndex))
@@ -827,7 +847,7 @@ namespace amt::studio
         return std::max<std::int64_t> (0, playing.load() ? now - outputLatency.load() : now);
     }
 
-    void StudioEngine::moveControl (int trackIndex, const AutomationId& id, float value, const juce::String& undoKey)
+    void StudioEngine::moveOneControl (int trackIndex, const AutomationId& id, float value, const juce::String& undoKey)
     {
         const auto info = describeAutomation (trackIndex, id);
         if (! info || ! std::isfinite (value) || exporting.load())
@@ -842,7 +862,7 @@ namespace amt::studio
         const int trackId = trackIndex == masterIndex ? 0 : tracks[static_cast<size_t> (trackIndex)].id;
         if (! writing)
         {
-            beginMixerChange (undoKey.isNotEmpty() ? undoKey + juce::String (trackId) : juce::String (automationKey (id.target)) + ":" + juce::String (trackId) + ":" + juce::String (id.item) + ":" + juce::String (id.param),
+            beginMixerChange (undoKey.isNotEmpty() ? undoKey : juce::String (automationKey (id.target)) + ":" + juce::String (trackId) + ":" + juce::String (id.item) + ":" + juce::String (id.param),
                               u ("Mover ") + info->name);
             setControlValue (trackIndex, id, value);
             dirty = true;
@@ -864,7 +884,7 @@ namespace amt::studio
         }
     }
 
-    void StudioEngine::beginControlGesture (int trackIndex, const AutomationId& id)
+    void StudioEngine::beginOneGesture (int trackIndex, const AutomationId& id)
     {
         if (chainOf (trackIndex) == nullptr || exporting.load())
             return;
@@ -876,7 +896,7 @@ namespace amt::studio
             gestures.push_back ({ trackId, id, getControlValue (trackIndex, id), false, 0, {} });
     }
 
-    void StudioEngine::endControlGesture (int trackIndex, const AutomationId& id)
+    void StudioEngine::endOneGesture (int trackIndex, const AutomationId& id)
     {
         lastMixerKey.clear();
         const int trackId = trackIndex == masterIndex ? 0
@@ -1042,6 +1062,16 @@ namespace amt::studio
             }
         };
 
+        /** La toma de un plan: de las que suenan (carril 0) o de un carril. */
+        template <typename TrackType>
+        auto placeOf (TrackType& t, const StudioEngine::TempoAudioPlan::Placement& p) -> decltype (t.clips.data())
+        {
+            if (p.lane > t.lanes.size())
+                return nullptr;
+            auto& list = p.lane == 0 ? t.clips : t.lanes[p.lane - 1].clips;
+            return p.clip < list.size() ? &list[p.clip] : nullptr;
+        }
+
         std::int64_t scaled (std::int64_t samples, double ratio) { return static_cast<std::int64_t> (std::llround (static_cast<double> (samples) * ratio)); }
     }
 
@@ -1056,11 +1086,18 @@ namespace amt::studio
         std::vector<juce::File> taken;
         for (const auto& t : tracks)
         {
-            if (t.isMidi() || t.isBus() || ! t.followTempo)
+            if (t.isMidi() || ! t.takesClips() || ! t.followTempo)
                 continue;
+            // Las que suenan y las de los carriles, seguidas
+            std::vector<std::pair<size_t, size_t>> places;
             for (size_t k = 0; k < t.clips.size(); ++k)
+                places.emplace_back (0, k);
+            for (size_t l = 0; l < t.lanes.size(); ++l)
+                for (size_t k = 0; k < t.lanes[l].clips.size(); ++k)
+                    places.emplace_back (l + 1, k);
+            for (const auto& [lane, k] : places)
             {
-                const auto& tc = t.clips[k];
+                const auto& tc = lane == 0 ? t.clips[k] : t.lanes[lane - 1].clips[k];
                 const auto found = clips.find (tc.clipId);
                 if (found == clips.end() || found->second->isMidi() || tc.length <= 0)
                     continue;
@@ -1118,6 +1155,7 @@ namespace amt::studio
 
                 TempoAudioPlan::Placement p;
                 p.trackId = t.id;
+                p.lane = lane;
                 p.clip = k;
                 p.render = render;
                 p.before = p.after = tc;
@@ -1213,8 +1251,8 @@ namespace amt::studio
         for (const auto& p : plan.placements)
         {
             const int index = trackIndexForId (p.trackId);
-            valid = valid && index >= 0 && p.clip < tracks[static_cast<size_t> (index)].clips.size()
-                    && tracks[static_cast<size_t> (index)].clips[p.clip] == p.before && plan.renders[p.render].result->length() > 0;
+            const auto* place = index >= 0 ? placeOf (tracks[static_cast<size_t> (index)], p) : nullptr;
+            valid = valid && place != nullptr && *place == p.before && plan.renders[p.render].result->length() > 0;
         }
         auto error = valid ? changeTempoMap (map, description, plan) : u ("La canción ha cambiado mientras se estiraba el audio. Vuelve a poner el tempo.");
         if (error.isNotEmpty())
@@ -1240,7 +1278,12 @@ namespace amt::studio
         for (auto it = looseAudio.begin(); it != looseAudio.end();)
         {
             const bool used = std::any_of (tracks.begin(), tracks.end(), [id = *it] (const Track& t)
-            { return std::any_of (t.clips.begin(), t.clips.end(), [id] (const TrackClip& c) { return c.clipId == id; }); });
+            {
+                bool found = false;
+                t.forEachClipList ([id, &found] (const std::vector<TrackClip>& list)
+                { found = found || std::any_of (list.begin(), list.end(), [id] (const TrackClip& c) { return c.clipId == id; }); });
+                return found;
+            });
             if (used)
             {
                 ++it;
@@ -1261,7 +1304,12 @@ namespace amt::studio
         {
             const auto clip = clips.find (*it);
             const bool used = std::any_of (tracks.begin(), tracks.end(), [id = *it] (const Track& t)
-            { return std::any_of (t.clips.begin(), t.clips.end(), [id] (const TrackClip& c) { return c.clipId == id; }); });
+            {
+                bool found = false;
+                t.forEachClipList ([id, &found] (const std::vector<TrackClip>& list)
+                { found = found || std::any_of (list.begin(), list.end(), [id] (const TrackClip& c) { return c.clipId == id; }); });
+                return found;
+            });
             if (clip != clips.end() && ! used)
             {
                 ++it;
@@ -1318,8 +1366,12 @@ namespace amt::studio
                 if (! midiFollowsTempo)
                     continue;
                 moveLanes (t.automation);
-                for (auto& tc : t.clips)
+                std::map<std::pair<int, std::int64_t>, int> done;       // la misma toma en el mismo sitio (un carril y lo elegido de él)
+                std::vector<TrackClip*> places;
+                t.forEachClipList ([&places] (std::vector<TrackClip>& list) { for (auto& tc : list) places.push_back (&tc); });
+                for (auto* place : places)
                 {
+                    auto& tc = *place;
                     const auto it = clips.find (tc.clipId);
                     if (it == clips.end() || ! it->second->isMidi())
                         continue;
@@ -1327,6 +1379,21 @@ namespace amt::studio
                     // La toma entera, también lo recortado: se puede volver a estirar después
                     const double origin = static_cast<double> (tc.start - tc.offset) / sr;
                     const double newOrigin = movedSeconds (origin);
+                    const auto key = std::make_pair (tc.clipId, tc.start - tc.offset);
+                    const auto put = [&] (const ClipData& movedClip, int id)
+                    {
+                        const auto start = moved (tc.start), end = moved (tc.end());
+                        const auto offset = std::max<std::int64_t> (0, start - static_cast<std::int64_t> (std::llround (newOrigin * sr)));
+                        tc.clipId = id;
+                        tc.start = start;
+                        tc.offset = std::min (offset, std::max<std::int64_t> (0, movedClip.length() - 1));
+                        tc.length = std::clamp<std::int64_t> (end - start, 1, movedClip.length() - tc.offset);
+                    };
+                    if (const auto known = done.find (key); known != done.end())
+                    {
+                        put (*clips.at (known->second), known->second);
+                        continue;
+                    }
                     MidiSequence seq;
                     seq.length = movedSeconds (origin + data.midi->length) - newOrigin;
                     for (const auto& n : data.midi->notes)
@@ -1346,14 +1413,10 @@ namespace amt::studio
                     auto clip = makeMidiClip (std::move (seq), data.sampleRate);
                     clip->id = nextClipId();
                     clip->file = uniqueMidiFile (t.name);
-                    const auto start = moved (tc.start), end = moved (tc.end());
-                    const auto offset = std::max<std::int64_t> (0, start - static_cast<std::int64_t> (std::llround (newOrigin * sr)));
                     clips[clip->id] = clip;
                     pendingMidi.insert (clip->id);
-                    tc.clipId = clip->id;
-                    tc.start = start;
-                    tc.offset = std::min (offset, std::max<std::int64_t> (0, clip->length() - 1));
-                    tc.length = std::clamp<std::int64_t> (end - start, 1, clip->length() - tc.offset);
+                    done[key] = clip->id;
+                    put (*clip, clip->id);
                 }
             }
             for (auto& render : plan.renders)
@@ -1371,7 +1434,7 @@ namespace amt::studio
             }
             for (const auto& p : plan.placements)
             {
-                auto& target = tracks[static_cast<size_t> (trackIndexForId (p.trackId))].clips[p.clip];
+                auto& target = *placeOf (tracks[static_cast<size_t> (trackIndexForId (p.trackId))], p);
                 target = p.after;
                 target.clipId = plan.renders[p.render].result->id;
             }
@@ -1399,6 +1462,8 @@ namespace amt::studio
         const auto& t = tracks[static_cast<size_t> (trackIndex)];
         if (t.isBus())
             return u ("Un bus no lleva tomas: suma lo que le mandan otras pistas.");
+        if (t.isControl())
+            return u ("Una carpeta o un VCA no llevan tomas: mandan en otras pistas.");
         if (t.isFrozen())
             return u ("La pista está congelada: descongélala para cambiar sus tomas o sus pedales.");
         return {};
@@ -1605,6 +1670,9 @@ namespace amt::studio
         s.tempoMap = tempoMap;
         s.loopStart = loopStart.load();
         s.loopEnd = loopEnd.load();
+        s.groups = trackGroups;
+        for (const auto& [id, fx] : clipFx)
+            s.clipFx[id] = { fx, fx->chain->captureState() };
         return s;
     }
 
@@ -1653,6 +1721,7 @@ namespace amt::studio
     {
         lastMixerKey.clear();
         undoStack.push_back (captureSnapshot (description));
+        ++undoPushes;
         if (undoStack.size() > maxUndoSteps)
             undoStack.erase (undoStack.begin());
         redoStack.clear();
@@ -1705,6 +1774,16 @@ namespace amt::studio
                 for (size_t k = 0; k < mix.instrument.size(); ++k)
                     instrument->setParameter (static_cast<int> (k), mix.instrument[k]);
         }
+        std::map<int, std::shared_ptr<ClipFx>> restoredFx;
+        for (auto& [id, saved] : snapshot.clipFx)
+        {
+            if (const auto live = clipFx.find (id); sr > 0.0 && (live == clipFx.end() || live->second != saved.first))
+                saved.first->chain->prepare (sr, std::min (blockSize.load(), maxChunk));
+            saved.first->chain->applyState (saved.second);
+            restoredFx[id] = saved.first;
+        }
+        clipFx = std::move (restoredFx);
+        trackGroups = std::move (snapshot.groups);
         masterChain->applyState (snapshot.masterChain);
         masterVolume.store (snapshot.masterVolume);
         masterAutomation = std::move (snapshot.masterAutomation);

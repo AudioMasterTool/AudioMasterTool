@@ -134,7 +134,7 @@ namespace amt::modules
         modelBox.onChange = [this] { refresh(); };
 
         sourceBox.addItem (u ("Todas las pistas que suenan"), 1);
-        if (juce::isPositiveAndBelow (selectedTrack, studio.getNumTracks()) && ! studio.getTrack (selectedTrack).isBus() && ! studio.getTrack (selectedTrack).clips.empty())
+        if (juce::isPositiveAndBelow (selectedTrack, studio.getNumTracks()) && ! studio.getTrack (selectedTrack).clips.empty())
         {
             selectedTrackId = studio.getTrack (selectedTrack).id;
             sourceBox.addItem (u ("Solo la pista elegida: ") + studio.getTrack (selectedTrack).name, 2);

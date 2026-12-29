@@ -14,7 +14,8 @@ namespace amt::modules
         newProject, openProject, importFile, masterMix, masterTrack,
         showMixer, showEditor, showEffects, showBrowser, browseInstruments, browseEffects, browseLoops, browseFiles,
         toolArrow, toolRange, toolSplit, toolErase, toolPaint, snap,
-        mute, solo, arm, monitor, automation, loopSelection, zoomFull, zoomSelection
+        mute, solo, arm, monitor, automation, loopSelection, zoomFull, zoomSelection,
+        group, ungroup, ripple, lanes
     };
 
     /**

@@ -76,6 +76,8 @@ namespace amt::modules
             addAndMakeVisible (*b);
         }
 
+        setUpArrange();
+
         // --- Explorador
         browser = std::make_unique<BrowserPanel> (libraryManager, settings);
         browser->numInputs = [this] { return engine.getNumActiveInputs(); };
@@ -106,7 +108,6 @@ namespace amt::modules
 
         // --- Mezclador
         MixerPanel::Callbacks calls;
-        calls.selectedTrack = [this] { return selectedTrack; };
         calls.select = [this] (int track)
         {
             grabKeyboardFocus();
@@ -114,6 +115,12 @@ namespace amt::modules
                 pedalboard.setTrack (PedalboardComponent::masterTrack);
             else if (track != selectedTrack || pedalboard.isShowingMaster())
                 selectTrack (track);
+        };
+        calls.isSelected = [this] (int track) { return isTrackSelected (track); };
+        calls.selectMore = [this] (int track, const juce::ModifierKeys& mods)
+        {
+            grabKeyboardFocus();
+            selectTracksWith (track, mods);
         };
         calls.showEffects = [this] (int track)
         {
@@ -215,7 +222,7 @@ namespace amt::modules
         menuButtons[trackMenu].setEnabled (! busy);
         for (auto& b : toolButtons)
             b.setVisible (project);
-        for (auto* b : { &snapButton, &helpButton, &browserButton })
+        for (auto* b : { &snapButton, &rippleButton, &helpButton, &browserButton })
             b->setVisible (project);
         ui::setPrimary (browserButton, browserOpen);
         browser->setVisible (project && browserOpen);
@@ -285,7 +292,7 @@ namespace amt::modules
             {
                 const auto at = studio.getPosition();
                 const auto under = std::find_if (track.clips.begin(), track.clips.end(), [at] (const auto& c) { return at >= c.start && at < c.end(); });
-                selectedClip = under != track.clips.end() ? static_cast<int> (under - track.clips.begin()) : 0;
+                selectClip (selectedTrack, under != track.clips.end() ? static_cast<int> (under - track.clips.begin()) : 0);
             }
         // La toma elegida; si tampoco hay, la última que se abrió
         if (juce::isPositiveAndBelow (selectedTrack, studio.getNumTracks()) && selectedClip >= 0)
@@ -392,14 +399,12 @@ namespace amt::modules
             return;
         const auto& track = studio.getTrack (selectedTrack);
         auto& c = studio.getControls (selectedTrack);
-        const bool canRecord = track.source != studio::TrackSource::none && ! track.isBus() && ! track.isFrozen();
+        const bool canRecord = track.source != studio::TrackSource::none && track.takesClips() && ! track.isFrozen();
         if (which == StudioCommand::mute)
             studio.moveControl (selectedTrack, muteId, c.mute.load() ? 0.0f : 1.0f);
         else if (which == StudioCommand::solo)
         {
-            studio.beginMixerChange ({}, u ("Solo"));
-            c.solo.store (! c.solo.load());
-            studio.markDirty();
+            studio.setSolo (selectedTrack, ! c.solo.load());
         }
         else if (which == StudioCommand::arm && canRecord && ! studio.isRecording())
             c.armed.store (! c.armed.load());
@@ -475,14 +480,15 @@ namespace amt::modules
         {
             const auto& t = studio.getTrack (selectedTrack);
             const auto& c = studio.getControls (selectedTrack);
-            const bool canRecord = t.source != studio::TrackSource::none && ! t.isBus() && ! t.isFrozen();
+            const bool canRecord = t.source != studio::TrackSource::none && t.takesClips() && ! t.isFrozen();
             m.addSectionHeader (t.name);
             addCommand (m, shortcuts, C::mute, true, c.mute.load());
             addCommand (m, shortcuts, C::solo, true, c.solo.load());
             addCommand (m, shortcuts, C::arm, canRecord, c.armed.load());
             addCommand (m, shortcuts, C::monitor, canRecord, c.monitor.load());
             addCommand (m, shortcuts, C::automation);
-            addCommand (m, shortcuts, C::masterTrack, ! t.isBus() && ! t.clips.empty());
+            addCommand (m, shortcuts, C::lanes, t.takesClips() && ! studio.isRecording(), t.controls->viewLanes.load() && ! t.lanes.empty());
+            addCommand (m, shortcuts, C::masterTrack, ! t.clips.empty());
             m.addItem (1, u ("Más opciones de la pista..."));
             m.addSeparator();
         }
@@ -625,13 +631,13 @@ namespace amt::modules
         switch (item.kind)
         {
             case Kind::effect:
-            case Kind::effectPlugin: return true;
+            case Kind::effectPlugin: return ! t.isControl();
             case Kind::builtin:
             case Kind::instrument:   return t.isMidi();
             case Kind::rhythm:       return t.isMidi() && studio.isDrumTrack (trackIndex);
             case Kind::input:
-            case Kind::drumMachine:  return ! t.isMidi() && ! t.isBus();
-            case Kind::file:         return ! t.isBus() && fileFromPath (item.id).hasFileExtension ("mid;midi") == t.isMidi();
+            case Kind::drumMachine:  return ! t.isMidi() && t.takesClips();
+            case Kind::file:         return t.takesClips() && fileFromPath (item.id).hasFileExtension ("mid;midi") == t.isMidi();
             case Kind::trackPreset:
             case Kind::bus:          return false;
         }

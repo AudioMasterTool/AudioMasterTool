@@ -42,7 +42,9 @@ namespace amt::studio
         instrument,   // el instrumento virtual (teclado MIDI o en pantalla), grabado como audio
         drums,        // la caja de ritmos
         midi,         // notas MIDI con su propio instrumento (se editan en el piano roll)
-        bus           // no tiene tomas: suma las pistas que salen por él o le mandan un envío
+        bus,          // no tiene tomas: suma las pistas que salen por él o le mandan un envío
+        folder,       // carpeta: ni tomas ni señal; su volumen, su silencio y su solo valen para lo que lleva dentro
+        vca           // solo un mando: su volumen, su silencio y su solo valen para las pistas que lo siguen
     };
 
     /** Qué instrumento suena en una pista MIDI (para guardarlo y volver a cargarlo). */
@@ -116,6 +118,8 @@ namespace amt::studio
         std::atomic<float> inputPeak { 0.0f };   // lo que entra (lo que se graba), con la pista armada
         /** Alto de la pista en pantalla (0 = el normal). Se guarda en el proyecto, pero no se deshace: no es sonido. */
         std::atomic<int> viewHeight { 0 };
+        std::atomic<bool> viewCollapsed { false };    // carpeta cerrada: no se ve lo de dentro
+        std::atomic<bool> viewLanes { false };        // se ven sus carriles de tomas
         static constexpr int minViewHeight = 44, maxViewHeight = 320;
 
         /** Retardo de la salida para que llegue a la vez que lo que pasa por otros buses (lo crea rebuildArrangement). */
@@ -154,6 +158,39 @@ namespace amt::studio
     /** Toma en una pista (muestras a la frecuencia del dispositivo): qué parte suena, fundidos y ganancia. */
     using TrackClip = PlacedClip;
 
+    /** Una pasada alternativa de una pista: se guarda entera, y de ella se eligen los trozos que suenan. */
+    struct TakeLane
+    {
+        int id = 0;                     // no se repite dentro de la pista
+        juce::String name;
+        std::vector<TrackClip> clips;   // sin pisarse
+        std::vector<std::shared_ptr<const juce::XmlElement>> missing;   // tomas cuyo archivo no está (como Track::missingClips)
+    };
+
+    /** Pistas enlazadas: al mover una, se mueven las demás. */
+    struct TrackGroup
+    {
+        int id = 0;
+        juce::String name;
+        bool linkMix = true;            // volumen (guardando la diferencia), silencio y solo
+        bool linkEdit = true;           // seleccionar tomas y elegir carriles
+    };
+
+    /** Pedales de una toma. Van antes que los de la pista y siguen sonando (la cola) cuando la toma acaba. */
+    struct ClipFx
+    {
+        std::shared_ptr<fx::EffectChain> chain = std::make_shared<fx::EffectChain>();
+
+        // Solo hilo de audio
+        juce::AudioBuffer<float> buffer { 2, 2048 };
+        std::int64_t nextRead = -1;     // lo que tocaría leer si nada salta (-1: parados)
+        int silent = 0;                 // muestras seguidas sin que salga nada
+        int fadeInDone = 1 << 30;       // muestras de fundido de entrada ya hechas (al empezar a mitad de la toma)
+        float last[2] {};               // lo último que ha salido
+        float tail[2] {};               // al parar o saltar se va a cero desde ahí, para que no chasquee
+        int tailLeft = 0;
+    };
+
     struct Track
     {
         int id = 0;
@@ -173,8 +210,22 @@ namespace amt::studio
         MidiEffectSettings midiEffects;          // escala, acordes y arpegiador (pistas MIDI)
         bool followTempo = true;                 // sus tomas de audio se estiran al cambiar el tempo (si el proyecto lo hace)
         std::vector<TrackClip> frozenClips;      // congelada: suena este audio en vez de tomas, instrumento y pedales
+        int folder = 0;                          // Track::id de la carpeta (o del bus) que la contiene (0: ninguna)
+        int vca = 0;                             // Track::id del VCA al que sigue (0: ninguno)
+        int group = 0;                           // TrackGroup::id (0: ninguno)
+        std::vector<TakeLane> lanes;             // tomas alternativas
 
         bool isBus() const noexcept { return source == TrackSource::bus; }
+        bool isFolder() const noexcept { return source == TrackSource::folder; }
+        bool isVca() const noexcept { return source == TrackSource::vca; }
+        /** Carpeta o VCA: por ella no pasa sonido, solo manda en otras. */
+        bool isControl() const noexcept { return isFolder() || isVca(); }
+        bool takesClips() const noexcept { return ! isBus() && ! isControl(); }
+        /** fn (vector de tomas): las que suenan y las de cada carril. */
+        template <typename Fn>
+        void forEachClipList (Fn&& fn) { fn (clips); for (auto& l : lanes) fn (l.clips); }
+        template <typename Fn>
+        void forEachClipList (Fn&& fn) const { fn (clips); for (const auto& l : lanes) fn (l.clips); }
         bool mastered = false;                   // congelada con el resultado de masterizarla
         bool isFrozen() const noexcept { return ! frozenClips.empty(); }
         bool isMastered() const noexcept { return isFrozen() && mastered; }
@@ -359,6 +410,7 @@ namespace amt::studio
             struct Placement
             {
                 int trackId = 0;
+                size_t lane = 0;                            // 0: las que suenan; n: el carril n-1
                 size_t clip = 0;
                 TrackClip before, after;                    // after.clipId se pone al aplicarlo
                 size_t render = 0;
@@ -490,6 +542,43 @@ namespace amt::studio
         // --- Buses y envíos -------------------------------------------------------------------
         /** Un bus lleva pedales, volumen, panorama, salida y envíos como cualquier pista. Devuelve su posición o -1. */
         int addBus (const juce::String& name) { return addTrack (name, TrackSource::bus, 0, true); }
+
+        // --- Carpetas, VCA y grupos ------------------------------------------------------------
+        /** Carpeta con esas pistas dentro, en el sitio de la primera. Devuelve su posición o -1. */
+        int  addFolder (const juce::String& name, const std::vector<int>& trackIndexes = {});
+        /** Mete la pista en una carpeta (o en un bus, y entonces sale por él); 0 la saca. false si no se puede. */
+        bool setTrackFolder (int trackIndex, int folderId);
+        bool canSetTrackFolder (int trackIndex, int folderId) const;
+        /** Cuántas carpetas la contienen. */
+        int  folderDepth (int trackIndex) const;
+        /** Está dentro de una carpeta cerrada. */
+        bool isInClosedFolder (int trackIndex) const;
+        /** Tiene pistas dentro. */
+        bool isParent (int trackIndex) const;
+        /** La pista y todo lo que lleva dentro: siempre van seguidas. Devuelve la posición que sigue a la última. */
+        int  endOfFolder (int trackIndex) const;
+
+        /** VCA nuevo que manda en esas pistas. Devuelve su posición o -1. */
+        int  addVca (const juce::String& name, const std::vector<int>& trackIndexes = {});
+        bool setTrackVca (int trackIndex, int vcaId);
+        bool canSetTrackVca (int trackIndex, int vcaId) const;
+        /** Lo que suman a esa pista las carpetas y los VCA que mandan en ella (lineal; 0 si alguno la silencia). */
+        float getControlGain (int trackIndex) const;
+
+        const std::vector<TrackGroup>& getGroups() const noexcept { return trackGroups; }
+        const TrackGroup* findGroup (int groupId) const noexcept;
+        /** Enlaza esas pistas (dejan el grupo que tuvieran). Devuelve el identificador o 0. */
+        int  createGroup (const juce::String& name, const std::vector<int>& trackIndexes);
+        void setTrackGroup (int trackIndex, int groupId);
+        void setGroup (const TrackGroup& edited);
+        void removeGroup (int groupId);
+        /** Con false, los grupos no hacen nada hasta volver a encenderlos (no se guarda). */
+        void setGroupsActive (bool active) noexcept { groupsActive = active; }
+        bool areGroupsActive() const noexcept       { return groupsActive; }
+        /** Las pistas que se editan con esa, ella incluida. */
+        std::vector<int> editGroupOf (int trackIndex) const;
+        /** Solo, también en las de su grupo. */
+        void setSolo (int trackIndex, bool solo);
         /** true si mandar esa pista a ese bus cerraría un círculo (el bus ya depende de ella). */
         bool routeWouldLoop (int trackIndex, int busId) const;
         /** Por dónde sale la pista: el identificador de un bus, o 0 para el máster. false si no se puede. */
@@ -629,6 +718,7 @@ namespace amt::studio
         {
             std::int64_t length = 0;
             std::vector<std::vector<TrackClip>> tracks;
+            bool loose = false;         // tomas sueltas: al pegarlas no se borra lo que haya entre ellas
             bool isEmpty() const noexcept { return tracks.empty() || length <= 0; }
         };
         /** Lo que suena en [from, to) de las pistas firstTrack..lastTrack. */
@@ -643,6 +733,71 @@ namespace amt::studio
         bool removeTime (std::int64_t from, std::int64_t to);
         /** Inserta silencio en todas las pistas (lo de después se retrasa). */
         bool insertTime (std::int64_t at, std::int64_t length);
+        // --- Edición ripple --------------------------------------------------------------------------
+        /** Qué se mueve con lo que se quita, se pega, se mueve o se recorta. */
+        enum class Ripple
+        {
+            off = 0,
+            track = 1,      // lo de después en las mismas pistas
+            all = 2         // lo de después en todas las pistas, y los marcadores
+        };
+        /** Borra [from, to) en esas pistas y cierra el hueco (con 'all', quita ese tiempo de la canción). */
+        bool rippleErase (int firstTrack, int lastTrack, std::int64_t from, std::int64_t to, Ripple ripple, const juce::String& undoDescription);
+        /** Pega haciendo sitio antes. */
+        bool ripplePaste (const Clipboard& clipboard, int firstTrack, std::int64_t at, Ripple ripple, const juce::String& undoDescription);
+        /** Como setClipEdit para un recorte: el principio se queda donde estaba y lo de después se acerca o se aleja. */
+        void rippleTrim (int trackIndex, int clipIndex, const TrackClip& edited, Ripple ripple, const juce::String& undoDescription);
+
+        // --- Varias tomas a la vez (por TrackClip::uid) -------------------------------------------------
+        struct ClipRef { int track = -1, clip = -1; };
+        /** Dónde está esa toma ahora ({-1, -1} si ya no está). */
+        ClipRef findClip (int uid) const noexcept;
+        /** Esas tomas y las de sus grupos. */
+        std::vector<int> withGroups (const std::vector<int>& uids) const;
+        /** Las mueve juntas, 'trackDelta' pistas más abajo. false si alguna no cabe ahí (no se mueve ninguna). */
+        bool moveClips (const std::vector<int>& uids, std::int64_t delta, int trackDelta, Ripple ripple = Ripple::off);
+        bool canMoveClips (const std::vector<int>& uids, int trackDelta) const;
+        bool deleteClips (const std::vector<int>& uids, Ripple ripple = Ripple::off, const juce::String& undoDescription = {});
+        /** Divide las que pasan por 'at'. Devuelve cuántas. */
+        int  splitClips (const std::vector<int>& uids, std::int64_t at);
+        Clipboard copyClips (const std::vector<int>& uids) const;
+        /** Suma decibelios al volumen de cada una. */
+        bool changeClipsGain (const std::vector<int>& uids, float deltaDb);
+        /** Las agrupa (dejan el grupo que tuvieran). */
+        bool groupClips (const std::vector<int>& uids);
+        bool ungroupClips (const std::vector<int>& uids);
+
+        // --- Carriles de tomas ---------------------------------------------------------------------------
+        /** Reparte lo que hay en la pista en carriles. Lo que suena no cambia. */
+        bool createTakeLanes (int trackIndex);
+        /** En [from, to) suena lo de ese carril; en las pistas de un grupo con la edición enlazada, el mismo de cada una. */
+        bool useTakeLane (int trackIndex, int laneId, std::int64_t from, std::int64_t to);
+        /** Se oye ese carril entero en vez de lo elegido, para compararlo (0: lo elegido). No se guarda. */
+        void auditionTakeLane (int trackIndex, int laneId);
+        int  getAuditionedLane (int trackIndex) const;
+        /** Guarda como carril lo que suena ahora. */
+        bool keepAsTakeLane (int trackIndex);
+        bool removeTakeLane (int trackIndex, int laneId);
+        /** Quita todos: queda lo que suena. */
+        bool removeTakeLanes (int trackIndex);
+        void renameTakeLane (int trackIndex, int laneId, const juce::String& name);
+
+        // --- Pedales de una toma ---------------------------------------------------------------------------
+        /** La cadena de esa toma, o nullptr si no tiene. */
+        fx::EffectChain* getClipChain (int trackIndex, int clipIndex) const;
+        /** La misma, para quien la enseña: sigue viva aunque la toma desaparezca. */
+        std::shared_ptr<fx::EffectChain> shareClipChain (int trackIndex, int clipIndex) const;
+        /** Le pone una cadena vacía si no tenía. nullptr si no puede llevarla (MIDI, congelada). */
+        fx::EffectChain* createClipChain (int trackIndex, int clipIndex);
+        bool removeClipChain (int trackIndex, int clipIndex);
+        /** Sustituye los pedales de la toma por los de un preset. */
+        void loadClipChainPreset (int trackIndex, int clipIndex, const juce::XmlElement& chainXml);
+        /** Los trozos de una toma partida comparten los pedales: esta se queda con una copia suya. */
+        bool separateClipChain (int trackIndex, int clipIndex);
+        bool sharesClipChain (int trackIndex, int clipIndex) const;
+        /** Después de poner, quitar u ordenar pedales de una toma. */
+        void clipChainChanged();
+
         /** Mueve una toma a otra pista (y posición). */
         bool moveClipToTrack (int trackIndex, int clipIndex, int newTrack, std::int64_t newStart);
         /** Volumen de la toma para que su pico quede en targetDb (de -24 a +12 dB de ganancia). */
@@ -678,6 +833,8 @@ namespace amt::studio
         // envíos y los pedales con sus mandos. No los mandos que se tocan en la ventana de un plugin.
         bool canUndo() const noexcept { return ! undoStack.empty() && ! structureLocked(); }
         bool canRedo() const noexcept { return ! redoStack.empty() && ! structureLocked(); }
+        /** Lo que haga 'edits' queda en un solo paso de deshacer (el primero, que es como estaba todo antes). */
+        void asOneUndo (const std::function<void()>& edits);
         juce::String getUndoDescription() const { return undoStack.empty() ? juce::String() : undoStack.back().description; }
         juce::String getRedoDescription() const { return redoStack.empty() ? juce::String() : redoStack.back().description; }
         bool undo();
@@ -902,6 +1059,13 @@ namespace amt::studio
             PlacedClip placed;      // la toma a la que pertenece (fundidos y ganancia)
             float gain;             // ganancia lineal de la toma
             std::int64_t xfadeIn = 0, xfadeOut = 0;   // fundidos cruzados donde una toma tapa a otra
+            ClipFx* fx = nullptr;                     // pedales de la toma: no va directa a la pista
+        };
+        /** Los trozos de una pista que pasan por los mismos pedales de toma. */
+        struct RtClipFx
+        {
+            ClipFx* fx;
+            std::int64_t from, to;                    // desde el primero hasta el final del último
         };
 
         struct RtSend
@@ -939,8 +1103,22 @@ namespace amt::studio
             int output = -1;                           // posición del bus por el que sale (-1 = máster)
             std::vector<RtSend> sends;
             std::vector<RtLane> lanes;
+            std::vector<RtClipFx> clipFx;
+            std::vector<TrackControls*> masters;       // carpetas y VCA que mandan en ella
 
             bool isBus() const noexcept { return source == TrackSource::bus; }
+            bool isControl() const noexcept { return source == TrackSource::folder || source == TrackSource::vca; }
+            bool isSilenced() const noexcept
+            {
+                return controls->mute.load() || std::any_of (masters.begin(), masters.end(), [] (const TrackControls* m) { return m->mute.load(); });
+            }
+            float controlGain() const noexcept
+            {
+                float gain = 1.0f;
+                for (const auto* m : masters)
+                    gain *= m->volume.load();
+                return gain;
+            }
             int latency() const noexcept { return frozen ? 0 : chain->latencySamples(); }
         };
 
@@ -952,6 +1130,7 @@ namespace amt::studio
             std::vector<std::shared_ptr<fx::EffectChain>> chains;
             std::vector<std::shared_ptr<MidiInstrument>> instruments;
             std::vector<std::shared_ptr<SendControls>> sends;
+            std::vector<std::shared_ptr<ClipFx>> clipFx;
             std::vector<RtLane> masterLanes;
             TempoMap tempo;
             bool hasBuses = false;
@@ -1085,7 +1264,7 @@ namespace amt::studio
         static void mixSegment (const RtSegment& s, const juce::AudioBuffer<float>& audio, std::int64_t source, float* left, float* right,
                                 std::int64_t from, int count) noexcept;
         /** Lee las tomas de una pista con fundidos donde la lectura arranca, se para o salta. */
-        void readTrackDeclicked (const RtTrack& t, float* left, float* right, int n, std::int64_t pos, int ahead, bool reading) noexcept;
+        void readTrackDeclicked (const RtTrack& t, const TempoMap& tempo, float* left, float* right, int n, std::int64_t pos, int ahead, bool reading) noexcept;
         /** Pasa las notas del bloque (mi.buffer) por los efectos MIDI de la pista. Devuelve el búfer con el resultado. */
         juce::MidiBuffer& applyMidiEffects (const RtTrack& t, int n, std::int64_t readPos, const TempoMap& tempo, bool songRuns) noexcept;
         void processMidiTrack (const RtTrack& t, Take* take, const LiveSources& live, float* left, float* right, int n,
@@ -1124,6 +1303,7 @@ namespace amt::studio
         /** Entrada, mandos, pedales e instrumento de un elemento TRACK (o de un preset de pista). 't' ya tiene su id. */
         void readTrackSettings (Track& t, const juce::XmlElement& tx, PendingLoads& pending);
         void startLoads (PendingLoads pending);
+        PendingLoads clonedPlugins;          // plugins de los pedales de toma copiados: se cargan al publicar
         juce::String startNewProject (const juce::File& folder);
         std::unique_ptr<juce::XmlElement> createXml() const;
         double projectSampleRate() const noexcept;
@@ -1133,6 +1313,7 @@ namespace amt::studio
         /** Carga los plugins de una cadena: la de la pista con ese id, o la del máster (masterId). */
         void restorePlugins (int trackId, std::vector<fx::EffectChain::PendingPlugin> pending);
         static constexpr int masterId = -1;
+        static constexpr int clipFxOwner = -1000;      // los pedales de toma: clipFxOwner - PlacedClip::fx
         static juce::Colour colourForIndex (int index);
 
         // Modelo (hilo de interfaz)
@@ -1170,6 +1351,8 @@ namespace amt::studio
             float masterVolume = 1.0f;
             TempoMap tempoMap;
             std::int64_t loopStart = 0, loopEnd = 0;
+            std::vector<TrackGroup> groups;
+            std::map<int, std::pair<std::shared_ptr<ClipFx>, fx::EffectChain::State>> clipFx;
         };
         Snapshot captureSnapshot (const juce::String& description) const;
         void restoreSnapshot (Snapshot snapshot);
@@ -1207,6 +1390,47 @@ namespace amt::studio
         void writeGesturePoint (Gesture& gesture, float value);
         void commitGesture (Gesture& gesture);
         void dropBusReferences (int busId);
+
+        // --- Carpetas, VCA, grupos, carriles y pedales de toma (StudioTracks.cpp)
+        std::vector<TrackGroup> trackGroups;
+        bool groupsActive = true;
+        int lastGroupId = 0, lastClipUid = 0, lastClipGroup = 0, lastClipFx = 0;
+        std::map<int, std::shared_ptr<ClipFx>> clipFx;        // por PlacedClip::fx
+        std::map<int, int> auditioned;                        // Track::id -> carril que se oye entero
+        /** Carpetas y VCA que mandan en una pista, sin repetir. */
+        std::vector<int> controllersOf (int trackIndex) const;
+        /** Quita lo que apunta a una pista que ya no está. Lo que iba en una carpeta pasa a la de fuera. */
+        void dropTrackReferences (const Track& removed);
+        /** Cada pista detrás de su carpeta; las que apuntan a algo que no lo es, fuera. */
+        void tidyFolders();
+        /** Da identidad a las tomas nuevas, y a cada pista sus propios pedales de toma. */
+        void adoptClips();
+        /** Copia de los pedales de una toma. Devuelve su número. */
+        int cloneClipFx (const ClipFx& source);
+        TrackClip fittedEdit (const TrackClip& current, TrackClip edited) const;
+        void shiftLanes (Track& track, std::int64_t pivot, std::int64_t delta);
+        /** Copias para otro sitio: sin identidad y con grupos nuevos. */
+        void renewCopies (std::vector<TrackClip>& copies, std::map<int, int>& newGroups, std::map<int, int>& newFx);
+        /** Mueve la automatización de una pista al cerrar o abrir hueco. */
+        void shiftAutomation (Track& track, std::int64_t pivot, std::int64_t delta);
+        void rippleAfter (std::int64_t pivot, std::int64_t delta, const std::set<int>& trackIndexes, Ripple ripple, const std::vector<int>& except);
+        void changed();
+        std::vector<int> mixGroupOf (int trackIndex) const;
+        std::map<int, float> linkBase;                        // Track::id -> volumen al empezar a mover el de su grupo
+        void beginOneGesture (int trackIndex, const AutomationId& id);
+        void endOneGesture (int trackIndex, const AutomationId& id);
+        int undoPushes = 0;                                   // para juntar en un paso lo de un grupo
+        void moveOneControl (int trackIndex, const AutomationId& id, float value, const juce::String& undoKey);
+        /** Hilo de audio: suma los pedales de toma de una pista a partir de 'readPos'. */
+        void processClipFx (const RtTrack& t, const TempoMap& tempo, float* left, float* right, int n, std::int64_t readPos, bool canWait) noexcept;
+        void stopClipFx (const RtTrack& t) noexcept;
+        void stopClipFx (ClipFx& fx) const noexcept;
+        void fadeClipTails (const RtTrack& t, float* left, float* right, int n) noexcept;
+        /** Lee de la toma desde 'source' y lo pasa por sus pedales; el resultado queda en fx.buffer. */
+        void feedClipFx (const RtTrack& t, ClipFx& fx, int n, std::int64_t source, bool canWait) noexcept;
+        void runClipFx (const RtTrack& t, ClipFx& fx, float* left, float* right, int n, std::int64_t source, bool canWait) noexcept;
+        /** Un trozo de la canción de un solo segmento. */
+        void readSegment (const RtSegment& s, float* left, float* right, std::int64_t readPos, int n, bool canWait) noexcept;
         bool dependsOn (int trackId, int otherId) const;
         RecordMode recordMode = RecordMode::normal;
         void sortMarkers();

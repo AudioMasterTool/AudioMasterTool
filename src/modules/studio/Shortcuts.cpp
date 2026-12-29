@@ -22,6 +22,7 @@ namespace amt::modules
             { C::browseFiles, "browse.files" }, { C::zoomIn, "zoom.in" }, { C::zoomOut, "zoom.out" }, { C::zoomFull, "zoom.full" },
             { C::zoomSelection, "zoom.selection" }, { C::newProject, "new" }, { C::openProject, "open" }, { C::save, "save" },
             { C::saveAs, "save.as" }, { C::importFile, "import" }, { C::exportMix, "export" },
+            { C::group, "group" }, { C::ungroup, "ungroup" }, { C::ripple, "ripple" }, { C::lanes, "lanes" },
         };
     }
 

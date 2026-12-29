@@ -67,7 +67,7 @@ Usa el trabajo de muchas personas y proyectos libres: JUCE, sfizz, TinySoundFont
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, las tipografías Chakra Petch, Cinzel Decorative, Share Tech Mono y Bravura,
 y los autores de los instrumentos de la biblioteca. La lista completa, con autores y licencias, está en [`CREDITOS.md`](CREDITOS.md).
 
-## Estado actual — v0.44.0
+## Estado actual — v0.45.0
 
 | Módulo | Estado |
 |---|---|
@@ -198,6 +198,9 @@ con cifras luminosas tipo nixie y pilotos de colores.
 - **Exportar**: mezcla todo a WAV 24 bits, FLAC o MP3 320 kbps (con el FFmpeg incluido) en `Documentos\AudioMasterTool\Exportaciones`,
   tal cual o ajustada a -14, -16 o -23 LUFS (dos pasadas: mide, ajusta el volumen y limita a -1 dB).
 - Hasta 256 pistas. Las tomas de más de 30 segundos se leen del disco según suenan (unos 4 MB por pista estéreo); cada toma admite hasta 2 horas.
+- **Varias tomas a la vez** (Ctrl o Mayús + clic), grupos de tomas y edición **ripple** en la pista o en toda la canción.
+- **Carriles de tomas**: cada pasada en su fila; se arrastra sobre la que se quiere oír en cada trozo.
+- **Carpetas**, **VCA** y **grupos de pistas**, y **pedales propios de una toma** con su cola.
 
 | Tecla (Estudio) | Acción |
 |---|---|
@@ -210,6 +213,8 @@ con cifras luminosas tipo nixie y pilotos de colores.
 | N | Ajustar a la rejilla |
 | Alt+X | Dividir la toma en el cursor |
 | D (o Ctrl+D) | Duplicar |
+| Ctrl+G / Ctrl+Mayús+G | Agrupar / desagrupar las tomas o las pistas elegidas |
+| Ctrl+Alt+R | Ripple |
 | Supr | Borrar |
 | Ctrl+Z / Ctrl+Y | Deshacer / rehacer |
 | T | Añadir una pista |

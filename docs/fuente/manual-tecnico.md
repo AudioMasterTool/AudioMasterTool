@@ -247,6 +247,15 @@ Desde la v0.42 también se compensa el sobremuestreo ×2 de Overdrive, Distorsi�
 !> **Edición no destructiva.** Recortes, fundidos y volumen no tocan el archivo. El volumen de toma admite de -24 a +12 dB (el menú ofrece de +6 a -12, y **Normalizar** puede usar todo el margen). Los fundidos son de potencia constante. **Dar la vuelta** y **Afinar a mano** crean un WAV nuevo y dejan el original en su sitio.
 ### Elegir la mejor toma
 @ayuda Estudio > Elegir la mejor toma (comping)
+### Carriles de tomas
+@ayuda Estudio > Carriles de tomas
+### Varias tomas a la vez
+@ayuda Estudio > Varias tomas a la vez
+### Ripple
+@ayuda Estudio > Ripple: cerrar y abrir hueco
+### Pedales de una toma
+@ayuda Estudio > Pedales de una toma
+!> Orden de la señal en una pista de audio: toma (volumen y fundidos) → pedales de la toma → pedales de la pista → volumen y panorama → salida. El retardo de los pedales de la toma se compensa leyendo la toma por adelantado.
 ### Copiar, cortar y pegar
 @ayuda Estudio > Copiar, cortar y pegar
 | Fundido automático | Duración |
@@ -306,6 +315,10 @@ Desde la v0.42 también se compensa el sobremuestreo ×2 de Overdrive, Distorsi�
 3. Sube el volumen del bus hasta que aporte cuerpo. Los retardos ya están igualados.
 
 @captura tec-ruta | Botón BUS de una pista: por dónde sale, sus envíos, PRE y la automatización del envío
+
+## Carpetas, grupos y VCA
+@ayuda Estudio > Carpetas, grupos y VCA
+!> El volumen de una pista se multiplica por el de las carpetas que la contienen, el del VCA que sigue y los que manden en ellos. Si llega al mismo mando por dos caminos, cuenta una sola vez. Los envíos PRE no cambian con una carpeta ni con un VCA, salvo al silenciarlos. El volumen de una carpeta y el de un VCA se pueden automatizar.
 
 ## Automatización
 @ayuda Estudio > Automatización: que los mandos se muevan solos

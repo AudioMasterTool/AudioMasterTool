@@ -933,6 +933,8 @@ namespace amt::modules
     {
         if (! isExternal())
             studio.beginMixerChange ({}, description);
+        else if (external.beforeChange)
+            external.beforeChange ({}, description);
     }
 
     void PedalboardComponent::chooseFile (std::shared_ptr<fx::ChainSlot> slot)
@@ -975,6 +977,11 @@ namespace amt::modules
 
     void PedalboardComponent::structureChanged()
     {
+        if (isExternal() && external.structureChanged)
+        {
+            external.structureChanged();
+            return;
+        }
         if (! isExternal())
             studio.chainStructureChanged (engineTrack());
         chainChanged();
@@ -990,7 +997,11 @@ namespace amt::modules
     void PedalboardComponent::moveParam (fx::ChainSlot& slot, int param, float value, const juce::String& undoKey)
     {
         if (isExternal())
+        {
+            if (external.beforeChange)
+                external.beforeChange (undoKey.isNotEmpty() ? undoKey : juce::String (slot.getUid()) + ":" + juce::String (param), u ("Mover ") + slot.getName());
             slot.setAutomatable (param, value);
+        }
         else
             studio.moveControl (engineTrack(), automationId (slot, param), value, undoKey);
         chainChanged();
@@ -1316,7 +1327,7 @@ namespace amt::modules
                     return;
                 beforeChange (u ("Añadir pedal: ") + name);
                 target->insert (target->size(), std::make_shared<fx::PluginSlot> (std::move (plugin), identifier));
-                chainChanged();
+                structureChanged();
                 if (target == chain)
                     rebuild();
             });

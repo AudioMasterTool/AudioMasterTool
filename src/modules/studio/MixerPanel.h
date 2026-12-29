@@ -20,7 +20,8 @@ namespace amt::modules
     public:
         struct Callbacks
         {
-            std::function<int()> selectedTrack;
+            std::function<bool (int track)> isSelected;
+            std::function<void (int track, const juce::ModifierKeys& mods)> selectMore;     // con Ctrl o Mayús
             std::function<void (int track)> select;                                  // masterIndex: el máster
             std::function<void (int track)> showEffects;                              // su pedalera
             std::function<void (int track, juce::Component& target)> showRouting;     // salida y envíos

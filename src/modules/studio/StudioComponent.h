@@ -71,6 +71,7 @@ namespace amt::modules
         class Playhead;
         class TrackList;
         class CurveRow;
+        class LaneRow;
 
         // Vista de tiempo compartida
         double pxPerSecond = 40.0;
@@ -88,8 +89,77 @@ namespace amt::modules
         void rebuildRows();
         void updateControls();
         void updateScrollRange();
+        /** Solo esa pista. */
         void selectTrack (int index);
+        /** Solo esa toma, con las de su grupo (-1: ninguna). */
         void selectClip (int track, int clip);
+
+        // --- Varias tomas y varias pistas, ripple, carriles, carpetas y grupos (StudioArrange.cpp) ----------
+        using Ripple = studio::StudioEngine::Ripple;
+        void setUpArrange();
+        /** Esa toma y las que se eligen con ella: las de su grupo y las que van a la vez en pistas enlazadas. */
+        std::vector<int> linkedClips (int uid) const;
+        bool isClipSelected (int uid) const;
+        /** La pone como principal (la del editor, los fundidos...) sin cambiar qué tomas están elegidas. */
+        void focusClip (int track, int clip);
+        void focusTrack (int index);
+        void toggleClip (int track, int clip);
+        /** Todas las que hay entre la toma 'anchor' y esa. */
+        void extendClips (int anchor, int track, int clip);
+        /** Después de editar o deshacer: las que ya no están dejan de estar elegidas. */
+        void syncClipSelection();
+        std::vector<int> allClips() const;
+        /** Las tomas nuevas de ese tramo. */
+        void selectPasted (int firstTrack, int lastTrack, std::int64_t from, std::int64_t to, const std::vector<int>& before);
+        void dragClips (std::int64_t delta, int trackDelta);
+        void selectClipsStartingAt (std::int64_t at, const std::vector<int>& before);
+        bool splitSelectedAt (std::int64_t at);
+        bool isTrackSelected (int index) const;
+        /** Las pistas elegidas; si 'index' no es una de ellas, solo esa. */
+        std::vector<int> chosenTracks (int index = -1) const;
+        void selectTracksWith (int index, const juce::ModifierKeys& mods);
+        void refreshTrackLooks();
+        void showChainOf (int index);
+        void setRipple (Ripple r);
+        juce::String rippleHelp() const;
+        void addRippleItems (juce::PopupMenu& m);
+        void showRippleMenu();
+        void groupChosen();
+        void ungroupChosen();
+        void newTrackGroup (const std::vector<int>& tracks);
+        void showClipsMenu (std::int64_t clickPosition, std::function<void()> onlyThis);
+        void showTakeLanes (int index, bool show);
+        void addLaneItems (juce::PopupMenu& m, int index);
+        void syncLaneRows();
+        void toggleFolder (int index);
+        void addArrangeItems (juce::PopupMenu& m, int index);
+        /** Lo mismo a varias pistas (por Track::id), en un solo paso de deshacer. */
+        void forTracks (const std::vector<int>& ids, const std::function<void (int index)>& edit);
+        void makeFolder (const std::vector<int>& indexes);
+        void makeVca (const std::vector<int>& indexes);
+        int countTracks (studio::TrackSource source) const;
+        void openClipEffects (int trackIndex, int clipIndex);
+        void closeClipEffects();
+        void syncClipEffects();
+        void addClipEffectItems (juce::PopupMenu& m, int trackIndex, int clipIndex);
+        /** Lo que ocupa ahora en la lista: nada dentro de una carpeta cerrada. */
+        int shownHeightOf (int trackIndex) const;
+        void paintWave (juce::Graphics& g, const studio::TrackClip& tc, const studio::ClipData& clip, juce::Rectangle<float> clipArea, int width, double stretch) const;
+        void paintNotes (juce::Graphics& g, const studio::TrackClip& tc, const studio::ClipData& clip, juce::Rectangle<float> area, int width) const;
+
+        std::vector<int> selectedClips;             // TrackClip::uid
+        int primaryClip = 0;                        // la de selectedTrack / selectedClip
+        std::set<int> selectedTracks;               // Track::id, si hay más de una
+        Ripple ripple = Ripple::off;
+        ui::IconTextButton rippleButton { {}, ui::Icon::ripple };
+        /** Lo que se está arrastrando: las tomas elegidas se dibujan ya en su sitio nuevo. */
+        struct ClipDrag { bool active = false; std::int64_t delta = 0; int trackDelta = 0; } clipDrag;
+        int shownListHeight = 0;
+        int clipEffects = 0;                        // TrackClip::uid de la toma cuyos pedales se ven
+        std::shared_ptr<fx::EffectChain> clipEffectsChain;
+        std::unique_ptr<juce::Component> clipEffectsWindow;
+        juce::Component::SafePointer<PedalboardComponent> clipBoard;
+        std::unique_ptr<juce::Component> makeToolWindow (juce::Component* content, const juce::String& title, std::function<void()> onClose);
 
         void newProject();
         void openProject();
@@ -367,6 +437,7 @@ namespace amt::modules
         static constexpr int headerWidth = 290;
         static constexpr int rowHeight = 92;
         static constexpr int curveHeight = 72;
+        static constexpr int laneHeight = 50;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioComponent)
     };
