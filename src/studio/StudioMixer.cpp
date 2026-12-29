@@ -237,7 +237,7 @@ namespace amt::studio
         if (t.midi != nullptr)
             t.midi->host.setTransport (place.bpm, place.beat);
         if (t.midi != nullptr)
-            processMidiTrack (t, nullptr, {}, left, right, n, pos, ahead, pos, true, true);
+            processMidiTrack (t, nullptr, {}, left, right, n, pos, ahead, pos, true, true, tempoMapOf, true);
         else
             readSegments (t, left, right, 0, pos + t.latency() + ahead, n);
         if (! t.frozen)
@@ -314,6 +314,7 @@ namespace amt::studio
                     t.midi->host.panic();
                     t.midi->sounding.fill (false);
                     t.midi->resetLive();
+                    t.midi->effects.reset();
                     t.midi->expectedPosition = -1;
                 }
             }

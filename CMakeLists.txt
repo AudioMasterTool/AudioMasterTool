@@ -141,6 +141,7 @@ add_library(amt_core_logic STATIC
     src/studio/TempoMap.cpp
     src/studio/Automation.cpp
     src/studio/MidiSequence.cpp
+    src/studio/MidiEffects.cpp
     src/theory/MusicTheory.cpp
     src/compose/Composer.cpp
     src/compose/SongCheck.cpp
@@ -203,6 +204,7 @@ if (AMT_BUILD_TESTS)
         tests/TestRepair.cpp
         tests/TestConvolver.cpp
         tests/TestImpulses.cpp
+        tests/TestMidiEffects.cpp
         tests/TestAudioEdit.cpp
         tests/TestMidiSequence.cpp
         tests/TestMusicTheory.cpp
@@ -511,6 +513,7 @@ if (AMT_BUILD_APP)
         src/keys/ShortcutsPanel.cpp
         src/modules/studio/StretchPanel.cpp
         src/modules/studio/StripPanel.cpp
+        src/modules/studio/MidiEffectsPanel.cpp
         src/studio/ClipStretch.cpp
         src/studio/ProjectPackage.cpp
         src/modules/analysis/AnalysisComponent.cpp

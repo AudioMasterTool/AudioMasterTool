@@ -109,6 +109,48 @@ namespace amt::studio
             return chain.restoreBuiltins (xml);
         }
 
+        void writeMidiEffectsTo (juce::XmlElement& xml, const MidiEffectSettings& s)
+        {
+            xml.setAttribute ("key", s.key);
+            xml.setAttribute ("scale", s.scale);
+            xml.setAttribute ("scaleOn", s.scaleOn);
+            xml.setAttribute ("chordOn", s.chordOn);
+            xml.setAttribute ("chord", static_cast<int> (s.chord));
+            xml.setAttribute ("inversion", s.inversion);
+            xml.setAttribute ("bass", s.bass);
+            xml.setAttribute ("strum", s.strumMs);
+            xml.setAttribute ("arpOn", s.arpOn);
+            xml.setAttribute ("pattern", static_cast<int> (s.pattern));
+            xml.setAttribute ("rate", s.rate);
+            xml.setAttribute ("octaves", s.octaves);
+            xml.setAttribute ("gate", s.gate);
+            xml.setAttribute ("swing", s.swing);
+            xml.setAttribute ("latch", s.latch);
+        }
+
+        MidiEffectSettings readMidiEffects (const juce::XmlElement& xml)
+        {
+            const MidiEffectSettings d;
+            MidiEffectSettings s;
+            s.key = xml.getIntAttribute ("key", d.key);
+            s.scale = xml.getIntAttribute ("scale", d.scale);
+            s.scaleOn = xml.getBoolAttribute ("scaleOn", false);
+            s.chordOn = xml.getBoolAttribute ("chordOn", false);
+            s.chord = static_cast<ChordShape> (juce::jlimit (0, numChordShapes - 1, xml.getIntAttribute ("chord", static_cast<int> (d.chord))));
+            s.inversion = xml.getIntAttribute ("inversion", d.inversion);
+            s.bass = xml.getBoolAttribute ("bass", false);
+            s.strumMs = xml.getDoubleAttribute ("strum", d.strumMs);
+            s.arpOn = xml.getBoolAttribute ("arpOn", false);
+            s.pattern = static_cast<ArpPattern> (juce::jlimit (0, numArpPatterns - 1, xml.getIntAttribute ("pattern", static_cast<int> (d.pattern))));
+            s.rate = xml.getIntAttribute ("rate", d.rate);
+            s.octaves = xml.getIntAttribute ("octaves", d.octaves);
+            s.gate = xml.getDoubleAttribute ("gate", d.gate);
+            s.swing = xml.getDoubleAttribute ("swing", d.swing);
+            s.latch = xml.getBoolAttribute ("latch", false);
+            s.clamp();
+            return s;
+        }
+
         /** Pedales que una versión anterior a la 0.43 no conoce (los perdería al guardar). */
         bool usesImpulses (const fx::EffectChain& chain)
         {
@@ -143,6 +185,8 @@ namespace amt::studio
     MidiInstrument::MidiInstrument()
     {
         buffer.ensureSize (8192);
+        effected.ensureSize (8192);
+        effectInput.reserve (4096);
     }
 
     StudioEngine::StudioEngine()
@@ -553,7 +597,7 @@ namespace amt::studio
             {
                 // Pista MIDI: sus notas y lo que se toca pasan por su propio instrumento
                 processMidiTrack (t, recordingThis ? take : nullptr, live, left, right, n, pos, down,
-                                  recordingThis ? session->time : pos, isPlaying && ! replacing, forExport);
+                                  recordingThis ? session->time : pos, isPlaying && ! replacing, forExport, arr->tempo, isPlaying);
                 if (! forExport && c.armed.load())
                     used |= usedInstrument;     // el teclado suena por la pista, no directo
             }
@@ -1003,7 +1047,8 @@ namespace amt::studio
     }
 
     void StudioEngine::processMidiTrack (const RtTrack& t, Take* take, const LiveSources& live, float* left, float* right, int n,
-                                         std::int64_t pos, int ahead, std::int64_t recordTime, bool playClips, bool forExport) noexcept
+                                         std::int64_t pos, int ahead, std::int64_t recordTime, bool playClips, bool forExport,
+                                         const TempoMap& tempo, bool songRuns) noexcept
     {
         auto& mi = *t.midi;
         auto& buffer = mi.buffer;
@@ -1121,7 +1166,76 @@ namespace amt::studio
             take->lastPosition.store (recordTime + n);
 
         float* channels[2] = { left, right };
-        mi.host.process (channels, 2, n, buffer);
+        mi.host.process (channels, 2, n, applyMidiEffects (t, n, pos + t.latency() + ahead, tempo, songRuns));
+    }
+
+    juce::MidiBuffer& StudioEngine::applyMidiEffects (const RtTrack& t, int n, std::int64_t readPos, const TempoMap& tempo, bool songRuns) noexcept
+    {
+        auto& mi = *t.midi;
+        if (! t.midiEffects.active() && ! mi.effects.busy())
+            return mi.buffer;
+        mi.effectInput.clear();
+        for (const auto meta : mi.buffer)
+        {
+            if (mi.effectInput.size() == mi.effectInput.capacity())
+                break;
+            EffectMidi e;
+            e.sample = meta.samplePosition;
+            if (int note = 0, cents = 0; instruments::readNoteBend (meta.data, meta.numBytes, note, cents))
+            {
+                e.status = noteBendStatus;
+                e.data1 = static_cast<std::uint8_t> (note);
+                e.cents = static_cast<std::int16_t> (cents);
+            }
+            else
+            {
+                e.status = meta.data[0];
+                e.data1 = meta.numBytes > 1 ? meta.data[1] : 0;
+                e.data2 = meta.numBytes > 2 ? meta.data[2] : 0;
+            }
+            mi.effectInput.push_back (e);
+        }
+
+        struct Collector final : MidiEffects::Output
+        {
+            Collector (juce::MidiBuffer& b, int c) : buffer (b), channel (c) {}
+            void add (const EffectMidi& e) noexcept override
+            {
+                if (e.status == noteBendStatus)
+                {
+                    instruments::addNoteBend (buffer, channel, e.data1, e.cents, e.sample);
+                    return;
+                }
+                const auto type = static_cast<std::uint8_t> (e.status & 0xf0);
+                const std::uint8_t bytes[3] = { static_cast<std::uint8_t> (type | channel), e.data1, e.data2 };
+                buffer.addEvent (bytes, type == 0xc0 || type == 0xd0 ? 2 : 3, e.sample);
+            }
+            juce::MidiBuffer& buffer;
+            const int channel;
+        };
+        mi.effected.clear();
+        Collector out (mi.effected, mi.drumChannel.load() ? 9 : 0);
+        const double sr = sampleRate.load();
+        const double seconds = static_cast<double> (readPos) / std::max (1.0, sr);
+        const double bpm = songRuns ? tempo.bpmAtSeconds (seconds) : tempo.getInitialBpm();
+        mi.effects.process (mi.effectInput.data(), static_cast<int> (mi.effectInput.size()), n, songRuns, songRuns ? tempo.beatAtSeconds (seconds) : 0.0,
+                            bpm / 60.0 / std::max (1.0, sr), sr, t.midiEffects, out);
+        return mi.effected;
+    }
+
+    void StudioEngine::setMidiEffects (int trackIndex, MidiEffectSettings settings)
+    {
+        if (! juce::isPositiveAndBelow (trackIndex, getNumTracks()) || exporting.load())
+            return;
+        auto& t = tracks[static_cast<size_t> (trackIndex)];
+        settings.clamp();
+        if (! t.isMidi() || t.isFrozen() || settings == t.midiEffects)
+            return;
+        beginMixerChange ("midifx:" + juce::String (t.id), u ("Efectos MIDI"));
+        t.midiEffects = settings;
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
     }
 
     void StudioEngine::renderClick (float* const* outputs, int numOutputs, int offset, int n, std::int64_t pos) noexcept
@@ -1235,7 +1349,10 @@ namespace amt::studio
                 }
             const bool midiTrack = t.isMidi() && t.instrument != nullptr && ! rt.frozen;
             if (midiTrack)
+            {
                 rt.midi = t.instrument.get();
+                rt.midiEffects = t.midiEffects;
+            }
 
             // Solo las tomas cuyo audio está cargado y cuyo tramo cabe en él
             std::vector<PlacedClip> valid;
@@ -3114,8 +3231,9 @@ namespace amt::studio
                            || std::any_of (it->second->midi->notes.begin(), it->second->midi->notes.end(), [] (const MidiNote& n) { return ! n.bend.empty(); }));
             });
         });
+        const bool needsMidiEffects = std::any_of (tracks.begin(), tracks.end(), [] (const Track& t) { return ! (t.midiEffects == MidiEffectSettings {}); });
         const bool needsImpulses = usesImpulses (*masterChain) || std::any_of (tracks.begin(), tracks.end(), [] (const Track& t) { return usesImpulses (*t.chain); });
-        xml->setAttribute ("version", needsImpulses ? 5 : needsPortable ? library::portable::projectVersionWithPortablePaths : needsSynth ? 3 : needsNew ? 2 : 1);
+        xml->setAttribute ("version", needsImpulses || needsMidiEffects ? 5 : needsPortable ? library::portable::projectVersionWithPortablePaths : needsSynth ? 3 : needsNew ? 2 : 1);
 
         auto writeAutomationTo = [sr] (juce::XmlElement& parent, const std::vector<AutomationLane>& lanes)
         {
@@ -3193,6 +3311,8 @@ namespace amt::studio
                 sx->setAttribute ("pre", send.controls->preFader.load());
             }
             writeAutomationTo (*tx, t.automation);
+            if (! (t.midiEffects == MidiEffectSettings {}))
+                writeMidiEffectsTo (*tx->createNewChildElement ("MIDIFX"), t.midiEffects);
             if (t.instrument != nullptr)
             {
                 auto* ix = tx->createNewChildElement ("INSTRUMENT");
@@ -3487,6 +3607,8 @@ namespace amt::studio
         if (t.isMidi())
         {
             t.instrument = createMidiInstrument();
+            if (const auto* fx = tx.getChildByName ("MIDIFX"))
+                t.midiEffects = readMidiEffects (*fx);
             if (auto* ix = tx.getChildByName ("INSTRUMENT"))
             {
                 InstrumentRef ref;
@@ -4843,15 +4965,23 @@ namespace amt::studio
         const auto data = clips.find (placed.clipId);
         if (data == clips.end() || ! data->second->isMidi())
             return u ("No es una toma MIDI.");
-        const double sr = data->second->sampleRate;
-        const double from = static_cast<double> (placed.offset) / sr, to = static_cast<double> (placed.offset + placed.length) / sr;
+        return writeMidiClip (file, soundingMidi (*data->second, placed), tempoMap, static_cast<double> (placed.start) / data->second->sampleRate,
+                              isDrumTrack (trackIndex) ? 9 : 0);
+    }
+
+    MidiSequence StudioEngine::soundingMidi (const ClipData& data, const TrackClip& placed)
+    {
         MidiSequence out;
+        if (! data.isMidi())
+            return out;
+        const double sr = data.sampleRate;
+        const double from = static_cast<double> (placed.offset) / sr, to = static_cast<double> (placed.offset + placed.length) / sr;
         out.length = to - from;
-        for (const auto& n : data->second->midi->notes)
+        for (const auto& n : data.midi->notes)
             if (n.start >= from && n.start < to)
                 out.notes.push_back ({ n.start - from, std::min (n.length, to - n.start), n.pitch, n.velocity, n.bend });
         std::map<int, ControlPoint> before;                 // con qué valor se entra en el tramo
-        for (auto c : data->second->midi->controls)
+        for (auto c : data.midi->controls)
         {
             c.seconds -= from;
             if (c.seconds < 0.0)
@@ -4868,6 +4998,53 @@ namespace amt::studio
             out.controls.insert (out.controls.begin(), c);
         }
         out.normalise();
-        return writeMidiClip (file, out, tempoMap, static_cast<double> (placed.start) / sr, isDrumTrack (trackIndex) ? 9 : 0);
+        return out;
+    }
+
+    juce::String StudioEngine::writeMidiEffects (int trackIndex)
+    {
+        if (! hasProject() || ! juce::isPositiveAndBelow (trackIndex, getNumTracks()))
+            return u ("No hay ninguna pista.");
+        if (structureLocked())
+            return u ("No se puede cambiar mientras se graba o se exporta.");
+        if (const auto locked = clipsLocked (trackIndex); locked.isNotEmpty())
+            return locked;
+        auto& t = tracks[static_cast<size_t> (trackIndex)];
+        if (! t.isMidi() || ! t.midiEffects.active())
+            return u ("Esta pista no tiene efectos MIDI encendidos.");
+
+        // Cada colocación, por su cuenta: el arpegio depende de en qué parte del compás cae
+        auto placedClips = t.clips;
+        std::vector<std::shared_ptr<ClipData>> made;
+        for (auto& tc : placedClips)
+        {
+            const auto it = clips.find (tc.clipId);
+            if (it == clips.end() || ! it->second->isMidi())
+                continue;
+            const auto& data = *it->second;
+            auto seq = renderMidiEffects (soundingMidi (data, tc), t.midiEffects, tempoMap, static_cast<double> (tc.start) / data.sampleRate);
+            if (seq.notes.size() > maxNotes)
+                return u ("Demasiadas notas en una toma.");
+            seq.length = static_cast<double> (tc.length) / data.sampleRate;
+            auto clip = makeMidiClip (std::move (seq), data.sampleRate);
+            clip->id = nextClipId();
+            clip->file = uniqueMidiFile (t.name);
+            clips[clip->id] = clip;
+            made.push_back (clip);
+            tc.clipId = clip->id;
+            tc.offset = 0;
+            tc.length = std::clamp<std::int64_t> (tc.length, 1, std::max<std::int64_t> (1, clip->length()));
+        }
+        if (made.empty())
+            return u ("La pista no tiene notas que escribir.");
+        for (const auto& clip : made)
+            pendingMidi.insert (clip->id);
+        pushUndo (u ("Escribir los efectos MIDI en las notas"));
+        t.clips = std::move (placedClips);
+        t.midiEffects.scaleOn = t.midiEffects.chordOn = t.midiEffects.arpOn = false;
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        return {};
     }
 }

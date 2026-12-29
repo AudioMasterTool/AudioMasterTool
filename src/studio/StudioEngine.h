@@ -12,6 +12,7 @@
 #include "studio/StripSilence.h"
 #include "studio/AudioClip.h"
 #include "studio/Automation.h"
+#include "studio/MidiEffects.h"
 #include "studio/TempoMap.h"
 #include "studio/Timeline.h"
 
@@ -70,6 +71,9 @@ namespace amt::studio
 
         // Solo hilo de audio
         juce::MidiBuffer buffer;
+        juce::MidiBuffer effected;                     // lo que sale de los efectos MIDI
+        std::vector<EffectMidi> effectInput;           // reservado al crearla
+        MidiEffects effects;
         std::array<bool, 128> sounding {};             // notas de las tomas encendidas
         std::array<bool, 128> bent {};                 // teclas a las que una toma ha cambiado el tono
         std::array<bool, 128> controlsUsed {};         // controladores que ha movido alguna toma
@@ -164,6 +168,7 @@ namespace amt::studio
         int outputBus = 0;                       // Track::id del bus por el que sale (0 = máster)
         std::vector<Send> sends;
         std::vector<AutomationLane> automation;
+        MidiEffectSettings midiEffects;          // escala, acordes y arpegiador (pistas MIDI)
         bool followTempo = true;                 // sus tomas de audio se estiran al cambiar el tempo (si el proyecto lo hace)
         std::vector<TrackClip> frozenClips;      // congelada: suena este audio en vez de tomas, instrumento y pedales
 
@@ -463,6 +468,8 @@ namespace amt::studio
                                       const juce::String& undoDescription, int* newClipId = nullptr);
         /** Guarda en un .mid lo que suena de una toma MIDI (su tramo, desde 0). */
         juce::String exportClipMidi (int trackIndex, int clipIndex, const juce::File& file) const;
+        /** Las notas y los controladores que suenan de una toma MIDI colocada (su tramo, desde 0). */
+        static MidiSequence soundingMidi (const ClipData& data, const TrackClip& placed);
 
         // --- Buses y envíos -------------------------------------------------------------------
         /** Un bus lleva pedales, volumen, panorama, salida y envíos como cualquier pista. Devuelve su posición o -1. */
@@ -494,6 +501,12 @@ namespace amt::studio
         };
         /** Un valor escrito como lo lee una persona: «-3,5 dB», «2,50 kHz», «Izq. 30 %». */
         static juce::String formatAutomation (const AutomationInfo& info, float value);
+        // --- Efectos MIDI -------------------------------------------------------------------
+        /** Escala, acordes y arpegiador entre las notas de la pista y su instrumento. Los cambios seguidos se deshacen de una vez. */
+        void setMidiEffects (int trackIndex, MidiEffectSettings settings);
+        /** Escribe en las tomas de la pista las notas tal como suenan con los efectos, y los apaga. Vacío, o el error. */
+        juce::String writeMidiEffects (int trackIndex);
+
         /** Todo lo que se puede automatizar en una pista (o en el máster), tal como está ahora. */
         std::vector<AutomationInfo> getAutomatable (int trackIndex) const;
         std::optional<AutomationInfo> describeAutomation (int trackIndex, const AutomationId& id) const;
@@ -889,6 +902,7 @@ namespace amt::studio
             fx::EffectChain* chain = nullptr;
             std::vector<RtSegment> segments;
             MidiInstrument* midi = nullptr;            // pistas MIDI
+            MidiEffectSettings midiEffects;
             std::vector<ScheduledMidi> midiEvents;     // notas de sus tomas, en muestras del proyecto
             bool frozen = false;                       // sus trozos son ya el resultado de los pedales
             int output = -1;                           // posición del bus por el que sale (-1 = máster)
@@ -1040,8 +1054,11 @@ namespace amt::studio
         void readSegments (const RtTrack& t, float* left, float* right, int destOffset, std::int64_t readPos, int n) noexcept;
         /** Lee las tomas de una pista con fundidos donde la lectura arranca, se para o salta. */
         void readTrackDeclicked (const RtTrack& t, float* left, float* right, int n, std::int64_t pos, int ahead, bool reading) noexcept;
+        /** Pasa las notas del bloque (mi.buffer) por los efectos MIDI de la pista. Devuelve el búfer con el resultado. */
+        juce::MidiBuffer& applyMidiEffects (const RtTrack& t, int n, std::int64_t readPos, const TempoMap& tempo, bool songRuns) noexcept;
         void processMidiTrack (const RtTrack& t, Take* take, const LiveSources& live, float* left, float* right, int n,
-                               std::int64_t pos, int ahead, std::int64_t recordTime, bool playClips, bool forExport) noexcept;
+                               std::int64_t pos, int ahead, std::int64_t recordTime, bool playClips, bool forExport,
+                               const TempoMap& tempo, bool songRuns) noexcept;
         /** Al empezar a leer en otro sitio: el valor que tendrían ahí los controladores y las notas en su tono. */
         void chaseExpression (const RtTrack& t, juce::MidiBuffer& buffer, std::int64_t readPos) noexcept;
         void addScheduledMidi (const RtTrack& t, juce::MidiBuffer& buffer, int destOffset, std::int64_t readPos, int n) noexcept;

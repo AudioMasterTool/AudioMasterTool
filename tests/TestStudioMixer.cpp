@@ -1048,3 +1048,62 @@ TEST_CASE ("Respuesta al impulso propia: suena, se deshace, se guarda con ruta p
     d.st.closeProject();
     outside.getParentDirectory().deleteRecursively();
 }
+
+TEST_CASE ("Efectos MIDI en una pista: suenan igual en directo, al exportar y escritos en las notas; se guardan y se deshacen")
+{
+    Desk d;
+    studio::MidiSequence seq;
+    seq.notes = { { 0.0, 1.9, 60, 100 }, { 0.0, 1.9, 67, 100 } };
+    seq.length = 2.0;
+    d.st.setTempo (120.0);
+    REQUIRE (d.st.addMidiSequence ("arpegio", seq, 0).isEmpty());
+    const int t = d.st.getNumTracks() - 1;
+    const auto plain = d.mixdown();
+    studio::MidiEffectSettings fx;
+    fx.arpOn = true;
+    fx.rate = 3;
+    fx.octaves = 2;
+    d.st.setMidiEffects (t, fx);
+    CHECK (d.st.getTrack (t).midiEffects == fx);
+    const auto arp = d.mixdown();
+    CHECK (worstDifference (plain, arp) > 0.01f);
+    CHECK (worstDifference (arp, d.mixdown()) < 1.0e-6f);
+    // En directo suena lo mismo que al exportar
+    const auto live = d.playFromStart (160);
+    float worst = 0.0f;
+    for (size_t i = 0; i < 70000; ++i)
+        worst = std::max (worst, std::abs (live[i] - arp[i]));
+    CHECK (worst < 1.0e-4f);
+
+    REQUIRE (d.st.undo());
+    CHECK (! d.st.getTrack (t).midiEffects.active());
+    CHECK (worstDifference (plain, d.mixdown()) < 1.0e-6f);
+    REQUIRE (d.st.redo());
+
+    REQUIRE (d.st.saveProject().isEmpty());
+    REQUIRE (d.st.openProject (d.folder).isEmpty());
+    CHECK (d.st.getTrack (t).midiEffects == fx);
+    CHECK (worstDifference (arp, d.mixdown()) < 1.0e-6f);
+
+    REQUIRE (d.st.writeMidiEffects (t).isEmpty());
+    CHECK (! d.st.getTrack (t).midiEffects.active());
+    const auto clip = d.st.getClip (d.st.getTrack (t).clips[0].clipId);
+    REQUIRE (clip != nullptr && clip->isMidi());
+    CHECK (clip->midi->notes.size() == 8);
+    CHECK (worstDifference (arp, d.mixdown()) < 0.02f);         // las notas se guardan en segundos: puede bailar una muestra
+    CHECK (! d.st.writeMidiEffects (t).isEmpty());
+    REQUIRE (d.st.undo());
+    CHECK (d.st.getTrack (t).midiEffects == fx);
+
+    // Parar con el arpegio sonando no deja nada colgado
+    fx.latch = true;
+    d.st.setMidiEffects (t, fx);
+    d.st.locate (0);
+    d.st.play();
+    d.run (30);
+    d.st.stop();
+    d.run (400);
+    d.left.clear();
+    d.run (20);
+    CHECK (worstDifference (d.left, std::vector<float> (d.left.size(), 0.0f)) < 1.0e-3f);
+}
