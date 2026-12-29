@@ -1,5 +1,6 @@
 #include "modules/drums/DrumMachineComponent.h"
 #include "keys/Shortcuts.h"
+#include "modules/instruments/InstrumentControlsPanel.h"
 #include "i18n/I18n.h"
 
 #include "core/Paths.h"
@@ -20,8 +21,8 @@ namespace amt::modules
 
         constexpr int headerWidth = 230;
         constexpr int rowHeight = 30;
-        constexpr int transportHeight = 106;
-        constexpr int patternHeight = 126;
+        constexpr int transportHeight = 118;
+        constexpr int patternHeight = 130;
         constexpr int sequenceHeight = 64;
         const char* patternLetters[] = { "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P" };
 
@@ -67,7 +68,8 @@ namespace amt::modules
 
     // =====================================================================================
     /** Rejilla de pasos: una fila por carril con su cabecera. */
-    class DrumMachineComponent::Grid final : public juce::Component
+    class DrumMachineComponent::Grid final : public juce::Component,
+                                             public juce::FileDragAndDropTarget
     {
     public:
         explicit Grid (DrumMachineComponent& o) : owner (o) {}
@@ -104,6 +106,7 @@ namespace amt::modules
             const int steps = shape.numSteps();
             const int stepsPerBar = shape.beatsPerBar * shape.stepsPerBeat;
             const bool anySolo = std::any_of (song.lanes.begin(), song.lanes.end(), [] (const drums::Lane& l) { return l.solo; });
+            const auto missing = owner.drums.getLanesWithoutSample();
 
             for (int lane = 0; lane < static_cast<int> (song.lanes.size()); ++lane)
             {
@@ -117,9 +120,19 @@ namespace amt::modules
                 g.fillRoundedRectangle (header.toFloat(), 4.0f);
 
                 ui::drawIcon (g, ui::Icon::play, auditionArea (lane).toFloat().reduced (6.0f), ui::Colours::brass);
+                auto nameBox = nameArea (lane);
+                if (! l.sample.empty())
+                {
+                    // Muestra propia: una onda detrás del nombre (en rojo si falta el archivo)
+                    const auto icon = nameBox.removeFromRight (16).toFloat().withSizeKeepingCentre (12.0f, 12.0f);
+                    const float heights[] { 0.35f, 0.9f, 0.55f, 1.0f, 0.4f };
+                    g.setColour (missing.contains (lane) ? ui::Colours::bad : ui::Colours::verdigris);
+                    for (int i = 0; i < 5; ++i)
+                        g.fillRect (juce::Rectangle<float> (icon.getX() + 2.5f * static_cast<float> (i), icon.getCentreY() - 6.0f * heights[i], 1.5f, 12.0f * heights[i]));
+                }
                 g.setColour (audible ? ui::Colours::text : ui::Colours::textDim);
                 g.setFont (ui::makeFont (13.5f, true));
-                g.drawFittedText (u (l.name), nameArea (lane), juce::Justification::centredLeft, 1, 0.7f);
+                g.drawFittedText (u (l.name), nameBox, juce::Justification::centredLeft, 1, 0.7f);
 
                 drawToggle (g, muteArea (lane), "M", l.mute, ui::Colours::bad);
                 drawToggle (g, soloArea (lane), "S", l.solo, ui::Colours::amber);
@@ -155,6 +168,14 @@ namespace amt::modules
                         }
                     }
                 }
+            }
+
+            if (dropLane >= 0)
+            {
+                g.setColour (ui::Colours::amber);
+                const int row = std::min (dropLane, static_cast<int> (song.lanes.size()) - 1);
+                const bool added = dropLane >= static_cast<int> (song.lanes.size());
+                g.drawRoundedRectangle (juce::Rectangle<int> (1, row * rowHeight + (added ? rowHeight - 3 : 1), getWidth() - 2, added ? 3 : rowHeight - 2).toFloat(), 4.0f, 2.0f);
             }
 
             // Líneas de compás
@@ -233,6 +254,36 @@ namespace amt::modules
             draggingVolume = -1;
         }
 
+        // Arrastrar archivos de audio: a un carril o, debajo del último, a uno nuevo
+        bool isInterestedInFileDrag (const juce::StringArray& files) override
+        {
+            return std::any_of (files.begin(), files.end(), [] (const juce::String& f) { return isSample (f); });
+        }
+        void fileDragEnter (const juce::StringArray& files, int x, int y) override { fileDragMove (files, x, y); }
+        void fileDragMove (const juce::StringArray&, int, int y) override
+        {
+            const int lane = juce::jlimit (0, static_cast<int> (owner.drums.getSong().lanes.size()), y / rowHeight);
+            if (std::exchange (dropLane, lane) != lane)
+                repaint();
+        }
+        void fileDragExit (const juce::StringArray&) override
+        {
+            dropLane = -1;
+            repaint();
+        }
+        void filesDropped (const juce::StringArray& files, int x, int y) override
+        {
+            fileDragMove (files, x, y);
+            const int lane = std::exchange (dropLane, -1);
+            repaint();
+            owner.loadSamplesFrom (lane, files);
+        }
+        static bool isSample (const juce::String& path)
+        {
+            const juce::WildcardFileFilter filter (drums::DrumEngine::samplePatterns(), {}, {});
+            return filter.isFileSuitable (juce::File (path));
+        }
+
     private:
         juce::Rectangle<int> auditionArea (int lane) const { return { 4, lane * rowHeight + 2, 26, rowHeight - 4 }; }
         juce::Rectangle<int> nameArea (int lane) const     { return { 32, lane * rowHeight, headerWidth - 32 - 108, rowHeight }; }
@@ -284,6 +335,7 @@ namespace amt::modules
         std::uint8_t paintValue = 0;
         int lastLane = -1, lastStep = -1;
         int draggingVolume = -1;
+        int dropLane = -1;
     };
 
     // =====================================================================================
@@ -595,7 +647,14 @@ namespace amt::modules
             soundName = u ("Cargando...");
         soundButton.setButtonText (soundName);
         auto* inst = drums.getInstrument();
-        editorButton.setVisible (drums.getSource() == drums::DrumEngine::Source::instrument && inst != nullptr && inst->hasEditor());
+        const bool sfz = inst != nullptr && inst->kind() == instruments::Instrument::Kind::sfz;
+        editorButton.setButtonText (sfz ? u ("Mandos") : u ("Interfaz"));
+        editorButton.setTooltip (sfz ? u ("Los mandos que trae el instrumento: micrófonos, sala, vibrato...") : u ("Abrir la ventana del plugin"));
+        const bool wasVisible = editorButton.isVisible();
+        editorButton.setVisible (drums.getSource() == drums::DrumEngine::Source::instrument && inst != nullptr
+                                 && (inst->hasEditor() || (sfz && ! inst->parameters().empty())));
+        if (wasVisible != editorButton.isVisible())
+            resized();
 
         playButton.setIcon (drums.isPlaying() ? ui::Icon::stop : ui::Icon::play);
         for (auto* c : std::initializer_list<juce::Component*> { &fileButton, &exportButton, &studioButton, &soundButton })
@@ -717,7 +776,7 @@ namespace amt::modules
             soundButton.setBounds (sound.reduced (2, 4));
 
             r.removeFromTop (6);
-            auto captions = r.removeFromTop (13);
+            auto captions = r.removeFromTop (15);
             auto line2 = r;
             const int tempoW = juce::jlimit (180, 320, line2.getWidth() / 3);
             tempoCaption.setBounds (captions.removeFromLeft (tempoW));
@@ -748,7 +807,7 @@ namespace amt::modules
                 b->setBounds (buttons.removeFromLeft (w).reduced (2, 0));
 
             r.removeFromTop (6);
-            auto captions = r.removeFromTop (13);
+            auto captions = r.removeFromTop (15);
             auto line = r;
             auto place = [&] (juce::Component& c, juce::Label* caption, int width)
             {
@@ -834,7 +893,7 @@ namespace amt::modules
 
         juce::PopupMenu sounds;
         for (int s = 0; s < static_cast<int> (dsp::DrumSound::count); ++s)
-            sounds.addItem (100 + s, u (dsp::drumSoundName (static_cast<dsp::DrumSound> (s))), true, current.sound == s);
+            sounds.addItem (100 + s, u (dsp::drumSoundName (static_cast<dsp::DrumSound> (s))), true, current.sample.empty() && current.sound == s);
 
         juce::PopupMenu notes;
         for (int n = 27; n <= 87; ++n)
@@ -850,8 +909,11 @@ namespace amt::modules
         juce::PopupMenu m;
         m.addSectionHeader (u (current.name));
         m.addSubMenu (u ("Sonido del kit incluido"), sounds);
+        m.addItem (3, u ("Cargar una muestra propia..."));
+        if (! current.sample.empty())
+            m.addItem (4, u ("Quitar la muestra: ") + juce::String::fromUTF8 (current.sample.c_str()).replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false));
         m.addSubMenu (u ("Nota MIDI (instrumentos y exportación)"), notes);
-        m.addSubMenu (u ("Panorama (kit incluido)"), pans);
+        m.addSubMenu (u ("Panorama (kit incluido y muestras propias)"), pans);
         m.addItem (1, u ("Cambiar el nombre..."));
         m.addSeparator();
         m.addItem (2, u ("Quitar el carril"), lanes.size() > 1);
@@ -868,6 +930,7 @@ namespace amt::modules
                 const auto sound = static_cast<dsp::DrumSound> (r - 100);
                 const bool defaultName = l.name == dsp::drumSoundName (static_cast<dsp::DrumSound> (l.sound));
                 l.sound = r - 100;
+                l.sample.clear();
                 l.note = dsp::generalMidiNote (sound);
                 if (defaultName)
                     l.name = dsp::drumSoundName (sound);
@@ -906,8 +969,90 @@ namespace amt::modules
             {
                 drums.removeLane (lane);
             }
+            else if (r == 3)
+            {
+                chooseSample (lane);
+            }
+            else if (r == 4)
+            {
+                drums.setLaneSample (lane, {});
+            }
             grid->repaint();
         });
+    }
+
+    void DrumMachineComponent::chooseSample (int lane)
+    {
+        constexpr const char* folderKey = "drums.sampleFolder";
+        auto folder = fileFromPath (settings.getValue (folderKey));
+        if (! folder.isDirectory())
+            folder = juce::File::getSpecialLocation (juce::File::userMusicDirectory);
+        chooser = std::make_unique<juce::FileChooser> (u ("Muestra para el carril"), folder, drums::DrumEngine::samplePatterns());
+        std::weak_ptr<bool> weak = alive;
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [this, weak, lane] (const juce::FileChooser& fc)
+            {
+                const auto file = fc.getResult();
+                if (weak.lock() == nullptr || file == juce::File())
+                    return;
+                settings.setValue (folderKey, file.getParentDirectory().getFullPathName());
+                loadSamplesFrom (lane, { file.getFullPathName() });
+            });
+    }
+
+    void DrumMachineComponent::loadSamplesFrom (int lane, const juce::StringArray& files)
+    {
+        juce::StringArray problems;
+        int loaded = 0;
+        for (const auto& path : files)
+        {
+            if (! Grid::isSample (path))
+                continue;
+            const juce::File file (path);
+            const bool isNew = lane >= static_cast<int> (drums.getSong().lanes.size());
+            if (isNew)
+            {
+                drums::Lane added;
+                added.name = dsp::drumSoundName (dsp::DrumSound::cowbell);
+                added.sound = static_cast<int> (dsp::DrumSound::cowbell);
+                added.note = dsp::generalMidiNote (dsp::DrumSound::cowbell);
+                if (! drums.addLane (added))
+                {
+                    problems.add (u ("Ya hay 16 carriles, el máximo."));
+                    break;
+                }
+                lane = static_cast<int> (drums.getSong().lanes.size()) - 1;
+            }
+            const auto before = drums.getSong().lanes[static_cast<size_t> (lane)];
+            if (const auto error = drums.setLaneSample (lane, file); error.isNotEmpty())
+            {
+                problems.add (file.getFileName() + ": " + error);
+                if (isNew)
+                    drums.removeLane (lane);
+                continue;
+            }
+            // El nombre de fábrica (o el de la muestra anterior) deja paso al del archivo; uno puesto a mano, no
+            const auto oldFile = juce::String::fromUTF8 (before.sample.c_str()).replaceCharacter ('\\', '/')
+                                     .fromLastOccurrenceOf ("/", false, false).upToLastOccurrenceOf (".", false, false).substring (0, 40);
+            if (before.name == dsp::drumSoundName (static_cast<dsp::DrumSound> (before.sound)) || before.name == oldFile.toStdString())
+            {
+                auto renamed = drums.getSong().lanes[static_cast<size_t> (lane)];
+                renamed.name = file.getFileNameWithoutExtension().substring (0, 40).toStdString();
+                drums.setLane (lane, renamed);
+            }
+            if (loaded++ == 0 && ! drums.isRunning())
+                drums.audition (lane);
+            ++lane;
+        }
+        refreshControls();
+        if (! problems.isEmpty())
+            showMessage (u ("Muestra para el carril"), problems.joinIntoString ("\n"));
+    }
+
+    void DrumMachineComponent::warnMissingSamples()
+    {
+        if (const auto missing = drums.getMissingSamples(); ! missing.isEmpty())
+            showMessage (u ("Abrir ritmo"), u ("No se encuentran estas muestras (mientras tanto suena el kit incluido):\n") + missing.joinIntoString ("\n"));
     }
 
     void DrumMachineComponent::showSoundMenu()
@@ -964,7 +1109,7 @@ namespace amt::modules
         });
     }
 
-    void DrumMachineComponent::loadInstrument (const library::LibraryEntry& entry, int program)
+    void DrumMachineComponent::loadInstrument (const library::LibraryEntry& entry, int program, const juce::String& state)
     {
         const double sr = engine.getStudio().getSampleRate() > 0.0 ? engine.getStudio().getSampleRate() : 48000.0;
         loadingInstrument = true;
@@ -975,7 +1120,7 @@ namespace amt::modules
         const auto location = u (entry.location);
         const auto name = u (entry.name);
         libraryManager.loadInstrument (entry, sr, 512,
-            [this, weak, kind, location, name, program] (std::unique_ptr<instruments::Instrument> instrument, const juce::String& error)
+            [this, weak, kind, location, name, program, state] (std::unique_ptr<instruments::Instrument> instrument, const juce::String& error)
             {
                 if (weak.lock() == nullptr)
                     return;
@@ -988,9 +1133,12 @@ namespace amt::modules
                 }
                 if (program >= 0)
                     instrument->selectProgram (program);
+                juce::MemoryBlock data;
+                if (instrument->kind() == instruments::Instrument::Kind::sfz && state.isNotEmpty() && data.fromBase64Encoding (state))
+                    instrument->restoreState (data);
                 pluginWindow.reset();
                 auto old = drums.setInstrument (std::move (instrument));
-                drums.setInstrumentRef ({ juce::String (kind), location, name, program });
+                drums.setInstrumentRef ({ juce::String (kind), location, name, program, state });
                 old.reset();
                 refreshControls();
             });
@@ -1003,7 +1151,7 @@ namespace amt::modules
             return;
         const auto kind = static_cast<library::EntryKind> (ref.kind.getIntValue());
         if (const auto* entry = libraryManager.find (kind, ref.location.toStdString()))
-            loadInstrument (*entry, ref.program);
+            loadInstrument (*entry, ref.program, ref.state);
         else
             drums.setInstrumentRef ({});
     }
@@ -1011,14 +1159,23 @@ namespace amt::modules
     void DrumMachineComponent::openPluginEditor()
     {
         auto* inst = drums.getInstrument();
-        if (inst == nullptr || ! inst->hasEditor())
+        const bool controls = inst != nullptr && inst->kind() == instruments::Instrument::Kind::sfz && ! inst->parameters().empty();
+        if (inst == nullptr || ! (controls || inst->hasEditor()))
             return;
         if (pluginWindow != nullptr)
         {
             pluginWindow->toFront (true);
             return;
         }
-        if (auto* editor = inst->createEditor())
+        const auto createControls = [this, inst]
+        {
+            // El instrumento puede haber cambiado con la ventana todavía cerrándose
+            InstrumentControlsPanel::Access access;
+            access.get = [this, inst] (int index) { return drums.getInstrument() == inst ? inst->getParameter (index) : 0.0f; };
+            access.set = [this, inst] (int index, float value) { if (drums.getInstrument() == inst) inst->setParameter (index, value); };
+            return new InstrumentControlsPanel (inst->parameters(), std::move (access));
+        };
+        if (juce::Component* editor = controls ? static_cast<juce::Component*> (createControls()) : static_cast<juce::Component*> (inst->createEditor()))
         {
             pluginWindow = std::make_unique<PluginWindow> (editor, inst->name(), [this]
             {
@@ -1072,7 +1229,10 @@ namespace amt::modules
                         if (error.isNotEmpty())
                             showMessage (u ("Abrir ritmo"), error);
                         else
+                        {
                             restoreInstrument();
+                            warnMissingSamples();
+                        }
                     });
             }
             else if (r == 3)

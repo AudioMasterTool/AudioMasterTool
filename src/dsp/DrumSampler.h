@@ -11,7 +11,8 @@ namespace amt::dsp
     /** Sonidos ya preparados para cada carril de la caja de ritmos (inmutable una vez creado). */
     struct DrumSampleSet
     {
-        std::vector<std::vector<float>> samples;   // uno por carril (puede estar vacío)
+        std::vector<std::vector<float>> samples;   // uno por carril (puede estar vacío); en estéreo, el izquierdo
+        std::vector<std::vector<float>> right;     // el derecho, del mismo largo que el izquierdo; vacío o sin él: mono
         std::vector<int> chokeGroups;              // 0 = ninguno
     };
 

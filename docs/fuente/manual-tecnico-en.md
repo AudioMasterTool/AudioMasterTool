@@ -118,13 +118,14 @@ Knowing this order avoids most surprises when mixing. It is the same when playin
 | Limiter | 1.5 ms | 72 samples |
 | Clipper | 64 samples | 1.3 ms |
 | Saturation | 48 samples | 1.0 ms |
+| Overdrive, Distortion, Fuzz and Amplifier | 15 samples | 0.3 ms |
 | Auto-tune and Harmonizer, low voice | 50 ms | 2,416 samples |
 | Auto-tune and Harmonizer, medium voice | 38 ms | 1,816 samples |
 | Auto-tune and Harmonizer, high voice | 25 ms | 1,216 samples |
 | VST3 plugins | Whatever the plugin reports | |
 | All others | Report no delay | |
 
-!! **Overdrive, Distortion, Fuzz and Amplifier** delay the sound by about 15 samples (0.3 ms at 48 kHz) because of their oversampling, and they do not report it, so it is not compensated. On a single track it does not matter. If you mix the same clean and distorted signal in parallel with them, comb filtering appears in the highs. To saturate in parallel use **Saturation**, which has its own time-aligned mix control.
+Since v0.42 the ×2 oversampling of Overdrive, Distortion, Fuzz and Amplifier is compensated too, so the same clean and distorted signal can be mixed in parallel with them without comb filtering from delay. Their tone filters do shift phase, like those of a real pedal; if that gets in the way, use **Saturation**, which has its own mix control.
 
 # Recording
 ## The Studio window

@@ -1,5 +1,6 @@
 #include "modules/instruments/InstrumentsComponent.h"
 #include "keys/Shortcuts.h"
+#include "modules/instruments/InstrumentControlsPanel.h"
 #include "modules/instruments/KeyMapEditor.h"
 #include "i18n/I18n.h"
 
@@ -208,13 +209,13 @@ namespace amt::modules
     class InstrumentsComponent::PluginWindow final : public juce::DocumentWindow
     {
     public:
-        PluginWindow (juce::AudioProcessorEditor* editor, const juce::String& title, std::function<void()> onCloseRequest)
+        PluginWindow (juce::Component* editor, bool canResize, const juce::String& title, std::function<void()> onCloseRequest)
             : juce::DocumentWindow (title, ui::Colours::background, juce::DocumentWindow::closeButton | juce::DocumentWindow::minimiseButton),
               onClose (std::move (onCloseRequest))
         {
             setUsingNativeTitleBar (true);
             setContentOwned (editor, true);
-            setResizable (editor->isResizable(), false);
+            setResizable (canResize, false);
             centreWithSize (getWidth(), getHeight());
             setVisible (true);
         }
@@ -1039,6 +1040,15 @@ namespace amt::modules
                         restored = saved;
                     }
                 }
+                else if (copy.kind == library::EntryKind::sfz)
+                {
+                    juce::MemoryBlock data;
+                    if (state.isNotEmpty() && data.fromBase64Encoding (state))
+                    {
+                        instrument->restoreState (data);
+                        restored = state;
+                    }
+                }
                 else if (juce::isPositiveAndBelow (program, instrument->programNames().size()))
                 {
                     instrument->selectProgram (program);
@@ -1191,7 +1201,12 @@ namespace amt::modules
         programBox.setTextWhenNothingSelected (ui::utf8 ("Sin programas"));
         programBox.setTextWhenNoChoicesAvailable (ui::utf8 ("Sin programas"));
 
-        editorButton.setEnabled (inst != nullptr && inst->hasEditor());
+        const bool sfz = inst != nullptr && inst->kind() == instruments::Instrument::Kind::sfz;
+        editorButton.setButtonText (sfz ? ui::utf8 ("Mandos") : ui::utf8 ("Interfaz"));
+        editorButton.setTooltip (! sfz ? ui::utf8 ("Abre la ventana propia del plugin")
+                                 : inst->parameters().empty() ? ui::utf8 ("Este instrumento no trae mandos")
+                                                              : ui::utf8 ("Los mandos que trae el instrumento: micrófonos, sala, vibrato..."));
+        editorButton.setEnabled (inst != nullptr && (inst->hasEditor() || (sfz && ! inst->parameters().empty())));
         keysButton.setEnabled (inst != nullptr && inst->kind() == instruments::Instrument::Kind::sfz);
         repaint (displayBounds);
     }
@@ -1209,13 +1224,44 @@ namespace amt::modules
         }
 
         auto* inst = hostOf (selectedLayer()).getInstrument();
-        if (inst == nullptr || ! inst->hasEditor())
+        if (inst == nullptr)
             return;
 
-        if (auto* editor = inst->createEditor())
+        juce::Component* editor = nullptr;
+        bool canResize = true;
+        if (inst->hasEditor())
+        {
+            auto* own = inst->createEditor();
+            canResize = own != nullptr && own->isResizable();
+            editor = own;
+        }
+        else if (inst->kind() == instruments::Instrument::Kind::sfz && ! inst->parameters().empty())
+        {
+            InstrumentControlsPanel::Access access;
+            const auto instrumentOf = [safe = juce::Component::SafePointer<InstrumentsComponent> (this), id = selectedLayer().id, inst] () -> instruments::Instrument*
+            {
+                auto* layer = safe != nullptr ? safe->layerWithId (id) : nullptr;
+                auto* now = layer != nullptr ? safe->hostOf (*layer).getInstrument() : nullptr;
+                return now == inst ? now : nullptr;
+            };
+            access.get = [instrumentOf] (int index) { const auto* i = instrumentOf(); return i != nullptr ? i->getParameter (index) : 0.0f; };
+            access.set = [this, instrumentOf, id = selectedLayer().id] (int index, float value)
+            {
+                if (auto* i = instrumentOf())
+                {
+                    i->setParameter (index, value);
+                    if (auto* layer = layerWithId (id))
+                        layer->state = i->saveState().toBase64Encoding();
+                    saveLayers();
+                }
+            };
+            editor = new InstrumentControlsPanel (inst->parameters(), std::move (access));
+        }
+
+        if (editor != nullptr)
         {
             pluginWindowLayer = selectedLayer().id;
-            pluginWindow = std::make_unique<PluginWindow> (editor, inst->name(),
+            pluginWindow = std::make_unique<PluginWindow> (editor, canResize, inst->name(),
                 [safe = juce::Component::SafePointer<InstrumentsComponent> (this)]
                 {
                     // No se puede borrar la ventana dentro de su propio aviso.
@@ -1281,7 +1327,7 @@ namespace amt::modules
             const library::LibraryEntry copy (*entry);
             for (const auto& layer : safe->layers)
                 if (auto* active = safe->hostOf (layer).getInstrument(); active != nullptr && active->source() == path)
-                    safe->loadEntry (layer.id, copy);
+                    safe->loadEntry (layer.id, copy, layer.state);
         };
 
         keyMapWindow = std::make_unique<KeyMapWindow> (std::move (editor), [safe] { if (safe != nullptr) safe->requestCloseKeyMap(); });

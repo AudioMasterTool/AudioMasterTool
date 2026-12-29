@@ -50,6 +50,11 @@ This is where you choose the program language and where the sound comes in and g
 - The program is in **Spanish** and **English** (menus, help and course). The first time it opens in the Windows language (Spanish if Windows is in Spanish, English otherwise).
 - When you change it, **Restart now** appears: it closes the program (warning you if there are unsaved changes) and opens it again in the new language. If you prefer, close it yourself and it will be applied next time.
 - Your projects, scores and settings do not change: only the interface language changes. Names you have already given (tracks, parts, folders) stay as they were.
+## Interface and text size
+- **Interface** enlarges everything at once: text, buttons and waveforms. It is the best choice if things look small on a large or ultrawide screen. It goes from 80 to 250 %, as far as the window fits on your screen, and adds to the Windows scale.
+- **Text** enlarges only the text, from 90 to 130 %. Panels stay the same, so with very large text some long texts are cut off. You can combine both.
+- It is applied right away. With the keyboard too: **Ctrl+Alt+Page Up** and **Ctrl+Alt+Page Down** change the interface; adding **Shift**, the text; and **Ctrl+Alt+Home** puts both back as they were at first.
+- Scores and their PDFs do not change text size.
 ## Startup and shortcuts
 - **Start screen**: ticked, the program asks what to open. Unticked, it opens the last song on the page where you left off.
 - **Keyboard shortcuts**, **Choose tools** and **Initial setup** open those windows.
@@ -77,6 +82,7 @@ The virtual instrument that sounds when you play a MIDI keyboard, the on-screen 
 - **Several instruments at once**: press **Add** and choose whether it goes *to its left*, *to its right* or *on the same keys*. Choose one by clicking it in the row at the top, and whatever you load from the library goes to it. Each one has its own *Keyboard* range, *Octave* and *Volume*, and can be muted or removed. The colours above the keys show where each one plays. Up to 8 fit, and they are remembered when you close.
 - **Keys** (SFZ only): change which keys play each sound. Choose the sound in the list and move it with *−Oct, −1, +1, +Oct*, choose *From* and *To*, or press **Put on one key** and play the one you want. Moving it keeps its pitch; *Original note* tunes it. The SFZ file is not modified: the changes are saved next to it and *Restore* removes them.
 - Many SFZ libraries come with files that are only **parts** of others and do not sound on their own. Scanning does not list them, but do not delete them from the disk: the instrument that uses them would stop working.
+- **Controls** (SFZ only): the ones the instrument itself comes with, such as the volume of each microphone, the room or the vibrato. If an instrument is silent, look here: one of them may be at zero. Double-clicking a control puts it back as it came, and **Reset**, all of them. They are remembered when you close. In the Studio they are in the track menu (*Instrument controls*), can be undone and can be automated.
 - **Plugin window**: opens the VST3 plugin's own interface to adjust it.
 - **Mute**: stops every note and releases the sustain pedal, VST3 plugins included. Use it if a note keeps sounding.
 - CLAP plugins cannot be loaded yet.
@@ -181,6 +187,7 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - **Take volume**: right-click → *Take volume* (from +6 to -12 dB).
 - **Stretch**: hold **Ctrl** and drag the right edge. The take gets longer or shorter without changing pitch.
 - **Stretch or transpose**: right-click the take. The length is set as a percentage, in bars or by saying what tempo it was recorded at (to bring it to the song's), and the pitch in semitones and cents. Up to 10 % or 2-3 semitones is barely noticeable.
+- **Strip silence**: right-click the take. It cuts it up and leaves only what sounds, each piece in its place. Move the level until the pieces you want are amber on the waveform; the margins keep the start and the tail of each sound. If there were other takes underneath, they do not play in the gaps either.
 - The original is not touched: **Undo** brings it back. Stretching again starts from what is already stretched, so it is better to undo and do it in one go.
 ## Choosing the best take (comping)
 Record the same phrase several times on top: the last one is what you hear, but the earlier ones are kept underneath. Where there are several, "N takes" appears.
@@ -414,7 +421,11 @@ Program drum beats and use them to practise or in the studio.
 ## Song
 In **Song** mode a sequence of blocks plays (pattern × repeats). Click a block to change it.
 ## Sound
-The built-in synthesized kit (acoustic, 808 or 909) or any instrument from the library (SFZ, SoundFont or VST3). If a kit uses other notes, change them in each lane's menu.
+The built-in synthesized kit (acoustic, 808 or 909) or any instrument from the library (SFZ, SoundFont or VST3). If a kit uses other notes, change them in each lane's menu. If it is an SFZ with controls (microphones, room...), the **Controls** button opens them.
+## Your own samples
+- Drag an audio file onto a lane, or click its name → *Load your own sample*. WAV, AIFF, FLAC, Ogg and MP3 work, up to 30 seconds long. Below the last lane a new one is created, and with several files at once each goes to its own lane.
+- A lane with a sample shows a small waveform next to its name and plays it even if an instrument is chosen. *Remove the sample*, or choosing a sound from the kit, removes it.
+- The beat remembers where the file is, not a copy. If you move or delete it, the small waveform turns red and the kit plays.
 ## With the studio
 - Each has its own player and tempo: the studio's **Play** does not start the drum machine, or the other way round.
 - To record it, create a *Drum machine* track in the studio, arm it and record: only then does it play along, at the studio's tempo. Or use **To the studio**, which adds the beat as a new track.

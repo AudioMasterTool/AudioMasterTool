@@ -1,5 +1,6 @@
 #include "TestFramework.h"
 #include "dsp/fx/Effect.h"
+#include "dsp/fx/Filters.h"
 #include "dsp/fx/Presets.h"
 #include "dsp/PitchCorrector.h"
 
@@ -458,4 +459,54 @@ TEST_CASE ("Limitador: ninguna muestra pasa del techo y declara su retardo")
     for (size_t i = 72; i < c.size(); ++i)
         maxDiff = std::max (maxDiff, static_cast<double> (std::abs (c[i] - original[i - 72])));
     CHECK (maxDiff < 1.0e-6);
+}
+
+TEST_CASE ("Saturaciones: el retardo que declaran es el que tienen")
+{
+    // Muy bajito y con el tono abierto se portan casi como un filtro: el pico del impulso marca el retardo
+    for (const char* id : { "overdrive", "distortion", "fuzz", "amp" })
+    {
+        auto fx = createEffect (id);
+        REQUIRE (fx != nullptr);
+        CHECK (fx->latencySamples() == 15);
+        fx->prepare (48000.0, 256);
+        // Un tono agudo que empieza de golpe: antes del retardo no puede salir nada apreciable
+        std::vector<float> x (256, 0.0f);
+        x[64] = 0.01f;
+        fx->process (x.data(), x.data(), 256);
+        size_t peak = 0;
+        for (size_t i = 1; i < x.size(); ++i)
+            if (std::abs (x[i]) > std::abs (x[peak]))
+                peak = i;
+        std::cout << "    " << id << ": pico en " << static_cast<int> (peak) - 64 << " muestras\n";
+        CHECK (peak >= 64 + 15 && peak <= 64 + 15 + 8);     // los filtros de tono (causales) añaden unas pocas
+    }
+}
+
+TEST_CASE ("Sobremuestreo x2: subir y bajar retrasa 15 muestras justas, sin medias")
+{
+    Oversampler2x o;
+    std::vector<float> h;
+    for (int i = 0; i < 64; ++i)
+    {
+        float two[2];
+        o.up (i == 0 ? 1.0f : 0.0f, two);
+        h.push_back (o.down (two));
+    }
+    for (int k = 0; k <= Oversampler2x::latency; ++k)       // simétrica alrededor de su retardo
+        CHECK (std::abs (h[static_cast<size_t> (Oversampler2x::latency - k)] - h[static_cast<size_t> (Oversampler2x::latency + k)]) < 1.0e-6f);
+
+    // Un tono medio sale igual, retrasado esas muestras
+    o.reset();
+    double error = 0.0;
+    const auto x = sine (1000.0f, 0.5f, 4800);
+    for (size_t i = 0; i < x.size(); ++i)
+    {
+        float two[2];
+        o.up (x[i], two);
+        const float y = o.down (two);
+        if (i > 200)
+            error = std::max (error, static_cast<double> (std::abs (y - x[i - Oversampler2x::latency])));
+    }
+    CHECK (error < 0.002);
 }

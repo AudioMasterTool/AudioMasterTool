@@ -130,8 +130,10 @@ namespace amt::modules
         int heightOf (int trackIndex) const;
         void setTrackHeight (int trackIndex, int height, bool allTracks);
         void openStretchPanel (int trackIndex, int clipIndex);
+        void openStripPanel (int trackIndex, int clipIndex);
         void stretchClip (int trackIndex, int clipIndex, double ratio, double semitones);
         juce::Component::SafePointer<juce::Component> stretchPanel;
+        studio::StripSettings stripSettings;                 // los últimos usados: una sesión suele tener varias tomas parecidas
         void exportMix();
         /** Si el proyecto abierto tiene un autoguardado más nuevo, pregunta si recuperarlo. */
         void offerAutosave();

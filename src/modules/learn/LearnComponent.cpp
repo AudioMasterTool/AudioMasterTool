@@ -240,6 +240,9 @@ namespace amt::modules
             repaint();
         }
 
+        /** El tamaño de letra ha cambiado. */
+        void lookAndFeelChanged() override { layoutFor (getWidth()); }
+
         void paint (juce::Graphics& g) override
         {
             if (deeperBottom > deeperTop)

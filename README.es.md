@@ -67,7 +67,7 @@ Usa el trabajo de muchas personas y proyectos libres: JUCE, sfizz, TinySoundFont
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, las tipografías Chakra Petch, Cinzel Decorative, Share Tech Mono y Bravura,
 y los autores de los instrumentos de la biblioteca. La lista completa, con autores y licencias, está en [`CREDITOS.md`](CREDITOS.md).
 
-## Estado actual — v0.41.1
+## Estado actual — v0.42.0
 
 | Módulo | Estado |
 |---|---|
@@ -83,6 +83,7 @@ y los autores de los instrumentos de la biblioteca. La lista completa, con autor
 | Práctica: abre una canción (WAV, MP3, FLAC, OGG, M4A, vídeo...), cambia el tempo (25–200 %) sin cambiar el tono y el tono (±12 semitonos y cents) sin cambiar el tempo, bucle A-B con subida de tempo en cada vuelta, guardar en WAV o en el estudio | ✅ |
 | Partituras: pentagrama, tablatura (guitarra, bajo, ukelele...), batería y cifrado; escribir con ratón, teclado o teclado MIDI, grabar tocando; reproducir con el instrumento que elijas en cada parte; abrir y guardar MusicXML y MIDI; exportar a PDF, WAV o al estudio | ✅ |
 | Transcribir una grabación a partitura o MIDI con IA (Basic Pitch de Spotify, incluido): tempo y primer tiempo detectados, tonalidad probable, piano a dos manos, guitarra, bajo o melodía; quita armónicos fantasma y une notas partidas; las pistas separadas a la vez, cada una en su parte y con el mismo tempo, batería incluida (bombo, caja, charles cerrado y abierto y platos) | ✅ |
+| Tamaño de la interfaz (80-250 %) y de la letra (90-130 %), al momento y con el teclado | ✅ |
 | Idiomas: español e inglés en la interfaz, la ayuda, el curso, los manuales y la herramienta de consola; el de Windows la primera vez y se cambia en *Ajustes* (con reinicio) | ✅ |
 | Metrónomo: 20–300 BPM, 1–16 tiempos, figura del pulso, subdivisiones (2, 3, 4), acento / normal / silencio por tiempo, 3 sonidos, volumen, tap tempo, atajos de teclado | ✅ |
 | Afinador: cromático + 11 afinaciones (guitarra, bajo 4/5, ukelele, violín, viola, chelo…), La4 de 415 a 466 Hz, notación C D E o Do Re Mi, medidor de entrada | ✅ |

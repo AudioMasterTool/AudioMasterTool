@@ -84,7 +84,9 @@ namespace amt::dsp
             if (v.lane < 0)
                 continue;
 
-            const auto& data = samples->samples[static_cast<size_t> (v.lane)];
+            const auto lane = static_cast<size_t> (v.lane);
+            const auto& data = samples->samples[lane];
+            const float* other = lane < samples->right.size() && samples->right[lane].size() == data.size() ? samples->right[lane].data() : data.data();
             const float vol = volumes[static_cast<size_t> (v.lane)].load() * v.gain;
             const float pan = pans[static_cast<size_t> (v.lane)].load();
             const float gl = vol * (pan <= 0.0f ? 1.0f : 1.0f - pan);
@@ -100,10 +102,13 @@ namespace amt::dsp
                     break;
                 }
 
-                float s = data[static_cast<size_t> (v.position++)];
+                float s = data[static_cast<size_t> (v.position)], sr = other[v.position];
+                ++v.position;
                 if (v.fadeOut > 0)
                 {
-                    s *= static_cast<float> (v.fadeOut) / static_cast<float> (chokeFade);
+                    const float fade = static_cast<float> (v.fadeOut) / static_cast<float> (chokeFade);
+                    s *= fade;
+                    sr *= fade;
                     if (--v.fadeOut == 0)
                     {
                         v.lane = -1;
@@ -111,7 +116,7 @@ namespace amt::dsp
                     }
                 }
                 left[i] += s * gl;
-                right[i] += s * gr;
+                right[i] += sr * gr;
             }
         }
     }

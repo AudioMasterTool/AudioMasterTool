@@ -454,7 +454,7 @@ namespace amt::score
         layout.width = width;
         const float margin = 2.0f * sp;
 
-        const auto nameFont = ui::makeFont (1.6f * sp);
+        const auto nameFont = ui::fixedFont (1.6f * sp);
         float nameWidth = 0.0f, abbrWidth = 0.0f;
         for (const auto& p : score.parts)
         {
@@ -596,12 +596,12 @@ namespace amt::score
                      const Overlay& overlay, juce::Rectangle<float> visible)
     {
         const float sp = layout.sp;
-        const auto nameFont = ui::makeFont (1.6f * sp);
-        const auto smallFont = ui::makeFont (1.25f * sp);
-        const auto chordFont = ui::makeFont (1.7f * sp, true);
-        const auto tabFont = ui::makeFont (1.35f * sp, true);
-        const auto titleFont = ui::makeFont (3.2f * sp, true);
-        const auto tupletFont = ui::makeFont (1.2f * sp, true);
+        const auto nameFont = ui::fixedFont (1.6f * sp);
+        const auto smallFont = ui::fixedFont (1.25f * sp);
+        const auto chordFont = ui::fixedFont (1.7f * sp, true);
+        const auto tabFont = ui::fixedFont (1.35f * sp, true);
+        const auto titleFont = ui::fixedFont (3.2f * sp, true);
+        const auto tupletFont = ui::fixedFont (1.2f * sp, true);
 
         g.setColour (style.ink);
 
@@ -1282,7 +1282,7 @@ namespace amt::score
             return false;
         }
         PdfDocument pdf;
-        const auto pageFont = ui::makeFont (8.0f);
+        const auto pageFont = ui::fixedFont (8.0f);
         for (size_t i = 0; i < pages.size(); ++i)
         {
             const int first = pages[i].first;

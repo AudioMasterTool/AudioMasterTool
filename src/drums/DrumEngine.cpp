@@ -1,4 +1,6 @@
 #include "drums/DrumEngine.h"
+#include "core/Paths.h"
+#include "dsp/Resampler.h"
 #include "library/PortablePath.h"
 #include "i18n/I18n.h"
 
@@ -57,6 +59,7 @@ namespace amt::drums
             {
                 s->notes[static_cast<size_t> (l)] = song.lanes[static_cast<size_t> (l)].note;
                 s->audible[static_cast<size_t> (l)] = song.laneAudible (l);
+                s->ownSample[static_cast<size_t> (l)] = hasSample (song.lanes[static_cast<size_t> (l)]);
             }
             if (song.songMode)
             {
@@ -79,7 +82,25 @@ namespace amt::drums
         for (const auto& lane : song.lanes)
         {
             const auto sound = static_cast<dsp::DrumSound> (juce::jlimit (0, static_cast<int> (dsp::DrumSound::count) - 1, lane.sound));
-            set->samples.push_back (dsp::synthesiseDrum (sound, kitStyle, sr));
+            if (hasSample (lane))
+            {
+                auto& user = *userSamples[lane.sample];
+                if (std::abs (user.preparedRate - sr) > 0.01)
+                {
+                    const dsp::Resampler resampler (user.rate, sr);
+                    user.left = resampler.process (user.audio.getReadPointer (0), user.audio.getNumSamples());
+                    user.right = user.audio.getNumChannels() > 1 ? resampler.process (user.audio.getReadPointer (1), user.audio.getNumSamples())
+                                                                 : std::vector<float>();
+                    user.preparedRate = sr;
+                }
+                set->samples.push_back (user.left);
+                set->right.push_back (user.right);
+            }
+            else
+            {
+                set->samples.push_back (dsp::synthesiseDrum (sound, kitStyle, sr));
+                set->right.emplace_back();
+            }
             set->chokeGroups.push_back (dsp::chokeGroup (sound));
         }
         for (size_t l = 0; l < song.lanes.size(); ++l)
@@ -233,8 +254,7 @@ namespace amt::drums
         float* buf[2] = { scratch.getWritePointer (0), scratch.getWritePointer (1) };
         if (source.load() == static_cast<int> (Source::instrument))
             instrumentHost.process (buf, 2, n, midi);
-        else
-            sampler.render (buf[0], buf[1], n);
+        sampler.render (buf[0], buf[1], n);         // el kit o, con un instrumento, los carriles con muestra propia
 
         for (int i = 0; i < numPendingOffs; ++i)
             pendingOffs[static_cast<size_t> (i)].remaining -= n;
@@ -256,7 +276,7 @@ namespace amt::drums
 
     void DrumEngine::trigger (const Snapshot& snap, int lane, int velocity, int offset, double stepQuarters, double spq) noexcept
     {
-        if (source.load() == static_cast<int> (Source::instrument))
+        if (source.load() == static_cast<int> (Source::instrument) && ! snap.ownSample[static_cast<size_t> (lane)])
         {
             // Solo suena si hay sitio para apagarla después (si no, se quedaría colgada)
             if (numPendingOffs >= static_cast<int> (pendingOffs.size()))
@@ -391,6 +411,7 @@ namespace amt::drums
             const juce::ScopedLock sl (modelLock);
             song = std::move (newSong);
         }
+        loadSamples();
         for (int p = 0; p < maxPatterns; ++p)
             syncStore (p);
         publishSnapshot();
@@ -541,7 +562,7 @@ namespace amt::drums
         {
             const juce::ScopedLock sl (modelLock);
             auto& l = song.lanes[static_cast<size_t> (index)];
-            soundChanged = l.sound != lane.sound;
+            soundChanged = l.sound != lane.sound || l.sample != lane.sample;
             l = lane;
             l.volume = juce::jlimit (0.0f, 1.5f, l.volume);
             l.pan = juce::jlimit (-1.0f, 1.0f, l.pan);
@@ -549,6 +570,8 @@ namespace amt::drums
         }
         sampler.setLaneVolume (index, lane.volume);
         sampler.setLanePan (index, lane.pan);
+        if (soundChanged)
+            loadSamples();
         publishSnapshot();
         if (soundChanged)
             publishSamples();
@@ -568,6 +591,7 @@ namespace amt::drums
         }
         for (int p = 0; p < maxPatterns; ++p)
             syncStore (p);
+        loadSamples();
         publishSnapshot();
         publishSamples();
         sendChangeMessage();
@@ -588,11 +612,119 @@ namespace amt::drums
                         p.set (l, s, l + 1 < maxLanes ? p.get (l + 1, s) : 0);
             }
         }
+        loadSamples();      // la suya ya no hace falta en memoria
         for (int p = 0; p < maxPatterns; ++p)
             syncStore (p);
         publishSnapshot();
         publishSamples();
         sendChangeMessage();
+    }
+
+    // =====================================================================================
+    // Muestras propias
+    // =====================================================================================
+    juce::String DrumEngine::samplePatterns()
+    {
+        return "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3";
+    }
+
+    std::shared_ptr<DrumEngine::UserSample> DrumEngine::readSample (const juce::File& file, juce::String& error)
+    {
+        if (! file.existsAsFile())
+        {
+            error = u ("No existe el archivo ") + file.getFullPathName();
+            return nullptr;
+        }
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+        const std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+        if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0.0 || reader->numChannels == 0)
+        {
+            error = u ("No se puede leer como audio. Valen WAV, AIFF, FLAC, Ogg y MP3; para otros, usa antes el Conversor.");
+            return nullptr;
+        }
+        if (static_cast<double> (reader->lengthInSamples) > maxSampleSeconds * reader->sampleRate)
+        {
+            error = u ("Dura demasiado: un sonido de la caja puede tener hasta 30 segundos. Recórtalo antes en el Editor de audio.");
+            return nullptr;
+        }
+        auto sample = std::make_shared<UserSample>();
+        const int length = static_cast<int> (reader->lengthInSamples);
+        sample->audio.setSize (reader->numChannels > 1 ? 2 : 1, length);
+        if (! reader->read (&sample->audio, 0, length, 0, true, true))
+        {
+            error = u ("No se pudo leer el archivo entero.");
+            return nullptr;
+        }
+        sample->rate = reader->sampleRate;
+        return sample;
+    }
+
+    void DrumEngine::loadSamples()
+    {
+        // Se lee sin el candado: el audio puede estar abriéndose en otro hilo y no tiene que esperar al disco
+        std::map<std::string, std::shared_ptr<UserSample>> wanted;
+        for (const auto& lane : song.lanes)
+        {
+            if (lane.sample.empty() || wanted.count (lane.sample) > 0)
+                continue;
+            if (const auto known = userSamples.find (lane.sample); known != userSamples.end())
+            {
+                wanted.insert (*known);
+                continue;
+            }
+            juce::String error;
+            const auto path = juce::String::fromUTF8 (lane.sample.c_str());
+            if (isFullPath (path))
+                if (auto sample = readSample (juce::File (path), error))
+                    wanted.emplace (lane.sample, std::move (sample));
+        }
+        const juce::ScopedLock sl (modelLock);
+        userSamples.swap (wanted);
+    }
+
+    juce::String DrumEngine::setLaneSample (int index, const juce::File& file)
+    {
+        if (! juce::isPositiveAndBelow (index, static_cast<int> (song.lanes.size())))
+            return {};
+        if (rendering.load())
+            return u ("Ya hay un render en marcha.");
+        auto lane = song.lanes[static_cast<size_t> (index)];
+        lane.sample.clear();
+        if (file != juce::File())
+        {
+            juce::String error;
+            auto sample = readSample (file, error);
+            if (sample == nullptr)
+                return error;
+            lane.sample = file.getFullPathName().toStdString();
+            const juce::ScopedLock sl (modelLock);
+            userSamples[lane.sample] = std::move (sample);       // recién leída: el archivo puede haber cambiado
+        }
+        const bool sameFile = lane.sample == song.lanes[static_cast<size_t> (index)].sample;
+        setLane (index, lane);
+        if (sameFile)
+            publishSamples();
+        sendChangeMessage();
+        return {};
+    }
+
+    juce::Array<int> DrumEngine::getLanesWithoutSample() const
+    {
+        juce::Array<int> result;
+        for (int l = 0; l < static_cast<int> (song.lanes.size()); ++l)
+            if (! song.lanes[static_cast<size_t> (l)].sample.empty() && ! hasSample (song.lanes[static_cast<size_t> (l)]))
+                result.add (l);
+        return result;
+    }
+
+    juce::StringArray DrumEngine::getMissingSamples() const
+    {
+        juce::StringArray names;
+        for (const auto& lane : song.lanes)
+            if (! lane.sample.empty() && ! hasSample (lane))
+                names.addIfNotAlreadyThere (juce::String::fromUTF8 (lane.sample.c_str()).replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false));
+        return names;
     }
 
     // =====================================================================================
@@ -699,8 +831,7 @@ namespace amt::drums
                         float* buf[2] = { scratch.getWritePointer (0), scratch.getWritePointer (1) };
                         if (source.load() == static_cast<int> (Source::instrument))
                             instrumentHost.process (buf, 2, n, midi);
-                        else
-                            sampler.render (buf[0], buf[1], n);
+                        sampler.render (buf[0], buf[1], n);
                         for (int i = 0; i < numPendingOffs; ++i)
                             pendingOffs[static_cast<size_t> (i)].remaining -= n;
 
@@ -748,6 +879,14 @@ namespace amt::drums
             ix->setAttribute ("location", library::portable::toPortable (instrumentRef.location));
             ix->setAttribute ("name", instrumentRef.name);
             ix->setAttribute ("program", instrumentRef.program);
+            auto state = instrumentRef.state;
+            if (auto* loaded = instrumentHost.getInstrument(); loaded != nullptr && loaded->kind() == instruments::Instrument::Kind::sfz)
+            {
+                const auto now = loaded->saveState();
+                state = now.getSize() > 0 ? now.toBase64Encoding() : juce::String();
+            }
+            if (state.isNotEmpty())
+                ix->setAttribute ("state", state);
         }
 
         for (const auto& lane : song.lanes)
@@ -755,6 +894,8 @@ namespace amt::drums
             auto* lx = xml->createNewChildElement ("LANE");
             lx->setAttribute ("name", juce::String::fromUTF8 (lane.name.c_str()));
             lx->setAttribute ("sound", lane.sound);
+            if (! lane.sample.empty())
+                lx->setAttribute ("sample", library::portable::toPortable (juce::String::fromUTF8 (lane.sample.c_str())));
             lx->setAttribute ("note", lane.note);
             lx->setAttribute ("volume", static_cast<double> (lane.volume));
             lx->setAttribute ("pan", static_cast<double> (lane.pan));
@@ -820,6 +961,8 @@ namespace amt::drums
             Lane lane;
             lane.name = lx->getStringAttribute ("name", "?").substring (0, 40).toStdString();
             lane.sound = juce::jlimit (0, static_cast<int> (dsp::DrumSound::count) - 1, lx->getIntAttribute ("sound", 0));
+            if (const auto sample = lx->getStringAttribute ("sample"); sample.isNotEmpty())
+                lane.sample = library::portable::resolve (sample).toStdString();
             lane.note = juce::jlimit (0, 127, lx->getIntAttribute ("note", 36));
             lane.volume = juce::jlimit (0.0f, 1.5f, static_cast<float> (lx->getDoubleAttribute ("volume", 0.8)));
             lane.pan = juce::jlimit (-1.0f, 1.0f, static_cast<float> (lx->getDoubleAttribute ("pan", 0.0)));
@@ -861,7 +1004,7 @@ namespace amt::drums
         instrumentRef = {};
         if (auto* ix = xml.getChildByName ("INSTRUMENT"))
             instrumentRef = { ix->getStringAttribute ("kind"), library::portable::resolve (ix->getStringAttribute ("location")),
-                              ix->getStringAttribute ("name"), ix->getIntAttribute ("program", -1) };
+                              ix->getStringAttribute ("name"), ix->getIntAttribute ("program", -1), ix->getStringAttribute ("state") };
 
         setSong (std::move (s));
         for (auto& e : song.sequence)

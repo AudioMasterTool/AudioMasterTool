@@ -1106,6 +1106,21 @@ namespace amt::ai
             }
             if (synth && inst != nullptr)
                 o->setProperty ("params", synthParamsVar (*inst, false));
+            if (full && inst != nullptr && inst->kind() == instruments::Instrument::Kind::sfz && ! inst->parameters().empty())
+            {
+                // Los mandos que trae el archivo: se mueven con instrument_params y se automatizan por su id
+                juce::Array<juce::var> list;
+                const auto& infos = inst->parameters();
+                for (size_t k = 0; k < infos.size(); ++k)
+                {
+                    auto c = obj();
+                    c->setProperty ("id", juce::String (infos[k].id));
+                    c->setProperty ("name", str (infos[k].name));
+                    c->setProperty ("value", num (inst->getParameter (static_cast<int> (k)), 3));
+                    list.add (juce::var (c.get()));
+                }
+                o->setProperty ("controls", list);
+            }
             if (std::abs (ref.gainDb) > 0.01f)
                 o->setProperty ("gain_db", num (ref.gainDb, 1));
             const bool loaded = inst != nullptr && (builtin || inst->kind() != instruments::Instrument::Kind::builtin);
@@ -4652,7 +4667,7 @@ namespace amt::ai
                                       { "mute", prop ("boolean", u ("Silenciar.")) },
                                       { "solo", prop ("boolean", u ("Solo.")) },
                                       { "instrument", instrument },
-                                      { "instrument_params", objectProp (u ("Mandos del sintetizador, si la pista lo lleva: {\"cutoff\": 800, \"glide\": 0.08}. Los demás se quedan como están.")) },
+                                      { "instrument_params", objectProp (u ("Mandos del sintetizador, si la pista lo lleva: {\"cutoff\": 800, \"glide\": 0.08}, o los que trae un SFZ (de 0 a 1; get_project da su id y su nombre en controls): {\"cc21\": 0.7}. Los demás se quedan como están.")) },
                                       { "effects_preset", prop ("string", u ("Nombre de un preset de fábrica (list_effects), p. ej. \"Bajo con pegada\".")) },
                                       { "effects", effects },
                                       { "output", multiType ({ "string", "integer" }, u ("Por dónde sale: \"master\" o el nombre o número de un bus.")) },

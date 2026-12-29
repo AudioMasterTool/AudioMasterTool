@@ -69,6 +69,7 @@ namespace amt::drums
         float pan = 0.0f;
         bool mute = false;
         bool solo = false;
+        std::string sample;      // muestra propia (ruta del archivo): suena en lugar del kit o del instrumento. Vacío: ninguna
     };
 
     struct SequenceEntry

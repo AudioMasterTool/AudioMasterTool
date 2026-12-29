@@ -82,7 +82,7 @@ namespace amt::instruments
         /** Como si ya llevara sonando estos segundos (exportar solo un tramo). */
         virtual void advance (double /*seconds*/) noexcept {}
 
-        // --- Mandos propios (el sintetizador incluido) --------------------------------------------
+        // --- Mandos propios (el sintetizador incluido y los SFZ que los traen) --------------------------------------------
         /** Mandos que se pueden mover y automatizar (vacío: no tiene). */
         virtual const std::vector<dsp::fx::ParamInfo>& parameters() const;
         /** Cualquier hilo. */

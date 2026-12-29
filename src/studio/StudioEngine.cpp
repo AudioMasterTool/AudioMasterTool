@@ -1959,6 +1959,39 @@ namespace amt::studio
         return true;
     }
 
+    std::vector<SampleRange> StudioEngine::findSounds (const ClipData& data, const TrackClip& clip, const StripSettings& settings)
+    {
+        const auto available = static_cast<std::int64_t> (data.audio.getNumSamples());
+        if (data.isMidi() || clip.offset < 0 || clip.offset >= available)
+            return {};
+        std::vector<const float*> channels;
+        for (int c = 0; c < data.audio.getNumChannels(); ++c)
+            channels.push_back (data.audio.getReadPointer (c) + clip.offset);
+        return soundRanges (channels.data(), static_cast<int> (channels.size()), std::min (clip.length, available - clip.offset),
+                            data.sampleRate, settings, clip.gainDb);
+    }
+
+    int StudioEngine::stripSilence (int trackIndex, int clipIndex, const StripSettings& settings)
+    {
+        auto* t = trackForEdit (trackIndex, clipIndex);
+        if (t == nullptr)
+            return 0;
+        const auto placed = t->clips[static_cast<size_t> (clipIndex)];
+        const auto data = clips.find (placed.clipId);
+        if (data == clips.end() || data->second->isMidi())
+            return 0;
+        const auto sounds = findSounds (*data->second, placed, settings);
+        const auto gaps = gapsBetween (sounds, placed.length);
+        if (sounds.empty() || gaps.empty())
+            return 0;
+        pushUndo (u ("Quitar silencios"));
+        cutGaps (t->clips, clipIndex, gaps, edgeFadeSamples());
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
+        return static_cast<int> (sounds.size());
+    }
+
     juce::String StudioEngine::reverseClip (int trackIndex, int clipIndex)
     {
         auto* t = trackForEdit (trackIndex, clipIndex);

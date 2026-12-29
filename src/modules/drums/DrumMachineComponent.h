@@ -50,10 +50,14 @@ namespace amt::modules
         void showFileMenu();
         void showExportMenu();
         void showLaneMenu (int lane);
+        void chooseSample (int lane);
+        /** Archivos de audio: el primero, a ese carril, y los demás a los siguientes (se añaden los que falten). */
+        void loadSamplesFrom (int lane, const juce::StringArray& files);
+        void warnMissingSamples();
         void sendToStudio();
         void exportWav();
         void exportMidi();
-        void loadInstrument (const library::LibraryEntry& entry, int program);
+        void loadInstrument (const library::LibraryEntry& entry, int program, const juce::String& state = {});
         void restoreInstrument();
         void openPluginEditor();
         void saveSessionFile() const;

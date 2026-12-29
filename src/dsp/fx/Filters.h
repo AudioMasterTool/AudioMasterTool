@@ -79,11 +79,13 @@ namespace amt::dsp::fx
 
     /**
         Sobremuestreo x2 con filtro de media banda FIR (fase lineal), para que
-        las saturaciones no generen aliasing audible.
+        las saturaciones no generen aliasing audible. Subir y bajar retrasa 'latency' muestras justas.
     */
     class Oversampler2x
     {
     public:
+        static constexpr int latency = 15;
+
         Oversampler2x();
 
         /** Sube una muestra a dos (up[0], up[1]). */
@@ -93,7 +95,7 @@ namespace amt::dsp::fx
         void reset() noexcept;
 
     private:
-        static constexpr int taps = 31;
+        static constexpr int taps = 2 * latency + 1;
         std::vector<float> coeffs;
         float upHistory[taps] {};
         float downHistory[taps] {};

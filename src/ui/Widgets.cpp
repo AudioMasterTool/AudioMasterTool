@@ -1,6 +1,7 @@
 #include "i18n/I18n.h"
 #include "ui/Widgets.h"
 #include "ui/AmtLookAndFeel.h"
+#include "ui/Scaling.h"
 
 namespace amt::ui
 {
@@ -34,14 +35,22 @@ namespace amt::ui
             area.translate (0.0f, 1.0f);
 
         const float iconSize = juce::jmin (22.0f, area.getHeight() * 0.62f);
-        const auto font = lf.getTextButtonFont (*this, getHeight());
+        auto font = lf.getTextButtonFont (*this, getHeight());
         const auto label = getButtonText();
 
         juce::GlyphArrangement glyphs;
         glyphs.addLineOfText (font, label, 0.0f, 0.0f);
-        const float textWidth = glyphs.getBoundingBox (0, -1, true).getWidth();
+        float textWidth = glyphs.getBoundingBox (0, -1, true).getWidth();
         const float gap = icon != Icon::none ? 8.0f : 0.0f;
         const float iconWidth = icon != Icon::none ? iconSize : 0.0f;
+
+        // Con la letra grande, el botón no pierde un texto que con la normal cabe: lo encoge lo justo
+        if (const float space = area.getWidth() - iconWidth - gap; textWidth > space && scaling::textFactor() > 1.0f)
+        {
+            const float shrink = std::max (0.99f * space / textWidth, 1.0f / scaling::textFactor());
+            font = font.withHeight (font.getHeight() * shrink);
+            textWidth *= shrink;
+        }
 
         // Sin texto, o si no cabe entero, se muestra solo el icono (el texto queda en el tooltip).
         if (label.isEmpty() || (icon != Icon::none && iconWidth + gap + textWidth > area.getWidth()))

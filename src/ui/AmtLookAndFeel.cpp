@@ -1,4 +1,6 @@
 #include "ui/AmtLookAndFeel.h"
+
+#include "ui/Scaling.h"
 #include "ui/Drawing.h"
 #include "support/AppLog.h"
 
@@ -47,18 +49,23 @@ namespace amt::ui
 
     juce::Font makeFont (float height, bool bold)
     {
+        return fixedFont (height * scaling::textFactor(), bold);
+    }
+
+    juce::Font fixedFont (float height, bool bold)
+    {
         const auto& t = Typefaces::get();
         return fontFrom (bold ? t.semibold : t.regular, height, bold ? juce::Font::bold : juce::Font::plain);
     }
 
     juce::Font titleFont (float height)
     {
-        return fontFrom (Typefaces::get().title, height, juce::Font::bold);
+        return fontFrom (Typefaces::get().title, height * scaling::textFactor(), juce::Font::bold);
     }
 
     juce::Font displayFont (float height)
     {
-        return fontFrom (Typefaces::get().mono, height, juce::Font::plain);
+        return fontFrom (Typefaces::get().mono, height * scaling::textFactor(), juce::Font::plain);
     }
 
     void setPrimary (juce::Button& button, bool primary)
@@ -291,10 +298,14 @@ namespace amt::ui
         if (! button.isEnabled())
             colour = colour.withMultipliedAlpha (brassStyle ? 0.7f : 0.5f);
 
-        g.setFont (getTextButtonFont (button, button.getHeight()));
+        auto area = button.getLocalBounds().reduced (8, 2);
+        auto font = getTextButtonFont (button, button.getHeight());
+        // Con la letra grande no se recorta un texto que con la normal cabe
+        if (scaling::textFactor() > 1.0f && 0.75f * juce::GlyphArrangement::getStringWidth (font, button.getButtonText()) > static_cast<float> (area.getWidth()))
+            font = font.withHeight (font.getHeight() / scaling::textFactor());
+        g.setFont (font);
         g.setColour (colour);
 
-        auto area = button.getLocalBounds().reduced (8, 2);
         if (isButtonDown)
             area.translate (0, 1);
         g.drawFittedText (button.getButtonText(), area, juce::Justification::centred, 1, 0.75f);
