@@ -59,8 +59,8 @@ namespace amt::studio
     };
 
     /**
-        Instrumento propio de una pista MIDI. Se comparte entre las instantáneas de deshacer
-        (cambiar el sonido no se deshace, igual que los pedales).
+        Instrumento propio de una pista MIDI. Las instantáneas de deshacer comparten el objeto: poner otro
+        instrumento crea uno nuevo, y así el de antes vuelve entero, con sus ajustes.
     */
     struct MidiInstrument
     {
@@ -72,6 +72,7 @@ namespace amt::studio
         midi::MidiEventQueue notes { 512 };            // notas de la interfaz (piano roll, teclado)
         juce::MemoryBlock pendingState;                // estado del plugin a restaurar al cargarlo
         bool missing = false;                          // no se ha podido cargar: suena el incluido
+        bool parked = false;                           // solo en el historial y sin cargar (sus ajustes, en pendingState)
 
         // Solo hilo de audio
         juce::MidiBuffer buffer;
@@ -908,6 +909,13 @@ namespace amt::studio
         juce::String placeRenderedClip (int& trackIndex, const juce::String& name, const juce::AudioBuffer<float>& audio, std::int64_t position,
                                         const std::vector<int>& replacedClips, juce::File* newFile = nullptr);
 
+        /**
+            Varias versiones del mismo trozo encima de lo que haya en una pista de audio: suena la primera y las demás
+            quedan debajo de ella, como al grabar en bucle. Un solo paso de deshacer; guarda el proyecto.
+        */
+        juce::String layTakes (int trackIndex, const juce::String& name, const juce::String& undoDescription,
+                               const std::vector<juce::AudioBuffer<float>>& takes, std::int64_t position, std::vector<juce::File>& files);
+
         /** Final de la última toma (muestras). */
         std::int64_t getProjectLength() const;
 
@@ -1282,6 +1290,11 @@ namespace amt::studio
         void addScheduledMidi (const RtTrack& t, juce::MidiBuffer& buffer, int destOffset, std::int64_t readPos, int n) noexcept;
         std::shared_ptr<MidiInstrument> createMidiInstrument() const;
         void loadTrackInstrument (int trackId, const InstrumentRef& ref, juce::MemoryBlock state);
+        /** Cambia el instrumento sin apuntarlo en el historial. El de antes no se toca: es el que vuelve al deshacer. */
+        void swapInstrument (int index, std::unique_ptr<instruments::Instrument> instrument, const InstrumentRef& ref, bool drumChannel);
+        /** Los instrumentos que solo están en el historial ocupan memoria: se quedan cargados unos pocos y los demás se vuelven a cargar si hacen falta. */
+        void parkOldInstruments();
+        static constexpr size_t maxSpareInstruments = 3;
         juce::String writePendingMidi();
         juce::File uniqueMidiFile (const juce::String& baseName) const;
         void renderClick (float* const* outputs, int numOutputs, int offset, int n, std::int64_t pos) noexcept;
@@ -1346,6 +1359,8 @@ namespace amt::studio
             std::vector<SendState> sends;             // en el orden de Track::sends
             fx::EffectChain::State chain;
             std::vector<float> instrument;            // mandos del sintetizador incluido
+            int program = -1, drumKit = -1;           // del instrumento MIDI
+            bool drumChannel = false;
         };
         struct Snapshot
         {

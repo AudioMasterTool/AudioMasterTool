@@ -130,7 +130,7 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - **Beats** (**F8**): they go in as MIDI notes, at the song's tempo.
 - **Files** (**F9**): audio and MIDI on your computer. When you select one you can **listen to it** first with the play button.
 - **Bus**, **Folder**, **VCA** and **track presets** (in Instruments): onto a track, they are applied to it; in an empty area, they are created separately.
-- While you drag, a label says **what will happen** when you drop. **Ctrl+Z** undoes it, except for changing the sound of a track that was already MIDI.
+- While you drag, a label says **what will happen** when you drop. **Ctrl+Z** undoes everything, including a change of instrument.
 - Several files from Windows at once: each one goes to a new track.
 - Type in **Search** to find things by name.
 ## Tools
@@ -449,9 +449,11 @@ An AI model (**ACE-Step 1.5**) makes new music from a description, or plays your
 - **The first time** the model has to be downloaded: 6.2 GB for the normal one and 10.7 GB for the big one (**XL**), plus 59 MB for the engine. If it is interrupted or you cancel, next time it continues where it left off.
 - **What you need**: Windows and a graphics card with Vulkan (AMD, NVIDIA or Intel). With 8 GB of memory, the normal model; the big one asks for 16 GB and is a tight fit.
 - **How it should sound**: describe it in English and in detail: genre, instruments, room and character (*electro swing with a live brass section, upright piano, small club room*). There is no need to give the tempo: the program already does.
-- **Based on → From scratch**: only the description counts. You choose the length, the key and where it goes. **At the song's tempo** asks for your tempo and lasts whole bars. It works with an empty song. The music is instrumental: it does not sing lyrics.
-- **Based on → An audio file**: choose one with **Browse...** or drop it on the window; the list shows the others in that folder. **From** and **Length** set which part is used. The file is not changed and the take keeps its own tempo, not the song's.
+- **Based on → From scratch**: only the description counts. You choose the length, the key and where it goes. **At the song's tempo** asks for your tempo and lasts whole bars. It works with an empty song.
+- **Based on → An audio file**: choose one with **Browse...** or drop it on the window; the list shows the others in that folder. **From** and **Length** set which part is used. The file is not changed. **Fit to the song's tempo** finds its beats and moves them to yours; without it, the take keeps the file's tempo.
 - **Based on → The tracks**: the whole song or the loop passage, from 10 seconds to 10 minutes. Start with 30 or 60 seconds: it takes less time and you soon see whether it works.
+- **Based on → Redo a part of the take**: it appears if an audio take is selected (or right-click it → **Redo a part with AI...**). The model redoes only that part and respects what surrounds it. The new takes go on top, on the same track: to hear another, right-click → *Choose the take for this section*. The take has to last 10 seconds or more.
+- **Lyrics**: type them and choose their language, and the model sings them. Parts are marked with *[verse]*, *[chorus]* or *[bridge]* on their own line. Say in the description which voice you want (*warm female vocal*). Empty, the music is instrumental.
 - **Takes**: each one comes out different, because the model starts from chance. Make several and keep the best.
 - **Likeness**: higher, it follows the original more closely; lower, it takes more liberties. **Melody**: how much of the original sound remains; raise it a little if the melody gets lost.
 - **When it finishes**, each take is on a new track (*IA*, *IA (take 2)*...), in its place, and the first one sounds. If it came from your tracks, it is at their same volume and they are muted, with nothing else changed. To hear another take, unmute it and mute the first one.
@@ -609,11 +611,12 @@ The panel at the bottom changes the sound without touching the file until you pr
 2. **Remove noise... → Learn the noise from the selection**.
 3. Select what you want to clean (or nothing, for everything) and **Remove noise...**. **Reduction** is the most the noise is brought down; **Sensitivity**, how much it trusts the profile.
 Better too little than too much: if you overdo it, the voice sounds "watery". It works well with constant noise; with changing noise (traffic, people talking) it does little.
-## Repair: clicks, dropouts and hum
+## Repair: clicks, dropouts, hum and reverb
 The **Repair...** button works on the selection or, if there is none, on the whole file.
 - **Remove clicks and crackle**: pops from a record, a cable or a digital dropout. It only changes the broken samples; the rest stays identical. Start with sensitivity 5: higher removes fine crackle, but it may touch some attacks.
 - **Rebuild the selection**: zoom in, select a dropout of up to 20 ms and it is reconstructed from what plays on both sides.
 - **Remove mains hum**: finds the 50 or 60 Hz and their harmonics and shows what it found before removing them. It needs at least two seconds.
+- **Remove the reverb**: measures how long the room takes to fade out and lowers its tail without touching the direct sound. It works better on a single voice or instrument. Start at 70 %: higher may leave the voice a little dry or metallic.
 ## Saving and batches
 - **Save** (Ctrl+S) overwrites the open file, in its format. It is first written to a temporary file and replaced at the end, so if something fails the original is not damaged. Note: saving over an MP3 compresses it again and loses some quality each time.
 - **Save as...**: 24-bit WAV, 16-bit WAV with dither, 24-bit FLAC or 320 kbps MP3 (with FFmpeg).
@@ -819,7 +822,7 @@ It can also **sing**: if you have installed the CHiAKi voice (topic *Vocals: tun
 - **Compose**: **list_instruments** · **list_effects** · **list_styles** · **create_project** · **get_project** · **set_project** (tempo, time signature, title, key, notes and lyrics) · **add_track** · **set_track** · **remove_track** · **write_chords** · **write_bass** · **write_drums** · **write_notes** · **read_notes** · **copy_bars** · **clear_bars** · **set_master** · **import_audio** · **write_automation** · **read_automation** · **clear_automation** · **humanize_notes** · **list_voices** · **sing_lyrics** · **list_music_models** · **generate_music** · **edit_notes** (delete, move, transpose or change velocity by filter) · **write_controls** (expression, modulation, pedal) · **edit_clip** (trim, fade, stretch, transpose, reverse or split audio) · **set_sections** · **batch** · **undo** · **duplicate_project** · **scan_library** · **measure_mix** · **compare_audio** · **check_song** · **render_mix** · **render_stems** · **render_status** · **render_cancel**.
 - **render_mix** (the mix) and **render_stems** (separate tracks or groups, all starting at second 0) work in the background: they answer with an identifier, **render_status** says how it is going and **render_cancel** stops it. Meanwhile you can go on composing.
 - **sing_lyrics** also works in the background. With *preview: true* it doesn't sing: it shows which syllable goes on each note. While vocals are being sung, that project can't be exported.
-- **generate_music** also works in the background: an AI model plays some tracks again (*mode: cover*) or makes new music (*mode: create*). It needs the model installed (topic *Vocals: tuning and effects*, section *AI music*).
+- **generate_music** also works in the background: an AI model plays some tracks again (*mode: cover*) makes new music (*mode: create*) or redoes some bars (*mode: redo*). With *lyrics*, it sings. It needs the model installed (topic *Vocals: tuning and effects*, section *AI music*).
 - **copy_bars** and **clear_bars** leave the automation alone unless asked (*automation: true*).
 - **set_sections** names the parts of the song. After that "Chorus 2" works wherever bars are asked for, also to export just that part (**from_bar**), which sounds the same as in the whole song.
 - **Before deleting**: with *simulate: true* a command says what would happen without changing anything; **undo** reverts what was done in the session; **duplicate_project** makes a copy to experiment; **batch** runs several commands, all or none.

@@ -1241,6 +1241,7 @@ namespace amt::modules
             m.addItem (47, u ("Estirar o transponer..."));
             m.addItem (48, u ("Quitar silencios..."));
             m.addItem (4, u ("Afinar a mano..."));
+            m.addItem (50, u ("Rehacer un trozo con IA..."), tc.length >= static_cast<std::int64_t> (generation::shortestMusic * sr));
             if (const auto data = st.getClip (tc.clipId); data != nullptr && singing::vocalSidecar (data->file).existsAsFile())
                 m.addItem (46, u ("Cambiar la letra y volver a cantar..."));
 
@@ -1314,6 +1315,7 @@ namespace amt::modules
                 else if (r == 46)  safe->owner.openSingPanel (trackIndex, k);
                 else if (r == 47)  safe->owner.openStretchPanel (trackIndex, k);
                 else if (r == 48)  safe->owner.openStripPanel (trackIndex, k);
+                else if (r == 50)  safe->owner.openMusicPanel (trackIndex, k, true);
                 else if (r == 40)  safe->owner.copySelection();
                 else if (r == 41)  safe->owner.cutSelection();
                 else if (r == 42)  safe->owner.duplicateSelection();
@@ -3707,7 +3709,7 @@ namespace amt::modules
         }
     }
 
-    void StudioComponent::openMusicPanel()
+    void StudioComponent::openMusicPanel (int clipTrack, int clipIndex, bool redo)
     {
         if (musicPanel != nullptr)
             if (auto* dw = musicPanel->findParentComponentOfClass<juce::DialogWindow>())
@@ -3717,11 +3719,32 @@ namespace amt::modules
             }
         if (! studio.hasProject() || studio.isRecording() || exporting)
             return;
+        std::optional<MusicPanel::Redo> part;
+        if (juce::isPositiveAndBelow (clipTrack, studio.getNumTracks()) && juce::isPositiveAndBelow (clipIndex, static_cast<int> (studio.getTrack (clipTrack).clips.size())))
+        {
+            const auto& clip = studio.getTrack (clipTrack).clips[static_cast<size_t> (clipIndex)];
+            if (const auto data = studio.getClip (clip.clipId); data != nullptr && ! data->isMidi())
+            {
+                // El trozo: lo seleccionado, el bucle o unos segundos desde el cursor, lo primero que caiga en la toma
+                const auto few = static_cast<std::int64_t> (4.0 * sampleRate());
+                std::pair<std::int64_t, std::int64_t> candidates[] {
+                    ! selection.active || clipTrack < selection.firstTrack || clipTrack > selection.lastTrack ? std::pair<std::int64_t, std::int64_t> {} : std::pair { selection.from, selection.to },
+                    studio.isLoopEnabled() ? std::pair { studio.getLoopStart(), studio.getLoopEnd() } : std::pair<std::int64_t, std::int64_t> {},
+                    { studio.getPosition(), studio.getPosition() + few }, { clip.start, clip.start + few } };
+                for (auto& [from, to] : candidates)
+                {
+                    from = std::max (from, clip.start);
+                    to = std::min (to, clip.end());
+                    if (! part && to - from >= static_cast<std::int64_t> (generation::shortestRedo * sampleRate()))
+                        part = MusicPanel::Redo { clip.uid, from, to };
+                }
+            }
+        }
         auto* panel = new MusicPanel (studio, settings, selectedTrack, [this] (const juce::String& title, MusicPanel::Work work, MusicPanel::Done done)
         {
             studio.stop();
             runJob (title, std::move (work), std::move (done));
-        });
+        }, part, redo);
         juce::Component::SafePointer<juce::Component> safePanel (panel);
         panel->onClose = [safePanel]
         {
@@ -3741,7 +3764,7 @@ namespace amt::modules
         options.componentToCentreAround = getTopLevelComponent();
         if (auto* window = options.create())
         {
-            window->setResizeLimits (700, 600, 2400, 1600);
+            window->setResizeLimits (760, 640, 2400, 1600);
             window->setVisible (true);
             window->enterModalState (false, nullptr, true);
         }

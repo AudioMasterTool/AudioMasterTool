@@ -5,7 +5,7 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 29-12-2026 (v0.46.0).
+Última revisión: 29-12-2026 (v0.47.0).
 
 ## Sin probar en un equipo real
 
@@ -96,7 +96,7 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
   que suena en ese momento, así que repetirlo pierde algo de calidad. La duración va de la cuarta parte al cuádruple.
 - **Capturar lo tocado** guarda las notas, su fuerza y el pedal de sostenido, no la rueda de tono ni otros controladores. Recuerda los últimos 32 768 mensajes desde que se abrió el
   programa o desde la última grabación.
-- Los **presets de pista** y las **plantillas** no incluyen automatización. Poner un preset en una pista MIDI cambia su instrumento, y eso no se deshace.
+- Los **presets de pista** y las **plantillas** no incluyen automatización.
 - El **zip para compartir** no pasa de 4 GB y no lleva plugins VST3.
 - **Masterizar una pista** la deja congelada con el resultado: para tocar sus tomas o sus pedales hay que descongelarla y masterizarla otra vez. Los buses no se pueden masterizar. El panel recuerda los últimos ajustes usados, no los de cada pista.
 - Los **atajos de otros programas** cubren las órdenes que existen aquí, no todas las suyas, y salen de su documentación: no se han comparado con cada programa abierto. Los de Logic Pro se pasan de Mac a Windows. Los que hacen dos cosas según el contexto (por ejemplo, la barra espaciadora con el ratón encima de una ventana) hacen siempre la misma.
@@ -115,7 +115,7 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - El **arpegiador** no sigue las inflexiones dibujadas en las notas. Con la canción sonando, una tecla que llega tarde (más de un 20 % de la figura) espera al paso siguiente.
 - **Quitar clics** confunde a veces con clics los ataques muy secos (claves, palillos) con la sensibilidad alta. **Rehacer** no pasa de 20 ms.
 - **Quitar zumbido** baja armónicos fijos: si la frecuencia de la red baila mucho, o el zumbido cambia de volumen, queda algo.
-- Cambiar el instrumento de una pista MIDI no se deshace con **Ctrl+Z**, tampoco si se hace arrastrando uno encima.
+- Al deshacer el cambio de un instrumento, los tres últimos vuelven al momento; los más antiguos se cargan otra vez de su archivo y mientras suena el incluido.
 - Dos notas iguales que se solapan en el piano roll suenan como una: la segunda se corta cuando termina la primera.
 
 ## Música con IA
@@ -125,9 +125,9 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - El modelo grande (XL) va justo en 16 GB: con tramos largos puede no caber. Entonces se conservan las tomas que ya estuvieran.
 - El resultado depende del azar. Puede cambiar notas, perder la melodía o meter alguna voz aunque se le pida música instrumental.
 - El desfase con el original se corrige si es constante. Si la toma se va retrasando poco a poco, solo se mide (`drift_ms`).
-- Lo que sale de un archivo conserva el tempo del archivo: no se ajusta al de la canción. Desde cero se le pide el tempo, pero el modelo puede no seguirlo exacto.
-- La ventana solo hace música instrumental: todavía no se le puede dar una letra.
-- Rehacer un trozo de una toma todavía no se puede: hay que generar otra.
+- **Ajustar al tempo de la canción** necesita un pulso claro: con un audio sin percusión ni ataques puede no encontrarlo o equivocarse. Desde cero se le pide el tempo, pero el modelo puede no seguirlo exacto.
+- La letra puede salir con palabras cambiadas o saltarse versos, sobre todo si hay más de los que caben en la duración.
+- Al rehacer un trozo, el modelo oye como mucho 30 segundos a cada lado.
 
 ## Voz cantada con IA
 

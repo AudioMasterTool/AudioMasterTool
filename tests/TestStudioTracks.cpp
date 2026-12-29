@@ -769,3 +769,51 @@ TEST_CASE ("Arrastrar pedales: ordenar, copiar con sus mandos a otra pista o al 
     const int folder = r.st.addFolder ("Carpeta");
     CHECK (! r.st.dropPedal (r.st.trackIndexForId (r.id (0)), first, folder));
 }
+
+namespace
+{
+    /** Instrumento de pega con un ajuste, para ver cuál suena y si se vuelve a cargar. */
+    class TaggedInstrument final : public instruments::Instrument
+    {
+    public:
+        explicit TaggedInstrument (juce::String t) : tag (std::move (t)) { ++alive; }
+        ~TaggedInstrument() override { --alive; }
+        Kind kind() const noexcept override { return Kind::plugin; }
+        void prepare (double, int) override {}
+        juce::String name() const override { return tag; }
+        void process (juce::AudioBuffer<float>& out, const juce::MidiBuffer&) noexcept override { out.clear(); }
+        juce::MemoryBlock saveState() override { return { tag.toRawUTF8(), tag.getNumBytesAsUTF8() }; }
+        void restoreState (const juce::MemoryBlock& m) override { tag = m.toString(); }
+        juce::String tag;
+        static inline int alive = 0;
+    };
+}
+
+TEST_CASE ("Deshacer el cambio de instrumento: vuelve el de antes con sus ajustes, también si se había descargado")
+{
+    Room r;
+    int loads = 0;
+    r.st.setInstrumentLoader ([&loads] (const studio::InstrumentRef& ref, double, int, std::function<void (std::unique_ptr<instruments::Instrument>, const juce::String&)> done) { ++loads; done (std::make_unique<TaggedInstrument> ("de fábrica " + ref.name), {}); });
+    const int t = r.st.addTrack ("Teclas", studio::TrackSource::midi, 0, false);
+    const auto tag = [&]
+    {
+        const auto* i = dynamic_cast<const TaggedInstrument*> (r.st.getTrackInstrument (t));
+        return i != nullptr ? i->tag : juce::String ("incluido");
+    };
+    CHECK (tag() == "incluido");
+    for (int n = 0; n < 6; ++n)
+        r.st.setTrackInstrument (t, std::make_unique<TaggedInstrument> ("ajustado " + juce::String (n)), { "3", "plugin" + juce::String (n), juce::String (n), -1 }, false);
+    CHECK (TaggedInstrument::alive <= 4 && loads == 0);
+    for (int n = 4; n >= 0; --n)
+    {
+        CHECK (r.st.undo());
+        CHECK (tag() == "ajustado " + juce::String (n) && r.st.getTrackInstrumentRef (t).name == juce::String (n));
+    }
+    // El primero se puso al crear la pista: es el mismo paso
+    CHECK (loads > 0 && TaggedInstrument::alive <= 5);
+    CHECK (r.st.undo() && r.st.getNumTracks() == 0 && r.st.redo() && tag() == "ajustado 0");
+    CHECK (r.st.redo() && tag() == "ajustado 1");
+    r.st.setTrackInstrumentChannel (t, true);
+    CHECK (r.st.isDrumTrack (t) && r.st.undo() && ! r.st.isDrumTrack (t) && tag() == "ajustado 1");
+    CHECK (r.st.getMissingInstruments().empty());
+}

@@ -1735,12 +1735,12 @@ namespace amt::studio
             {
                 // Mientras carga (o si falta) suena el incluido
                 auto& [id, ref, state] = pending.instruments.front();
-                setTrackInstrument (index, nullptr, {}, loose.instrument->drumChannel.load());
-                applyInstrumentGain (*t.instrument, ref);
+                swapInstrument (index, nullptr, {}, loose.instrument->drumChannel.load());
+                applyInstrumentGain (*tracks[static_cast<size_t> (index)].instrument, ref);
                 loadTrackInstrument (id, ref, std::move (state));
             }
             else
-                setTrackInstrument (index, loose.instrument->host.setInstrument (nullptr), loose.instrument->ref, loose.instrument->drumChannel.load());
+                swapInstrument (index, loose.instrument->host.setInstrument (nullptr), loose.instrument->ref, loose.instrument->drumChannel.load());
         }
         dirty = true;
         rebuildArrangement();
@@ -2570,6 +2570,59 @@ namespace amt::studio
         sendChangeMessage();
         if (newFile != nullptr)
             *newFile = file;
+        return saveProject();
+    }
+
+    juce::String StudioEngine::layTakes (int trackIndex, const juce::String& name, const juce::String& undoDescription,
+                                         const std::vector<juce::AudioBuffer<float>>& takes, std::int64_t position, std::vector<juce::File>& files)
+    {
+        if (! hasProject() || ! juce::isPositiveAndBelow (trackIndex, getNumTracks()))
+            return u ("Elige una pista.");
+        if (structureLocked())
+            return u ("No se puede añadir mientras se graba o se exporta.");
+        if (! tracks[static_cast<size_t> (trackIndex)].takesClips() || tracks[static_cast<size_t> (trackIndex)].isMidi())
+            return u ("El audio va en una pista de audio, no en una MIDI.");
+        if (const auto locked = clipsLocked (trackIndex); locked.isNotEmpty())
+            return locked;
+        const double sr = sampleRate.load() > 0.0 ? sampleRate.load() : clipsSampleRate;
+        if (sr <= 0.0)
+            return u ("No hay dispositivo de audio activo.");
+        std::vector<std::shared_ptr<ClipData>> made;
+        const auto discard = [&made] { for (const auto& c : made) c->file.deleteFile(); };
+        for (const auto& audio : takes)
+        {
+            auto clip = std::make_shared<ClipData>();
+            clip->file = uniqueAudioFile (name);
+            clip->sampleRate = sr;
+            if (const auto error = audio.getNumSamples() > 0 ? writeWav (clip->file, audio, sr, recordFloat.load()) : u ("No hay audio que añadir."); error.isNotEmpty())
+            {
+                discard();
+                return error;
+            }
+            clip->id = nextClipId();
+            clip->setAudio (audio);
+            computePeaks (*clip);
+            keepOnDisk (*clip);
+            made.push_back (std::move (clip));
+        }
+        if (made.empty())
+            return u ("No hay audio que añadir.");
+        pushUndo (undoDescription);
+        auto& list = tracks[static_cast<size_t> (trackIndex)].clips;
+        for (auto clip = made.rbegin(); clip != made.rend(); ++clip)       // la última de la lista es la que tapa
+        {
+            TrackClip placed;
+            placed.clipId = (*clip)->id;
+            placed.start = std::max<std::int64_t> (0, position);
+            placed.length = (*clip)->length();
+            clips[(*clip)->id] = *clip;
+            list.push_back (placed);
+        }
+        for (const auto& clip : made)
+            files.push_back (clip->file);
+        rebuildArrangement();
+        dirty = true;
+        sendChangeMessage();
         return saveProject();
     }
 
@@ -4931,6 +4984,42 @@ namespace amt::studio
             });
     }
 
+    void StudioEngine::parkOldInstruments()
+    {
+        const auto live = [this] (const std::shared_ptr<MidiInstrument>& mi)
+        { return std::any_of (tracks.begin(), tracks.end(), [&mi] (const Track& t) { return t.instrument == mi; }); };
+        std::vector<std::shared_ptr<MidiInstrument>> kept;
+        const auto visit = [&] (const Snapshot& s)
+        {
+            for (const auto& t : s.tracks)
+            {
+                const auto& mi = t.instrument;
+                if (mi == nullptr || mi->parked || live (mi) || std::find (kept.begin(), kept.end(), mi) != kept.end())
+                    continue;
+                // Los incluidos no ocupan apenas y no se cargan de ningún archivo
+                if (mi->ref.kind == "synth" || mi->ref.kind.startsWith ("builtin") || mi->ref.location.isEmpty() || mi->missing || mi->pendingState.getSize() > 0)
+                    continue;
+                if (kept.size() < maxSpareInstruments)
+                {
+                    kept.push_back (mi);
+                    continue;
+                }
+                if (auto* instrument = mi->host.getInstrument())
+                    mi->pendingState = instrument->saveState();
+                mi->host.setInstrument (nullptr).reset();
+                mi->parked = true;
+            }
+        };
+        // De lo más reciente a lo más antiguo: lo que antes se va a deshacer se queda cargado
+        for (size_t i = 0; i < std::max (undoStack.size(), redoStack.size()); ++i)
+        {
+            if (i < undoStack.size())
+                visit (undoStack[undoStack.size() - 1 - i]);
+            if (i < redoStack.size())
+                visit (redoStack[redoStack.size() - 1 - i]);
+        }
+    }
+
     std::vector<StudioEngine::MissingInstrument> StudioEngine::getMissingInstruments() const
     {
         std::vector<MissingInstrument> result;
@@ -4955,8 +5044,19 @@ namespace amt::studio
 
     void StudioEngine::setTrackInstrument (int index, std::unique_ptr<instruments::Instrument> instrument, const InstrumentRef& ref, bool drumChannel)
     {
-        if (! juce::isPositiveAndBelow (index, getNumTracks()))
+        if (! juce::isPositiveAndBelow (index, getNumTracks()) || tracks[static_cast<size_t> (index)].instrument == nullptr)
             return;
+        // Ponérselo a una pista recién creada (o recién pasada a MIDI) es parte del mismo paso
+        const int id = tracks[static_cast<size_t> (index)].id;
+        const bool sameStep = ! undoStack.empty() && tracks[static_cast<size_t> (index)].instrument->ref.kind == "builtin"
+                              && std::none_of (undoStack.back().tracks.begin(), undoStack.back().tracks.end(), [id] (const Track& t) { return t.id == id && t.instrument != nullptr; });
+        if (! structureLocked() && ! sameStep)
+            pushUndo (u ("Cambiar el instrumento"));
+        swapInstrument (index, std::move (instrument), ref, drumChannel);
+    }
+
+    void StudioEngine::swapInstrument (int index, std::unique_ptr<instruments::Instrument> instrument, const InstrumentRef& ref, bool drumChannel)
+    {
         auto& t = tracks[static_cast<size_t> (index)];
         if (t.instrument == nullptr)
             return;
@@ -4967,6 +5067,14 @@ namespace amt::studio
         }
         if (instrument == nullptr)
             instrument = ref.kind == "builtin-drums" ? instruments::createBuiltinDrumKit() : instruments::createBuiltinInstrument();
+        const bool fresh = ! structureLocked();       // grabando o exportando se cambia en el sitio: el audio tiene el de ahora
+        if (fresh)
+        {
+            t.instrument->host.panic();
+            auto next = createMidiInstrument();
+            const juce::ScopedLock sl (prepareLock);
+            t.instrument = std::move (next);
+        }
         t.instrument->host.setInstrument (std::move (instrument)).reset();
         t.instrument->host.panic();
         t.instrument->ref = ref;
@@ -4974,6 +5082,11 @@ namespace amt::studio
         t.instrument->missing = false;
         t.instrument->drumChannel.store (drumChannel);
         applyInstrumentGain (*t.instrument, ref);
+        if (fresh)
+        {
+            rebuildArrangement();
+            parkOldInstruments();
+        }
         chainStructureChanged (index);          // las curvas de mandos que el nuevo no tiene
         dirty = true;
         sendChangeMessage();
@@ -4992,6 +5105,8 @@ namespace amt::studio
         if (! juce::isPositiveAndBelow (index, getNumTracks()) || tracks[static_cast<size_t> (index)].instrument == nullptr)
             return;
         auto& mi = *tracks[static_cast<size_t> (index)].instrument;
+        if (! structureLocked() && mi.drumChannel.load() != drumChannel)
+            pushUndo (u ("Cambiar el instrumento"));
         mi.host.panic();
         mi.drumChannel.store (drumChannel);
         dirty = true;
@@ -5005,6 +5120,8 @@ namespace amt::studio
         auto& t = tracks[static_cast<size_t> (index)];
         if (t.instrument == nullptr || t.instrument->host.getInstrument() == nullptr || program < 0)
             return;
+        if (! structureLocked() && t.instrument->ref.program != program)
+            pushUndo (u ("Cambiar el sonido"));
         t.instrument->host.getInstrument()->selectProgram (program);
         t.instrument->ref.program = program;
         t.instrument->host.panic();
@@ -5015,9 +5132,21 @@ namespace amt::studio
     void StudioEngine::setTrackDrumKit (int index, int program)
     {
         auto* instrument = getTrackInstrument (index);
-        if (instrument == nullptr || program < 0 || ! instrument->selectDrumKit (program))
+        if (instrument == nullptr || program < 0)
             return;
         auto& target = *tracks[static_cast<size_t> (index)].instrument;
+        const bool undoable = ! structureLocked() && target.ref.drumKit != program;
+        if (undoable)
+            pushUndo (u ("Cambiar el sonido"));
+        if (! instrument->selectDrumKit (program))
+        {
+            if (undoable)
+            {
+                undoStack.pop_back();
+                --undoPushes;
+            }
+            return;
+        }
         target.ref.drumKit = program;
         target.host.panic();
         dirty = true;

@@ -511,7 +511,7 @@ namespace amt::modules
             if (const auto command = commandOf (r); command != StudioCommand::none)
                 perform (command);
             else if (r == 1) showTrackMenu (selectedTrack);
-            else if (r == 2) openMusicPanel();
+            else if (r == 2) openMusicPanel (selectedTrack, selectedClip);
             else if (r == 20) setTrackHeight (0, studio::TrackControls::minViewHeight, true);
             else if (r == 21) setTrackHeight (0, 0, true);
             else if (r == 22) setTrackHeight (0, 150, true);

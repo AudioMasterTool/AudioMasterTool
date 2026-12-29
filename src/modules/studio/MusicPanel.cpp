@@ -22,6 +22,9 @@ namespace amt::modules
         constexpr const char* fromKey = "music.from";
         constexpr const char* fileKey = "music.file";
         constexpr const char* secondsKey = "music.seconds";
+        constexpr const char* lyricsKey = "music.lyrics";
+        constexpr const char* languageKey = "music.language";
+        constexpr const char* fitKey = "music.fitTempo";
         constexpr double longestFile = practice::maxTrackMinutes * 60.0;
 
         juce::String clock (double seconds)
@@ -119,8 +122,8 @@ namespace amt::modules
     };
 
     // =====================================================================================
-    MusicPanel::MusicPanel (studio::StudioEngine& st, juce::PropertiesFile& s, int selectedTrack, RunStudioJob run)
-        : studio (st), settings (s), runStudioJob (std::move (run)), project (st.getProjectFolder())
+    MusicPanel::MusicPanel (studio::StudioEngine& st, juce::PropertiesFile& s, int selectedTrack, RunStudioJob run, std::optional<Redo> redo, bool startWithRedo)
+        : studio (st), settings (s), runStudioJob (std::move (run)), project (st.getProjectFolder()), redoClip (std::move (redo))
     {
         titleLabel.setFont (ui::makeFont (18.0f, true));
         titleLabel.setColour (juce::Label::textColourId, ui::Colours::brassLight);
@@ -129,6 +132,9 @@ namespace amt::modules
         introLabel.setJustificationType (juce::Justification::topLeft);
         style (styleLabel, u ("Cómo tiene que sonar (en inglés funciona mejor)"));
         style (modelLabel, u ("Modelo"));
+        style (lyricsLabel, u ("Letra (vacía: instrumental)"));
+        style (redoFromLabel, u ("Desde"));
+        style (redoLengthLabel, juce::String::fromUTF8 (amt::i18n::trc ("música", "Duración")));
         style (fromLabel, u ("A partir de"));
         style (sourceLabel, juce::String::fromUTF8 (amt::i18n::trc ("música", "Pistas")));
         style (fileLabel, u ("Archivo"));
@@ -145,7 +151,7 @@ namespace amt::modules
         statusLabel.setJustificationType (juce::Justification::topLeft);
         style (creditLabel, {}, true, 13.0f);
         for (auto* l : { &titleLabel, &introLabel, &styleLabel, &modelLabel, &sourceLabel, &rangeLabel, &takesLabel, &fidelityLabel, &holdLabel, &statusLabel, &creditLabel,
-                         &fromLabel, &fileLabel, &startLabel, &lengthLabel, &placeLabel, &keyLabel, &barsLabel })
+                         &fromLabel, &fileLabel, &startLabel, &lengthLabel, &placeLabel, &keyLabel, &barsLabel, &lyricsLabel, &redoFromLabel, &redoLengthLabel })
             addAndMakeVisible (*l);
 
         for (auto* l : { &introLabel, &statusLabel })
@@ -157,6 +163,28 @@ namespace amt::modules
         styleEditor.setText (settings.getValue (styleKey), false);
         styleEditor.onTextChange = [this] { refresh(); };
         addAndMakeVisible (styleEditor);
+
+        lyricsEditor.setMultiLine (true, true);
+        lyricsEditor.setReturnKeyStartsNewLine (true);
+        lyricsEditor.setFont (ui::makeFont (15.0f));
+        lyricsEditor.setInputRestrictions (generation::longestLyrics);
+        lyricsEditor.setTextToShowWhenEmpty (u ("Una línea por verso. Para marcar las partes: [verse], [chorus], [bridge], [outro]"), ui::Colours::textDim);
+        lyricsEditor.setText (settings.getValue (lyricsKey), false);
+        lyricsEditor.onTextChange = [this] { languageBox.setEnabled (lyricsEditor.getText().trim().isNotEmpty()); };
+        addAndMakeVisible (lyricsEditor);
+        const auto& languages = generation::lyricsLanguages();
+        const auto wantedLanguage = settings.getValue (languageKey, amt::i18n::isEnglish() ? "en" : "es");
+        for (std::size_t i = 0; i < languages.size(); ++i)
+        {
+            languageBox.addItem (u (languages[i].name), static_cast<int> (i) + 1);
+            if (wantedLanguage == languages[i].code)
+                languageBox.setSelectedId (static_cast<int> (i) + 1, juce::dontSendNotification);
+        }
+        if (languageBox.getSelectedId() == 0)
+            languageBox.setSelectedId (1, juce::dontSendNotification);
+        languageBox.setTooltip (u ("El idioma en el que canta. Tiene que ser el de la letra"));
+        languageBox.setEnabled (lyricsEditor.getText().trim().isNotEmpty());
+        addAndMakeVisible (languageBox);
 
         const auto& models = generation::musicModels();
         for (std::size_t i = 0; i < models.size(); ++i)
@@ -170,7 +198,28 @@ namespace amt::modules
         fromBox.addItem (anyAudio ? u ("Las pistas de la canción, con otro sonido") : u ("Las pistas de la canción (todavía no hay tomas)"), static_cast<int> (From::tracks));
         fromBox.setItemEnabled (static_cast<int> (From::tracks), anyAudio);
         fromBox.addItem (u ("Un archivo de audio, con otro sonido"), static_cast<int> (From::file));
-        const int wanted = juce::jlimit (1, 3, settings.getIntValue (fromKey, static_cast<int> (anyAudio ? From::tracks : From::nothing)));
+        if (const auto* clip = findRedoClip(); clip != nullptr && studio.getSampleRate() > 0.0)
+        {
+            const double sampleRate = studio.getSampleRate();
+            const auto data = studio.getClip (clip->clipId);
+            fromBox.addItem (u ("Rehacer un trozo de la toma: ") + (data != nullptr ? data->file.getFileNameWithoutExtension() : juce::String()), static_cast<int> (From::redo));
+            const double length = static_cast<double> (clip->length) / sampleRate;
+            const auto exact = [] (double v) { const int tenths = juce::roundToInt (v * 10.0); return juce::String (tenths / 600) + ":" + juce::String (static_cast<double> (tenths % 600) / 10.0, 1).paddedLeft ('0', 4); };
+            for (auto* slider : { &redoFrom, &redoLength })
+            {
+                slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, 66, 24);
+                slider->textFromValueFunction = exact;
+                slider->valueFromTextFunction = [] (const juce::String& t) { return secondsIn (t); };
+                addChildComponent (*slider);
+            }
+            redoFrom.setRange (0.0, std::max (0.1, length - generation::shortestRedo), 0.1);
+            redoFrom.setTooltip (u ("Dónde empieza el trozo que se rehace, desde el principio de la toma"));
+            redoLength.setRange (generation::shortestRedo, std::max (generation::shortestRedo + 0.1, length), 0.1);
+            redoLength.setTooltip (u ("Cuánto dura el trozo que se rehace. Lo de alrededor se queda igual"));
+            redoFrom.setValue (static_cast<double> (redoClip->from - clip->start) / sampleRate, juce::dontSendNotification);
+            redoLength.setValue (static_cast<double> (redoClip->to - redoClip->from) / sampleRate, juce::dontSendNotification);
+        }
+        const int wanted = findRedoClip() != nullptr && startWithRedo ? static_cast<int> (From::redo) : juce::jlimit (1, 3, settings.getIntValue (fromKey, static_cast<int> (anyAudio ? From::tracks : From::nothing)));
         fromBox.setSelectedId (wanted == static_cast<int> (From::tracks) && ! anyAudio ? static_cast<int> (From::nothing) : wanted, juce::dontSendNotification);
         fromBox.onChange = [this] { fromChanged(); };
 
@@ -213,6 +262,11 @@ namespace amt::modules
         tempoToggle.setToggleState (true, juce::dontSendNotification);
         tempoToggle.onClick = [this] { showLength(); };
         addAndMakeVisible (tempoToggle);
+
+        fitToggle.setButtonText (u ("Ajustar al tempo de la canción") + " (" + juce::String (juce::roundToInt (studio.getTempo())) + ")");
+        fitToggle.setTooltip (u ("Busca los pulsos del archivo y los lleva a los de la canción antes de generar. Si no, la toma conserva el tempo del archivo"));
+        fitToggle.setToggleState (settings.getBoolValue (fitKey, true), juce::dontSendNotification);
+        addAndMakeVisible (fitToggle);
 
         for (auto* slider : { &startSlider, &lengthSlider })
         {
@@ -272,7 +326,7 @@ namespace amt::modules
         const auto last = fileFromPath (settings.getValue (fileKey));
         if (isAudioFile (last))
             showFolder (last.getParentDirectory(), last);
-        setSize (760, 640);
+        setSize (820, 680);
         fromChanged();
     }
 
@@ -286,7 +340,11 @@ namespace amt::modules
     {
         settings.setValue (styleKey, styleEditor.getText());
         settings.setValue (modelKey, chosenModel().id);
-        settings.setValue (fromKey, static_cast<int> (from()));
+        settings.setValue (lyricsKey, lyricsEditor.getText());
+        settings.setValue (languageKey, generation::lyricsLanguages()[static_cast<std::size_t> (std::max (0, languageBox.getSelectedId() - 1))].code);
+        settings.setValue (fitKey, fitToggle.getToggleState());
+        if (from() != From::redo)
+            settings.setValue (fromKey, static_cast<int> (from()));
         settings.setValue (secondsKey, lengthSlider.getValue());
         if (file != juce::File())
             settings.setValue (fileKey, file.getFullPathName());
@@ -295,7 +353,22 @@ namespace amt::modules
     // =====================================================================================
     // De dónde sale
     // =====================================================================================
-    MusicPanel::From MusicPanel::from() const { return static_cast<From> (juce::jlimit (1, 3, fromBox.getSelectedId())); }
+    MusicPanel::From MusicPanel::from() const { return static_cast<From> (juce::jlimit (1, 4, fromBox.getSelectedId())); }
+
+    const studio::TrackClip* MusicPanel::findRedoClip (int* track) const
+    {
+        if (! redoClip)
+            return nullptr;
+        for (int t = 0; t < studio.getNumTracks(); ++t)
+            for (const auto& clip : studio.getTrack (t).clips)
+                if (clip.uid == redoClip->clipUid)
+                {
+                    if (track != nullptr)
+                        *track = t;
+                    return &clip;
+                }
+        return nullptr;
+    }
 
     void MusicPanel::fromChanged()
     {
@@ -304,14 +377,19 @@ namespace amt::modules
                                                       "Cada toma sale distinta y va a una pista nueva.")
                           : now == From::tracks  ? u ("Un modelo de IA vuelve a tocar tus pistas con un sonido más real. Funciona en tu tarjeta gráfica, sin enviar nada. "
                                                       "Cada toma sale distinta y va a una pista nueva: las tuyas no se cambian.")
+                          : now == From::redo    ? u ("Un modelo de IA rehace un trozo de la toma y lo encaja con lo de alrededor, que no se cambia. Funciona en tu tarjeta gráfica, sin enviar nada. "
+                                                      "Las tomas nuevas van encima, en la misma pista.")
                                                  : u ("Un modelo de IA vuelve a tocar un audio tuyo con otro sonido. Funciona en tu tarjeta gráfica, sin enviar nada. "
                                                       "Cada toma sale distinta y va a una pista nueva: el archivo no se cambia."), juce::dontSendNotification);
         const auto show = [] (bool visible, std::initializer_list<juce::Component*> list) { for (auto* c : list) c->setVisible (visible); };
         show (now == From::tracks, { &sourceLabel, &sourceBox, &rangeLabel, &rangeBox, &muteToggle });
-        show (now != From::nothing, { &fidelityLabel, &fidelity, &holdLabel, &hold });
+        show (now != From::nothing, { &fidelityLabel, &fidelity });
+        show (now == From::tracks || now == From::file, { &holdLabel, &hold });
+        show (now == From::redo, { &redoFromLabel, &redoFrom, &redoLengthLabel, &redoLength });
+        show (now == From::file, { &fitToggle });
         show (now == From::file, { &fileLabel, &fileBox, &browseButton, &startLabel, &startSlider });
         show (now == From::nothing, { &keyLabel, &keyBox, &tempoToggle });
-        show (now != From::tracks, { &lengthLabel, &lengthSlider, &placeLabel, &placeBox, &barsLabel });
+        show (now == From::nothing || now == From::file, { &lengthLabel, &lengthSlider, &placeLabel, &placeBox, &barsLabel });
         showLength();
         refresh();
         resized();
@@ -539,6 +617,8 @@ namespace amt::modules
         request->style = styleEditor.getText().trim();
         request->fidelity = fidelity.getValue() / 100.0;
         request->melodyHold = hold.getValue() / 100.0;
+        request->lyrics = lyricsEditor.getText().trim();
+        request->language = generation::lyricsLanguages()[static_cast<std::size_t> (std::max (0, languageBox.getSelectedId() - 1))].code;
         for (int i = 0; i < takesBox.getSelectedId(); ++i)
             request->seeds.push_back (static_cast<juce::uint32> (juce::Random::getSystemRandom().nextInt64()));
         const auto& map = studio.getTempoMap();
@@ -584,6 +664,12 @@ namespace amt::modules
             return;
         }
 
+        if (from() == From::redo)
+        {
+            generateRedo (request, *install, fail);
+            return;
+        }
+
         if (from() == From::file)
         {
             const auto position = placeAt();
@@ -591,7 +677,7 @@ namespace amt::modules
             busy = true;
             refresh();
             runStudioJob (u ("Leyendo el archivo..."),
-                [request, source = file, ffmpeg = fileFromPath (settings.getValue ("converter.ffmpegFolder")), first = startSlider.getValue(), length = lengthSlider.getValue()]
+                [request, map, position, rate, fit = fitToggle.getToggleState(), source = file, ffmpeg = fileFromPath (settings.getValue ("converter.ffmpegFolder")), first = startSlider.getValue(), length = lengthSlider.getValue()]
                 (const std::function<bool (double)>& keepGoing) -> juce::String
                 {
                     juce::String error;
@@ -599,6 +685,20 @@ namespace amt::modules
                     if (track == nullptr)
                         return error.isNotEmpty() ? error : u ("Cancelado.");
                     request->source = generation::sourceFrom (track->data(), track->sampleRate, first, length);
+                    if (const auto problem = generation::checkRequest (*request); problem.isNotEmpty() || ! fit)
+                        return problem;
+                    if (! keepGoing (0.7))
+                        return u ("Cancelado.");
+                    // Se estira antes de generar: el modelo lo vuelve a tocar todo, y lo que deje el estirado no se oye
+                    const double at = static_cast<double> (position) / rate;
+                    auto fitted = generation::fitToTempo (request->source, map, at);
+                    if (fitted.error.isNotEmpty())
+                        return fitted.error;
+                    request->source = std::move (fitted.audio);
+                    const double end = at + request->source.getNumSamples() / generation::musicRate - 0.001;
+                    if (std::abs (map.bpmAtSeconds (at) - map.bpmAtSeconds (end)) < 0.01)
+                        request->bpm = map.bpmAtSeconds (at);
+                    request->beatsPerBar = map.beatsPerBarOfBar (map.positionAtBeat (map.beatAtSeconds (at)).bar);
                     return generation::checkRequest (*request);
                 },
                 [this, weak, fail, install = *install, request, position] (const juce::String& error)
@@ -641,6 +741,57 @@ namespace amt::modules
                 else
                     start (request, install, range.from, ids, mute);
             });
+    }
+
+    void MusicPanel::generateRedo (std::shared_ptr<generation::MusicRequest> request, generation::MusicInstall install, std::function<void (const juce::String&)> fail)
+    {
+        const auto* clip = findRedoClip();
+        const double rate = studio.getSampleRate();
+        const auto data = clip != nullptr ? studio.getClip (clip->clipId) : nullptr;
+        if (data == nullptr)
+        {
+            fail (u ("La toma ya no existe."));
+            return;
+        }
+        const auto from = clip->start + static_cast<std::int64_t> (redoFrom.getValue() * rate);
+        const auto to = from + static_cast<std::int64_t> (redoLength.getValue() * rate);
+        const auto plan = std::make_shared<generation::RedoPlan>();
+        if (const auto error = generation::planRedo (*data, *clip, from, to, *plan); error.isNotEmpty())
+        {
+            fail (error);
+            return;
+        }
+        request->mode = generation::MusicMode::redo;
+        request->source = std::move (plan->source);
+        request->redoFrom = plan->from;
+        request->redoTo = plan->to;
+        studio.stop();
+        busy = true;
+        refresh();
+        const auto* info = install.info;
+        std::weak_ptr<bool> weak = alive;
+        auto* job = new GenerateJob (std::move (install), request, [this, weak, info, request, position = plan->position] (juce::String failure, juce::String warning, std::vector<generation::MusicTake> takes)
+        {
+            if (weak.lock() == nullptr)
+                return;
+            int track = -1;
+            if (failure.isEmpty() && (studio.getProjectFolder() != project || findRedoClip (&track) == nullptr))
+                failure = u ("La toma ya no existe.");
+            if (failure.isEmpty())
+                failure = generation::placeRedo (studio, takes, *request, *info, track, position);
+            busy = false;
+            refresh();
+            const auto title = u ("Música con IA");
+            if (failure.isNotEmpty())
+            {
+                if (failure != u ("Cancelado."))
+                    showMessage (title, failure, true);
+                return;
+            }
+            showMessage (title, juce::String (static_cast<int> (takes.size())) + u (" tomas encima de la tuya: suena la primera. Para oír otra, clic derecho en el trozo → Elegir toma para este trozo. Con Ctrl+Z vuelve lo de antes.")
+                                    + (warning.isNotEmpty() ? "\n\n" + warning : juce::String()), warning.isNotEmpty());
+        });
+        job->launchThread();
     }
 
     /** El modelo, en su hilo; al terminar, las tomas van a pistas nuevas. */
@@ -719,7 +870,7 @@ namespace amt::modules
         area.removeFromTop (gap);
 
         const auto now = from();
-        const int rows = now == From::file ? 5 : 4;
+        const int rows = now == From::file ? 6 : now == From::redo ? 3 : 4;
         auto controls = area.removeFromBottom (rows * rowHeight + (rows - 1) * gap);
         const auto row = [&controls] { const auto r = controls.removeFromTop (rowHeight); controls.removeFromTop (gap); return r; };
         const auto halves = [&row]
@@ -752,6 +903,14 @@ namespace amt::modules
             pair (left, placeLabel, placeBox);
             barsLabel.setBounds (right);
             two (fidelityLabel, fidelity, holdLabel, hold);
+            fitToggle.setBounds (row());
+        }
+        else if (now == From::redo)
+        {
+            two (redoFromLabel, redoFrom, redoLengthLabel, redoLength);
+            const auto [left, right] = halves();
+            pair (left, fidelityLabel, fidelity);
+            juce::ignoreUnused (right);
         }
         else
         {
@@ -762,7 +921,13 @@ namespace amt::modules
             tempoToggle.setBounds (row());
         }
         area.removeFromBottom (10);
+        auto words = area.removeFromRight (area.getWidth() / 2 - 6);
+        area.removeFromRight (12);
         styleLabel.setBounds (area.removeFromTop (24));
         styleEditor.setBounds (area);
+        auto heading = words.removeFromTop (24);
+        languageBox.setBounds (heading.removeFromRight (112).withTrimmedBottom (2));
+        lyricsLabel.setBounds (heading);
+        lyricsEditor.setBounds (words);
     }
 }

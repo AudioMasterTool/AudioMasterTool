@@ -1661,6 +1661,12 @@ namespace amt::studio
             if (const auto* instrument = t.instrument != nullptr ? t.instrument->host.getInstrument() : nullptr)
                 for (int i = 0; i < static_cast<int> (instrument->parameters().size()); ++i)
                     mix.instrument.push_back (instrument->getParameter (i));
+            if (t.instrument != nullptr)
+            {
+                mix.program = t.instrument->ref.program;
+                mix.drumKit = t.instrument->ref.drumKit;
+                mix.drumChannel = t.instrument->drumChannel.load();
+            }
             s.mix.push_back (std::move (mix));
         }
         s.markers = markers;
@@ -1753,6 +1759,9 @@ namespace amt::studio
                     if (t.instrument != nullptr)
                         t.instrument->host.prepare (sr, maxChunk);
                 }
+                // Un instrumento que vuelve a una pista que sigue: puede haber cambiado la frecuencia desde entonces
+                else if (t.instrument != nullptr && std::none_of (tracks.begin(), tracks.end(), [&t] (const Track& x) { return x.instrument == t.instrument; }))
+                    t.instrument->host.prepare (sr, maxChunk);
             }
         for (size_t i = 0; i < snapshot.tracks.size() && i < snapshot.mix.size(); ++i)
         {
@@ -1768,6 +1777,20 @@ namespace amt::studio
                 t.sends[k].controls->preFader.store (mix.sends[k].preFader);
             }
             t.chain->applyState (mix.chain);
+            if (t.instrument != nullptr)
+            {
+                auto& mi = *t.instrument;
+                auto* instrument = mi.host.getInstrument();
+                if (mi.ref.program != mix.program || mi.ref.drumKit != mix.drumKit || mi.drumChannel.load() != mix.drumChannel)
+                    mi.host.panic();
+                if (instrument != nullptr && mi.ref.program != mix.program)
+                    instrument->selectProgram (std::max (0, mix.program));
+                if (instrument != nullptr && mi.ref.drumKit != mix.drumKit && mix.drumKit >= 0)
+                    instrument->selectDrumKit (mix.drumKit);
+                mi.ref.program = mix.program;
+                mi.ref.drumKit = mix.drumKit;
+                mi.drumChannel.store (mix.drumChannel);
+            }
             // (si desde entonces ha cambiado de instrumento, sus mandos son otros)
             if (auto* instrument = t.instrument != nullptr ? t.instrument->host.getInstrument() : nullptr;
                 instrument != nullptr && instrument->parameters().size() == mix.instrument.size())
@@ -1807,6 +1830,17 @@ namespace amt::studio
             lane.touched->store (false);
         lastMixerKey.clear();
         rebuildArrangement();
+        // Los que se habían descargado para no gastar memoria, otra vez desde su archivo
+        std::vector<std::pair<int, InstrumentRef>> reload;
+        for (const auto& t : tracks)
+            if (t.instrument != nullptr && t.instrument->parked)
+            {
+                t.instrument->parked = false;
+                reload.emplace_back (t.id, t.instrument->ref);
+            }
+        for (const auto& [id, ref] : reload)
+            loadTrackInstrument (id, ref, tracks[static_cast<size_t> (trackIndexForId (id))].instrument->pendingState);
+        parkOldInstruments();
         dirty = true;
         sendChangeMessage();
     }

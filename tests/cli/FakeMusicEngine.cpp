@@ -63,7 +63,8 @@ int main (int argc, char* argv[])
         const auto route = r.getProperty ("task_route", {}).toString();
         if (text.contains ("ROTO"))
             return fail ("unsupported tensor");
-        if (r.getProperty ("lyrics", {}).toString() != "[Instrumental]" || ! r.hasProperty ("seed") || options.getProperty ("shift", {}).toString() != "3.0")
+        const auto lyrics = r.getProperty ("lyrics", {}).toString();
+        if (lyrics.isEmpty() || (lyrics != "[Instrumental]") != r.hasProperty ("language") || ! r.hasProperty ("seed") || options.getProperty ("shift", {}).toString() != "3.0")
             return fail ("bad request");
         std::cout << "[TIMING] ace_step.session.parse_request_ms 1" << std::endl;
         for (int i = 0; text.contains ("LENTO") && i < 100; ++i)
@@ -83,6 +84,21 @@ int main (int argc, char* argv[])
             out.clear();
             in->read (&out, delay, out.getNumSamples() - delay, 0, true, true);
             out.applyGain (0.25f);
+        }
+        else if (route == "repaint")
+        {
+            // Lo de fuera del trozo queda como estaba; el trozo, un tono
+            juce::WavAudioFormat format;
+            const std::unique_ptr<juce::AudioFormatReader> in (format.createReaderFor (juce::File (r.getProperty ("audio", {}).toString()).createInputStream().release(), true));
+            const double from = options.getProperty ("repainting_start", {}).toString().getDoubleValue(), to = options.getProperty ("repainting_end", {}).toString().getDoubleValue();
+            const auto strength = options.getProperty ("repaint_strength", {}).toString();
+            if (in == nullptr || in->numChannels != 2 || to <= from || strength.isEmpty() || options.getProperty ("repaint_mode", {}).toString() != "balanced")
+                return fail ("bad repaint window");
+            out.setSize (2, static_cast<int> (in->lengthInSamples));
+            in->read (&out, 0, out.getNumSamples(), 0, true, true);
+            for (int i = juce::roundToInt (from * 48000.0); i < std::min (out.getNumSamples(), juce::roundToInt (to * 48000.0)); ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    out.setSample (ch, i, 0.2f * std::sin (0.03f * static_cast<float> (i)));
         }
         else if (route == "text2music")
         {

@@ -3,6 +3,7 @@
 #include "keys/Shortcuts.h"
 #include "core/AudioEngine.h"
 #include "dsp/AudioEdit.h"
+#include "dsp/Dereverb.h"
 #include "dsp/Repair.h"
 #include "modules/editor/EditorProcessPanel.h"
 #include "media/AudioFileWriter.h"
@@ -97,6 +98,8 @@ namespace amt::modules
         /** Rehace la selección (un corte muy corto) a partir de lo de los lados. */
         bool rebuildSelection();
         bool removeHum (const dsp::repair::HumSettings& settings, bool background = true);
+        /** Quitar la reverberación de la selección (o de todo). */
+        bool removeReverb (const dsp::DereverbSettings& settings, bool background = true);
 
         // --- Panel «Procesar» ------------------------------------------------------------
         editorfx::Settings getProcessSettings() const;
@@ -188,6 +191,8 @@ namespace amt::modules
         void showRepairMenu();
         void askClicks();
         void findHumThenAsk();
+        void measureReverbThenAsk();
+        void askReverb (double measuredSeconds);
         void askHum (const dsp::repair::Hum& found);
         void askBatch();
         void togglePlay();
