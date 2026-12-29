@@ -7,6 +7,7 @@
 #include "i18n/LanguageSetup.h"
 #include "ui/AmtLookAndFeel.h"
 #include "ui/Drawing.h"
+#include "ui/Scaling.h"
 
 namespace amt::modules
 {
@@ -36,6 +37,42 @@ namespace amt::modules
         languageNote.setColour (juce::Label::textColourId, ui::Colours::textDim);
         addAndMakeVisible (languageNote);
         languageChanged();
+
+        ui::styleCaption (sizeCaption, "Tamaño");
+        interfaceLabel.setText (ui::utf8 ("Interfaz"), juce::dontSendNotification);
+        textLabel.setText (juce::String::fromUTF8 (i18n::trc ("ajustes", "Letra")), juce::dontSendNotification);
+        for (auto* l : { &interfaceLabel, &textLabel })
+        {
+            l->setFont (ui::makeFont (15.0f));
+            l->setJustificationType (juce::Justification::centredRight);
+        }
+        interfaceBox.setTitle (ui::utf8 ("Tamaño de la interfaz"));
+        interfaceBox.setTooltip (ui::utf8 ("Agranda todo a la vez: letra, botones y ondas. Es lo mejor en pantallas grandes o panorámicas"));
+        interfaceBox.onChange = [this]
+        {
+            // Rehace la ventana: mejor cuando la lista ya se ha cerrado
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<AudioSettingsComponent> (this), size = interfaceBox.getSelectedId()]
+            {
+                if (safe != nullptr && size > 0)
+                    ui::scaling::setInterfaceSize (size, safe->settings);
+            });
+        };
+        textBox.setTitle (ui::utf8 ("Tamaño de la letra"));
+        textBox.setTooltip (ui::utf8 ("Agranda solo el texto. Los paneles no crecen: con la letra muy grande, algún texto largo se corta"));
+        textBox.onChange = [this]
+        {
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<AudioSettingsComponent> (this), size = textBox.getSelectedId()]
+            {
+                if (safe != nullptr && size > 0)
+                    ui::scaling::setTextSize (size, safe->settings);
+            });
+        };
+        sizeNote.setFont (ui::makeFont (13.5f));
+        sizeNote.setColour (juce::Label::textColourId, ui::Colours::textDim);
+        for (auto* c : std::initializer_list<juce::Component*> { &sizeCaption, &interfaceLabel, &interfaceBox, &textLabel, &textBox, &sizeNote })
+            addAndMakeVisible (*c);
+        refreshSizes();
+        ui::scaling::changes().addChangeListener (this);
 
         ui::styleCaption (startCaption, "Arranque y atajos");
         addAndMakeVisible (startCaption);
@@ -69,6 +106,32 @@ namespace amt::modules
         addAndMakeVisible (viewport);
     }
 
+    AudioSettingsComponent::~AudioSettingsComponent()
+    {
+        ui::scaling::changes().removeChangeListener (this);
+    }
+
+    void AudioSettingsComponent::refreshSizes()
+    {
+        namespace scaling = ui::scaling;
+        const auto percent = [] (int size) { return juce::String (size) + (size == 100 ? ui::utf8 (" % (normal)") : juce::String (" %")); };
+        const int largest = scaling::largestInterfaceSize();
+        interfaceBox.clear (juce::dontSendNotification);
+        for (const int size : scaling::interfaceSizes())
+        {
+            interfaceBox.addItem (percent (size), size);
+            interfaceBox.setItemEnabled (size, size <= largest);
+        }
+        interfaceBox.setSelectedId (scaling::interfaceSize(), juce::dontSendNotification);
+        textBox.clear (juce::dontSendNotification);
+        for (const int size : scaling::textSizes())
+            textBox.addItem (percent (size), size);
+        textBox.setSelectedId (scaling::textSize(), juce::dontSendNotification);
+        sizeNote.setText (largest < scaling::interfaceSizes().back() ? ui::utf8 ("Interfaz, aquí: hasta ") + juce::String (largest) + " %"
+                                                                     : ui::utf8 ("Se aplica al momento."),
+                          juce::dontSendNotification);
+    }
+
     void AudioSettingsComponent::languageChanged()
     {
         const auto chosen = languageBox.getSelectedId() == 2 ? i18n::Language::english : i18n::Language::spanish;
@@ -87,6 +150,7 @@ namespace amt::modules
 
     void AudioSettingsComponent::visibilityChanged()
     {
+        refreshSizes();     // la ventana puede estar ahora en otra pantalla
         // Se cambia también desde la propia pantalla de arranque
         startToggle.setToggleState (app::showStartScreen (settings), juce::dontSendNotification);
     }
@@ -94,6 +158,7 @@ namespace amt::modules
     void AudioSettingsComponent::paint (juce::Graphics& g)
     {
         ui::drawPlate (g, languageBounds.toFloat(), true, 12.0f);
+        ui::drawPlate (g, sizeBounds.toFloat(), true, 12.0f);
         ui::drawPlate (g, startBounds.toFloat(), true, 12.0f);
         ui::drawPlate (g, plateBounds.toFloat(), true, 12.0f);
         ui::drawRecess (g, helpBounds.toFloat(), 10.0f);
@@ -103,8 +168,8 @@ namespace amt::modules
     {
         auto area = getLocalBounds().reduced (32, 18);
 
-        languageBounds = area.removeFromTop (64);
-        auto row = languageBounds.reduced (24, 16);
+        languageBounds = area.removeFromTop (58);
+        auto row = languageBounds.reduced (24, 13);
         languageCaption.setBounds (row.removeFromLeft (180));
         languageBox.setBounds (row.removeFromLeft (180));
         row.removeFromLeft (12);
@@ -114,10 +179,22 @@ namespace amt::modules
             row.removeFromLeft (12);
         }
         languageNote.setBounds (row);
-        area.removeFromTop (10);
+        area.removeFromTop (8);
 
-        startBounds = area.removeFromTop (64);
-        auto start = startBounds.reduced (24, 15);
+        sizeBounds = area.removeFromTop (58);
+        auto sizes = sizeBounds.reduced (24, 13);
+        sizeCaption.setBounds (sizes.removeFromLeft (180));
+        const int labelWidth = juce::roundToInt (66.0f * ui::scaling::textFactor());
+        interfaceLabel.setBounds (sizes.removeFromLeft (labelWidth));
+        interfaceBox.setBounds (sizes.removeFromLeft (150).withTrimmedLeft (4));
+        textLabel.setBounds (sizes.removeFromLeft (labelWidth));
+        textBox.setBounds (sizes.removeFromLeft (150).withTrimmedLeft (4));
+        sizes.removeFromLeft (12);
+        sizeNote.setBounds (sizes);
+        area.removeFromTop (8);
+
+        startBounds = area.removeFromTop (58);
+        auto start = startBounds.reduced (24, 12);
         startCaption.setBounds (start.removeFromLeft (180));
         const int w = std::min (210, start.getWidth() / 4);
         startToggle.setBounds (start.removeFromLeft (w));
@@ -125,7 +202,7 @@ namespace amt::modules
             b->setBounds (start.removeFromLeft (w).withTrimmedLeft (8));
         area.removeFromTop (10);
 
-        helpBounds = area.removeFromBottom (112);
+        helpBounds = area.removeFromBottom (juce::roundToInt (112.0f * std::max (1.0f, ui::scaling::textFactor())));
         help.setBounds (helpBounds.reduced (18, 10));
         area.removeFromBottom (14);
 

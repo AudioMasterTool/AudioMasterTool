@@ -67,11 +67,12 @@ It uses the work of many people and free projects: JUCE, sfizz, TinySoundFont, S
 TagLib, FFmpeg, yt-dlp, Demucs, Basic Pitch, the Chakra Petch, Cinzel Decorative, Share Tech Mono and Bravura fonts,
 and the authors of the library instruments. The full list, with authors and licenses, is in [`CREDITS.md`](CREDITS.md).
 
-## Current status — v0.41.1
+## Current status — v0.42.0
 
 | Module | Status |
 |---|---|
 | Audio engine (ASIO, WASAPI / DirectSound), persistent device settings | ✅ |
+| Interface size (80-250 %) and text size (90-130 %), applied right away, with the keyboard too | ✅ |
 | Languages: English and Spanish in the interface, help, course, manuals and command-line tool; the Windows language the first time, changed in *Settings* (with a restart) | ✅ |
 | Stem separator: vocals, drums, bass and the rest with AI (4-stem HT-Demucs, the fine-tuned one with a specialist per stem or the 6-stem one, which adds guitar and piano; on your own computer, with the graphics card via DirectML or with the processor); karaoke, vocals only, no drums...; to Practice, to the studio, to WAV or to a score | ✅ |
 | Downloads: audio (MP3 / WAV) or MP4 video from web pages with yt-dlp; extracting the audio of a video on your computer | ✅ |

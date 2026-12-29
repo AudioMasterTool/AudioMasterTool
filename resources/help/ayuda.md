@@ -50,6 +50,11 @@ Aquí se elige el idioma del programa y por dónde entra y sale el sonido. Los a
 - El programa está en **español** y en **inglés** (menús, ayuda y curso). La primera vez se abre en el idioma de Windows.
 - Al cambiarlo aparece **Reiniciar ahora**: cierra el programa (avisando si hay cambios sin guardar) y lo vuelve a abrir en el idioma nuevo. Si prefieres, ciérralo tú y se aplicará la próxima vez.
 - Tus proyectos, partituras y ajustes no cambian: solo cambia el idioma de la interfaz. Los nombres que ya pusiste (pistas, partes, carpetas) se quedan como estaban.
+## Tamaño de la interfaz y de la letra
+- **Interfaz** agranda todo a la vez: letra, botones y ondas. Es lo mejor si en una pantalla grande o panorámica se ve pequeño. Va del 80 al 250 %, hasta donde quepa la ventana en tu pantalla, y se suma a la escala de Windows.
+- **Letra** agranda solo el texto, del 90 al 130 %. Los paneles se quedan igual, así que con la letra muy grande algún texto largo se corta. Se pueden combinar las dos.
+- Se aplica al momento. También con el teclado: **Ctrl+Alt+Re Pág** y **Ctrl+Alt+Av Pág** cambian la interfaz; con **Mayús** además, la letra; y **Ctrl+Alt+Inicio** deja las dos como al principio.
+- Las partituras y sus PDF no cambian de tamaño de letra.
 ## Arranque y atajos
 - **Pantalla de arranque**: marcada, el programa pregunta qué abrir. Sin marcar, abre la última canción en la página donde lo dejaste.
 - **Atajos de teclado**, **Elegir herramientas** y **Configuración inicial** abren esas ventanas.
@@ -77,6 +82,7 @@ El instrumento virtual que suena al tocar un teclado MIDI, el teclado de la pant
 - **Varios instrumentos a la vez**: pulsa **Añadir** y elige si va *a su izquierda*, *a su derecha* o *en las mismas teclas*. Se elige uno pulsándolo en la fila de arriba, y lo que cargues de la biblioteca va a él. Cada uno tiene su tramo de *Teclado*, su *Octava* y su *Volumen*, y se puede silenciar o quitar. Los colores sobre las teclas indican dónde suena cada uno. Caben hasta 8 y se recuerdan al cerrar.
 - **Teclas** (solo SFZ): cambia en qué teclas suena cada sonido. Elige el sonido en la lista y muévelo con *−8ª, −1, +1, +8ª*, elige *Desde* y *Hasta*, o pulsa **Poner en una tecla** y toca la que quieras. Al moverlo conserva su tono; *Nota original* lo afina. El archivo SFZ no se modifica: los cambios se guardan a su lado y *Restaurar* los quita.
 - Muchas bibliotecas SFZ traen archivos que solo son **piezas** de otros y no suenan solos. Al escanear no se listan, pero no los borres del disco: el instrumento que los usa dejaría de funcionar.
+- **Mandos** (solo SFZ): los que trae el propio instrumento, como el volumen de cada micrófono, la sala o el vibrato. Si un instrumento no suena, mira aquí: puede que alguno esté a cero. Doble clic en un mando lo deja como venía, y **Restablecer**, todos. Se recuerdan al cerrar. En el Estudio están en el menú de la pista (*Mandos del instrumento*), se deshacen y se pueden automatizar.
 - **Ventana del plugin**: abre la interfaz propia del plugin VST3 para ajustarlo.
 - **Silenciar**: corta todas las notas y suelta el pedal de sostenido, también con plugins VST3. Úsalo si alguna nota se queda sonando.
 - Los plugins CLAP todavía no se pueden cargar.
@@ -181,6 +187,7 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 - **Volumen de la toma**: botón derecho → *Volumen de la toma* (de +6 a -12 dB).
 - **Estirar**: con **Ctrl** pulsado, arrastra el borde derecho. La toma dura más o menos sin cambiar de tono.
 - **Estirar o transponer**: botón derecho sobre la toma. La duración se pone en porcentaje, en compases o diciendo a qué tempo se grabó (para llevarla al de la canción), y el tono en semitonos y cents. Hasta un 10 % o 2-3 semitonos apenas se nota.
+- **Quitar silencios**: botón derecho sobre la toma. La trocea y deja solo lo que suena, cada trozo en su sitio. Mueve el nivel hasta que en la onda queden en ámbar los trozos que quieres; los márgenes evitan que se pierda el principio o la cola de cada sonido. Si había otras tomas debajo, tampoco suenan en los huecos.
 - El original no se toca: **Deshacer** lo recupera. Estirar otra vez parte de lo ya estirado, así que es mejor deshacer y hacerlo de una vez.
 ## Elegir la mejor toma (comping)
 Graba la misma frase varias veces encima: la última es la que suena, pero las anteriores se guardan debajo. Donde hay varias aparece «N tomas».
@@ -414,7 +421,11 @@ Programa ritmos de batería y úsalos para practicar o en el estudio.
 ## Canción
 En modo **Canción** suena una secuencia de fichas (patrón × repeticiones). Clic en una ficha para cambiarla.
 ## Sonido
-Kit sintetizado incluido (acústico, 808 o 909) o cualquier instrumento de la biblioteca (SFZ, SoundFont o VST3). Si un kit usa otras notas, cámbialas en el menú de cada carril.
+Kit sintetizado incluido (acústico, 808 o 909) o cualquier instrumento de la biblioteca (SFZ, SoundFont o VST3). Si un kit usa otras notas, cámbialas en el menú de cada carril. Si es un SFZ con mandos (micrófonos, sala...), el botón **Mandos** los abre.
+## Tus propias muestras
+- Arrastra un archivo de audio a un carril, o clic en su nombre → *Cargar una muestra propia*. Vale WAV, AIFF, FLAC, Ogg y MP3, de hasta 30 segundos. Debajo del último carril se crea uno nuevo, y con varios archivos a la vez va uno a cada carril.
+- El carril con muestra lleva una pequeña onda junto al nombre y suena con ella aunque haya un instrumento elegido. *Quitar la muestra*, o elegir un sonido del kit, la quita.
+- El ritmo guarda dónde está el archivo, no una copia. Si lo mueves o lo borras, la onda sale en rojo y suena el kit.
 ## Con el estudio
 - Cada uno tiene su reproductor y su tempo: el **Reproducir** del estudio no pone en marcha la caja, ni al revés.
 - Para grabarla, crea una pista *Caja de ritmos* en el estudio, ármala y graba: solo entonces toca a la vez, con el tempo del estudio. O usa **Al estudio**, que añade el ritmo como pista nueva.

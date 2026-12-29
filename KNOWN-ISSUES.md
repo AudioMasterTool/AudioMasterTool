@@ -5,7 +5,7 @@
 What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
 release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
 
-Last reviewed: 28 Dec 2026 (v0.39.0).
+Last reviewed: 29-12-2026 (v0.42.0).
 
 ## Not yet tested on real hardware
 
@@ -175,7 +175,9 @@ set of annotated real recordings. With real music the figures will be lower.
 - **SFZ**: the engine (sfizz 1.2.3) is the last published version and its repository is archived, so the fixes live in this project
   (`cmake/CorregirSfizz.cmake`): per-note controllers in flexible envelopes, `varNN`, cc136 and release samples. Other opcodes may still
   be missing.
-- An SFZ that depends on MIDI controllers (CC) to sound may load and stay silent: the program does not have on-screen controls for them yet.
+- The **controls of an SFZ** show what you chose: if you move that controller from a MIDI keyboard or with the notes in the song, it is heard, but the control does not move on screen. They cannot be opened in Scores.
+- **Your own drum machine samples** are saved by their place on the disk: when moving a beat to another computer, take the files with it. They cannot be tuned or trimmed there (do it first in the Audio editor).
+- **Text at 130 %** may cut off some long texts with a small window. The VST3 plugins' own windows do not follow the text size; the interface size depends on each plugin and has not been tested.
 - **Updates**: the program looks for them in this GitHub repository. If the repository is not public, it will say there
   are no new versions.
 - Windows 10/11 64-bit only. The Lite version for Android is planned, not done.

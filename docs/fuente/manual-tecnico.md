@@ -118,13 +118,14 @@ Conocer este orden evita la mayoría de las sorpresas al mezclar. Vale igual al 
 | Limitador | 1,5 ms | 72 muestras |
 | Recortador | 64 muestras | 1,3 ms |
 | Saturación | 48 muestras | 1,0 ms |
+| Overdrive, Distorsión, Fuzz y Amplificador | 15 muestras | 0,3 ms |
 | Afinador y Armonizador, voz grave | 50 ms | 2.416 muestras |
 | Afinador y Armonizador, voz media | 38 ms | 1.816 muestras |
 | Afinador y Armonizador, voz aguda | 25 ms | 1.216 muestras |
 | Plugins VST3 | El que declare el plugin | |
 | Los demás | No declaran retardo | |
 
-!! **Overdrive, Distorsión, Fuzz y Amplificador** retrasan unas 15 muestras (0,3 ms a 48 kHz) por su sobremuestreo y no lo declaran, así que no se compensa. En una pista sola no importa. Si mezclas en paralelo la misma señal limpia y saturada con ellos, aparece un filtro de peine en los agudos. Para saturar en paralelo usa **Saturación**, que lleva su propia mezcla ya alineada.
+Desde la v0.42 también se compensa el sobremuestreo ×2 de Overdrive, Distorsión, Fuzz y Amplificador, así que se puede mezclar en paralelo la misma señal limpia y saturada con ellos sin filtro de peine por retardo. Sus filtros de tono sí giran la fase, como los de un pedal de verdad; si eso molesta, usa **Saturación**, que lleva su propia mezcla.
 
 # Grabación
 ## La ventana del Estudio

@@ -48,8 +48,12 @@ namespace amt::ui
         inline const juce::Colour accentStrong = brassLight;
     }
 
+    // Las alturas son las del tamaño de letra normal: el elegido en Ajustes (ui::scaling) se cuenta aquí.
     /** Texto general (Chakra Petch). bold = seminegrita. */
     juce::Font makeFont (float height, bool bold = false);
+
+    /** Como makeFont(), sin el tamaño de letra elegido en Ajustes: para lo que se imprime (partituras y PDF). */
+    juce::Font fixedFont (float height, bool bold = false);
 
     /** Títulos (Cinzel Decorative). */
     juce::Font titleFont (float height);

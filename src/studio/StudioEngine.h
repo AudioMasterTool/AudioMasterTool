@@ -9,6 +9,7 @@
 #include "instruments/InstrumentHost.h"
 #include "midi/MidiCapture.h"
 #include "midi/MidiEventQueue.h"
+#include "studio/StripSilence.h"
 #include "studio/AudioClip.h"
 #include "studio/Automation.h"
 #include "studio/TempoMap.h"
@@ -616,6 +617,13 @@ namespace amt::studio
         bool moveClipToTrack (int trackIndex, int clipIndex, int newTrack, std::int64_t newStart);
         /** Volumen de la toma para que su pico quede en targetDb (de -24 a +12 dB de ganancia). */
         bool normalizeClip (int trackIndex, int clipIndex, float targetDb = -1.0f);
+        /** Los tramos que suenan de una toma de audio, contados desde donde empieza (para enseñarlos antes de cortar). */
+        static std::vector<SampleRange> findSounds (const ClipData& data, const TrackClip& clip, const StripSettings& settings);
+        /**
+            Quita los silencios de una toma de audio: queda troceada, con cada trozo en su sitio. Lo que hubiera debajo en esos
+            huecos también se quita. Devuelve cuántos trozos quedan (0: no se ha cambiado nada).
+        */
+        int stripSilence (int trackIndex, int clipIndex, const StripSettings& settings);
         /** Da la vuelta al audio de la toma (WAV nuevo; las otras colocaciones no cambian). */
         juce::String reverseClip (int trackIndex, int clipIndex);
 

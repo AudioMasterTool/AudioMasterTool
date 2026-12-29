@@ -1,5 +1,6 @@
 #include "modules/home/HomeComponent.h"
 #include "ui/AmtLookAndFeel.h"
+#include "ui/Scaling.h"
 #include "ui/Drawing.h"
 
 namespace amt::modules
@@ -7,7 +8,8 @@ namespace amt::modules
     namespace
     {
         constexpr int heroHeight = 150;
-        constexpr int cardHeight = 168;
+        /** Con la letra más grande, la descripción necesita más sitio. */
+        int cardHeightNow() { return juce::roundToInt (168.0f * std::max (1.0f, 1.0f + 1.5f * (ui::scaling::textFactor() - 1.0f))); }
         constexpr int cardMinWidth = 280;
         constexpr int gap = 20;
     }
@@ -175,6 +177,7 @@ namespace amt::modules
         viewport.setBounds (area);
 
         const int width = area.getWidth() - viewport.getScrollBarThickness();
+        const int cardHeight = cardHeightNow();
         const int columns = juce::jlimit (1, 3, (width + gap) / (cardMinWidth + gap));
         const int cardWidth = (width - gap * (columns - 1)) / columns;
         int y = 0, column = 0;

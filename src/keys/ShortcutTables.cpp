@@ -334,6 +334,11 @@ namespace amt::keys
             { "hub", "Pantalla de arranque", "Moverse", { "Ctrl+Alt+H" } },
             { "settings", "Ajustes", "Moverse", { "Ctrl+," } },
             { "shortcuts", "Atajos de teclado", "Moverse", { "Ctrl+Alt+K" } },
+            { "size.larger", "Interfaz más grande", "Tamaño", { "Ctrl+Alt+PgUp" } },
+            { "size.smaller", "Interfaz más pequeña", "Tamaño", { "Ctrl+Alt+PgDn" } },
+            { "text.larger", "Letra más grande", "Tamaño", { "Ctrl+Alt+Shift+PgUp" } },
+            { "text.smaller", "Letra más pequeña", "Tamaño", { "Ctrl+Alt+Shift+PgDn" } },
+            { "size.reset", "Interfaz y letra a su tamaño normal", "Tamaño", { "Ctrl+Alt+Home" } },
         } },
         };
         return list;

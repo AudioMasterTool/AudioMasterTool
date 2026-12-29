@@ -7,12 +7,16 @@
 #include "instruments/InstrumentHost.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_events/juce_events.h>
 
 #include <array>
 #include <atomic>
 #include <functional>
+#include <map>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace amt::drums
 {
@@ -71,6 +75,17 @@ namespace amt::drums
         bool addLane (const Lane& lane);
         void removeLane (int index);
 
+        // --- Muestras propias -------------------------------------------------------------
+        static constexpr double maxSampleSeconds = 30.0;
+        /** Lo que se puede cargar: WAV, AIFF, FLAC, Ogg y MP3. */
+        static juce::String samplePatterns();
+        /** Pone un archivo de audio en un carril (File() lo quita: vuelve el sonido del kit). Devuelve el error, o vacío. */
+        juce::String setLaneSample (int index, const juce::File& file);
+        /** Nombres de los archivos que ya no se encuentran o no se pueden leer: en su lugar suena el kit. */
+        juce::StringArray getMissingSamples() const;
+        /** Los carriles a los que les falta la suya. */
+        juce::Array<int> getLanesWithoutSample() const;
+
         // --- Sonido ---------------------------------------------------------------------
         enum class Source { builtinKit, instrument };
         void setKitStyle (dsp::KitStyle style);
@@ -114,6 +129,7 @@ namespace amt::drums
         {
             juce::String kind, location, name;
             int program = -1;
+            juce::String state;         // mandos de un SFZ (base64), para ponérselos al cargarlo
         };
         InstrumentRef getInstrumentRef() const { return instrumentRef; }
         void setInstrumentRef (InstrumentRef ref) { instrumentRef = std::move (ref); }
@@ -130,6 +146,7 @@ namespace amt::drums
             int numLanes = 0;
             std::array<int, maxLanes> notes {};
             std::array<bool, maxLanes> audible {};
+            std::array<bool, maxLanes> ownSample {};     // suena su muestra aunque haya un instrumento elegido
         };
 
         struct StepStore
@@ -156,6 +173,19 @@ namespace amt::drums
             }
         };
 
+        /** Una muestra del usuario, a su frecuencia y a la del dispositivo. */
+        struct UserSample
+        {
+            juce::AudioBuffer<float> audio;
+            double rate = 0.0;
+            std::vector<float> left, right;      // a 'preparedRate' (right vacío: mono)
+            double preparedRate = 0.0;
+        };
+        static std::shared_ptr<UserSample> readSample (const juce::File& file, juce::String& error);
+        /** Lee del disco las muestras de la canción que falten y suelta las que ya no se usan (hilo de interfaz). */
+        void loadSamples();
+        bool hasSample (const Lane& lane) const { return ! lane.sample.empty() && userSamples.count (lane.sample) > 0; }
+
         void publishSnapshot();
         void publishSamples();
         void syncStore (int pattern);
@@ -166,6 +196,7 @@ namespace amt::drums
         // Modelo (hilo de interfaz)
         Song song;
         dsp::KitStyle kitStyle = dsp::KitStyle::acoustic;
+        std::map<std::string, std::shared_ptr<UserSample>> userSamples;      // por ruta (con modelLock)
         InstrumentRef instrumentRef;
         juce::CriticalSection modelLock;      // song (lectura desde prepare) y publicaciones
 

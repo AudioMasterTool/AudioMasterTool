@@ -7,13 +7,15 @@
 namespace amt::modules
 {
     /**
-        Ajustes: idioma de la interfaz (se aplica al reiniciar) y selección de controlador,
+        Ajustes: idioma de la interfaz (se aplica al reiniciar), tamaño de la interfaz y de la letra, y selección de controlador,
         dispositivo, canales, frecuencia y búfer.
     */
-    class AudioSettingsComponent final : public juce::Component
+    class AudioSettingsComponent final : public juce::Component,
+                                         private juce::ChangeListener
     {
     public:
         AudioSettingsComponent (AudioEngine& engine, juce::PropertiesFile& settings);
+        ~AudioSettingsComponent() override;
 
         void paint (juce::Graphics&) override;
         void resized() override;
@@ -21,16 +23,21 @@ namespace amt::modules
 
     private:
         void languageChanged();
+        /** Listas y aviso de los tamaños (se cambian también con el teclado). */
+        void refreshSizes();
+        void changeListenerCallback (juce::ChangeBroadcaster*) override { refreshSizes(); }
 
         juce::PropertiesFile& settings;
         juce::Label languageCaption, languageNote;
         juce::ComboBox languageBox;
         juce::TextButton restartButton;
+        juce::Label sizeCaption, interfaceLabel, textLabel, sizeNote;
+        juce::ComboBox interfaceBox, textBox;
         juce::Label startCaption;
         juce::ToggleButton startToggle;
         juce::TextButton shortcutsButton, toolsButton, setupButton;
         juce::Label help;
-        juce::Rectangle<int> languageBounds, startBounds, plateBounds, helpBounds;
+        juce::Rectangle<int> languageBounds, sizeBounds, startBounds, plateBounds, helpBounds;
         juce::AudioDeviceSelectorComponent selector;
         juce::Viewport viewport;
 

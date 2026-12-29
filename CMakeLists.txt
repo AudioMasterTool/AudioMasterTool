@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.41.1 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.42.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -133,6 +133,7 @@ add_library(amt_core_logic STATIC
     src/library/LibraryIndex.cpp
     src/library/ContentCatalog.cpp
     src/studio/Timeline.cpp
+    src/studio/StripSilence.cpp
     src/studio/TempoMap.cpp
     src/studio/Automation.cpp
     src/studio/MidiSequence.cpp
@@ -194,6 +195,7 @@ if (AMT_BUILD_TESTS)
         tests/TestAnalysis.cpp
         tests/TestMastering.cpp
         tests/TestEditing.cpp
+        tests/TestStripSilence.cpp
         tests/TestAudioEdit.cpp
         tests/TestMidiSequence.cpp
         tests/TestMusicTheory.cpp
@@ -479,6 +481,7 @@ if (AMT_BUILD_APP)
         src/modules/devices/DevicesComponent.cpp
         src/modules/instruments/InstrumentsComponent.cpp
         src/modules/instruments/KeyMapEditor.cpp
+        src/modules/instruments/InstrumentControlsPanel.cpp
         src/modules/metronome/MetronomeComponent.cpp
         src/modules/metronome/BeatStrip.cpp
         src/modules/tuner/TunerAnalyzer.cpp
@@ -499,6 +502,7 @@ if (AMT_BUILD_APP)
         src/keys/ShortcutTables.cpp
         src/keys/ShortcutsPanel.cpp
         src/modules/studio/StretchPanel.cpp
+        src/modules/studio/StripPanel.cpp
         src/studio/ClipStretch.cpp
         src/studio/ProjectPackage.cpp
         src/modules/analysis/AnalysisComponent.cpp
@@ -515,6 +519,7 @@ if (AMT_BUILD_APP)
     src/dj/DjWave.cpp
         src/dj/DjMidiMap.cpp
         src/ui/MiniPlayer.cpp
+        src/ui/Scaling.cpp
         src/modules/dj/DjComponent.cpp
         src/modules/dj/DjDeck.cpp
         src/modules/dj/DjLibraryView.cpp
@@ -883,6 +888,9 @@ if (AMT_BUILD_APP)
             tests/TestInstrumentHost.cpp
             tests/TestLayerRack.cpp
             tests/TestSfzFile.cpp
+            tests/TestDrumEngine.cpp
+            tests/TestSfzControls.cpp
+            src/drums/DrumEngine.cpp
             tests/TestModelStore.cpp
             tests/TestVocalTake.cpp
             tests/TestMusicGeneration.cpp

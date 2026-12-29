@@ -5,7 +5,7 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 28-12-2026 (v0.39.0).
+Última revisión: 29-12-2026 (v0.42.0).
 
 ## Sin probar en un equipo real
 
@@ -175,7 +175,9 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - **SFZ**: el motor (sfizz 1.2.3) es la última versión publicada y su repositorio está archivado, así que las correcciones van en este
   proyecto (`cmake/CorregirSfizz.cmake`): controladores por nota en envolventes flexibles, `varNN`, cc136 y muestras de soltar. Puede haber
   otros opcodes sin implementar.
-- Un SFZ que depende de controladores MIDI (CC) para sonar puede cargar y quedarse mudo: el programa todavía no tiene mandos para ellos en pantalla.
+- Los **mandos de un SFZ** enseñan lo que has elegido tú: si mueves ese controlador desde un teclado MIDI o con las notas de la canción, suena, pero el mando no se mueve en pantalla. En Partituras no se pueden abrir.
+- Las **muestras propias de la caja de ritmos** se guardan por su sitio en el disco: al pasar un ritmo a otro ordenador hay que llevar también los archivos. No se afinan ni se recortan ahí (hazlo antes en el Editor de audio).
+- La **letra al 130 %** puede cortar algún texto largo con la ventana pequeña. Las ventanas propias de los plugins VST3 no siguen el tamaño de letra; el de interfaz depende de cada plugin y no se ha probado.
 - **Actualizaciones**: el programa las busca en este repositorio de GitHub. Si el repositorio no es público, dirá que no
   hay versiones nuevas.
 - Solo Windows 10/11 de 64 bits. La versión Lite para Android está planeada, no hecha.

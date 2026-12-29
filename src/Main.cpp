@@ -12,6 +12,7 @@
 #include "dsp/fx/Presets.h"
 #include "ui/AmtLookAndFeel.h"
 #include "ui/EffectHelp.h"
+#include "ui/Scaling.h"
 #include "ui/Translations.h"
 #include "i18n/LanguageSetup.h"
 #include "support/AppLog.h"
@@ -21,6 +22,26 @@
 
 namespace amt
 {
+    /** Teclas de tamaño de la interfaz y de la letra. Las atienden las ventanas, para que valgan en cualquier página. */
+    static bool handleSizeKey (const juce::KeyPress& key, juce::PropertiesFile& settings)
+    {
+        namespace scaling = ui::scaling;
+        const auto command = keys::find ("program", key);
+        const bool up = command == "size.larger" || command == "text.larger";
+        if (up ? command == "size.larger" : command == "size.smaller")
+            scaling::setInterfaceSize (scaling::step (scaling::interfaceSizes(), scaling::interfaceSize(), up), settings);
+        else if (up || command == "text.smaller")
+            scaling::setTextSize (scaling::step (scaling::textSizes(), scaling::textSize(), up), settings);
+        else if (command == "size.reset")
+        {
+            scaling::setTextSize (100, settings);
+            scaling::setInterfaceSize (100, settings);
+        }
+        else
+            return false;
+        return true;
+    }
+
     class MainWindow final : public juce::DocumentWindow
     {
     public:
@@ -31,7 +52,7 @@ namespace amt
             setUsingNativeTitleBar (true);
             setContentOwned (new MainComponent (engine, devices, libraryManager, settings, startupError, reopenLastSong), true);
             setResizable (true, true);
-            setResizeLimits (980, 660, 8192, 8192);
+            setResizeLimits (ui::scaling::minWindowWidth, ui::scaling::minWindowHeight, 8192, 8192);
 
             if (! restoreWindowStateFromString (settings.getValue ("ui.window")))
                 centreWithSize (getWidth(), getHeight());
@@ -51,6 +72,11 @@ namespace amt
             juce::JUCEApplication::getInstance()->systemRequestedQuit();
         }
 
+        bool keyPressed (const juce::KeyPress& key) override
+        {
+            return (windowSettings != nullptr && handleSizeKey (key, *windowSettings)) || DocumentWindow::keyPressed (key);
+        }
+
         MainComponent* getMainComponent() const
         {
             return dynamic_cast<MainComponent*> (getContentComponent());
@@ -67,9 +93,9 @@ namespace amt
     class StartWindow final : public juce::DocumentWindow
     {
     public:
-        StartWindow (const juce::String& name, std::function<void()> onClose)
+        StartWindow (const juce::String& name, juce::PropertiesFile& s, std::function<void()> onClose)
             : DocumentWindow (name, ui::Colours::background, DocumentWindow::closeButton | DocumentWindow::minimiseButton),
-              closed (std::move (onClose))
+              settings (s), closed (std::move (onClose))
         {
             setUsingNativeTitleBar (true);
         }
@@ -89,7 +115,10 @@ namespace amt
 
         void closeButtonPressed() override { closed(); }
 
+        bool keyPressed (const juce::KeyPress& key) override { return handleSizeKey (key, settings) || DocumentWindow::keyPressed (key); }
+
     private:
+        juce::PropertiesFile& settings;
         std::function<void()> closed;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StartWindow)
@@ -129,6 +158,7 @@ namespace amt
             if (! i18n::isEnglish())
                 ui::installSpanishTranslations();   // textos propios de JUCE (en inglés de serie)
             juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
+            ui::scaling::load (settings);
 
             // Registro para los informes de errores (no en las ejecuciones de capturas y exportación)
             toolRun = args.contains ("--snapshot") || args.contains ("--export-pedals") || args.contains ("--export-icons");
@@ -305,7 +335,7 @@ namespace amt
         {
             if (startWindow == nullptr)
             {
-                startWindow = std::make_unique<StartWindow> (getApplicationName(), [this]
+                startWindow = std::make_unique<StartWindow> (getApplicationName(), *properties.getUserSettings(), [this]
                 {
                     // Con el programa abierto es una ventana más; antes, cerrarla es salir
                     if (mainWindow != nullptr) startWindow->setVisible (false);

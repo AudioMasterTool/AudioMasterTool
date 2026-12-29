@@ -484,6 +484,8 @@ namespace amt::dsp::fx
                 }
             }
 
+            int latencySamples() const noexcept override { return Oversampler2x::latency; }
+
         protected:
             virtual float drive() const noexcept = 0;
             virtual float shape (float x) const noexcept = 0;
@@ -608,6 +610,8 @@ namespace amt::dsp::fx
                     }
                 }
             }
+
+            int latencySamples() const noexcept override { return Oversampler2x::latency; }
 
         private:
             void updateToneStack() noexcept
@@ -1599,7 +1603,8 @@ namespace amt::dsp::fx
         for (int s = 0; s < 2; ++s)
         {
             downHistory[downPos] = in2[s];
-            if (s == 1)
+            // Con la primera de las dos el retardo total es entero; con la segunda serían 14,5 muestras, y media no se puede compensar
+            if (s == 0)
                 for (int i = 0; i < taps; ++i)
                     acc += coeffs[static_cast<std::size_t> (i)] * downHistory[(downPos - i + taps) % taps];
             downPos = (downPos + 1) % taps;

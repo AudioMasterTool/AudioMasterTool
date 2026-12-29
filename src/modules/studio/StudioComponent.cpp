@@ -15,7 +15,9 @@
 #include "modules/studio/MusicPanel.h"
 #include "modules/studio/SingPanel.h"
 #include "modules/studio/RoutePanel.h"
+#include "modules/instruments/InstrumentControlsPanel.h"
 #include "modules/studio/StretchPanel.h"
+#include "modules/studio/StripPanel.h"
 #include "modules/studio/StudioControls.h"
 #include "modules/studio/SynthPanel.h"
 #include "studio/ClipStretch.h"
@@ -1042,6 +1044,7 @@ namespace amt::modules
             m.addItem (44, u ("Normalizar (pico a -1 dB)"));
             m.addItem (45, u ("Dar la vuelta (al revés)"));
             m.addItem (47, u ("Estirar o transponer..."));
+            m.addItem (48, u ("Quitar silencios..."));
             m.addItem (4, u ("Afinar a mano..."));
             if (const auto data = st.getClip (tc.clipId); data != nullptr && singing::vocalSidecar (data->file).existsAsFile())
                 m.addItem (46, u ("Cambiar la letra y volver a cantar..."));
@@ -1107,6 +1110,7 @@ namespace amt::modules
                 else if (r == 4)   safe->owner.openPitchEditor (trackIndex, k);
                 else if (r == 46)  safe->owner.openSingPanel (trackIndex, k);
                 else if (r == 47)  safe->owner.openStretchPanel (trackIndex, k);
+                else if (r == 48)  safe->owner.openStripPanel (trackIndex, k);
                 else if (r == 40)  safe->owner.copySelection();
                 else if (r == 41)  safe->owner.cutSelection();
                 else if (r == 42)  safe->owner.duplicateSelection();
@@ -3378,7 +3382,7 @@ namespace amt::modules
         auto inner = screen.reduced (screen.getWidth() < 220.0f ? 8.0f : 12.0f, 6.0f);
         auto left = inner.removeFromLeft (inner.getWidth() * 0.55f);
         ui::drawGlowText (g, juce::String (studio::formatTime (pos, sampleRate())), left.removeFromTop (left.getHeight() * 0.62f),
-                          ui::displayFont (30.0f), studio.isRecording() ? ui::Colours::bad : ui::Colours::amber,
+                          ui::displayFont (30.0f).withHeight (30.0f), studio.isRecording() ? ui::Colours::bad : ui::Colours::amber,
                           juce::Justification::centredLeft, 10.0f, 0.5f);
         g.setColour (ui::Colours::textDim);
         g.setFont (ui::displayFont (14.0f));
@@ -3837,6 +3841,8 @@ namespace amt::modules
             auto* inst = studio.getTrackInstrument (index);
             if (inst != nullptr && ref.kind == "synth")
                 m.addItem (11, u ("Mandos del sintetizador..."));
+            else if (inst != nullptr && inst->kind() == instruments::Instrument::Kind::sfz)
+                m.addItem (11, u ("Mandos del instrumento..."), ! inst->parameters().empty() && ! frozen);
             else
                 m.addItem (11, u ("Abrir la ventana del plugin"), inst != nullptr && inst->hasEditor());
             m.addItem (12, u ("Tocar por el canal 10 (batería General MIDI)"), ! busy && ! frozen, studio.isDrumTrack (index));
@@ -4971,7 +4977,8 @@ namespace amt::modules
     {
         auto* inst = studio.getTrackInstrument (trackIndex);
         const bool synth = inst != nullptr && studio.getTrackInstrumentRef (trackIndex).kind == "synth";
-        if (inst == nullptr || ! (synth || inst->hasEditor()))
+        const bool controls = inst != nullptr && ! synth && ! inst->hasEditor() && ! inst->parameters().empty();
+        if (inst == nullptr || ! (synth || controls || inst->hasEditor()))
             return;
         if (pluginWindow != nullptr && pluginWindowInstrument == inst)
         {
@@ -4979,7 +4986,42 @@ namespace amt::modules
             return;
         }
         pluginWindow.reset();
-        if (juce::Component* editor = synth ? new SynthPanel (studio, trackIndex) : static_cast<juce::Component*> (inst->createEditor()))
+        const auto createControls = [this, inst, trackId = studio.getTrack (trackIndex).id]
+        {
+            // Como los mandos de los pedales: se deshacen, se automatizan y se pueden escribir moviéndolos
+            std::vector<studio::AutomationId> ids;
+            for (const auto& p : inst->parameters())
+                ids.push_back ({ studio::AutomationTarget::instrument, 0, p.id });
+            InstrumentControlsPanel::Access access;
+            const auto with = [this, trackId, ids] (int index, const std::function<void (int track, const studio::AutomationId& id)>& action)
+            {
+                const int track = studio.trackIndexForId (trackId);
+                if (track >= 0 && juce::isPositiveAndBelow (index, static_cast<int> (ids.size())))
+                    action (track, ids[static_cast<size_t> (index)]);
+            };
+            access.get = [this, with] (int index)
+            {
+                float value = 0.0f;
+                with (index, [&] (int track, const studio::AutomationId& id) { value = studio.getControlValue (track, id); });
+                return value;
+            };
+            access.set = [this, with] (int index, float value) { with (index, [&] (int track, const studio::AutomationId& id) { studio.moveControl (track, id, value); }); };
+            access.begin = [this, with] (int index) { with (index, [&] (int track, const studio::AutomationId& id) { studio.beginControlGesture (track, id); }); };
+            access.end = [this, with] (int index) { with (index, [&] (int track, const studio::AutomationId& id) { studio.endControlGesture (track, id); }); };
+            access.setAll = [this, with] (const std::vector<float>& values)
+            {
+                // Un solo paso de deshacer
+                for (size_t i = 0; i < values.size(); ++i)
+                    with (static_cast<int> (i), [&] (int track, const studio::AutomationId& id)
+                    {
+                        if (std::abs (studio.getControlValue (track, id) - values[i]) > 1.0e-6f)
+                            studio.moveControl (track, id, values[i], "instrument.reset:");
+                    });
+            };
+            return new InstrumentControlsPanel (inst->parameters(), std::move (access));
+        };
+        if (juce::Component* editor = synth ? new SynthPanel (studio, trackIndex)
+                                            : controls ? static_cast<juce::Component*> (createControls()) : static_cast<juce::Component*> (inst->createEditor()))
         {
             juce::Component::SafePointer<StudioComponent> safe (this);
             pluginWindow = std::make_unique<PluginWindow> (editor, studio.getTrack (trackIndex).name + " - " + inst->name(), [safe]
@@ -5599,6 +5641,54 @@ namespace amt::modules
         options.resizable = false;
         options.componentToCentreAround = getTopLevelComponent();
         options.launchAsync();                  // modal: la toma no puede cambiar mientras
+    }
+
+    void StudioComponent::openStripPanel (int trackIndex, int clipIndex)
+    {
+        if (exporting || studio.isRecording() || ! juce::isPositiveAndBelow (trackIndex, studio.getNumTracks())
+            || ! juce::isPositiveAndBelow (clipIndex, static_cast<int> (studio.getTrack (trackIndex).clips.size())))
+            return;
+        if (const auto locked = studio.clipsLocked (trackIndex); locked.isNotEmpty())
+        {
+            showWarnings ({ locked });
+            return;
+        }
+        const auto placed = studio.getTrack (trackIndex).clips[static_cast<size_t> (clipIndex)];
+        const auto data = studio.getClip (placed.clipId);
+        if (data == nullptr || data->isMidi())
+            return;
+        auto* panel = new StripPanel (data, placed, stripSettings);
+        const juce::Component::SafePointer<juce::Component> safePanel (panel);
+        const auto close = [safePanel]
+        {
+            if (safePanel != nullptr)
+                if (auto* dw = safePanel->findParentComponentOfClass<juce::DialogWindow>())
+                    dw->exitModalState (0);
+        };
+        panel->onClose = close;
+        std::weak_ptr<bool> weak = alive;
+        panel->onApply = [this, weak, close, trackIndex, clipIndex, placed] (const studio::StripSettings& settings)
+        {
+            close();
+            if (weak.lock() == nullptr)
+                return;
+            stripSettings = settings;
+            // La ventana es modal, pero por si acaso
+            const bool same = juce::isPositiveAndBelow (trackIndex, studio.getNumTracks())
+                              && juce::isPositiveAndBelow (clipIndex, static_cast<int> (studio.getTrack (trackIndex).clips.size()))
+                              && studio.getTrack (trackIndex).clips[static_cast<size_t> (clipIndex)] == placed;
+            if (same && studio.stripSilence (trackIndex, clipIndex, settings) > 0)
+                selectClip (trackIndex, -1);
+        };
+        juce::DialogWindow::LaunchOptions options;
+        options.content.setOwned (panel);
+        options.dialogTitle = u ("Quitar silencios");
+        options.dialogBackgroundColour = ui::Colours::background;
+        options.escapeKeyTriggersCloseButton = true;
+        options.useNativeTitleBar = true;
+        options.resizable = false;
+        options.componentToCentreAround = getTopLevelComponent();
+        options.launchAsync();
     }
 
     void StudioComponent::stretchClip (int trackIndex, int clipIndex, double ratio, double semitones)
