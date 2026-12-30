@@ -103,14 +103,15 @@ Live, Logic Pro, FL Studio o REAPER.
 
 ### Usar la inteligencia artificial
 
-Los modelos funcionan en tu equipo: tus canciones no salen de él. Los más grandes se descargan una vez desde el programa.
+Los modelos del programa funcionan en tu equipo: tus canciones no salen de él. Los más grandes se descargan una vez desde el programa.
 
 - **Separar pistas**: voz, batería, bajo y resto, y también guitarra y piano.
 - **Audio a partitura** o a MIDI, también con todas las pistas separadas a la vez.
 - **Música con IA**: desde una descripción, desde tus pistas o desde un archivo, con letra o instrumental.
 - **Una voz que canta tu letra**, en español o en inglés.
 - **Pedirle una canción a tu asistente** (Claude, por ejemplo): trabaja en un proyecto del Estudio y ves aparecer cada
-  cambio. [Cómo conectarlo](docs/uso-con-ia.md).
+  cambio. El asistente es un servicio externo: recibe los datos del proyecto (notas, nombres y medidas), no el audio.
+  [Cómo conectarlo](docs/uso-con-ia.md).
 
 <p align="center"><img src="docs/fuente/capturas/tec-musica.jpg" alt="Ventana Música con IA, con descripción y letra" width="640"></p>
 

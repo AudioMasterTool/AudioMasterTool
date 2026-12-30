@@ -104,13 +104,14 @@ Live, Logic Pro, FL Studio or REAPER.
 
 ### Use artificial intelligence
 
-The models run on your computer: your songs never leave it. The largest ones are downloaded once from the program.
+The program's models run on your computer: your songs never leave it. The largest ones are downloaded once from the program.
 
 - **Separate stems**: vocals, drums, bass and the rest, and also guitar and piano.
 - **Audio to score** or to MIDI, also with all the separated stems at once.
 - **AI music**: from a description, from your tracks or from a file, with lyrics or instrumental.
 - **A voice that sings your lyrics**, in Spanish or English.
 - **Ask your assistant for a song** (Claude, for example): it works on a Studio project and you see every change appear.
+  The assistant is an external service: it receives the project data (notes, names and measurements), not the audio.
   [How to connect it](docs/using-with-ai.md).
 
 <p align="center"><img src="docs/fuente/capturas-en/tec-musica.jpg" alt="AI music window, with description and lyrics" width="640"></p>
