@@ -1,5 +1,5 @@
 {
-  "version": "0.41.1",
+  "version": "0.49.0",
   "pedals": [
     {
       "id": "gate",
@@ -869,6 +869,77 @@
           "toggle": true,
           "choices": [],
           "help": "Pantalla: simula el altavoz. Déjala encendida si conectas la guitarra directa a la interfaz; apágala si después usas otro simulador de pantalla."
+        }
+      ]
+    },
+    {
+      "id": "cabinet",
+      "name": "Pantalla (IR)",
+      "category": "Saturación",
+      "colour": "ff46382a",
+      "help": "Pantalla (IR): el altavoz y el micrófono de una guitarra o un bajo. Trae pantallas calculadas y abre las tuyas (IR en WAV). Va detrás del amplificador: apaga la «Pantalla» del pedal Amplificador para no pasar por dos.",
+      "params": [
+        {
+          "id": "model",
+          "name": "Pantalla",
+          "min": 0.0,
+          "max": 5.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "1×12 abierta",
+            "2×12 abierta",
+            "4×12 cerrada",
+            "Bajo 8×10",
+            "Radio pequeña",
+            "Archivo propio"
+          ],
+          "help": "Pantalla: una de las incluidas o tu archivo. «Abrir...» carga un IR."
+        },
+        {
+          "id": "lowCut",
+          "name": "Quitar graves",
+          "min": 20.0,
+          "max": 500.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Quitar graves: 80-120 Hz limpia el retumbo de la guitarra. A 20 Hz no quita nada."
+        },
+        {
+          "id": "highCut",
+          "name": "Quitar agudos",
+          "min": 1000.0,
+          "max": 20000.0,
+          "default": 20000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Quitar agudos: quita siseo. A 20 kHz no quita nada."
+        },
+        {
+          "id": "level",
+          "name": "Nivel",
+          "min": -24.0,
+          "max": 24.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Nivel de salida."
+        },
+        {
+          "id": "mix",
+          "name": "Mezcla",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mezcla: 100 % = todo pasa por la pantalla."
         }
       ]
     },
@@ -2131,6 +2202,122 @@
           "toggle": false,
           "choices": [],
           "help": "Quitar graves: limpia los graves de la reverb. 200-400 Hz evita que embarre la mezcla. A 20 Hz no quita nada."
+        },
+        {
+          "id": "wetOnly",
+          "name": "Solo el efecto",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Solo el efecto: sin el sonido original. Para ponerla en un bus y mandarle varias pistas."
+        }
+      ]
+    },
+    {
+      "id": "convolution",
+      "name": "Reverb de convolución",
+      "category": "Tiempo",
+      "colour": "ff3a3f6e",
+      "help": "Reverb de convolución: el ambiente de un sitio a partir de su respuesta al impulso (IR), la «huella» de cómo suena. Trae seis espacios calculados y abre las tuyas (WAV, AIFF...).",
+      "params": [
+        {
+          "id": "space",
+          "name": "Espacio",
+          "min": 0.0,
+          "max": 6.0,
+          "default": 2.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Habitación",
+            "Sala de grabación",
+            "Sala de conciertos",
+            "Catedral",
+            "Placa",
+            "Muelle",
+            "Archivo propio"
+          ],
+          "help": "Espacio: uno de los incluidos o tu archivo. «Abrir...» carga una respuesta al impulso."
+        },
+        {
+          "id": "size",
+          "name": "Tamaño",
+          "min": 0.5,
+          "max": 2.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Tamaño: estira la respuesta. Más grande, más larga y oscura; más pequeño, más corta y brillante."
+        },
+        {
+          "id": "length",
+          "name": "Duración",
+          "min": 0.050000000745058,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Duración: acorta la cola sin cambiar el sitio. 100 % = entera."
+        },
+        {
+          "id": "predelay",
+          "name": "Retardo previo",
+          "min": 0.0,
+          "max": 250.0,
+          "default": 0.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Retardo previo: lo que tarda en empezar la reverb. 20-60 ms separa la voz de su ambiente."
+        },
+        {
+          "id": "lowCut",
+          "name": "Quitar graves",
+          "min": 20.0,
+          "max": 1000.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Quitar graves: 200-400 Hz evita que embarre la mezcla. A 20 Hz no quita nada."
+        },
+        {
+          "id": "highCut",
+          "name": "Quitar agudos",
+          "min": 1000.0,
+          "max": 20000.0,
+          "default": 20000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Quitar agudos: oscurece la reverb y tapa las eses. A 20 kHz no quita nada."
+        },
+        {
+          "id": "width",
+          "name": "Anchura",
+          "min": 0.0,
+          "max": 1.5,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Anchura: 0 % mono, 100 % como es la sala, más la abre."
+        },
+        {
+          "id": "mix",
+          "name": "Mezcla",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.25,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mezcla: cantidad de reverb."
         },
         {
           "id": "wetOnly",

@@ -106,7 +106,8 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
-Name: "{group}\{cm:Manual}"; Filename: "{app}\Manual\Manual-AudioMasterTool.html"; Check: ManualIncluded
+Name: "{group}\{cm:Manual}"; Filename: "{app}\Manual\Manual-AudioMasterTool.html"; Languages: es; Check: ManualIncluded('Manual-AudioMasterTool.html')
+Name: "{group}\{cm:Manual}"; Filename: "{app}\Manual\Manual-AudioMasterTool-EN.html"; Languages: en; Check: ManualIncluded('Manual-AudioMasterTool-EN.html')
 Name: "{group}\{cm:UninstallProgram,{#AppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
@@ -138,7 +139,7 @@ begin
   Result := not FileExists(ExpandConstant('{userappdata}\AudioMasterTool\Voces\chiaki\voz.json'));
 end;
 
-function ManualIncluded: Boolean;
+function ManualIncluded(Name: String): Boolean;
 begin
-  Result := FileExists(ExpandConstant('{app}\Manual\Manual-AudioMasterTool.html'));
+  Result := FileExists(ExpandConstant('{app}\Manual\') + Name);
 end;

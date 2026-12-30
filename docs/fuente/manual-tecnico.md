@@ -20,7 +20,7 @@ Este manual es para quien graba, mezcla o masteriza con AudioMasterTool y quiere
 | Tomas | WAV de 32 bits en coma flotante (inicial) o 24 bits |
 | Pistas por proyecto | 256, buses incluidos |
 | Envíos por pista | 8, antes o después del volumen |
-| Pedales incluidos | 30, más plugins VST3 de efecto |
+| Pedales incluidos | 32, más plugins VST3 de efecto |
 | Duración máxima de una toma | 2 horas |
 | Tempo | 30 a 300 BPM; hasta 200 cambios por canción |
 | Deshacer en el estudio | 100 pasos |
@@ -248,6 +248,7 @@ Desde la v0.42 también se compensa el sobremuestreo ×2 de Overdrive, Distorsi�
 @ayuda Estudio > Editar tomas
 !> **Edición no destructiva.** Recortes, fundidos y volumen no tocan el archivo. El volumen de toma admite de -24 a +12 dB (el menú ofrece de +6 a -12, y **Normalizar** puede usar todo el margen). Los fundidos son de potencia constante. **Dar la vuelta** y **Afinar a mano** crean un WAV nuevo y dejan el original en su sitio.
 ### Audio elástico
+@captura tec-elastico | Audio elástico: los golpes detectados y cada tramo coloreado según se estira o se encoge
 @ayuda Estudio > Audio elástico: cuantizar lo tocado
 !> Los golpes se buscan por la subida de energía en cuatro bandas y se afinan hasta donde la onda empieza a crecer. Entre dos marcas el audio se estira como mucho cuatro veces. Con **Conservar los ataques**, los primeros 45 ms de cada golpe y los 40 ms de antes son los originales.
 ### Elegir la mejor toma
@@ -294,6 +295,8 @@ Desde la v0.42 también se compensa el sobremuestreo ×2 de Overdrive, Distorsi�
 !> **Quitar la continua** resta la media y aplica un paso alto de 5 Hz en las dos direcciones, sin desfase. **Normalizar a sonoridad** solo aplica ganancia y el limitador de pico real.
 !! El editor trabaja con archivos de hasta 20 minutos. Guardar encima de un MP3 lo vuelve a comprimir: trabaja en WAV y convierte al final.
 
+@captura editor-espectro | Vista de espectro: dos rectángulos sobre un pitido y su armónico, listos para rellenar
+
 # Mezcla
 ## Escucha y control
 @ayuda Estudio > Escuchar en mono, bajar la escucha y ver la fase
@@ -315,7 +318,7 @@ Desde la v0.42 también se compensa el sobremuestreo ×2 de Overdrive, Distorsi�
 ## Buses y envíos
 @ayuda Estudio > Buses y envíos: grupos y una reverb para todas
 !> Un envío nuevo empieza en -6 dB y llega a +3,5 dB. El envío normal lleva el volumen y el panorama de la pista; el PRE, ninguno de los dos. Silenciar la pista calla los dos tipos. El programa no deja cerrar un círculo entre buses ni entre sidechains.
-!! **Señal directa en Reverb y Delay.** Con la **Mezcla** al 100 %, la **Reverb** incluida deja pasar la señal directa a -6 dB, y el **Delay**, a 0 dB. En un bus de envío, esa señal directa se suma a la de la pista y la sube de volumen: compénsalo con el volumen de la pista. Si necesitas un retorno solo con efecto, pon en el bus un plugin VST3 que permita quitar la señal directa; en la **Biblioteca** está Dragonfly Reverb.
+!! **Señal directa en las reverbs y el Delay.** En un bus de envío enciende **Solo el efecto** en el pedal: sin él, la señal directa sale también por el bus, se suma a la de la pista y la sube de volumen. Con la **Mezcla** al 100 % la **Reverb** todavía deja pasar la señal directa a -6 dB, y el **Delay**, a 0 dB.
 ### Compresión en paralelo
 1. Crea un bus y ponle un **Compresor** con ratio alto (8:1 o más), ataque corto y el umbral bajo.
 2. Manda a él la batería con un envío. En **PRE** si quieres que la compresión no cambie al mover los volúmenes.
@@ -407,7 +410,9 @@ A 120 BPM hay 500 ms entre bombos de negra. Resta a ese tiempo el ataque y la re
 @pedal fuzz
 !> Entre 20 y 60 dB de ganancia, paso alto de 90 Hz y recorte asimétrico casi cuadrado.
 @pedal amp
-!> Dos etapas de previo, control de tono (±12 dB en 120 Hz, 650 Hz y 3,2 kHz) y etapa de potencia. **Pantalla** es un filtro: paso alto de 90 Hz, +4 dB en 1,8 kHz y caída por encima de unos 5 kHz. No carga respuestas de impulso (IR); para eso usa un plugin VST3 y apaga **Pantalla**.
+!> Dos etapas de previo, control de tono (±12 dB en 120 Hz, 650 Hz y 3,2 kHz) y etapa de potencia. **Pantalla** es un filtro: paso alto de 90 Hz, +4 dB en 1,8 kHz y caída por encima de unos 5 kHz. Para usar una respuesta al impulso (IR), apágala y pon detrás el pedal **Pantalla (IR)**.
+@pedal cabinet
+!> Convolución sin retardo añadido, así que se puede mezclar en paralelo con la señal directa. Las cinco pantallas incluidas son calculadas, no grabadas de altavoces reales. La pantalla elegida no se automatiza; los demás mandos, sí.
 ## Modulación
 @pedal chorus
 !> Retardo de 12 a 18 ms con los dos lados desfasados un cuarto de ciclo.
@@ -419,7 +424,7 @@ A 120 BPM hay 500 ms entre bombos de negra. Resta a ese tiempo el ataque y la re
 !> **Forma** va de senoidal a casi cuadrada. Mueve los dos lados a la vez.
 ## Tiempo y espacio
 @pedal delay
-!> El tiempo se pone en milisegundos o, con **Al tempo**, en una figura que sigue los cambios de tempo de la canción. **Tono** es un paso bajo de 1 a 12 kHz dentro de la realimentación: cada repetición es más oscura. En ping-pong la entrada se suma a mono. La señal directa sale siempre a 0 dB.
+!> El tiempo se pone en milisegundos o, con **Al tempo**, en una figura que sigue los cambios de tempo de la canción. **Tono** es un paso bajo de 1 a 12 kHz dentro de la realimentación: cada repetición es más oscura. En ping-pong la entrada se suma a mono. La señal directa sale a 0 dB, salvo con **Solo el efecto**.
 ### Tiempos de delay por tempo
 Milisegundos = 60.000 / BPM para la negra.
 
@@ -436,6 +441,8 @@ Milisegundos = 60.000 / BPM para la negra.
 
 @pedal reverb
 !> Reverb algorítmica de tipo Schroeder-Moorer: 8 filtros peine y 4 paso todo por canal. **Retardo previo** de 0 a 250 ms. Con **Duración** distinta de 0, la cola tarda esos segundos en caer 60 dB y **Sala** deja de decidirla. La señal directa pasa de 0 dB a -6 dB al llevar la **Mezcla** de 0 a 100 %.
+@pedal convolution
+!> No retrasa el sonido: las primeras 128 muestras se calculan una a una y el resto, por trozos con el gasto repartido. Los espacios incluidos son calculados, no medidos en salas reales. Admite respuestas propias de hasta 12 segundos; al exportar se espera a que la respuesta esté lista.
 ## Canal e imagen
 @pedal utility
 !> El **Retardo** es del sonido y no se compensa, para que sirva para alinear. **Mono hasta** quita graves solo de la señal lateral. Con todo en su valor inicial no toca la señal.
@@ -516,6 +523,7 @@ Milisegundos = 60.000 / BPM para la negra.
 
 ## Masterizar
 @ayuda Masterizar
+@captura tec-master-avanzado | Modo avanzado: cada etapa con sus valores
 @captura mastering | Masterizar: ajustes, medidas de antes y después y comparación A/B
 ### Estilos y su punto de partida
 | Estilo | Volumen final | Paso alto | Graves mono | Anchura |
@@ -642,7 +650,7 @@ Todos parten de un techo de -1 dBTP.
 ### Problemas de mezcla
 | Síntoma | Causa probable | Solución |
 |---|---|---|
-| La pista sube al añadir un envío de reverb o delay | La señal directa del pedal se suma | Baja la pista o usa un VST3 sin señal directa |
+| La pista sube al añadir un envío de reverb o delay | La señal directa del pedal se suma | Enciende **Solo el efecto** en el pedal del bus |
 | Un pedal suena más fuerte solo por añadirlo | Ganancia inicial (el Compresor, +6 dB) | Iguala el volumen antes de juzgar |
 | Un mando no se deja mover | Lo mueve una curva | Apaga la curva o enciende **Escribir** |
 | La mezcla pasa del techo | Volumen general por encima de 0 dB | Déjalo en 0 dB |

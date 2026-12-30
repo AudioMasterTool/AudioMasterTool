@@ -4242,6 +4242,8 @@
 "Umbral agudos": "High threshold",
 "Ratio agudos": "High ratio",
 "EQ dinámico": "Dynamic EQ",
+"EQ centro y lados": "Mid/side EQ",
+"efecto|Grave": "Low",
 "Frec. A": "Freq. A",
 "Umbral A": "Threshold A",
 "Cambio A": "Change A",
