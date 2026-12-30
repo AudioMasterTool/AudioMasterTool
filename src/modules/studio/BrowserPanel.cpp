@@ -1,5 +1,6 @@
 #include "modules/studio/BrowserPanel.h"
 
+#include "core/DataFolder.h"
 #include "core/Paths.h"
 #include "drums/DrumPattern.h"
 #include "dsp/fx/Effect.h"
@@ -160,8 +161,40 @@ namespace amt::modules
         list.setModel (nullptr);
     }
 
+    void BrowserPanel::chooseSoundFor (const juce::String& trackName)
+    {
+        stopChoosing();
+        kindBefore = kindBox.getSelectedId();
+        setTab (Tab::instruments);
+        choosing = true;
+        choosingFor = trackName;
+        kindBox.setSelectedId (3, juce::dontSendNotification);
+        updateHint();
+        rebuild();
+    }
+
+    void BrowserPanel::stopChoosing()
+    {
+        if (! choosing)
+            return;
+        choosing = false;
+        choosingFor.clear();
+        kindBox.setSelectedId (kindBefore, juce::dontSendNotification);
+        updateHint();
+        rebuild();
+    }
+
+    void BrowserPanel::updateHint()
+    {
+        const char* hints[] = { "Arrastra a las pistas · doble clic: pista nueva", "Arrastra a una pista · doble clic: en la elegida", "Arrastra a la canción: notas MIDI, a su tempo",
+                                "Arrastra a la canción" };
+        hint.setText (choosing ? u ("Doble clic: ponerlo en ") + choosingFor : u (hints[static_cast<int> (tab)]), juce::dontSendNotification);
+        hint.setColour (juce::Label::textColourId, choosing ? ui::Colours::amber : ui::Colours::textDim);
+    }
+
     void BrowserPanel::setTab (Tab newTab)
     {
+        stopChoosing();
         tab = newTab;
         settings.setValue (tabKey, static_cast<int> (tab));
         for (int i = 0; i < 4; ++i)
@@ -169,9 +202,7 @@ namespace amt::modules
         kindBox.setVisible (tab == Tab::instruments);
         for (auto* c : std::initializer_list<juce::Component*> { &placeBox, &upButton, &previewButton })
             c->setVisible (tab == Tab::files);
-        const char* hints[] = { "Arrastra a las pistas · doble clic: pista nueva", "Arrastra a una pista · doble clic: en la elegida", "Arrastra a la canción: notas MIDI, a su tempo",
-                                "Arrastra a la canción" };
-        hint.setText (u (hints[static_cast<int> (tab)]), juce::dontSendNotification);
+        updateHint();
         search.setText ({}, juce::dontSendNotification);
         resized();
         refresh();
@@ -393,7 +424,7 @@ namespace amt::modules
         const auto documents = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
         if (projectFolder != nullptr && projectFolder().isDirectory())
             add (u ("Audio de esta canción"), projectFolder().getChildFile ("Audio"));
-        add (u ("AudioMasterTool (Documentos)"), documents.getChildFile ("AudioMasterTool"));
+        add ("AudioMasterTool", folders::root());
         add (u ("Música"), juce::File::getSpecialLocation (juce::File::userMusicDirectory));
         add (u ("Escritorio"), juce::File::getSpecialLocation (juce::File::userDesktopDirectory));
         add (u ("Documentos"), documents);

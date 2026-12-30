@@ -47,7 +47,7 @@ namespace amt::generation
     const MusicEngineInfo& musicEngine();
 
     /** Carpeta de los datos de este equipo (no la de los ajustes: son varios GB). */
-    juce::File musicFolder();
+    juce::File musicFolder (const juce::String& part);
 
     /** Motor y modelo listos para usarse. */
     struct MusicInstall

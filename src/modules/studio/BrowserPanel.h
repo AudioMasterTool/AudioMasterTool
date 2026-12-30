@@ -67,6 +67,12 @@ namespace amt::modules
 
         void setTab (Tab newTab);
         Tab getTab() const noexcept { return tab; }
+        /** Enseña los instrumentos MIDI para ponerle uno a esa pista: mientras dure, el doble clic se lo cambia. */
+        void chooseSoundFor (const juce::String& trackName);
+        /** Vuelve a lo normal (también al cambiar de pestaña). */
+        void stopChoosing();
+        bool isChoosingSound() const noexcept { return choosing; }
+        void focusSearch() { search.grabKeyboardFocus(); }
         /** Vuelve a mirar qué hay (entradas, biblioteca, presets, archivos). */
         void refresh();
         /** El archivo que se escuchaba ha terminado. */
@@ -101,6 +107,7 @@ namespace amt::modules
         void changeListenerCallback (juce::ChangeBroadcaster*) override { refresh(); }
 
         void rebuild();
+        void updateHint();
         void addSection (const juce::String& name, std::vector<Row> content, bool closedAtFirst);
         void fillInstruments();
         void fillEffects();
@@ -115,6 +122,9 @@ namespace amt::modules
         library::LibraryManager& libraryManager;
         juce::PropertiesFile& settings;
         Tab tab = Tab::instruments;
+        bool choosing = false;                         // eligiendo el instrumento de 'choosingFor'
+        juce::String choosingFor;
+        int kindBefore = 1;                            // lo que filtraba la lista antes de elegir
         std::vector<Row> rows;
         std::map<juce::String, bool> closed;          // apartados plegados
         juce::File folder;

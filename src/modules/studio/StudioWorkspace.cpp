@@ -85,8 +85,15 @@ namespace amt::modules
         browser->trackPresets = [] { return xmlFiles (trackPresetsFolder()); };
         browser->onUse = [this] (const BrowserItem& item)
         {
-            // Los sonidos y las entradas, en una pista nueva: cambiar el de la elegida sin querer no se deshace
+            // Los sonidos y las entradas, en una pista nueva, para no cambiar el de la elegida sin querer...
             using Kind = BrowserItem::Kind;
+            // ...salvo que se esté eligiendo el instrumento de una pista (menú «Sonido»)
+            if ((item.kind == Kind::instrument || item.kind == Kind::builtin) && browser->isChoosingSound())
+                if (const int track = studio.trackIndexForId (soundTrackId); track >= 0 && canUseItem (item, track))
+                {
+                    useItem (item, track, studio.getPosition());
+                    return;
+                }
             const bool own = item.isEffect() || item.kind == Kind::file || item.kind == Kind::rhythm;
             const int target = item.isEffect() && pedalboard.isShowingMaster() ? studio::StudioEngine::masterIndex : selectedTrack;
             useItem (item, target == studio::StudioEngine::masterIndex || (own && canUseItem (item, target)) ? target : -1, studio.getPosition());
@@ -368,6 +375,24 @@ namespace amt::modules
         }
         browser->setTab (tab);
         showBrowser (true);
+    }
+
+    void StudioComponent::browseSoundFor (int trackIndex)
+    {
+        if (! juce::isPositiveAndBelow (trackIndex, studio.getNumTracks()))
+            return;
+        const auto& track = studio.getTrack (trackIndex);
+        if (selectedTrackId != track.id)
+            selectTrack (trackIndex);
+        soundTrackId = track.id;
+        browser->chooseSoundFor (track.name);
+        showBrowser (true);
+        // Cuando el menú ya ha devuelto el foco: así se escribe el nombre directamente
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<BrowserPanel> (browser.get())]
+        {
+            if (safe != nullptr && safe->isShowing())
+                safe->focusSearch();
+        });
     }
 
     void StudioComponent::zoomAround (double seconds, double newPxPerSecond)

@@ -75,19 +75,19 @@ TEST_CASE ("canciones recientes: la más nueva primero, sin repetir y sin las qu
     app::rememberSong (f.settings, other);
     CHECK (app::lastSong (f.settings) == other);
 
-    auto list = app::recentSongs (f.settings, projects);
+    auto list = app::recentSongs (f.settings, { projects });
     CHECK (list.size() == 3);
     CHECK (list.size() == 3 && list[0].folder == b && list[1].folder == other && list[2].folder == a);
 
     app::forgetSong (f.settings, b);
     app::forgetSong (f.settings, other);
-    CHECK (app::recentSongs (f.settings, projects).size() == 1);
+    CHECK (app::recentSongs (f.settings, { projects }).size() == 1);
     CHECK (app::lastSong (f.settings) == juce::File());
     CHECK (b.getChildFile ("project.xml").existsAsFile());           // la canción no se toca
     app::rememberSong (f.settings, b);                               // al volver a abrirla, vuelve
-    CHECK (app::recentSongs (f.settings, projects).size() == 2);
+    CHECK (app::recentSongs (f.settings, { projects }).size() == 2);
     a.deleteRecursively();
-    CHECK (app::recentSongs (f.settings, projects).size() == 1);
+    CHECK (app::recentSongs (f.settings, { projects }).size() == 1);
 }
 
 TEST_CASE ("plantillas: todas crean un proyecto que se abre igual")

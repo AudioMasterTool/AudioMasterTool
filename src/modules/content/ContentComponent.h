@@ -48,6 +48,7 @@ namespace amt::modules
         std::shared_ptr<bool> alive = std::make_shared<bool> (true);
         ui::IconTextButton packButton { "Pack recomendado", ui::Icon::download };
         ui::IconTextButton folderButton { "Abrir carpeta", ui::Icon::folder };
+        ui::IconTextButton changeFolderButton { "Cambiar carpeta...", ui::Icon::gear };
         juce::Viewport viewport;
         juce::Component list;
         std::vector<std::unique_ptr<Row>> rows;

@@ -1,4 +1,5 @@
 #include "separation/ModelStore.h"
+#include "core/DataFolder.h"
 #include "i18n/I18n.h"
 
 #include "library/ContentCatalog.h"
@@ -98,8 +99,7 @@ namespace amt::separation
 
     juce::File modelsFolder (const ModelInfo& model)
     {
-        return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-                   .getChildFile ("AudioMasterTool").getChildFile ("Modelos").getChildFile (model.id);
+        return amt::folders::programFolder ("Modelos/" + juce::String (model.id));
     }
 
     namespace

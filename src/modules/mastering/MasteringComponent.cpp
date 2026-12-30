@@ -1,4 +1,5 @@
 #include "modules/mastering/MasteringComponent.h"
+#include "core/DataFolder.h"
 #include "keys/Shortcuts.h"
 #include "i18n/I18n.h"
 
@@ -63,7 +64,7 @@ namespace amt::modules
 
         juce::File defaultFolder()
         {
-            auto f = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("AudioMasterTool").getChildFile ("Masterizados");
+            auto f = amt::folders::root().getChildFile ("Masterizados");
             f.createDirectory();
             return f;
         }
@@ -692,7 +693,7 @@ namespace amt::modules
 
     void MasteringComponent::saveAdvancedPreset()
     {
-        auto folder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("AudioMasterTool").getChildFile (u ("Presets de máster"));
+        auto folder = amt::folders::root().getChildFile (u ("Presets de máster"));
         folder.createDirectory();
         chooser = std::make_unique<juce::FileChooser> (u ("Guardar preset de máster"), folder.getChildFile (u ("Mi máster.amtmaster")), "*.amtmaster");
         std::weak_ptr<bool> weak = alive;
@@ -712,7 +713,7 @@ namespace amt::modules
 
     void MasteringComponent::loadAdvancedPreset()
     {
-        auto folder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("AudioMasterTool").getChildFile (u ("Presets de máster"));
+        auto folder = amt::folders::root().getChildFile (u ("Presets de máster"));
         chooser = std::make_unique<juce::FileChooser> (u ("Cargar preset de máster"), folder, "*.amtmaster");
         std::weak_ptr<bool> weak = alive;
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,

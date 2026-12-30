@@ -6,6 +6,7 @@
 #include "keys/ShortcutsPanel.h"
 #include "core/AudioEngine.h"
 #include "core/DeviceHub.h"
+#include "app/DataFolderChooser.h"
 #include "core/Restart.h"
 #include "library/LibraryManager.h"
 #include "plugins/PluginWorker.h"
@@ -210,6 +211,8 @@ namespace amt
             else
                 openProgram (true);
 
+            if (! toolRun)
+                app::warnIfDataFolderMissing();
             handleSnapshotArgument();
         }
 

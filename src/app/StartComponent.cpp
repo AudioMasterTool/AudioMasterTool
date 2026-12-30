@@ -1,4 +1,5 @@
 #include "app/StartComponent.h"
+#include "core/DataFolder.h"
 
 #include "app/SongTemplates.h"
 #include "app/ToolCatalog.h"
@@ -126,7 +127,10 @@ namespace amt::app
                 select (std::min (chosen, cards.size() - 1));
                 resized();
             }
-            songs = recentSongs (owner.host.settings, studio::StudioEngine::defaultProjectsFolder());
+            juce::Array<juce::File> projects;               // también las de antes de cambiar la carpeta de datos
+            for (const auto& root : folders::allRoots())
+                projects.add (root.getChildFile (studio::StudioEngine::defaultProjectsFolder().getFileName()));
+            songs = recentSongs (owner.host.settings, projects);
             list.updateContent();
             list.repaint();
             noSongs.setVisible (songs.empty());

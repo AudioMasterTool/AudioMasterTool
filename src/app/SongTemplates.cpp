@@ -1,4 +1,5 @@
 #include "app/SongTemplates.h"
+#include "core/DataFolder.h"
 
 #include "i18n/I18n.h"
 
@@ -175,7 +176,7 @@ namespace amt::app
 
     juce::File userTemplatesFolder()
     {
-        return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("AudioMasterTool").getChildFile ("Plantillas");
+        return amt::folders::root().getChildFile ("Plantillas");
     }
 
     juce::Array<juce::File> userTemplates()

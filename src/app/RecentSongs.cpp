@@ -26,7 +26,7 @@ namespace amt::app
         return folder != juce::File() && folder.getChildFile ("project.xml").existsAsFile();
     }
 
-    std::vector<RecentSong> recentSongs (const juce::PropertiesFile& settings, const juce::File& projectsFolder, size_t max)
+    std::vector<RecentSong> recentSongs (const juce::PropertiesFile& settings, const juce::Array<juce::File>& projectsFolders, size_t max)
     {
         const auto hidden = lines (settings, hiddenKey);
         std::vector<RecentSong> songs;
@@ -40,8 +40,9 @@ namespace amt::app
         add (lastSong (settings));
         for (const auto& path : lines (settings, recentKey))
             add (fileFromPath (path));
-        for (const auto& folder : projectsFolder.findChildFiles (juce::File::findDirectories, false))
-            add (folder);
+        for (const auto& projects : projectsFolders)
+            for (const auto& folder : projects.findChildFiles (juce::File::findDirectories, false))
+                add (folder);
         std::stable_sort (songs.begin(), songs.end(), [] (const RecentSong& a, const RecentSong& b) { return a.used > b.used; });
         if (songs.size() > max)
             songs.resize (max);

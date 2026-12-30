@@ -1,4 +1,5 @@
 #include "modules/studio/PedalboardComponent.h"
+#include "core/DataFolder.h"
 #include "modules/studio/StudioDrop.h"
 
 #include "core/Paths.h"
@@ -899,8 +900,7 @@ namespace amt::modules
 
     juce::File PedalboardComponent::userPresetFolder()
     {
-        return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                   .getChildFile ("AudioMasterTool").getChildFile ("Presets");
+        return amt::folders::root().getChildFile ("Presets");
     }
 
     void PedalboardComponent::detach()

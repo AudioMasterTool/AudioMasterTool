@@ -1,4 +1,5 @@
 #include "modules/separator/SeparatorComponent.h"
+#include "core/DataFolder.h"
 #include "i18n/I18n.h"
 
 #include "core/Paths.h"
@@ -18,7 +19,7 @@ namespace amt::modules
 
         juce::File separationsFolder()
         {
-            return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("AudioMasterTool").getChildFile ("Separaciones");
+            return amt::folders::root().getChildFile ("Separaciones");
         }
     }
 
@@ -168,7 +169,7 @@ namespace amt::modules
         noteLabel.setColour (juce::Label::textColourId, ui::Colours::textDim);
         noteLabel.setFont (ui::makeFont (13.0f));
         noteLabel.setText (u ("Modelo HT-Demucs de Meta (licencia MIT), ejecutado en tu equipo: la canción no sale de él. "
-                              "Las pistas se guardan en Documentos\\AudioMasterTool\\Separaciones. "
+                              "Las pistas se guardan en la carpeta «Separaciones». "
                               "Respeta los derechos de autor de lo que separes."), juce::dontSendNotification);
         noteLabel.setJustificationType (juce::Justification::topLeft);
         modelLabel.setFont (ui::makeFont (13.0f));

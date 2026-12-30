@@ -63,6 +63,13 @@ Aquí se elige el idioma del programa y por dónde entra y sale el sonido. Los a
 - La ventana del plugin es suya: si se queda detrás, pulsa **Mostrar la ventana del plugin**.
 - Cada plugin gasta algo más de memoria así. Quítalo solo si alguno da problemas; vale para los que abras después.
 - Al **escanear**, un plugin que falla se aparta y la búsqueda sigue.
+## Carpeta de datos
+Dónde se guardan los instrumentos y plugins que descargas, las canciones, las exportaciones, los modelos de IA y las voces. De serie, en *Documentos*.
+- **Cambiar** elige otra, por ejemplo en un disco con más sitio. También está en **Biblioteca → Cambiar carpeta**. Si la que señalas tiene otras cosas, se crea dentro una *AudioMasterTool*.
+- Vale para lo nuevo. **Lo que ya tienes no se mueve**: se queda donde está y sigue funcionando. Los presets, plantillas, ritmos y atajos se copian a la nueva.
+- Para llevar un instrumento a la carpeta nueva, desinstálalo en *Biblioteca* y vuelve a descargarlo.
+- **La de siempre** vuelve a *Documentos*.
+- Al instalar el programa por primera vez también se puede elegir.
 ## Tipo de dispositivo
 - **ASIO**: el de menor latencia (retraso). Lo traen las interfaces de audio para músicos; si tu tarjeta no lo tiene, existen controladores genéricos como ASIO4ALL o FlexASIO.
 - **Windows Audio (WASAPI)** y **DirectSound**: funcionan con cualquier tarjeta, pero con algo más de retraso.
@@ -97,7 +104,8 @@ Instrumentos y plugins gratuitos listos para descargar: pianos, guitarras, bajos
 - Al instalar se comprueba que el archivo es exactamente el esperado; si no coincide, no se instala nada.
 - Cada contenido lleva su licencia. Etiquetas: **Uso libre** (puedes publicar y vender lo que hagas), **Libre citando al autor** (cita al autor; botón *Atribución*), **Con condiciones** (lee sus condiciones) y **Licencia desconocida** (úsalo solo en privado hasta comprobarla).
 - **Buscar en Internet** busca en GitHub más bibliotecas SFZ y SoundFont (por ejemplo *piano*, *guitar*, *drums*). Su licencia es la que declara el repositorio y nadie la ha revisado: compruébala en su página.
-- Lo instalado aparece solo en **Instrumentos** y en la pedalera del estudio.
+- Lo instalado aparece solo en **Instrumentos**, en las pistas MIDI del Estudio y en su pedalera.
+- **Cambiar carpeta** elige dónde se guarda lo que descargas (ver *Ajustes: Carpeta de datos*).
 - Algunas bibliotecas llevan **ajustes** nuestros (un SFZ corregido o añadido). El de origen queda al lado, con la extensión *.original*.
 - Los paquetes **MC** son de AudioMasterTool: dentro, *LICENCIAS.txt* dice de dónde sale cada sonido.
 - Al abrir una canción de otra persona, el Estudio ofrece descargar de aquí lo que falte.
@@ -130,7 +138,7 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 - **Mezclador** (**F3**), **Pedalera** (**F11**) y **Notas** (**F2**) comparten el hueco de abajo. Arrastra el borde para darle más sitio, o ciérralo con la **✕**. El explorador se esconde con **F5**.
 - El estudio va por su cuenta: su **Reproducir** solo toca la canción. La caja de ritmos, la práctica o la mesa de DJ tienen el suyo.
 ## Explorador: arrastra a la canción
-- **Instrumentos** (**F6**): cada uno lleva la marca **AUDIO** (los de verdad: micrófono, guitarra, línea) o **MIDI** (los que toca el programa a partir de notas). Arrástralo a un hueco y se crea su pista; encima de una pista MIDI o de una vacía, suena con él. Doble clic: pista nueva.
+- **Instrumentos** (**F6**): cada uno lleva la marca **AUDIO** (los de verdad: micrófono, guitarra, línea) o **MIDI** (los que toca el programa a partir de notas). Arrástralo a un hueco y se crea su pista; encima de una pista MIDI o de una vacía, suena con él. Doble clic: pista nueva, salvo que estés eligiendo el instrumento de una pista: entonces se le pone a esa.
 - **Efectos** (**F7**): arrástralos encima de una pista, de un canal del mezclador (también el del máster) o al sitio de la pedalera que quieras. Con **Alt**, solo a la toma que hay debajo.
 - **Ritmos** (**F8**): se ponen como notas MIDI, con el tempo de la canción.
 - **Archivos** (**F9**): audio y MIDI del ordenador. Al elegir uno puedes **escucharlo** antes con el botón de reproducir.
@@ -317,7 +325,9 @@ Abre el mismo panel de **Masterizar** en una ventana, sin exportar antes ni toca
 
 ## Pistas MIDI y piano roll
 Una pista **MIDI** graba las **notas** que tocas en el teclado MIDI, no el sonido: luego se pueden corregir una a una y cambiar de instrumento sin volver a tocar.
-- **Pista → Pista MIDI**, o elige *MIDI (notas)* en la entrada de una pista vacía. Cada pista MIDI tiene **su propio sonido**: en el engranaje → *Sonido* elige el sintetizador incluido, la batería incluida o cualquier SFZ, SoundFont o plugin de la biblioteca (y su programa o preset). *Abrir la ventana del plugin* muestra sus mandos.
+- **Pista → Pista MIDI**, o elige *MIDI (notas)* en la entrada de una pista vacía. Cada pista MIDI tiene **su propio sonido**: su nombre está en el **botón del piano** de la cabecera. Púlsalo y elige el sintetizador incluido, la batería incluida o cualquier SFZ, SoundFont o plugin de la biblioteca (y su programa o preset). *Abrir la ventana del plugin* muestra sus mandos.
+- **Ponerle un instrumento descargado**: lo que instalas en *Biblioteca* sale en ese botón, en *SFZ*, *SoundFont* o *Plugins VST3*. Si tienes muchos, **Buscar por el nombre en el explorador**: escribe parte del nombre y haz doble clic; puedes probar varios seguidos. También puedes arrastrarlo desde el explorador (**F6**) encima de la pista.
+- Una pista de *Instrumento virtual* es otra cosa: graba **como audio** lo que suena en la página *Instrumentos*. Si está vacía, su botón del piano la pasa a MIDI para ponerle un instrumento propio.
 - **Grabar**: arma la pista y graba como siempre. Al parar, lo tocado se convierte en notas (el pedal de sostenido alarga las que sueltas mientras está pisado; la rueda de tono y la modulación también se guardan). Se descuenta el retraso de la salida, porque reaccionas a lo que oyes.
 - **Capturar lo tocado** (botón del teclado, en la barra de abajo, o **Mayús+R**): si estabas tocando sin grabar, lo último que has tocado se convierte en una toma. Con la canción sonando cae en su sitio, y si repetías un bucle hay una toma por vuelta. Con la canción parada se pone en el cursor, desde la última pausa de más de 8 segundos. Va a la pista MIDI seleccionada o a una nueva.
 - **Escribir sin teclado**: doble clic en un hueco de la pista MIDI crea una toma vacía de 4 compases y abre el **piano roll**. También en el engranaje → *Nueva toma MIDI vacía*.
@@ -338,7 +348,7 @@ Engranaje de la pista MIDI → *Sonido* → **Sintetizador con mandos**. Sirve p
 - Todos los mandos se pueden **automatizar** y deshacer como los de los pedales.
 - *Una nota, ligada* con algo de **Portamento** desliza de una nota a la siguiente cuando se solapan.
 ## El piano roll
-Doble clic en una toma MIDI (o **F2** con ella elegida). Se abre debajo de las pistas; el botón de la ventana lo saca aparte. A la izquierda, el teclado (haz clic para oír la nota) o, en baterías, el nombre de cada sonido.
+Doble clic en una toma MIDI (o **F2** con ella elegida). Se abre debajo de las pistas; el botón de la ventana lo saca aparte. A la izquierda, el teclado (haz clic para oír la nota) o, en baterías, el nombre de cada sonido. La nota que señalas, pones o mueves se marca ahí con su nombre; con el lápiz y al arrastrar, también junto al puntero.
 - **Añadir**: doble clic en un hueco, o activa el **Lápiz** (tecla **P**) y haz clic; arrastrando se alarga.
 - **Borrar**: doble clic en la nota o **Supr** con las seleccionadas.
 - **Mover**: arrastra la nota (arriba y abajo cambia de nota). **Alargar**: arrastra su borde derecho. Con **Mayús**, sin rejilla.
@@ -945,8 +955,9 @@ Las soluciones a lo que más suele fallar. Si no se arregla, mira también el te
 
 # Dónde se guarda todo
 Tus archivos y los del programa van en dos carpetas distintas, así que actualizar o reinstalar no borra tu trabajo.
-- **Documentos\AudioMasterTool**: proyectos del estudio, plantillas, partituras, ritmos, presets de pedalera y de pista, exportaciones, separaciones, descargas, biblioteca y plugins descargados.
+- **Documentos\AudioMasterTool**, o la **carpeta de datos** que hayas elegido en *Ajustes*: proyectos del estudio, plantillas, partituras, ritmos, presets de pedalera y de pista, exportaciones, separaciones, descargas, biblioteca y plugins descargados.
 - **%APPDATA%\AudioMasterTool**: los ajustes del programa, el modelo del separador, yt-dlp, las actualizaciones descargadas y los registros para los informes de errores (*Registros*).
+- Con una carpeta de datos propia, los modelos, las voces, yt-dlp y las copias de lectura van también en ella, en *Programa*. En *%APPDATA%* solo quedan los ajustes, los registros y las actualizaciones.
 - Para volver a la configuración inicial basta con borrar el archivo de ajustes *AudioMasterTool.settings* de esa carpeta.
 
 # Licencias

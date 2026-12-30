@@ -87,6 +87,18 @@ es.SingingVoice=Descargar la voz que canta, CHiAKi (unos 450 MB). Al marcarla ac
 en.SingingVoice=Download the CHiAKi singing voice (about 450 MB). By ticking this you accept its terms: chiaki.ch/en/character/chiaki
 es.ExtraTasks=Opciones:
 en.ExtraTasks=Options:
+es.DataTitle=Dónde guardar tus cosas
+en.DataTitle=Where to keep your things
+es.DataSubtitle=Instrumentos descargados, canciones, exportaciones, modelos de IA y voces.
+en.DataSubtitle=Downloaded instruments, songs, exports, AI models and voices.
+es.DataText=Pueden ocupar bastante: elige un disco con sitio. Se puede cambiar después en Ajustes. Al desinstalar el programa, esta carpeta no se borra.
+en.DataText=They can take up a lot of space: choose a drive with room. You can change it later in Settings. Uninstalling the program does not delete this folder.
+es.DataFolderName=AudioMasterTool Datos
+en.DataFolderName=AudioMasterTool Data
+es.DataInsideProgram=Esa carpeta está dentro de la del programa, que se borra al desinstalar. Elige otra.
+en.DataInsideProgram=That folder is inside the program folder, which is deleted when you uninstall. Choose another one.
+es.DataCannotCreate=No se puede crear esa carpeta. Elige otra.
+en.DataCannotCreate=That folder cannot be created. Choose another one.
 es.Manual=Manual de AudioMasterTool
 en.Manual=AudioMasterTool manual
 
@@ -129,6 +141,96 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 Type: filesandordirs; Name: "{app}"
 
 [Code]
+var
+  DataPage: TInputDirWizardPage;
+  DataSuggested: String;     // lo último que se propuso: si el usuario no lo ha tocado, sigue a la carpeta del programa
+  DataShown: Boolean;
+
+// La elección va en un archivo de texto que leen el programa y la línea de órdenes (src/core/DataFolder.h)
+function DataChoiceFile: String;
+begin
+  Result := ExpandConstant('{userappdata}\AudioMasterTool\carpeta-de-datos.txt');
+end;
+
+function DefaultDataDir: String;
+begin
+  Result := ExpandConstant('{userdocs}\AudioMasterTool');
+end;
+
+// En el disco de Documentos, en Documentos; si el programa se instala en otro, al lado de él (nunca dentro: se borra al desinstalar)
+function SuggestedDataDir: String;
+begin
+  if CompareText(ExtractFileDrive(WizardDirValue), ExtractFileDrive(DefaultDataDir)) = 0 then
+    Result := DefaultDataDir
+  else
+    Result := AddBackslash(ExtractFileDir(RemoveBackslashUnlessRoot(WizardDirValue))) + CustomMessage('DataFolderName');
+end;
+
+function IsInsideProgram(Dir: String): Boolean;
+begin
+  Result := Pos(Lowercase(AddBackslash(RemoveBackslashUnlessRoot(WizardDirValue))), Lowercase(AddBackslash(Dir))) = 1;
+end;
+
+procedure InitializeWizard;
+begin
+  DataPage := CreateInputDirPage(wpSelectDir, CustomMessage('DataTitle'), CustomMessage('DataSubtitle'),
+                                 CustomMessage('DataText'), False, '');
+  DataPage.Add('');
+end;
+
+// Solo la primera vez: quien ya usa el programa tiene sus cosas en su sitio, y lo cambia en Ajustes
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = DataPage.ID)
+            and (FileExists(DataChoiceFile) or FileExists(ExpandConstant('{userappdata}\AudioMasterTool\AudioMasterTool.settings')));
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = DataPage.ID then
+  begin
+    if (DataPage.Values[0] = '') or (DataPage.Values[0] = DataSuggested) then
+    begin
+      DataSuggested := SuggestedDataDir;
+      DataPage.Values[0] := DataSuggested;
+    end;
+    DataShown := True;
+  end;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if CurPageID = DataPage.ID then
+  begin
+    if IsInsideProgram(DataPage.Values[0]) then
+    begin
+      MsgBox(CustomMessage('DataInsideProgram'), mbError, MB_OK);
+      Result := False;
+    end
+    else if not ForceDirectories(DataPage.Values[0]) then
+    begin
+      MsgBox(CustomMessage('DataCannotCreate'), mbError, MB_OK);
+      Result := False;
+    end;
+  end;
+end;
+
+// Antes de copiar nada, para que lo que se descarga al final (la voz) ya vaya a su sitio
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Lines: TArrayOfString;
+begin
+  if (CurStep = ssInstall) and DataShown and not WizardSilent
+     and (CompareText(RemoveBackslashUnlessRoot(DataPage.Values[0]), DefaultDataDir) <> 0) then
+  begin
+    SetArrayLength(Lines, 1);
+    Lines[0] := RemoveBackslashUnlessRoot(DataPage.Values[0]);
+    if ForceDirectories(ExtractFileDir(DataChoiceFile)) then
+      SaveStringsToUTF8File(DataChoiceFile, Lines, False);
+  end;
+end;
+
 function ClaudeDesktopInstalled: Boolean;
 begin
   Result := DirExists(ExpandConstant('{userappdata}\Claude'));

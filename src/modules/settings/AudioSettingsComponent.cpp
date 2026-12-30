@@ -1,7 +1,9 @@
 #include "modules/settings/AudioSettingsComponent.h"
 
+#include "app/DataFolderChooser.h"
 #include "app/Shell.h"
 #include "app/StartComponent.h"
+#include "core/DataFolder.h"
 #include "core/Restart.h"
 #include "keys/ShortcutsPanel.h"
 #include "plugins/RemotePlugin.h"
@@ -109,6 +111,34 @@ namespace amt::modules
         for (auto* c : std::initializer_list<juce::Component*> { &pluginsCaption, &pluginsToggle, &pluginsNote })
             addAndMakeVisible (*c);
 
+        ui::styleCaption (folderCaption, "Carpeta de datos");
+        folderPath.setFont (ui::makeFont (14.5f));
+        folderPath.setMinimumHorizontalScale (0.6f);
+        folderChange.setButtonText (ui::utf8 ("Cambiar..."));
+        folderChange.setTooltip (ui::utf8 ("Dónde se guardan los instrumentos que descargas, las canciones, las exportaciones, los modelos de IA y las voces"));
+        folderChange.onClick = [this]
+        {
+            app::chooseDataFolder (this, [safe = juce::Component::SafePointer<AudioSettingsComponent> (this)] { if (safe != nullptr) safe->refreshFolder(); });
+        };
+        folderOpen.setButtonText (ui::utf8 ("Abrir"));
+        folderOpen.setTooltip (ui::utf8 ("Ver la carpeta en el explorador de archivos"));
+        folderOpen.onClick = []
+        {
+            const auto folder = folders::root();
+            folder.createDirectory();
+            folder.revealToUser();
+        };
+        folderDefault.setButtonText (ui::utf8 ("La de siempre"));
+        folderDefault.setTooltip (ui::utf8 ("Volver a guardar en Documentos"));
+        folderDefault.onClick = [this]
+        {
+            app::restoreDataFolder (this, [safe = juce::Component::SafePointer<AudioSettingsComponent> (this)] { if (safe != nullptr) safe->refreshFolder(); });
+        };
+        for (auto* c : std::initializer_list<juce::Component*> { &folderCaption, &folderPath, &folderChange, &folderOpen })
+            addAndMakeVisible (*c);
+        addChildComponent (folderDefault);
+        refreshFolder();
+
         help.setText (ui::utf8 ("• Usa \"Windows Audio\" (WASAPI). El modo \"Exclusive\" da menos latencia, pero bloquea la tarjeta para otros programas.\n• Un búfer de 128–256 muestras es un buen equilibrio. Si oyes cortes o chasquidos, súbelo.\n• Para el afinador activa la entrada donde esté conectado el micrófono o la guitarra.\n• Si el afinador no recibe señal: Configuración de Windows > Privacidad y seguridad > Micrófono > permitir que las aplicaciones de escritorio accedan al micrófono."),
                       juce::dontSendNotification);
         help.setFont (ui::makeFont (14.5f));
@@ -125,6 +155,15 @@ namespace amt::modules
     AudioSettingsComponent::~AudioSettingsComponent()
     {
         ui::scaling::changes().removeChangeListener (this);
+    }
+
+    void AudioSettingsComponent::refreshFolder()
+    {
+        const auto path = folders::root().getFullPathName();
+        folderPath.setText (path, juce::dontSendNotification);
+        folderPath.setTooltip (path);
+        folderDefault.setVisible (folders::isCustom());
+        resized();
     }
 
     void AudioSettingsComponent::refreshSizes()
@@ -166,6 +205,7 @@ namespace amt::modules
 
     void AudioSettingsComponent::visibilityChanged()
     {
+        refreshFolder();    // se cambia también en Biblioteca
         refreshSizes();     // la ventana puede estar ahora en otra pantalla
         // Se cambia también desde la propia pantalla de arranque
         startToggle.setToggleState (app::showStartScreen (settings), juce::dontSendNotification);
@@ -177,8 +217,10 @@ namespace amt::modules
         ui::drawPlate (g, sizeBounds.toFloat(), true, 12.0f);
         ui::drawPlate (g, startBounds.toFloat(), true, 12.0f);
         ui::drawPlate (g, pluginsBounds.toFloat(), true, 12.0f);
+        ui::drawPlate (g, folderBounds.toFloat(), true, 12.0f);
         ui::drawPlate (g, plateBounds.toFloat(), true, 12.0f);
-        ui::drawRecess (g, helpBounds.toFloat(), 10.0f);
+        if (! helpBounds.isEmpty())
+            ui::drawRecess (g, helpBounds.toFloat(), 10.0f);
     }
 
     void AudioSettingsComponent::resized()
@@ -225,11 +267,28 @@ namespace amt::modules
         pluginsToggle.setBounds (pluginRow.removeFromLeft (std::min (260, pluginRow.getWidth() / 3)));
         pluginRow.removeFromLeft (12);
         pluginsNote.setBounds (pluginRow);
+        area.removeFromTop (8);
+
+        folderBounds = area.removeFromTop (58);
+        auto folderRow = folderBounds.reduced (24, 13);
+        folderCaption.setBounds (folderRow.removeFromLeft (180));
+        const int buttonWidth = std::min (130, folderRow.getWidth() / 6);
+        for (auto* b : { &folderDefault, &folderOpen, &folderChange })
+            if (b->isVisible() || b != &folderDefault)
+                b->setBounds (folderRow.removeFromRight (buttonWidth).withTrimmedLeft (8));
+        folderPath.setBounds (folderRow);
         area.removeFromTop (10);
 
-        helpBounds = area.removeFromBottom (juce::roundToInt (112.0f * std::max (1.0f, ui::scaling::textFactor())));
-        help.setBounds (helpBounds.reduced (18, 10));
-        area.removeFromBottom (14);
+        // En una ventana baja, el sitio es para el dispositivo de audio: los consejos están también en Ayuda
+        const int helpHeight = juce::roundToInt (112.0f * std::max (1.0f, ui::scaling::textFactor()));
+        help.setVisible (area.getHeight() >= helpHeight + 14 + 230);
+        helpBounds = {};
+        if (help.isVisible())
+        {
+            helpBounds = area.removeFromBottom (helpHeight);
+            help.setBounds (helpBounds.reduced (18, 10));
+            area.removeFromBottom (14);
+        }
 
         plateBounds = area;
         area = area.reduced (24, 22);

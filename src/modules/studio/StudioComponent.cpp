@@ -1,4 +1,5 @@
 #include "modules/studio/StudioComponent.h"
+#include "core/DataFolder.h"
 #include "i18n/I18n.h"
 
 #include "core/Paths.h"
@@ -57,7 +58,7 @@ namespace amt::modules
 
         juce::File documentsFolder (const char* name)
         {
-            return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("AudioMasterTool").getChildFile (juce::String::fromUTF8 (name));
+            return amt::folders::root().getChildFile (juce::String::fromUTF8 (name));
         }
 
         /** Los .xml de una carpeta, por orden alfabético natural. */
@@ -97,6 +98,39 @@ namespace amt::modules
 
     private:
         std::function<void()> onClose;
+    };
+
+    /** El instrumento de una pista, a la vista en su cabecera: al pulsarlo se cambia. */
+    class InstrumentButton final : public juce::Button
+    {
+    public:
+        InstrumentButton() : juce::Button ({}) { setWantsKeyboardFocus (false); }
+
+        void setInstrument (const juce::String& newName, const juce::String& tip)
+        {
+            if (getButtonText() != newName)
+                setButtonText (newName);
+            if (getTooltip() != tip)
+                setTooltip (tip);
+        }
+
+        void paintButton (juce::Graphics& g, bool over, bool down) override
+        {
+            getLookAndFeel().drawButtonBackground (g, *this, findColour (juce::TextButton::buttonColourId), over, down);
+            const float alpha = isEnabled() ? 1.0f : 0.5f;
+            auto area = getLocalBounds().toFloat().reduced (6.0f, 3.0f);
+            ui::drawIcon (g, ui::Icon::piano, area.removeFromLeft (14.0f).withSizeKeepingCentre (14.0f, 14.0f), ui::Colours::verdigris.withMultipliedAlpha (alpha), 1.5f);
+            area.removeFromLeft (4.0f);
+            const auto spot = area.removeFromRight (8.0f).withSizeKeepingCentre (7.0f, 4.5f);
+            juce::Path arrow;
+            arrow.addTriangle (spot.getX(), spot.getY(), spot.getRight(), spot.getY(), spot.getCentreX(), spot.getBottom());
+            g.setColour (ui::Colours::brass.withMultipliedAlpha (alpha));
+            g.fillPath (arrow);
+            area.removeFromRight (3.0f);
+            g.setColour (ui::Colours::text.withMultipliedAlpha (alpha));
+            g.setFont (ui::makeFont (12.5f));
+            g.drawText (getButtonText(), area, juce::Justification::centredLeft, true);
+        }
     };
 
     // =====================================================================================
@@ -160,7 +194,8 @@ namespace amt::modules
                     owner.showDock (Dock::effects);
             };
 
-            for (auto* b : std::initializer_list<juce::Button*> { &arm, &monitor, &mute, &solo, &fx, &automation, &route, &menuButton })
+            instrument.onClick = [this] { owner.showInstrumentMenu (index, &instrument); };
+            for (auto* b : std::initializer_list<juce::Button*> { &arm, &monitor, &mute, &solo, &fx, &automation, &route, &instrument, &menuButton })
                 addAndMakeVisible (*b);
             menuButton.setTooltip (u ("Más opciones de la pista"));
             menuButton.setWantsKeyboardFocus (false);
@@ -255,6 +290,15 @@ namespace amt::modules
             source.setEnabled (! owner.studio.isRecording() && ! frozen);
             if (plain)
                 fillSourceBox();
+            if (track.isMidi())
+            {
+                const auto ref = owner.studio.getTrackInstrumentRef (index);
+                const auto sound = ref.name.isNotEmpty() ? ref.name : u ("Sintetizador incluido");
+                instrument.setInstrument (sound, u ("Instrumento de la pista: ") + sound + "\n" + u ("Pulsa para cambiarlo por otro de tu biblioteca (SFZ, SoundFont o plugin)"));
+            }
+            else
+                instrument.setInstrument (u ("Elegir..."), u ("Esta pista graba como audio lo que suena en Instrumentos. Pulsa para ponerle un instrumento propio"));
+            instrument.setEnabled (! frozen && ! owner.studio.isRecording());
             automation.setToggleState (std::any_of (track.automation.begin(), track.automation.end(), [] (const auto& l) { return l.active(); }), juce::dontSendNotification);
             route.setToggleState (track.outputBus != 0 || ! track.sends.empty(), juce::dontSendNotification);
             syncMixer();
@@ -699,11 +743,17 @@ namespace amt::modules
         int indent() const { return std::min (4, owner.studio.folderDepth (index)) * 12; }
         /** El triángulo que abre y cierra una carpeta. */
         juce::Rectangle<int> foldArea() const { return { indent() + 10, 8, 18, 24 }; }
+        /** Suena con un instrumento: el suyo (MIDI) o el de la página Instrumentos. */
+        bool hasInstrument() const
+        {
+            const auto& t = owner.studio.getTrack (index);
+            return t.isMidi() || t.source == studio::TrackSource::instrument;
+        }
         /** Lo que decide qué controles hay y dónde. */
         int layoutNow() const
         {
             const auto& t = owner.studio.getTrack (index);
-            return indent() * 8 + (owner.studio.isParent (index) ? 4 : 0) + (t.isControl() ? 2 : t.isBus() ? 1 : 0);
+            return indent() * 16 + (hasInstrument() ? 8 : 0) + (owner.studio.isParent (index) ? 4 : 0) + (t.isControl() ? 2 : t.isBus() ? 1 : 0);
         }
 
         void resized() override
@@ -715,6 +765,7 @@ namespace amt::modules
             arm.setVisible (! bus);
             for (auto* c : std::initializer_list<juce::Component*> { &monitor, &source })
                 c->setVisible (! bus && ! compact);
+            instrument.setVisible (known && hasInstrument() && ! compact);
             for (auto* c : std::initializer_list<juce::Component*> { &automation, &volume })
                 c->setVisible (! compact);
             for (auto* c : std::initializer_list<juce::Component*> { &fx, &route, &pan })       // por una carpeta o un VCA no pasa sonido
@@ -758,6 +809,11 @@ namespace amt::modules
             auto line3 = area.removeFromTop (28);
             if (! control)
                 pan.setBounds (line3.removeFromRight (30));
+            if (instrument.isVisible())
+            {
+                instrument.setBounds (line3.removeFromLeft (line3.getWidth() * 11 / 20).reduced (1, 2));
+                line3.removeFromLeft (4);
+            }
             volume.setBounds (line3.reduced (0, 2));
         }
 
@@ -1493,6 +1549,7 @@ namespace amt::modules
         ui::IconTextButton arm { {}, ui::Icon::record };
         ui::IconTextButton monitor { {}, ui::Icon::headphones };
         juce::TextButton mute { "M" }, solo { "S" }, fx { "FX" }, automation { "A" }, route { "BUS" };
+        InstrumentButton instrument;
         ui::IconTextButton menuButton { {}, ui::Icon::gear };
         MixSlider volume { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
         MixSlider pan { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
@@ -3290,6 +3347,8 @@ namespace amt::modules
     {
         selectedTrack = index;
         selectedTrackId = juce::isPositiveAndBelow (index, studio.getNumTracks()) ? studio.getTrack (index).id : 0;
+        if (browser != nullptr && selectedTrackId != soundTrackId)
+            browser->stopChoosing();
         showChainOf (index);
         refreshTrackLooks();
         if (mixer != nullptr)
@@ -4553,9 +4612,9 @@ namespace amt::modules
     {
         juce::PopupMenu m;
         m.addItem (1, u ("Pista de entrada de audio (micrófono, guitarra, bajo...)"));
-        m.addItem (2, u ("Pista de instrumento virtual (teclado MIDI, batería SFZ...)"));
+        m.addItem (5, u ("Pista MIDI (notas que se editan, con un instrumento de tu biblioteca)"));
+        m.addItem (2, u ("Pista que graba como audio lo que suena en Instrumentos"));
         m.addItem (4, u ("Pista de caja de ritmos (graba lo que toca la caja)"));
-        m.addItem (5, u ("Pista MIDI (graba notas que se editan en el piano roll, con su propio sonido)"));
         m.addItem (3, u ("Pista solo para importar audio"));
         m.addSeparator();
         m.addItem (6, u ("Bus (un grupo de pistas, o una reverb para compartir)"));
@@ -5407,8 +5466,7 @@ namespace amt::modules
     {
         if (! studio.hasProject() || exporting)
             return;
-        const auto base = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                              .getChildFile ("AudioMasterTool").getChildFile ("Exportaciones");
+        const auto base = amt::folders::root().getChildFile ("Exportaciones");
         const auto folder = studio::freeFolder (base.getChildFile (juce::File::createLegalFileName (studio.getProjectName()) + u (" (pistas)")));
         if (! folder.createDirectory())
         {
@@ -5530,8 +5588,7 @@ namespace amt::modules
 
             const auto format = r == 1 ? convert::OutputFormat::wav : (r == 2 ? convert::OutputFormat::flac : convert::OutputFormat::mp3);
             const auto extension = juce::String (convert::formatInfo (format).extension);
-            const auto folder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                                    .getChildFile ("AudioMasterTool").getChildFile ("Exportaciones");
+            const auto folder = amt::folders::root().getChildFile ("Exportaciones");
             folder.createDirectory();
 
             chooser = std::make_unique<juce::FileChooser> (u ("Exportar la mezcla"),
@@ -5681,6 +5738,35 @@ namespace amt::modules
             });
     }
 
+    void StudioComponent::showInstrumentMenu (int trackIndex, juce::Component* target)
+    {
+        if (! juce::isPositiveAndBelow (trackIndex, studio.getNumTracks()))
+            return;
+        if (studio.getTrack (trackIndex).isMidi())
+        {
+            showSoundMenu (trackIndex, target);
+            return;
+        }
+        juce::PopupMenu m;
+        const bool empty = isEmptyTrack (trackIndex);
+        m.addSectionHeader (u ("Graba como audio lo que suena en Instrumentos"));
+        m.addItem (1, u ("Pasarla a MIDI y elegir su instrumento..."), empty && ! studio.isRecording() && ! exporting);
+        if (! empty)
+            m.addItem (2, u ("Ya tiene tomas de audio: para otro instrumento, añade una pista MIDI"), false);
+        std::weak_ptr<bool> weak = alive;
+        const int id = studio.getTrack (trackIndex).id;
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target), [this, weak, id] (int r)
+        {
+            if (weak.lock() == nullptr || r != 1 || studio.isRecording() || exporting)
+                return;
+            const int index = studio.trackIndexForId (id);
+            if (index < 0 || ! isEmptyTrack (index))
+                return;
+            studio.setTrackSource (index, studio::TrackSource::midi, 0, false);
+            browseSoundFor (index);
+        });
+    }
+
     void StudioComponent::showSoundMenu (int trackIndex, juce::Component* target)
     {
         if (! juce::isPositiveAndBelow (trackIndex, studio.getNumTracks()) || ! studio.getTrack (trackIndex).isMidi())
@@ -5711,6 +5797,7 @@ namespace amt::modules
         else
         {
             m.addSectionHeader (u ("De la biblioteca"));
+            m.addItem (5, u ("Buscar por el nombre en el explorador..."));
             if (sfz.getNumItems() > 0) m.addSubMenu (u ("SFZ"), sfz);
             if (sf2.getNumItems() > 0) m.addSubMenu (u ("SoundFont"), sf2);
             if (vst.getNumItems() > 0) m.addSubMenu (u ("Plugins VST3"), vst);
@@ -5760,6 +5847,11 @@ namespace amt::modules
             if (r == 4)
             {
                 openMidiEffects (trackIndex);
+                return;
+            }
+            if (r == 5)
+            {
+                browseSoundFor (trackIndex);
                 return;
             }
             if (r >= 6000)
