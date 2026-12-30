@@ -20,7 +20,7 @@ This manual is for people who record, mix or master with AudioMasterTool and wan
 | Takes | 32-bit floating point WAV (default) or 24-bit |
 | Tracks per project | 256, buses included |
 | Sends per track | 8, before or after the volume |
-| Built-in pedals | 30, plus VST3 effect plugins |
+| Built-in pedals | 32, plus VST3 effect plugins |
 | Maximum take length | 2 hours |
 | Tempo | 30 to 300 BPM; up to 200 changes per song |
 | Undo in the studio | 100 steps |
@@ -248,6 +248,7 @@ Since v0.42 the ×2 oversampling of Overdrive, Distortion, Fuzz and Amplifier is
 @ayuda Studio > Editing takes
 !> **Non-destructive editing.** Trims, fades and volume do not touch the file. The take volume accepts -24 to +12 dB (the menu offers +6 to -12, and **Normalize** can use the full range). Fades are constant power. **Reverse** and **Manual tuning** create a new WAV and leave the original in place.
 ### Elastic audio
+@captura tec-elastico | Elastic audio: the hits found, and each stretch coloured by how much it is stretched or squeezed
 @ayuda Studio > Elastic audio: quantizing what was played
 !> Hits are found by the rise in energy in four bands and refined to the point where the wave starts to grow. Between two markers the audio is stretched four times at most. With **Keep the attacks**, the first 45 ms of each hit and the 40 ms before it are the original ones.
 ### Choosing the best take
@@ -294,6 +295,8 @@ Since v0.42 the ×2 oversampling of Overdrive, Distortion, Fuzz and Amplifier is
 !> **Removing DC offset** subtracts the average and applies a 5 Hz high-pass in both directions, with no phase shift. **Normalizing to loudness** only applies gain and the true peak limiter.
 !! The editor works with files of up to 20 minutes. Saving over an MP3 compresses it again: work in WAV and convert at the end.
 
+@captura editor-espectro | Spectrum view: two rectangles over a beep and its harmonic, ready to be healed
+
 # Mixing
 ## Listening and checking
 @ayuda Studio > Listening in mono, dimming and checking phase
@@ -315,7 +318,7 @@ Since v0.42 the ×2 oversampling of Overdrive, Distortion, Fuzz and Amplifier is
 ## Buses and sends
 @ayuda Studio > Buses and sends: groups and one reverb for all
 !> A new send starts at -6 dB and goes up to +3.5 dB. The normal send carries the track's volume and pan; the PRE send, neither. Muting the track silences both kinds. The program does not let you close a circle between buses or between sidechains.
-!! **Direct signal in Reverb and Delay.** With the **Mix** at 100 %, the built-in **Reverb** lets the direct signal through at -6 dB, and the **Delay**, at 0 dB. On a send bus, that direct signal adds to the track's and makes it louder: compensate with the track volume. If you need an effect-only return, put on the bus a VST3 plugin that can remove the direct signal; the **Library** has Dragonfly Reverb.
+!! **Direct signal in the reverbs and the Delay.** On a send bus, turn on **Effect only** in the pedal: without it the direct signal also comes out of the bus, adds to the track's and makes it louder. With the **Mix** at 100 %, the **Reverb** still lets the direct signal through at -6 dB, and the **Delay**, at 0 dB.
 ### Parallel compression
 1. Create a bus and give it a **Compressor** with a high ratio (8:1 or more), a short attack and a low threshold.
 2. Feed it the drums with a send. Use **PRE** if you do not want the compression to change when you move the volumes.
@@ -407,7 +410,9 @@ At 120 BPM there are 500 ms between quarter-note kicks. Subtract the attack and 
 @pedal fuzz
 !> Between 20 and 60 dB of gain, 90 Hz high-pass and almost square asymmetric clipping.
 @pedal amp
-!> Two preamp stages, tone control (±12 dB at 120 Hz, 650 Hz and 3.2 kHz) and power stage. **Cabinet** is a filter: 90 Hz high-pass, +4 dB at 1.8 kHz and roll-off above about 5 kHz. It does not load impulse responses (IR); for that use a VST3 plugin and switch **Cabinet** off.
+!> Two preamp stages, tone control (±12 dB at 120 Hz, 650 Hz and 3.2 kHz) and power stage. **Cabinet** is a filter: 90 Hz high-pass, +4 dB at 1.8 kHz and roll-off above about 5 kHz. To use an impulse response (IR), switch it off and put the **Cabinet (IR)** pedal after it.
+@pedal cabinet
+!> Convolution with no added delay, so it can be blended in parallel with the direct signal. The five included cabinets are computed, not recorded from real speakers. The chosen cabinet cannot be automated; the other controls can.
 ## Modulation
 @pedal chorus
 !> 12 to 18 ms delay with the two sides a quarter of a cycle apart.
@@ -419,7 +424,7 @@ At 120 BPM there are 500 ms between quarter-note kicks. Subtract the attack and 
 !> **Shape** goes from sine to almost square. It moves both sides together.
 ## Time and space
 @pedal delay
-!> The time is set in milliseconds or, with **Tempo sync**, as a note value that follows the song's tempo changes. **Tone** is a 1 to 12 kHz low-pass inside the feedback: each repeat is darker. In ping-pong the input is summed to mono. The direct signal always comes out at 0 dB.
+!> The time is set in milliseconds or, with **Tempo sync**, as a note value that follows the song's tempo changes. **Tone** is a 1 to 12 kHz low-pass inside the feedback: each repeat is darker. In ping-pong the input is summed to mono. The direct signal comes out at 0 dB, except with **Effect only**.
 ### Delay times by tempo
 Milliseconds = 60,000 / BPM for the quarter note.
 
@@ -436,6 +441,8 @@ Milliseconds = 60,000 / BPM for the quarter note.
 
 @pedal reverb
 !> Schroeder-Moorer algorithmic reverb: 8 comb filters and 4 all-passes per channel. **Pre-delay** from 0 to 250 ms. With **Decay time** other than 0, the tail takes that many seconds to drop 60 dB and **Room** no longer decides it. The direct signal goes from 0 dB to -6 dB as **Mix** goes from 0 to 100 %.
+@pedal convolution
+!> It does not delay the sound: the first 128 samples are computed one by one and the rest in blocks, with the work spread out. The included spaces are computed, not measured in real rooms. It accepts your own responses of up to 12 seconds; when exporting, the program waits until the response is ready.
 ## Channel and image
 @pedal utility
 !> The **Delay** belongs to the sound and is not compensated, so that it can be used to align. **Mono below** removes lows only from the side signal. With everything at its initial value it does not touch the signal.
@@ -516,6 +523,7 @@ Milliseconds = 60,000 / BPM for the quarter note.
 
 ## Mastering
 @ayuda Mastering
+@captura tec-master-avanzado | Advanced mode: every stage with its values
 @captura mastering | Mastering: settings, before and after measurements and A/B comparison
 ### Styles and their starting point
 | Style | Final volume | High-pass | Mono bass | Width |
@@ -642,7 +650,7 @@ They all start from a ceiling of -1 dBTP.
 ### Mixing problems
 | Symptom | Likely cause | Solution |
 |---|---|---|
-| The track gets louder when a reverb or delay send is added | The pedal's direct signal is added | Lower the track or use a VST3 without direct signal |
+| The track gets louder when a reverb or delay send is added | The pedal's direct signal is added | Turn on **Effect only** in the pedal on the bus |
 | A pedal sounds louder just by adding it | Initial gain (Compressor, +6 dB) | Match the volume before judging |
 | A control cannot be moved | A curve is moving it | Switch the curve off or turn on **Write** |
 | The mix goes over the ceiling | Master volume above 0 dB | Leave it at 0 dB |

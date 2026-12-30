@@ -1,5 +1,5 @@
 {
-  "version": "0.41.1",
+  "version": "0.49.0",
   "pedals": [
     {
       "id": "gate",
@@ -873,6 +873,77 @@
       ]
     },
     {
+      "id": "cabinet",
+      "name": "Cabinet (IR)",
+      "category": "Saturation",
+      "colour": "ff46382a",
+      "help": "Cabinet (IR): the speaker and microphone of a guitar or a bass. It includes computed cabinets and opens your own (IR in WAV). It goes after the amplifier: turn off \"Cabinet\" in the Amplifier pedal so the sound doesn't go through two.",
+      "params": [
+        {
+          "id": "model",
+          "name": "Cabinet",
+          "min": 0.0,
+          "max": 5.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "1×12 open back",
+            "2×12 open back",
+            "4×12 closed back",
+            "Bass 8×10",
+            "Small radio",
+            "Your own file"
+          ],
+          "help": "Cabinet: one of the included ones or your file. \"Open...\" loads an IR."
+        },
+        {
+          "id": "lowCut",
+          "name": "Low cut",
+          "min": 20.0,
+          "max": 500.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Low cut: 80-120 Hz cleans up the guitar's rumble. At 20 Hz it removes nothing."
+        },
+        {
+          "id": "highCut",
+          "name": "High cut",
+          "min": 1000.0,
+          "max": 20000.0,
+          "default": 20000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "High cut: removes hiss. At 20 kHz it removes nothing."
+        },
+        {
+          "id": "level",
+          "name": "Level",
+          "min": -24.0,
+          "max": 24.0,
+          "default": 0.0,
+          "unit": "dB",
+          "toggle": false,
+          "choices": [],
+          "help": "Output level."
+        },
+        {
+          "id": "mix",
+          "name": "Mix",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mix: 100 % = everything goes through the cabinet."
+        }
+      ]
+    },
+    {
       "id": "eq",
       "name": "Equalizer",
       "category": "Filter",
@@ -1318,7 +1389,7 @@
     },
     {
       "id": "mseq",
-      "name": "EQ centro y lados",
+      "name": "Mid/side EQ",
       "category": "Filter",
       "colour": "ff50586e",
       "help": "Mid/side equalizer: the centre (vocal, bass, kick, snare) and the sides (backing vocals, wide guitars, reverb) are equalized separately. To clean the lows from the sides or open up the mix without touching the vocal.",
@@ -2131,6 +2202,122 @@
           "toggle": false,
           "choices": [],
           "help": "Low cut: cleans the lows from the reverb. 200-400 Hz keeps it from muddying the mix. At 20 Hz it removes nothing."
+        },
+        {
+          "id": "wetOnly",
+          "name": "Effect only",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.0,
+          "unit": "",
+          "toggle": true,
+          "choices": [],
+          "help": "Effect only: without the original sound. To place it on a bus and send several tracks to it."
+        }
+      ]
+    },
+    {
+      "id": "convolution",
+      "name": "Convolution reverb",
+      "category": "Time",
+      "colour": "ff3a3f6e",
+      "help": "Convolution reverb: the ambience of a place from its impulse response (IR), the \"fingerprint\" of how it sounds. It includes six computed spaces and opens your own (WAV, AIFF...).",
+      "params": [
+        {
+          "id": "space",
+          "name": "Space",
+          "min": 0.0,
+          "max": 6.0,
+          "default": 2.0,
+          "unit": "",
+          "toggle": false,
+          "choices": [
+            "Room",
+            "Recording room",
+            "Concert hall",
+            "Cathedral",
+            "Plate",
+            "Spring",
+            "Your own file"
+          ],
+          "help": "Space: one of the included ones or your file. \"Open...\" loads an impulse response."
+        },
+        {
+          "id": "size",
+          "name": "Size",
+          "min": 0.5,
+          "max": 2.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Size: stretches the response. Larger, longer and darker; smaller, shorter and brighter."
+        },
+        {
+          "id": "length",
+          "name": "Decay time",
+          "min": 0.050000000745058,
+          "max": 1.0,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Decay: shortens the tail without changing the place. 100 % = all of it."
+        },
+        {
+          "id": "predelay",
+          "name": "Pre-delay",
+          "min": 0.0,
+          "max": 250.0,
+          "default": 0.0,
+          "unit": "ms",
+          "toggle": false,
+          "choices": [],
+          "help": "Pre-delay: how long the reverb takes to start. 20-60 ms separates the voice from its ambience."
+        },
+        {
+          "id": "lowCut",
+          "name": "Low cut",
+          "min": 20.0,
+          "max": 1000.0,
+          "default": 20.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "Low cut: 200-400 Hz keeps it from muddying the mix. At 20 Hz it removes nothing."
+        },
+        {
+          "id": "highCut",
+          "name": "High cut",
+          "min": 1000.0,
+          "max": 20000.0,
+          "default": 20000.0,
+          "unit": "Hz",
+          "toggle": false,
+          "choices": [],
+          "help": "High cut: darkens the reverb and hides the esses. At 20 kHz it removes nothing."
+        },
+        {
+          "id": "width",
+          "name": "Width",
+          "min": 0.0,
+          "max": 1.5,
+          "default": 1.0,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Width: 0 % mono, 100 % as the room is, more opens it up."
+        },
+        {
+          "id": "mix",
+          "name": "Mix",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.25,
+          "unit": "%",
+          "toggle": false,
+          "choices": [],
+          "help": "Mix: amount of reverb."
         },
         {
           "id": "wetOnly",

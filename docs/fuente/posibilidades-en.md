@@ -36,6 +36,16 @@ The tools are designed to work together: what comes out of one goes into another
 2. Mix by hand with the decks, SYNC, effects and tricks, or let the **Auto DJ** mix the list in the meantime.
 3. **Record the session** with its track list and **polish it** to upload at -14 or -9 LUFS.
 
+## Fixing a recording with problems
+1. **Audio editor**: remove the background noise, the clicks, the mains hum or the reverb.
+2. **Spectrum**: mark a beep, a cough or a knock and fill it in from what surrounds it.
+3. **Studio** and **Elastic audio**: bring the hits that drifted back onto the grid.
+
+## Finishing the song in another program
+1. **Freeze** the tracks that use sounds that only exist here.
+2. **File → Export to another program**: DAWproject carries tracks, notes, mix and VST3 plugins; AAF, the audio edit.
+3. What they send back is opened with **Import from another program**.
+
 ## Practising your instrument every day
 - Chromatic and per-instrument **Tuner**, **Metronome** with accents and subdivisions, **Drum machine** as accompaniment in any time signature and **Practice** to play along with your favourite songs at your own speed.
 

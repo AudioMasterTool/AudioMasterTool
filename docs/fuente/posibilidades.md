@@ -36,6 +36,16 @@ Las herramientas están pensadas para trabajar juntas: lo que sale de una entra 
 2. Mezcla a mano con platos, SYNC, efectos y florituras, o deja el **Auto DJ** mezclando la lista mientras tanto.
 3. **Graba la sesión** con su lista de temas y **púlela** para subirla a -14 o -9 LUFS.
 
+## Arreglar una grabación con problemas
+1. **Editor de audio**: quita el ruido de fondo, los clics, el zumbido de red o la reverberación.
+2. **Espectro**: marca un pitido, una tos o un golpe y rellénalo con lo que hay alrededor.
+3. **Estudio** y **Audio elástico**: cuadra con la rejilla los golpes que se fueron de tiempo.
+
+## Terminar la canción en otro programa
+1. **Congela** las pistas que usen sonidos que solo existen aquí.
+2. **Archivo → Exportar a otro programa**: DAWproject lleva pistas, notas, mezcla y plugins VST3; AAF, el montaje de audio.
+3. Lo que te devuelvan se abre con **Importar de otro programa**.
+
 ## Practicar tu instrumento cada día
 - **Afinador** cromático y por instrumento, **Metrónomo** con acentos y subdivisiones, **Caja de ritmos** como acompañamiento en cualquier compás y **Práctica** para tocar encima de tus canciones favoritas a tu velocidad.
 

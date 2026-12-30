@@ -85,11 +85,11 @@ b,strong{color:var(--brass-l);font-weight:600}
   <div class="logo">AudioMasterTool</div>
   <div class="tag">Record, write, practise, master and DJ. All in one program.</div>
   <div class="sub">{{NUM_TOOLS}} audio tools that work together, with free instruments and effects, artificial intelligence that runs on your own computer and an easy-to-use studio interface.</div>
-  <img class="shot hero" src="{{SHOT:home}}" alt="">
+  <img class="shot hero" src="{{SHOT:studio}}" alt="">
   <div class="chips">
     <span class="chip">Multitrack studio</span><span class="chip">Drum machine</span><span class="chip">Scores</span><span class="chip">DJ decks</span>
     <span class="chip">Buses and automation</span><span class="chip">Mastering</span><span class="chip">Compose with AI</span><span class="chip">AI stem separation</span><span class="chip">Audio to score</span><span class="chip">Vocal tuning</span>
-    <span class="chip">Converter</span><span class="chip">Tags</span>
+    <span class="chip">Elastic audio</span><span class="chip">Spectral editor</span><span class="chip">AI music</span><span class="chip">DAWproject · AAF</span><span class="chip">Converter</span><span class="chip">Tags</span>
   </div>
   <div class="ver"><div>Version <b>{{VERSION}}</b></div><div>In English and Spanish · Updates itself · Made with JUCE</div></div>
 </section>
@@ -116,10 +116,10 @@ b,strong{color:var(--brass-l);font-weight:600}
   <div class="kicker">Making music</div>
   <h2 class="title">Record in layers in your studio</h2>
   <div class="rule"></div>
-  <img class="shot" src="{{SHOT:studio}}" alt="" style="max-height:84mm">
+  <img class="shot" src="{{SHOT:studio-notas}}" alt="" style="max-height:78mm;object-position:left 72%">
   <div class="grid2" style="margin-top:4mm">
-    <div class="plate feature"><h3><img src="{{ICON:studio}}" alt="">Record without fear</h3><ul><li>Audio, <b>MIDI with a piano roll</b>, virtual instrument and drum machine, up to 32 tracks.</li><li><b>Record just a range</b> to fix a phrase, or <b>loop takes</b> and keep the best of each one.</li><li><b>It measures the latency itself</b>: with a cable, takes land in place.</li><li><b>32-bit floating point</b> takes that do not clip in the file.</li><li>If the power goes, <b>the take is recovered</b>. Autosave and 10 backups.</li></ul></div>
-    <div class="plate feature"><h3><img src="{{ICON:studio}}" alt="">Edit quickly</h3><ul><li>Trim, split, fade, copy and paste between tracks, without touching the original audio.</li><li>Named <b>markers</b>, loop and grid.</li><li><b>Tempo and time signature changes</b>: MIDI notes follow them.</li><li>A metronome that is never recorded and can go <b>only to the headphones</b>.</li><li><b>Undo</b> 100 steps, controls and pedals included.</li></ul></div>
+    <div class="plate feature"><h3><img src="{{ICON:studio}}" alt="">Record without fear</h3><ul><li>Audio, <b>MIDI with a piano roll</b>, virtual instrument and drum machine, <b>up to 256 tracks</b>.</li><li><b>Record just a range</b> to fix a phrase, or <b>loop takes</b> and keep the best of each one.</li><li><b>It measures the latency itself</b>: with a cable, takes land in place.</li><li><b>32-bit floating point</b> takes that do not clip in the file.</li><li>If the power goes, <b>the take is recovered</b>. Autosave and 10 backups.</li></ul></div>
+    <div class="plate feature"><h3><img src="{{ICON:studio}}" alt="">Edit quickly</h3><ul><li>Trim, split, fade, copy and paste between tracks, without touching the original audio.</li><li>Drag and drop tracks, effects, instruments and files.</li><li><b>Elastic audio</b>: quantize what you played or move one hit by hand.</li><li><b>Take lanes</b>, folders, VCAs and ripple editing.</li><li><b>Tempo changes</b>: notes and audio follow them.</li><li>A metronome that is never recorded and can go <b>only to the headphones</b>.</li><li><b>Undo</b> 100 steps, controls and pedals included.</li></ul></div>
   </div>
   <div class="grid2" style="margin-top:4mm">
     <div class="plate feature"><h3><img src="{{ICON:studio}}" alt="">Perfect vocals, without the hassle</h3><ul><li><b>Auto-tune</b>, from natural to robot, or <b>manual tuning note by note</b>.</li><li>Harmonizer, de-esser, doubler and <b>35 vocal presets</b>.</li><li><b>"Easy voice"</b> assistant: three steps and it sounds good.</li></ul></div>
@@ -150,9 +150,9 @@ b,strong{color:var(--brass-l);font-weight:600}
   <div class="kicker">Effects</div>
   <h2 class="title">{{NUM_PEDALS}} pedals and {{NUM_PRESETS}} presets</h2>
   <div class="rule"></div>
-  <div class="intro" style="margin-bottom:4mm">Every studio track, the master and the editor have their own pedalboard: chain the effects you want, in the order you want, and change them after recording (everything is recorded dry). VST3 plugins work too.</div>
+  <div class="intro" style="margin-bottom:2mm">Every studio track, the master and the editor have their own pedalboard: chain the effects you want, in the order you want, and change them after recording (everything is recorded dry). VST3 plugins work too.</div>
   <div class="pcats">{{PEDALS}}</div>
-  <div class="plate presets" style="margin-top:3mm"><div class="kicker" style="margin-bottom:1.5mm">Factory pedalboards</div>{{PRESETS}}</div>
+  <div class="plate presets" style="margin-top:1mm"><div class="kicker" style="margin-bottom:1.5mm">Factory pedalboards</div>{{PRESETS}}</div>
   <div class="footer"><span>AudioMasterTool {{VERSION}}</span><span>{{PAGE}}</span></div>
 </section>
 
@@ -163,7 +163,7 @@ b,strong{color:var(--brass-l);font-weight:600}
   <div class="rule"></div>
   <div class="grid2" style="margin-top:0">
     <div class="shot-pair"><img class="shot" src="{{SHOT:compose}}" alt="" style="max-height:82mm"></div>
-    <div class="shot-pair"><img class="shot" src="{{SHOT:instruments}}" alt="" style="max-height:82mm"></div>
+    <div class="shot-pair"><img class="shot" src="{{SHOT:score}}" alt="" style="max-height:82mm"></div>
     <div class="plate feature"><h3><img src="{{ICON:compose}}" alt="">Compose</h3><ul><li><b>Chord progressions</b> with harmony rules or 14 well-known styles.</li><li><b>Circle of fifths</b>, 23 chord types with their <b>guitar shapes</b> for 10 tunings and 16 scales.</li><li>Take the progression to the studio, to a score or to MIDI.</li></ul></div>
     <div class="plate feature"><h3><img src="{{ICON:instruments}}" alt="">Virtual instruments</h3><ul><li><b>SFZ, SoundFont 2 and VST3 plugins</b> with your MIDI keyboard, the mouse or the computer keyboard.</li><li><b>Up to 8 at once</b>: split the keyboard or layer them, each with its octave and volume.</li><li><b>Keys your way</b>: choose which key plays each sound of an SFZ.</li></ul></div>
     <div class="plate feature"><h3><img src="{{ICON:score}}" alt="">Scores and tablature</h3><p>Staff, <b>tablature</b>, drums and chord symbols. Write with the mouse, the keyboard or your MIDI keyboard, and export to <b>PDF, MusicXML, MIDI or audio</b>.</p></div>
@@ -179,13 +179,17 @@ b,strong{color:var(--brass-l);font-weight:600}
   <h2 class="title">Ask your assistant for a song</h2>
   <div class="rule"></div>
   <p class="intro">AudioMasterTool includes an <b>MCP server</b> with 49 tools. An assistant such as Claude uses it to work on a Studio project, and you see every change appear.</p>
-  <img class="shot" src="{{SHOT:tec-piano}}" alt="" style="max-height:80mm">
-  <div class="dj-flow"><div><div class="n">1</div>You ask, for example, for a ballad in C major at 92 BPM.</div><div><div class="n">2</div>It writes chords, bass, drums and melody, and builds the structure.</div><div><div class="n">3</div>It mixes: volumes, buses, pedals and automation curves.</div><div><div class="n">4</div>It exports, listens to the result with Analyze and masters it.</div></div>
-  <div class="grid2" style="margin-top:5mm">
+    <div class="dj-flow"><div><div class="n">1</div>You ask, for example, for a ballad in C major at 92 BPM.</div><div><div class="n">2</div>It writes chords, bass, drums and melody, and builds the structure.</div><div><div class="n">3</div>It mixes: volumes, buses, pedals and automation curves.</div><div><div class="n">4</div>It exports, listens to the result with Analyze and masters it.</div></div>
+  <div class="grid2" style="margin-top:3mm;gap:3mm">
     <div class="plate feature"><h3><img src="{{ICON:compose}}" alt="">Music that breathes</h3><p><b>Humanize</b> moves notes by a few milliseconds, per grid step and leaving the kick alone if you like. No note leaves its bar.</p></div>
     <div class="plate feature"><h3><img src="{{ICON:studio}}" alt="">Exports without waiting</h3><p>The mix, the tracks or the groups are calculated <b>in the background</b>. You can ask how it is going, cancel or keep composing.</p></div>
     <div class="plate feature"><h3><img src="{{ICON:analysis}}" alt="">With your files too</h3><p>It analyses, measures loudness, masters, converts and tags. It <b>never overwrites</b> an audio file.</p></div>
     <div class="plate feature"><h3><img src="{{ICON:content}}" alt="">You set the limits</h3><p>It only writes in the <b>folders you allow</b>. The project is yours: change notes, instruments or record your voice on top.</p></div>
+  </div>
+  <div class="kicker" style="margin-top:3.5mm">And inside the Studio, with no assistant</div>
+  <div class="grid2" style="margin-top:2mm">
+    <img class="shot" src="{{SHOT:tec-musica}}" alt="" style="max-height:none;object-fit:contain">
+    <div style="display:flex;flex-direction:column;gap:2.5mm"><div class="plate feature"><h3><img src="{{ICON:studio}}" alt="">AI music</h3><ul><li>From <b>a description</b>, from your tracks or from a file.</li><li><b>With lyrics</b> or instrumental, fitted to the song's tempo.</li><li><b>Redoes just one passage</b> of a take and leaves the rest alone.</li><li>With the ACE-Step 1.5 model, on your graphics card.</li></ul></div><div class="plate feature"><h3><img src="{{ICON:studio}}" alt="">A voice that sings your lyrics</h3><p>Write lyrics over a melody and the <b>CHiAKi</b> voice sings them, in Spanish or English.</p></div></div>
   </div>
 
   <div class="footer"><span>AudioMasterTool {{VERSION}}</span><span>{{PAGE}}</span></div>
@@ -227,13 +231,13 @@ b,strong{color:var(--brass-l);font-weight:600}
   <div class="kicker">Edit and release</div>
   <h2 class="title">Ready for Spotify, YouTube or the club</h2>
   <div class="rule"></div>
-  <img class="shot" src="{{SHOT:mastering}}" alt="" style="margin-bottom:5mm">
+  <div class="grid2" style="margin-top:0;margin-bottom:5mm"><div class="shot-pair"><img class="shot" src="{{SHOT:mastering}}" alt="" style="max-height:72mm"></div><div class="shot-pair"><img class="shot" src="{{SHOT:editor-espectro}}" alt="" style="max-height:72mm"></div></div>
   <div class="plate feature" style="margin-bottom:5mm">
     <h3><img src="{{ICON:mastering}}" alt="">Mastering</h3>
     <p>Choose a style and the final loudness (<b>EBU R128 / LUFS</b>) and it does the rest: high-pass, equalization, <b>matching a reference song</b>, multiband, bus compressor, saturation, width with mono bass and a <b>true-peak limiter</b>. Compare A/B at the same loudness and export to WAV, FLAC or MP3, one song or a batch. Advanced mode for those who know their way around.</p>
   </div>
   <div class="grid3">
-    <div class="plate feature"><h3><img src="{{ICON:editor}}" alt="">Audio editor</h3><p>Cut, paste, fades, normalize to peak or LUFS, tempo and pitch, effects and <b>noise removal</b> with a learned profile. Unlimited undo and batches.</p></div>
+    <div class="plate feature"><h3><img src="{{ICON:editor}}" alt="">Audio editor</h3><p>Cut, paste, fades, normalize to peak or LUFS, tempo and pitch, effects and <b>noise removal</b> with a learned profile. Repairs clicks, hum and reverb, and erases just some frequencies in the <b>spectrum</b>.</p></div>
     <div class="plate feature"><h3><img src="{{ICON:converter}}" alt="">Converter</h3><p>Any audio or video to <b>WAV, FLAC, MP3, AAC, Ogg, Opus, ALAC, AIFF or RAW</b>, in batches, keeping tags and cover art.</p></div>
     <div class="plate feature"><h3><img src="{{ICON:tags}}" alt="">Tags</h3><p>Title, artist, album, track, lyrics and <b>cover art</b> for many files at once; numbering and renaming.</p></div>
   </div>
@@ -252,26 +256,8 @@ b,strong{color:var(--brass-l);font-weight:600}
   <div class="rule"></div>
   <img class="shot" src="{{SHOT:dj}}" alt="" style="margin-bottom:5mm">
   <div class="grid2">
-    <div class="plate feature">
-      <h3><img src="{{ICON:dj}}" alt="">Decks</h3>
-      <ul>
-        <li><b>Spinning turntable</b> with <b>scratch</b> (also with the controller jog) and a ring that warns of the end.</li>
-        <li>Beat grid, tempo with <b>key lock</b>, <b>SYNC</b>, <b>club CUE</b> and 4 hot cues.</li>
-        <li>Loops from 1/16 to 64 beats; pitch ±6 semitones and <b>key matching</b> (Camelot).</li>
-        <li><b>Tempo-synced effects</b>: echo, ping-pong, reverb, flanger, phaser and lo-fi.</li>
-        <li>One-button <b>tricks</b>: brake, rewind, echo out, roll, sweep and build-up.</li>
-      </ul>
-    </div>
-    <div class="plate feature">
-      <h3><img src="{{ICON:dj}}" alt="">Mixer and session</h3>
-      <ul>
-        <li><b>MIX</b>: goes from one deck to the other in phase and on the bar (bass swap, filter, echo or cut).</li>
-        <li><b>Auto DJ</b>: mixes the whole list by itself, in order, and returns each track to its tempo.</li>
-        <li>3-band EQ with <b>full kill</b>, filter, LUFS-based auto gain and limiter.</li>
-        <li>Browser with BPM, key and <b>Camelot wheel</b>; headphones on outputs 3-4 or a splitter cable.</li>
-        <li><b>Record the session</b> with its track list and polish it to -14 or -9 LUFS. MIDI controllers and Mixxx mappings.</li>
-      </ul>
-    </div>
+<div class="plate feature"><h3><img src="{{ICON:dj}}" alt="">Decks and pads</h3><ul><li><b>Two or four decks</b> with parallel waveforms and <b>scratch</b>.</li><li><b>SYNC</b> locked to a master deck, key lock and <b>club-style CUE</b>.</li><li><b>8 pads per deck</b>: hot cues, loops, roll, slicer, jumps, samples, effects, pitch and flourishes.</li><li><b>Remove the vocals or the drums while it plays</b>, with AI-separated stems.</li><li>Slip, reverse, censor and loops from 1/16 to 64 beats.</li></ul></div>
+<div class="plate feature"><h3><img src="{{ICON:dj}}" alt="">Mixer, library and session</h3><ul><li>EQ with <b>full kill</b>, colour knob, two units with <b>13 tempo-synced effects</b>, 16 samples and a microphone.</li><li>A <b>library</b> with playlists, smart playlists, history and compatible tracks in green. Imports rekordbox's.</li><li><b>MIX</b> and <b>Auto DJ</b>: transitions in phase and on the bar.</li><li>Headphones through 3-4 or a splitter cable, and booth through 5-6.</li><li><b>Records the session</b> with its track list. MIDI controllers and Mixxx mappings.</li></ul></div>
   </div>
   <div class="dj-flow">
     <div><div class="n">1</div>Analyse the folder: BPM, key and loudness are saved.</div>
@@ -300,7 +286,7 @@ b,strong{color:var(--brass-l);font-weight:600}
   <div class="kicker">Under the hood</div>
   <h2 class="title">Built to work and to last</h2>
   <div class="rule"></div>
-  <div class="grid2">
+  <div class="grid2" style="gap:3mm">
     <div class="plate feature"><h3><img src="{{ICON:about}}" alt="">Updates itself</h3>
       <p>It looks for new versions once a day, downloads them in the background, checks their <b>SHA-256 fingerprint</b> and installs them when you close the program. If something fails, <b>it goes back to the previous version</b>. Your projects and settings are not touched.</p></div>
     <div class="plate feature"><h3><img src="{{ICON:audio}}" alt="">Professional sound</h3>
@@ -313,13 +299,15 @@ b,strong{color:var(--brass-l);font-weight:600}
       <p>Open source under the AGPLv3 license, free engines (JUCE, FFmpeg, sfizz, TagLib, ONNX Runtime...) and every instrument's license in plain sight. Authors and licenses of everything, in <b>CREDITS.md</b>.</p></div>
     <div class="plate feature"><h3><img src="{{ICON:mastering}}" alt="">For sound engineers</h3>
       <p>The <b>technical manual</b> explains every feature in detail: signal path, delays, the internal values of each effect, and recording, mixing and delivery procedures.</p></div>
+    <div class="plate feature"><h3><img src="{{ICON:studio}}" alt="">To and from other programs</h3><p>Exports and imports <b>DAWproject</b> (Bitwig, Studio One, Cubase) and <b>AAF</b> (Pro Tools, Premiere, Resolve). Shortcuts and panels can match the program you already know.</p></div>
+    <div class="plate feature"><h3><img src="{{ICON:instruments}}" alt="">A plugin does not take your session down</h3><p><b>VST3</b> plugins run in a separate process: if one fails, the program carries on and reopens it with its settings.</p></div>
   </div>
-  <div class="quote">The separator and transcriber AI runs <b>on your own computer</b>: your songs never leave it.</div>
-  <div class="plate" style="margin-top:4mm">
+  <div class="quote" style="margin-top:3mm">The separator and transcriber AI runs <b>on your own computer</b>: your songs never leave it.</div>
+  <div class="plate" style="margin-top:3mm">
     <div class="kicker" style="margin-bottom:2mm">Requirements</div>
     64-bit Windows 10 or 11 · in English or Spanish · sound card or audio interface (ideally with ASIO) · optional: a DirectX 12 compatible graphics card to separate stems faster (without one, the processor does it).
   </div>
-  <div class="footer"><span>AudioMasterTool {{VERSION}} · More: Manual-AudioMasterTool-EN.html and Technical-Manual-AudioMasterTool.pdf</span><span>{{PAGE}}</span></div>
+  <div class="footer"><span>AudioMasterTool {{VERSION}} · More: User guide and Technical manual, in PDF · github.com/AudioMasterTool/AudioMasterTool</span><span>{{PAGE}}</span></div>
 </section>
 </body>
 </html>

@@ -5,9 +5,11 @@ Genera los manuales de AudioMasterTool, en español y en inglés:
 
   docs/Manual-AudioMasterTool.html      manual interactivo (un solo archivo, con buscador)
   docs/Folleto-AudioMasterTool.pdf      folleto con todo lo que hace el programa
+  docs/Guia-de-Uso-AudioMasterTool.pdf      guía de uso para leer o imprimir: la ayuda del programa, con capturas
   docs/Manual-Tecnico-AudioMasterTool.pdf   manual para técnicos de sonido: todas las funciones y cómo se comporta la señal
   docs/Manual-AudioMasterTool-EN.html   los mismos, en inglés
   docs/Brochure-AudioMasterTool.pdf
+  docs/User-Guide-AudioMasterTool.pdf
   docs/Technical-Manual-AudioMasterTool.pdf
 
 Fuentes (todo dentro del repositorio):
@@ -19,6 +21,7 @@ Fuentes (todo dentro del repositorio):
   docs/fuente/pedales.json           pedales, mandos y presets (AudioMasterTool --lang es --export-pedals docs/fuente/pedales.json)
   docs/fuente/pedales-en.json        lo mismo en inglés (AudioMasterTool --lang en --export-pedals docs/fuente/pedales-en.json)
   docs/fuente/posibilidades.md       qué se puede hacer combinando herramientas (y posibilidades-en.md)
+  docs/fuente/guia.md                estructura de la guía de uso (y guia-en.md); el texto sale de la ayuda
   docs/fuente/manual-tecnico.md      manual técnico (y manual-tecnico-en.md): sus directivas (@ayuda, @pedal...) se explican en technical_body()
   LIMITACIONES.md, KNOWN-ISSUES.md   los límites conocidos, que van al final del manual técnico
   docs/fuente/plantilla-*.html       plantillas del manual y del folleto (y las -en.html)
@@ -47,10 +50,12 @@ FILES = {
     "es": {"help": "ayuda.md", "learn": "aprender.md", "pedals": "pedales.json", "ideas": "posibilidades.md",
            "manual_tpl": "plantilla-manual.html", "brochure_tpl": "plantilla-folleto.html", "shots": "capturas",
            "manual": "Manual-AudioMasterTool.html", "brochure": "Folleto-AudioMasterTool.pdf",
+           "guide_src": "guia.md", "guide": "Guia-de-Uso-AudioMasterTool.pdf",
            "technical_src": "manual-tecnico.md", "limits": "LIMITACIONES.md", "technical": "Manual-Tecnico-AudioMasterTool.pdf"},
     "en": {"help": "help-en.md", "learn": "learn-en.md", "pedals": "pedales-en.json", "ideas": "posibilidades-en.md",
            "manual_tpl": "plantilla-manual-en.html", "brochure_tpl": "plantilla-folleto-en.html", "shots": "capturas-en",
            "manual": "Manual-AudioMasterTool-EN.html", "brochure": "Brochure-AudioMasterTool.pdf",
+           "guide_src": "guia-en.md", "guide": "User-Guide-AudioMasterTool.pdf",
            "technical_src": "manual-tecnico-en.md", "limits": "KNOWN-ISSUES.md", "technical": "Technical-Manual-AudioMasterTool.pdf"},
 }
 TEXT = {
@@ -72,6 +77,8 @@ TEXT = {
                         "Tus propias pedaleras se guardan en <em>Mis presets</em>.",
         "help_label": "Ayuda: ", "home": "Inicio", "practice": "Practica",
         "filter": "Filtrar atajos (por ejemplo «deshacer» o «DJ»)...", "where": "Dónde", "key": "Tecla",
+        "guide_title": "Guía de uso", "guide_note": "Consejo",
+        "guide_sub": "Cómo se hace cada cosa, herramienta por herramienta: grabar, componer, mezclar, masterizar, practicar y pinchar.",
         "tech_title": "Manual para técnicos de sonido",
         "tech_sub": "Todas las funciones en detalle: recorrido de la señal, grabación, edición, mezcla, efectos, masterización y entrega.",
         "tech_version": "Versión", "tech_license": "Software libre · AGPLv3", "tech_toc": "Índice",
@@ -101,6 +108,8 @@ TEXT = {
                         "Your own pedalboards are saved in <em>My presets</em>.",
         "help_label": "Help: ", "home": "Home", "practice": "Practice",
         "filter": "Filter shortcuts (for example \"undo\" or \"DJ\")...", "where": "Where", "key": "Key",
+        "guide_title": "User guide", "guide_note": "Tip",
+        "guide_sub": "How to do everything, tool by tool: record, compose, mix, master, practise and DJ.",
         "tech_title": "Manual for sound engineers",
         "tech_sub": "Every feature in detail: signal path, recording, editing, mixing, effects, mastering and delivery.",
         "tech_version": "Version", "tech_license": "Free software · AGPLv3", "tech_toc": "Contents",
@@ -274,7 +283,7 @@ def plain(lines):
 
 # ---------------------------------------------------------------------------------------------
 # En estas páginas la barra lateral va plegada
-NARROW_SIDEBAR = {"dj", "dj4"}
+NARROW_SIDEBAR = {"dj", "dj4", "studio", "studio-notas", "studio-pedales"}
 
 def data_uri(path, max_width=None, quality=82, crop_sidebar=False):
     data = path.read_bytes()
@@ -839,10 +848,12 @@ def presets_table(presets):
         out.append("</tbody></table>")
     return "".join(out)
 
-def technical_body(helps):
+def technical_body(helps, source, technical=True):
     """
-    manual-tecnico.md → (HTML, índice). Además de Markdown (# parte, ## capítulo, ### apartado) admite:
+    manual-tecnico.md o guia.md → (HTML, índice). Además de Markdown (# parte, ## capítulo, ### apartado) admite:
       @ayuda Tema [> Apartado]                      ese trozo de la ayuda del programa
+      @temas Tema                                    un tema entero, con sus apartados en el índice
+      @recetas                                       posibilidades.md: las herramientas combinadas
       @cubre Tema > Apartado                         no escribe nada: ese apartado ya está explicado de otra forma
       @pedal id · @presets                           ficha de un pedal · todas las pedaleras de fábrica
       @captura id | pie                              captura de docs/fuente/capturas (si no está, se omite con un aviso)
@@ -870,7 +881,7 @@ def technical_body(helps):
             num, anchor = f"{chapter}.{section}", f"c{chapter}-{section}"
         toc.append((level, num, text, anchor))
         return (f'<h{level} id="{anchor}"' + (' class="part"' if level == 1 else "") + ">" + (f'<span class="n">{num}</span>' if num else "") + inline(text) + f"</h{level}>")
-    lines = (SRC / FILES[LANG]["technical_src"]).read_text(encoding="utf-8").splitlines()
+    lines = (SRC / source).read_text(encoding="utf-8").splitlines()
     i = 0
     while i < len(lines):
         line = lines[i]
@@ -885,7 +896,7 @@ def technical_body(helps):
                 texts.append("<p>" + inline(lines[i][3:]) + "</p>")
                 i += 1
             warn = box == "!! "
-            body.append('<div class="note' + (" warn" if warn else "") + '"><span class="lab">' + T("tech_warn" if warn else "tech_note") + "</span>" + "".join(texts) + "</div>")
+            body.append('<div class="note' + (" warn" if warn else "") + '"><span class="lab">' + T("tech_warn" if warn else "tech_note" if technical else "guide_note") + "</span>" + "".join(texts) + "</div>")
             continue
         elif line.startswith("@"):
             flush()
@@ -893,6 +904,17 @@ def technical_body(helps):
             arg = arg.strip()
             if name == "ayuda":
                 body.append(technical_md(help_excerpt(helps, arg)))
+            elif name in ("temas", "recetas"):
+                text = help_excerpt(helps, arg) if name == "temas" else (SRC / FILES[LANG]["ideas"]).read_text(encoding="utf-8").splitlines()
+                block = []
+                for l in text + ["## "]:
+                    if l.startswith("## "):
+                        body.append(technical_md(block))
+                        block = []
+                        if l[3:].strip():
+                            body.append(heading(3, l[3:].strip()))
+                    else:
+                        block.append(l)
             elif name == "pedal":
                 if arg not in by_id:
                     sys.exit("Manual técnico: no existe el pedal «" + arg + "».")
@@ -920,19 +942,19 @@ def technical_body(helps):
             plain_lines.append(line)
         i += 1
     flush()
-    missing = [p["name"] for p in data["pedals"] if p["id"] not in used]
+    missing = [p["name"] for p in data["pedals"] if p["id"] not in used] if technical else []
     if missing:
         sys.exit("Manual técnico: faltan pedales: " + ", ".join(missing))
     # Lo que la ayuda explica y el manual no recoge (un tema citado entero cubre todos sus apartados)
-    cited = {l.split(" ", 1)[1].strip() for l in lines if l.startswith(("@ayuda ", "@cubre "))}
+    cited = {l.split(" ", 1)[1].strip() for l in lines if l.startswith(("@ayuda ", "@temas ", "@cubre "))}
     absent = []
     for topic, text in helps.items():
-        if topic in cited or topic == help_title("Primeros pasos"):
+        if topic in cited or (technical and topic == help_title("Primeros pasos")):
             continue
         subs = [l[3:].strip() for l in text if l.startswith("## ")]
         absent += [topic + " > " + x for x in subs if topic + " > " + x not in cited] if subs else [topic]
     if absent:
-        print("Aviso: apartados de la ayuda que no están en el manual técnico:", "; ".join(absent))
+        print("Aviso: apartados de la ayuda que no están en", source + ":", "; ".join(absent))
     return "\n".join(body), toc
 
 def toc_html(toc, pages):
@@ -955,15 +977,17 @@ def pdf_pages(pdf_file):
     reader = PdfReader(str(pdf_file))
     return {name.lstrip("/"): reader.get_destination_page_number(d) + 1 for name, d in reader.named_destinations.items()}
 
-def build_technical(ver, helps):
-    body, toc = technical_body(helps)
+def build_pdf_manual(ver, helps, kind):
+    """kind: «technical» (manual para técnicos) o «guide» (guía de uso). Las dos llevan la misma plantilla."""
+    body, toc = technical_body(helps, FILES[LANG][kind + "_src"], technical=kind == "technical")
+    title, subtitle = (T("tech_title"), T("tech_sub")) if kind == "technical" else (T("guide_title"), T("guide_sub"))
     hero = image("capturas", "studio", 1500)
     template = (SRC / "plantilla-tecnico.html").read_text(encoding="utf-8")
-    for key, value in {"LANG": LANG, "FONTS": fonts_css(), "VERSION": ver, "TITLE": T("tech_title"), "SUBTITLE": T("tech_sub"),
+    for key, value in {"LANG": LANG, "FONTS": fonts_css(), "VERSION": ver, "TITLE": title, "SUBTITLE": subtitle,
                        "HERO": '<img src="' + hero + '" alt="">' if hero else "", "VERSION_LABEL": T("tech_version"),
                        "LICENSE_LABEL": T("tech_license"), "TOC_TITLE": T("tech_toc"), "BODY": body}.items():
         template = template.replace("{{" + key + "}}", value)
-    pdf, tmp = OUT / FILES[LANG]["technical"], SRC / ("_tecnico-" + LANG + ".html")
+    pdf, tmp = OUT / FILES[LANG][kind], SRC / ("_" + kind + "-" + LANG + ".html")
     try:
         # Dos pasadas: la primera dice en qué página cae cada título; la segunda lo escribe en el índice
         for pages in ({}, None):
@@ -1012,6 +1036,8 @@ def build(lang):
         print("Aviso: herramientas sin tema de ayuda asignado:", ", ".join(missing))
     if lang != "es" and not (SRC / FILES[lang]["pedals"]).exists():
         print("Aviso: falta", FILES[lang]["pedals"], "(AudioMasterTool --lang", lang, "--export-pedals ...): el manual sale sin pedales.")
+    if pedals().get("version") != ver:
+        print("Aviso:", FILES[lang]["pedals"], "es de la versión", pedals().get("version"), "y el programa va por la", str(ver) + ". Vuelve a escribirlo con --export-pedals.")
     manual = build_manual(ver, tl, helps)
     print("Manual:", manual, f"({manual.stat().st_size // 1024} KB)")
     if "--sin-pdf" not in sys.argv:
@@ -1021,9 +1047,10 @@ def build(lang):
             print("Folleto:", pdf, f"({pdf.stat().st_size // 1024} KB)")
         if "--conservar-html" not in sys.argv:
             brochure.unlink(missing_ok=True)
-        technical = build_technical(ver, helps)
-        if technical:
-            print("Manual técnico:", technical, f"({technical.stat().st_size // 1024} KB)")
+        for kind, name in (("guide", "Guía de uso:"), ("technical", "Manual técnico:")):
+            pdf = build_pdf_manual(ver, helps, kind)
+            if pdf:
+                print(name, pdf, f"({pdf.stat().st_size // 1024} KB)")
 
 def main():
     langs = list(FILES)
