@@ -31,7 +31,7 @@ namespace amt
         sampleRate.store (0.0);
     }
 
-    void SequencePlayer::play (const studio::MidiSequence& sequence, bool loop, int channel)
+    void SequencePlayer::play (const studio::MidiSequence& sequence, bool loop, int channel, double from)
     {
         auto m = std::make_unique<Material>();
         const auto ch = static_cast<std::uint8_t> (std::clamp (channel, 0, 15));
@@ -52,8 +52,16 @@ namespace amt
         });
         m->length = std::max (sequence.length, sequence.endOfNotes());
         m->loop = loop && m->length > 0.05;
+        m->channel = ch;
+        if (from > 0.0 && from < m->length)
+        {
+            m->from = from;
+            for (const auto& n : sequence.notes)
+                if (n.start < from && n.start + n.length > from)
+                    m->held[static_cast<size_t> (std::clamp (n.pitch, 0, 127))] = static_cast<std::uint8_t> (std::clamp (n.velocity, 1, 127));
+        }
         length.store (m->length);
-        position.store (0.0);
+        position.store (m->from);
         stopRequested.store (false);
         publisher.publish (std::move (m)).reset();
         playing.store (true);
@@ -94,6 +102,19 @@ namespace amt
             }
     }
 
+    void SequencePlayer::changeHeld (const Material& m) noexcept
+    {
+        for (size_t p = 0; p < 128; ++p)
+        {
+            const bool wanted = m.held[p] > 0;
+            if (wanted == sounding[p])
+                continue;
+            const std::uint8_t bytes[3] = { static_cast<std::uint8_t> ((wanted ? 0x90 : 0x80) | m.channel), static_cast<std::uint8_t> (p), m.held[p] };
+            buffer.addEvent (bytes, 3, 0);
+            sounding[p] = wanted;
+        }
+    }
+
     void SequencePlayer::emitUntil (const Material& m, double endSeconds, int sampleBase, double blockStart, double rate) noexcept
     {
         while (nextEvent < m.events.size() && m.events[nextEvent].seconds < endSeconds)
@@ -119,11 +140,19 @@ namespace amt
             const Material* m = reader.get();
             if (m != current)
             {
-                // Material nuevo: se corta lo anterior y se empieza desde el principio
-                allOff (0);
+                // Material nuevo: se corta lo anterior y se empieza por donde diga
                 current = m;
                 nextEvent = 0;
                 seconds = 0.0;
+                if (m == nullptr || m->from <= 0.0)
+                    allOff (0);
+                else
+                {
+                    changeHeld (*m);
+                    seconds = m->from;
+                    while (nextEvent < m->events.size() && m->events[nextEvent].seconds < seconds)
+                        ++nextEvent;
+                }
             }
             if (stopRequested.exchange (false) || ! playing.load() || m == nullptr)
             {

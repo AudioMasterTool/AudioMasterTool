@@ -30,9 +30,12 @@ namespace amt::modules
         void setHighlighted (const std::vector<int>& notes, bool byPitchClass, int rootPitchClass = -1);
         void setLabels (bool show, theory::NoteNaming naming, bool flats);
         std::function<void (int note)> onNoteDown, onNoteUp;
+        /** Deslizar el ratón apretado toca las teclas por las que pasa (salvo que se quite). */
+        void setGlide (bool on) { glide = on; }
 
         void paint (juce::Graphics&) override;
         void mouseDown (const juce::MouseEvent&) override;
+        void mouseDrag (const juce::MouseEvent&) override;
         void mouseUp (const juce::MouseEvent&) override;
         int noteAt (juce::Point<float> p) const;
 
@@ -46,6 +49,8 @@ namespace amt::modules
         theory::NoteNaming naming = theory::NoteNaming::English;
         bool flats = false;
         int pressed = -1;
+        bool glide = true;
+        void press (int note);
     };
 
     /** Mástil con las notas de una escala (o un acorde) para cualquier afinación. */
@@ -59,8 +64,12 @@ namespace amt::modules
 
         void paint (juce::Graphics&) override;
         void mouseDown (const juce::MouseEvent&) override;
+        void mouseDrag (const juce::MouseEvent&) override;
 
     private:
+        /** Cuerda y traste (cuerda * 100 + traste) que hay ahí, o -1. */
+        int placeAt (juce::Point<float> p) const;
+        int lastPlace = -1;
         std::vector<int> tuning = theory::standardGuitar();
         std::map<int, std::string> nameByPc;
         int root = -1;

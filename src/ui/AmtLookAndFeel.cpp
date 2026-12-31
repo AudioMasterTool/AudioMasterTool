@@ -294,7 +294,10 @@ namespace amt::ui
     void AmtLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& button, bool, bool isButtonDown)
     {
         const bool brassStyle = isPrimary (button) || button.getToggleState();
-        auto colour = brassStyle || button.isColourSpecified (juce::TextButton::buttonColourId) ? Colours::textOnBrass : Colours::text;
+        // Un botón con su propio color de letra manda (los acordes de Composición)
+        const bool ownText = ! brassStyle && button.isColourSpecified (juce::TextButton::textColourOffId);
+        auto colour = ownText ? button.findColour (juce::TextButton::textColourOffId)
+                    : brassStyle || button.isColourSpecified (juce::TextButton::buttonColourId) ? Colours::textOnBrass : Colours::text;
         if (! button.isEnabled())
             colour = colour.withMultipliedAlpha (brassStyle ? 0.7f : 0.5f);
 

@@ -954,6 +954,7 @@ if (AMT_BUILD_APP)
             tests/TestMusicGeneration.cpp
             tests/TestDataFolder.cpp
             tests/TestSystemAudio.cpp
+            tests/TestSequencePlayer.cpp
             tests/TestPortablePath.cpp
             tests/TestProjectPackage.cpp
             tests/TestExchange.cpp
@@ -974,6 +975,7 @@ if (AMT_BUILD_APP)
             src/app/RecentSongs.cpp
             src/app/SongTemplates.cpp
             src/core/ErrorText.cpp
+            src/core/SequencePlayer.cpp
             src/core/SystemAudio.cpp
             src/practice/PracticePlayer.cpp
             src/studio/AudioWarp.cpp

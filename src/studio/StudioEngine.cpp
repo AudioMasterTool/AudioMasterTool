@@ -5474,7 +5474,7 @@ namespace amt::studio
     }
 
     juce::String StudioEngine::replaceClipMidi (int trackIndex, int clipId, const MidiSequence& sequence,
-                                                const juce::String& undoDescription, int* newClipId, std::optional<juce::Range<double>> show)
+                                                const juce::String& undoDescription, int* newClipId, std::optional<juce::Range<double>> show, int onlyUid)
     {
         if (! hasProject() || ! juce::isPositiveAndBelow (trackIndex, getNumTracks()))
             return u ("No hay ninguna pista.");
@@ -5504,7 +5504,7 @@ namespace amt::studio
         pushUndo (undoDescription);
         const auto newLength = clip->length();
         for (auto& tc : tracks[static_cast<size_t> (trackIndex)].clips)
-            if (tc.clipId == clipId)
+            if (tc.clipId == clipId && (onlyUid == 0 || tc.uid == onlyUid))
             {
                 tc.clipId = clip->id;
                 if (tc.offset + tc.length >= oldLength)

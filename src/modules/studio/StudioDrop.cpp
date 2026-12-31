@@ -129,6 +129,7 @@ namespace amt::modules
             case Kind::builtin:
             case Kind::instrument:   plan.text = u ("Que suene con ") + item.name; break;
             case Kind::input:
+            case Kind::system:
             case Kind::drumMachine:  plan.text = u ("Que grabe de ") + item.name; break;
             case Kind::trackPreset:  plan.text = u ("Poner el preset ") + item.name; break;
             case Kind::bus:          plan.text = u ("Que salga por un bus nuevo"); break;

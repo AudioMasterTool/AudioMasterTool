@@ -2,6 +2,7 @@
 
 #include "core/DataFolder.h"
 #include "core/Paths.h"
+#include "core/SystemAudio.h"
 #include "drums/DrumPattern.h"
 #include "dsp/fx/Effect.h"
 #include "i18n/I18n.h"
@@ -293,6 +294,8 @@ namespace amt::modules
                 r.item.stereo = true;
                 inputs.push_back (std::move (r));
             }
+            if (SystemAudio::isSupported())
+                inputs.push_back (make (Kind::system, u ("Audio del ordenador"), u ("un vídeo, el navegador..."), ui::Icon::headphones));
             inputs.push_back (make (Kind::drumMachine, u ("Caja de ritmos"), u ("graba lo que toca"), ui::Icon::drum));
             addSection (u ("Reales (se graba audio)"), std::move (inputs), false);
         }
@@ -526,7 +529,7 @@ namespace amt::modules
         area.removeFromLeft (7.0f);
         area.removeFromRight (8.0f);
         // La etiqueta dice de qué tipo será la pista
-        if (tab == Tab::instruments && (midi || r->item.kind == BrowserItem::Kind::input || r->item.kind == BrowserItem::Kind::drumMachine))
+        if (tab == Tab::instruments && (midi || r->item.kind == BrowserItem::Kind::input || r->item.kind == BrowserItem::Kind::system || r->item.kind == BrowserItem::Kind::drumMachine))
         {
             const auto badge = area.removeFromRight (40.0f).withSizeKeepingCentre (40.0f, 15.0f);
             g.setColour (colour.withAlpha (0.8f));

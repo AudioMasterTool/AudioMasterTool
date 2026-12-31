@@ -127,6 +127,27 @@ TEST_CASE ("Tomas MIDI: se alargan por el final y se deshace")
     CHECK (open.start == 24000 && open.offset == 24000 && open.end() == 144000);
 }
 
+TEST_CASE ("Tomas MIDI: cambiar las notas de una copia no cambia la otra")
+{
+    Song s;
+    REQUIRE (s.ok);
+    const int track = s.st.addTrack ("midi", studio::TrackSource::midi, 0, false);
+    REQUIRE (s.st.addMidiClip (track, 0, 48000) == 0);
+    REQUIRE (s.st.ripplePaste (s.st.copyClips ({ s.st.getTrack (track).clips[0].uid }), track, 96000, studio::StudioEngine::Ripple::off, "Copiar toma"));
+    REQUIRE (s.st.getTrack (track).clips.size() == 2);
+    const auto first = s.st.getTrack (track).clips[0], second = s.st.getTrack (track).clips[1];
+    REQUIRE (first.uid != second.uid);
+    studio::MidiSequence seq;
+    seq.length = 1.0;
+    seq.notes = { { 0.0, 0.5, 60, 100 } };
+    int id = 0;
+    REQUIRE (s.st.replaceClipMidi (track, second.clipId, seq, "nota", &id, {}, second.uid).isEmpty());
+    CHECK (s.st.getTrack (track).clips[0].clipId == first.clipId);
+    CHECK (s.st.getClip (first.clipId)->midi->notes.empty());
+    CHECK (s.st.getTrack (track).clips[1].clipId == id);
+    CHECK (s.st.getClip (id)->midi->notes.size() == 1);
+}
+
 TEST_CASE ("Audio del ordenador: la captura de Windows se abre y se cierra")
 {
     SystemAudio system;

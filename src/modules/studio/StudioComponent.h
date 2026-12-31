@@ -112,7 +112,11 @@ namespace amt::modules
         std::vector<int> allClips() const;
         /** Las tomas nuevas de ese tramo. */
         void selectPasted (int firstTrack, int lastTrack, std::int64_t from, std::int64_t to, const std::vector<int>& before);
-        void dragClips (std::int64_t delta, int trackDelta);
+        /** Lo que se está arrastrando: las tomas elegidas se dibujan ya en su sitio nuevo. */
+        struct ClipDrag { bool active = false; std::int64_t delta = 0; int trackDelta = 0; bool copy = false; } clipDrag;
+        /** 'copy': con Ctrl, se llevan copias y las tomas se quedan donde están. */
+        void dragClips (std::int64_t delta, int trackDelta, bool copy);
+        void dropCopies (const ClipDrag& drag);
         void selectClipsStartingAt (std::int64_t at, const std::vector<int>& before);
         bool splitSelectedAt (std::int64_t at);
         bool isTrackSelected (int index) const;
@@ -153,8 +157,6 @@ namespace amt::modules
         std::set<int> selectedTracks;               // Track::id, si hay más de una
         Ripple ripple = Ripple::off;
         ui::IconTextButton rippleButton { {}, ui::Icon::ripple };
-        /** Lo que se está arrastrando: las tomas elegidas se dibujan ya en su sitio nuevo. */
-        struct ClipDrag { bool active = false; std::int64_t delta = 0; int trackDelta = 0; } clipDrag;
         int shownListHeight = 0;
         int clipEffects = 0;                        // TrackClip::uid de la toma cuyos pedales se ven
         std::shared_ptr<fx::EffectChain> clipEffectsChain;
@@ -234,6 +236,21 @@ namespace amt::modules
         int latencyPollTicks = 0;
         void togglePlay();
         void toggleLoop();
+        /** Graba lo armado; si no hay nada, arma antes la pista elegida (o la única que puede grabar). */
+        void startRecording();
+        bool canRecordTrack (int index) const;
+        /** Si se va a grabar una entrada que en realidad es la mezcla de Windows, ofrece grabar solo lo de fuera. true: ha preguntado. */
+        bool offerSystemAudio();
+        bool offeredSystemAudio = false;
+        juce::String systemAudioError;
+        /** Avisa si el audio del ordenador no se puede capturar. */
+        void checkSystemAudio();
+        /** Desplaza la vista lo justo para que ese momento (o ese tramo) se vea. */
+        void revealTime (std::int64_t from, std::int64_t to);
+        void moveCursor (int direction);
+        void moveToTrack (int direction);
+        /** Con el editor de notas a la vista, enseña en él esa toma sin quitarle el teclado a las pistas. */
+        void followInEditor (int trackIndex, int clipIndex);
         void renameMarker (int index);
         void repaintOverlay();
         void paintGrid (juce::Graphics& g, int width, int height) const;
@@ -354,7 +371,7 @@ namespace amt::modules
         juce::Component::SafePointer<juce::Component> musicPanel;
         // --- Pistas MIDI ---------------------------------------------------------------------
         class PluginWindow;
-        void openPianoRoll (int trackIndex, int clipIndex);
+        void openPianoRoll (int trackIndex, int clipIndex, bool takeKeyboard = true);
         void showSoundMenu (int trackIndex, juce::Component* target);
         /** El botón del instrumento de una pista: su menú de sonidos o, si graba el de Instrumentos como audio, cómo ponerle uno propio. */
         void showInstrumentMenu (int trackIndex, juce::Component* target);

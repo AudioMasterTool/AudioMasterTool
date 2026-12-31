@@ -1488,6 +1488,7 @@ namespace amt::modules
             return;
         }
         clipId = studio.getTrack (track).clips[static_cast<size_t> (clipIndex)].clipId;
+        clipUid = studio.getTrack (track).clips[static_cast<size_t> (clipIndex)].uid;
         if (! resync (false))
         {
             error = u ("No es una toma MIDI.");
@@ -1638,7 +1639,7 @@ namespace amt::modules
         // La misma toma (aunque haya cambiado de sitio en la lista) o, si ya no está (deshacer), la de la misma posición
         int found = -1;
         for (int k = 0; k < static_cast<int> (clips.size()); ++k)
-            if (clips[static_cast<size_t> (k)].clipId == clipId)
+            if (clipUid != 0 ? clips[static_cast<size_t> (k)].uid == clipUid : clips[static_cast<size_t> (k)].clipId == clipId)
                 found = k;
         if (found < 0)
             found = juce::isPositiveAndBelow (clipIndex, static_cast<int> (clips.size())) ? clipIndex : -1;
@@ -1656,6 +1657,7 @@ namespace amt::modules
 
         clipIndex = found;
         clipId = clips[static_cast<size_t> (found)].clipId;
+        clipUid = clips[static_cast<size_t> (found)].uid;
         sampleRate = data->sampleRate > 0.0 ? data->sampleRate : 48000.0;
         sourceLength = data->midi->length;
         controls = data->midi->controls;
@@ -1700,7 +1702,7 @@ namespace amt::modules
                     seq.length = std::max (seq.length, show->getEnd());
             }
         committing = true;
-        const auto result = studio.replaceClipMidi (track, clipId, seq, description, &newId, show);
+        const auto result = studio.replaceClipMidi (track, clipId, seq, description, &newId, show, clipUid);
         committing = false;
         if (result.isNotEmpty())
         {
@@ -1725,7 +1727,7 @@ namespace amt::modules
         if (canvas->isDragging())
             return;          // al soltar se guarda y se vuelve a leer
         const auto* tc = placement();
-        const bool same = tc != nullptr && tc->clipId == clipId;
+        const bool same = tc != nullptr && tc->uid == clipUid;
         if (! resync (same))
         {
             if (onClose)

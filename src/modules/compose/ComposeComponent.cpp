@@ -97,6 +97,13 @@ namespace amt::modules
         showTab (scalesTab);
     }
 
+    bool ComposeComponent::addToProgression (const theory::Chord& chord)
+    {
+        const int at = static_cast<int> (progressions->progression.size());
+        progressions->insertChord (at, chord);
+        return static_cast<int> (progressions->progression.size()) > at;
+    }
+
     void ComposeComponent::refreshAll()
     {
         progressions->namingChanged();
@@ -111,6 +118,7 @@ namespace amt::modules
         if (currentTab == progressionsTab)
         {
             progressions->updatePlayButton();
+            progressions->followTempo();
             if (player.isPlaying())
                 progressions->cards.repaint();
         }
@@ -124,12 +132,17 @@ namespace amt::modules
 
     bool ComposeComponent::keyPressed (const juce::KeyPress& key)
     {
-        if (keys::find ("compose", key) != "play")
+        const auto command = keys::find ("compose", key);
+        if (command.empty())
             return false;
+        if (command != "play")
+            return currentTab == progressionsTab && progressions->perform (command);
         if (currentTab == progressionsTab)
             progressions->togglePlay();
         else if (currentTab == chordsTab)
             chords->play();
+        else if (currentTab == circleTab)
+            circle->play (0, false);
         else if (currentTab == scalesTab)
             scales->play();
         return true;

@@ -35,7 +35,8 @@ namespace amt::modules
         // --- Para el anfitrión y las pruebas -------------------------------------------------
         juce::String getError() const { return error; }
         int getTrackIndex() const noexcept { return track; }
-        int getClipId() const noexcept { return clipId; }
+        /** Qué colocación se está editando (TrackClip::uid): sus copias van por su cuenta. */
+        int getClipUid() const noexcept { return clipUid; }
         int getNumNotes() const noexcept { return static_cast<int> (notes.size()); }
         const studio::MidiNote& getNote (int i) const { return notes[static_cast<size_t> (i)].note; }
         bool isSelected (int i) const { return notes[static_cast<size_t> (i)].selected; }
@@ -105,7 +106,7 @@ namespace amt::modules
         studio::StudioEngine& studio;
         int track = 0;
         int clipIndex = 0;
-        int clipId = 0;
+        int clipId = 0, clipUid = 0;
         double sourceLength = 0.0;               // segundos de la toma
         double sampleRate = 48000.0;
         std::vector<EditNote> notes;

@@ -1,6 +1,7 @@
 #include "MainComponent.h"
 #include "app/RecentSongs.h"
 #include "app/Shell.h"
+#include "app/SongTemplates.h"
 #include "keys/Shortcuts.h"
 #include "keys/ShortcutsPanel.h"
 #include "i18n/I18n.h"
@@ -379,6 +380,19 @@ namespace amt
             auto compose = std::make_unique<modules::ComposeComponent> (engine, settings);
             compose->onScore = [this] (score::Score generated) { openInScore (std::move (generated)); };
             compose->onShowStudio = [this] { showModule (indexOf ("studio")); };
+            compose->onNewSong = [this] (double bpm)
+            {
+                auto* studio = page<modules::StudioComponent> ("studio");
+                if (studio == nullptr || engine.getStudio().hasProject())
+                    return;
+                app::NewSong song;
+                song.name = app::suggestedSongName();
+                for (int i = 2; studio::StudioEngine::defaultProjectsFolder().getChildFile (song.name).exists(); ++i)
+                    song.name = app::suggestedSongName() + " (" + juce::String (i) + ")";
+                song.templateId = "empty";
+                song.bpm = bpm;
+                studio->createSong (song);
+            };
             content = std::move (compose);
         }
         else if (id == "editor")

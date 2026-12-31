@@ -204,17 +204,24 @@ namespace amt::modules
 
     void KeyboardView::mouseDown (const juce::MouseEvent& e)
     {
-        pressed = noteAt (e.position);
-        if (pressed >= 0 && onNoteDown)
-            onNoteDown (pressed);
-        repaint();
+        press (noteAt (e.position));
     }
 
-    void KeyboardView::mouseUp (const juce::MouseEvent&)
+    void KeyboardView::mouseDrag (const juce::MouseEvent& e)
+    {
+        if (const int note = noteAt (e.position); glide && note != pressed)
+            press (note);
+    }
+
+    void KeyboardView::mouseUp (const juce::MouseEvent&) { press (-1); }
+
+    void KeyboardView::press (int note)
     {
         if (pressed >= 0 && onNoteUp)
             onNoteUp (pressed);
-        pressed = -1;
+        pressed = note;
+        if (pressed >= 0 && onNoteDown)
+            onNoteDown (pressed);
         repaint();
     }
 
@@ -301,6 +308,20 @@ namespace amt::modules
 
     void FretboardView::mouseDown (const juce::MouseEvent& e)
     {
+        lastPlace = -1;
+        mouseDrag (e);
+    }
+
+    void FretboardView::mouseDrag (const juce::MouseEvent& e)
+    {
+        const int place = placeAt (e.position);
+        if (place != lastPlace && place >= 0 && onNoteClick)
+            onNoteClick (tuning[static_cast<size_t> (place / 100)] + place % 100);
+        lastPlace = place;
+    }
+
+    int FretboardView::placeAt (juce::Point<float> p) const
+    {
         const int strings = static_cast<int> (tuning.size());
         auto area = getLocalBounds().toFloat().reduced (4.0f);
         area.removeFromLeft (26.0f);
@@ -308,12 +329,12 @@ namespace amt::modules
         const float openW = std::min (34.0f, board.getWidth() / static_cast<float> (frets + 2));
         const float fretW = (board.getWidth() - openW) / static_cast<float> (frets);
         const float dy = board.getHeight() / static_cast<float> (strings);
-        if (! board.contains (e.position) || ! onNoteClick)
-            return;
-        const int row = juce::jlimit (0, strings - 1, static_cast<int> ((e.position.y - board.getY()) / dy));
+        if (! board.contains (p))
+            return -1;
+        const int row = juce::jlimit (0, strings - 1, static_cast<int> ((p.y - board.getY()) / dy));
         const int stringIndex = strings - 1 - row;
-        const float x = e.position.x - board.getX();
+        const float x = p.x - board.getX();
         const int fret = x < openW ? 0 : juce::jlimit (1, frets, static_cast<int> ((x - openW) / fretW) + 1);
-        onNoteClick (tuning[static_cast<size_t> (stringIndex)] + fret);
+        return stringIndex * 100 + fret;
     }
 }

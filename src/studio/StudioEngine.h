@@ -547,10 +547,11 @@ namespace amt::studio
             colocaciones que llegaban hasta el final de la toma se alargan si las notas pasan.
             Se puede deshacer. El .mid se escribe al guardar el proyecto.
         */
-        /** ... 'show' (segundos de la toma): lo que tiene que quedar a la vista; si está recortada, se alarga hasta ahí. */
+        /** ... 'show' (segundos de la toma): lo que tiene que quedar a la vista; si está recortada, se alarga hasta ahí.
+            'onlyUid': solo esa colocación (TrackClip::uid); sus copias se quedan como estaban. */
         juce::String replaceClipMidi (int trackIndex, int clipId, const MidiSequence& sequence,
                                       const juce::String& undoDescription, int* newClipId = nullptr,
-                                      std::optional<juce::Range<double>> show = std::nullopt);
+                                      std::optional<juce::Range<double>> show = std::nullopt, int onlyUid = 0);
         /** Guarda en un .mid lo que suena de una toma MIDI (su tramo, desde 0). */
         juce::String exportClipMidi (int trackIndex, int clipIndex, const juce::File& file) const;
         /** Las notas y los controladores que suenan de una toma MIDI colocada (su tramo, desde 0). */
