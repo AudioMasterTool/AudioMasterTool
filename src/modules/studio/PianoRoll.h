@@ -116,6 +116,13 @@ namespace amt::modules
 
         std::unique_ptr<Canvas> canvas;
         int lane = laneVelocity;
+        juce::ScrollBar horizontalBar { false }, verticalBar { true };
+        class Bars;
+        std::unique_ptr<Bars> bars;
+        /** Las barras de desplazamiento, según lo que se ve. */
+        void syncBars();
+        /** Suena un momento: para oír la nota que se acaba de poner o mover con el teclado. */
+        void blip (int pitch, int velocity);
         /** Pone al día la lista de curvas (los controladores con puntos llevan una marca). */
         void fillLaneBox();
         void askControlNumber();
