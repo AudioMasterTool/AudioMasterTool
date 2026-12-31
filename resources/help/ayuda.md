@@ -185,13 +185,14 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 - Si a un AAF le falta audio, sus tomas quedan en su sitio. Copia los archivos en la carpeta **Audio** del proyecto y vuelve a abrirlo. El audio en MXF no se puede leer.
 ## Pistas
 - Una canción puede tener hasta **256 pistas**, buses incluidos.
-- Cada pista graba una **entrada de audio** (micrófono, guitarra…; mono o un par estéreo), el **instrumento virtual** (como audio), la **caja de ritmos** o **MIDI** (notas que se editan en el piano roll).
+- Cada pista graba una **entrada de audio** (micrófono, guitarra…; mono o un par estéreo), el **instrumento virtual** (como audio), la **caja de ritmos**, el **audio del ordenador** (un vídeo, el navegador…) o **MIDI** (notas que se editan en el piano roll).
 - Botones de cada pista: **punto rojo** = armar para grabar; **auriculares** = escuchar lo que entra (con los efectos); **M** = silencio; **S** = solo; **FX** = abrir su pedalera; **A** = ver su automatización; **BUS** = por dónde sale y qué manda a los buses.
 - **Altura**: arrastra el borde de abajo de la cabecera (con **Alt**, todas a la vez) o usa **Ctrl+↓** y **Ctrl+↑**. En la más baja solo quedan el nombre, grabar, **M** y **S**. Doble clic en el borde: la normal.
 - **Orden**: arrastra la cabecera arriba o abajo. Con varias elegidas se mueven todas. Soltada en el centro de una carpeta o de un bus, entra en él; en el de un VCA, lo sigue.
 - Volumen y panorama con sus mandos. La **ley de panorama** se elige en **Transporte → Latencia...**: *potencia constante con 0 dB en el centro* (la de los proyectos nuevos: una fuente mono suena igual de fuerte en cualquier posición), *potencia constante con -3 dB en el centro* o *balance* (la de los proyectos de versiones anteriores, que siguen sonando igual).
 ## Grabar
-- Arma las pistas que quieras grabar y pulsa el botón redondo (o **Ctrl+Espacio**). Graba encima de lo que ya hay: la toma nueva tapa a la anterior solo en el tramo grabado.
+- Arma las pistas que quieras grabar y pulsa el botón redondo (o **Ctrl+Espacio**). Si no hay ninguna armada, se arma la que tengas elegida. Graba encima de lo que ya hay: la toma nueva tapa a la anterior solo en el tramo grabado.
+- **Que solo entre lo tuyo**: con un micrófono, las demás pistas se cuelan en la toma si suenan por los altavoces. Graba con **auriculares**.
 - **Cuenta previa**: al grabar, suenan 1 o 2 compases de metrónomo antes de empezar (aunque el metrónomo esté apagado). Al reproducir no hay cuenta previa.
 - El **metrónomo** se oye al reproducir y al grabar, pero nunca entra en las tomas ni en la exportación. Usa auriculares para que no se cuele en el micrófono. En **Transporte → Latencia... → Salidas del metrónomo** puedes mandarlo solo a las salidas 3-4 (o 5-6, 7-8) de la interfaz, por ejemplo a los auriculares del batería, sin que salga por los altavoces.
 - **Siempre se graba en seco** (sin efectos): los efectos se pueden cambiar después todas las veces que quieras.
@@ -199,17 +200,23 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 - Si el disco no da abasto, el trozo perdido queda en silencio pero la toma no se descuadra.
 - Mientras grabas, el archivo de cada toma se pone al día cada segundo. Si el programa se cierra de golpe (un corte de luz, un fallo), al volver a abrir el proyecto las tomas se **recuperan** solas en su pista y en su sitio, con todo lo grabado hasta un segundo antes.
 - Si la interfaz de audio se desconecta o cambias sus ajustes mientras grabas, la grabación se para sola y se guarda lo grabado hasta ese momento.
+## Grabar el audio de un vídeo o del navegador
+- **Pista → Pista que graba el audio del ordenador** (o *Audio del ordenador* en la entrada de una pista o en el explorador). Pulsa grabar, pon en marcha el vídeo y para cuando quieras.
+- Recoge lo que suena en los demás programas y **nada de lo que suena en este**: ni las otras pistas ni el metrónomo. Tampoco hace falta cable ni activar *Mezcla estéreo*.
+- Los avisos de Windows y cualquier otra cosa que suene en el ordenador también entran: ciérralas o siléncialas antes.
+- Necesita **Windows 10 versión 2004** o posterior. Los vídeos con protección anticopia pueden grabarse en silencio.
+- Si la entrada elegida en *Ajustes* es **Mezcla estéreo** (o una parecida), graba **todo** lo que suena, también las otras pistas. Al grabar, el programa te ofrece cambiarla por *Audio del ordenador*.
 ## Latencia
 - El retraso de la tarjeta se compensa solo. Si una toma queda adelantada o retrasada respecto a lo demás, ajústala en **Transporte → Latencia...**
 - Ahí mismo, **Medir la latencia automáticamente** lo calcula por ti: conecta con un cable una salida a una entrada (o pon el micrófono delante del altavoz) y suenan tres ráfagas cortas; el estudio mide cuánto tardan en volver y te propone el ajuste.
 - En el mismo menú eliges el formato de las tomas nuevas: **WAV 32 bits coma flotante** (la de los proyectos nuevos: nunca recorta en el archivo aunque la señal pase de 0 dB) o **WAV 24 bits** (ocupa un cuarto menos).
 - Algunos efectos necesitan un poco de tiempo para trabajar (el afinador automático, el armonizador y algunos plugins). Al reproducir lo grabado, el estudio lo compensa solo y todo suena en su sitio. Al escuchar en directo mientras grabas se nota ese pequeño retraso (unos 30-40 ms con el afinador); si molesta, quita el pedal mientras grabas y ponlo después.
 ## Tomas
-- Arrástralas para moverlas (se ajustan al tiempo; con **Mayús** se mueven libres). **Supr** borra la seleccionada.
+- Arrástralas para moverlas (se ajustan al tiempo; con **Mayús** se mueven libres). Con **Ctrl** se lleva una copia. **Supr** borra la seleccionada.
 - Arrastra un archivo de audio a una pista para importarlo.
 - Cada toma puede durar hasta **2 horas**. Las de más de 30 segundos no se cargan enteras: se **leen del disco** según suenan, así que una canción larga ocupa poca memoria. Conviene tener el proyecto en un disco rápido (SSD); si no llega a tiempo, falta un trozo al escucharlo y se avisa, pero la exportación sale completa. Se puede quitar en **Transporte → Latencia...**
 ## Editar tomas
-- **Recortar**: arrastra el borde izquierdo o derecho de una toma. Lo recortado no se borra: vuelve a arrastrar el borde para recuperarlo.
+- **Recortar**: arrastra el borde izquierdo o derecho de una toma. Lo recortado no se borra: vuelve a arrastrar el borde para recuperarlo. Una toma MIDI se puede alargar cuanto quieras.
 - **Dividir**: la **tijera**, **Alt+X** (divide la toma seleccionada donde está el cursor) o botón derecho → *Dividir aquí*.
 - **Fundidos**: selecciona la toma y arrastra los cuadraditos ámbar de sus esquinas de arriba. Con el botón derecho → *Fundidos* hay fundidos ya hechos, también unos muy cortos para quitar chasquidos en los cortes.
 - **Volumen de la toma**: botón derecho → *Volumen de la toma* (de +6 a -12 dB).
@@ -256,7 +263,7 @@ Para poner efectos a un trozo sin tocar el resto de la pista: botón derecho sob
 - Si divides la toma, los trozos comparten los pedales: cambiar uno los cambia todos. *Que este trozo tenga sus propios pedales* lo separa. Al copiarla o llevarla a otra pista, la copia ya lleva los suyos.
 - Las tomas MIDI no llevan pedales propios, y los mandos de estos no se automatizan.
 ## Bucle
-- Arrastra sobre la regla de compases (encima de las pistas) para marcar el tramo que se repite. **L** o el botón **Bucle** lo activa y desactiva; botón derecho en la regla para quitarlo o poner el bucle en la toma seleccionada.
+- Arrastra sobre la regla de compases (encima de las pistas) para marcar el tramo que se repite. Los extremos de la barra ámbar se arrastran para ajustarlo. **L** o el botón **Bucle** lo activa y desactiva; si no hay ningún tramo marcado, usa lo que tengas elegido o cuatro compases desde el cursor. Botón derecho en la regla para quitarlo o poner el bucle en la toma seleccionada.
 - El mismo tramo sirve para grabar solo dentro de él o por tomas (ver *Grabar un tramo o por tomas*). En el modo de grabación normal se graba de corrido.
 ## Grabar un tramo o por tomas
 En la barra de abajo, a la derecha, eliges qué hace el botón de grabar (también en **Transporte → Cómo se graba**). Los dos modos usan el tramo marcado en la regla.
@@ -320,7 +327,7 @@ Abre el mismo panel de **Masterizar** en una ventana, sin exportar antes ni toca
 - **Pegar** pone lo copiado en el cursor (la línea blanca), en la pista seleccionada, y sustituye lo que hubiera. Después el cursor salta al final de lo pegado: pulsa Ctrl+V otra vez para repetirlo detrás (un ritmo, un estribillo…).
 - En el mismo menú: quitar el tiempo seleccionado en todas las pistas (y cerrar el hueco), insertar silencio (del tamaño de la selección o un compás), poner el bucle en la selección, seleccionar el bucle.
 - Los cortes llevan un fundido de 2 ms para que no chasqueen.
-- **Rejilla**: a qué se ajustan las tomas y los tramos al arrastrar (compás, tiempo, medio o cuarto de tiempo, o libre). Con **Mayús** se mueven libremente.
+- **Rejilla**: a qué se ajustan el cursor al hacer clic, las tomas y los tramos al arrastrar (compás, tiempo, medio o cuarto de tiempo, o libre). Con **Mayús** se mueven libremente.
 - Arrastra una toma a **otra pista** para moverla allí. En su menú (botón derecho) también: mover a una pista, **normalizar** (pico a −1 dB) y **dar la vuelta** (al revés, para efectos).
 
 ## Pistas MIDI y piano roll
@@ -351,7 +358,8 @@ Engranaje de la pista MIDI → *Sonido* → **Sintetizador con mandos**. Sirve p
 Doble clic en una toma MIDI (o **F2** con ella elegida). Se abre debajo de las pistas; el botón de la ventana lo saca aparte. A la izquierda, el teclado (haz clic para oír la nota) o, en baterías, el nombre de cada sonido. La nota que señalas, pones o mueves se marca ahí con su nombre; con el lápiz y al arrastrar, también junto al puntero.
 - **Añadir**: doble clic en un hueco, o activa el **Lápiz** (tecla **P**) y haz clic; arrastrando se alarga.
 - **Borrar**: doble clic en la nota o **Supr** con las seleccionadas.
-- **Mover**: arrastra la nota (arriba y abajo cambia de nota). **Alargar**: arrastra su borde derecho. Con **Mayús**, sin rejilla.
+- **Mover**: arrastra la nota (arriba y abajo cambia de nota); con **Ctrl**, se copia. **Alargar**: arrastra su borde derecho. Con **Mayús**, sin rejilla. Si llegas al borde, la vista avanza sola.
+- **Copias**: cambiar las notas de una toma no cambia las de sus copias. Con el editor abierto, un clic en otra toma MIDI enseña la suya.
 - **Seleccionar**: clic; **Mayús+clic** para añadir; arrastra en un hueco para seleccionar con un recuadro; **Ctrl+A** todo.
 - **Fuerza**: en la franja de abajo, arrastra el palito de cada nota (si está seleccionada, cambian todas las seleccionadas). El deslizador *Fuerza* de arriba también.
 - **Debajo**: cambia la franja de abajo por la **inflexión del tono** o un **controlador** (modulación, expresión, pedal…). Clic pone un punto, arrastrar lo mueve y doble clic lo quita. Con el **Lápiz** se dibuja a mano alzada. Arrastra su borde de arriba para darle más sitio.
@@ -359,7 +367,7 @@ Doble clic en una toma MIDI (o **F2** con ella elegida). Se abre debajo de las p
 - **Cuantizar** (tecla **Q**): lleva las notas a la **Rejilla** (1/4, 1/8, 1/16, tresillos…). Al 50 % las acerca a medias, para que no suene robótico.
 - **Transponer**: **↑ / ↓** un semitono, con **Mayús** una octava. **← / →** mueven una casilla de la rejilla.
 - **Ctrl+C / Ctrl+V / Ctrl+D**: copiar, pegar en el cursor y duplicar detrás. **Ctrl+Z / Ctrl+Y** deshacen en el estudio. **Espacio**: escuchar desde el principio de la toma.
-- **Ctrl+rueda** acerca y aleja; **Alt+rueda** cambia el alto de las filas; **0** muestra toda la toma. Lo sombreado queda fuera del trozo que suena (recorta la toma en el estudio para que suene).
+- **Ctrl+rueda** acerca y aleja; **Alt+rueda** cambia el alto de las filas; **0** muestra toda la toma. Las barras de abajo y de la derecha también desplazan la vista. Lo sombreado queda fuera del trozo que suena; si pones ahí una nota, la toma se alarga en compases enteros para que se oiga.
 - Cada cambio se guarda en la toma al soltar el ratón; el archivo .mid se escribe al guardar el proyecto.
 
 ## Deshacer
@@ -376,9 +384,9 @@ Doble clic en una toma MIDI (o **F2** con ella elegida). Se abre debajo de las p
 - En el menú de exportar, **Volumen del archivo**: *Tal cual*, o ajustado a **-14 LUFS** (Spotify, YouTube), **-16 LUFS** (Apple Music, podcasts) o **-23 LUFS** (televisión y radio). El programa mide la mezcla, ajusta el volumen y limita los picos a -1 dB; al terminar te dice la sonoridad conseguida.
 ## Teclas
 Estas son las de **Studio One**. Puedes poner las de otro programa o cambiarlas una a una en **Ver → Atajos de teclado** (mira el tema *Atajos de teclado*).
-- **Espacio**: reproducir o parar. **Ctrl+Espacio** (o el asterisco del teclado numérico): grabar o parar. **,** o **Inicio**: ir al principio. **Num /** o **L**: bucle. **Mayús+P**: bucle en lo seleccionado. **C**: metrónomo. **Mayús+T**: tempo a golpes. **Mayús+R**: capturar lo tocado. **Insert**: marcador. **Alt+← / Alt+→**: marcador anterior y siguiente.
+- **Espacio**: reproducir o parar. **Ctrl+Espacio** (o el asterisco del teclado numérico): grabar o parar. **,** o **Inicio**: ir al principio. **Num /** o **L**: bucle. **Mayús+P**: bucle en lo seleccionado. **C**: metrónomo. **Mayús+T**: tempo a golpes. **Mayús+R**: capturar lo tocado. **Insert**: marcador. **Alt+← / Alt+→**: marcador anterior y siguiente. **← / →**: el cursor, casilla a casilla.
 - **1** a **5**: herramientas. **N**: imán. **D** o **Ctrl+D**: duplicar. **Alt+X**: dividir. **Supr**: borrar. **Ctrl+C / X / V**: copiar, cortar y pegar. **Ctrl+G / Ctrl+Mayús+G**: agrupar y desagrupar. **Ctrl+Alt+R**: ripple. **Ctrl+Z / Ctrl+Y**: deshacer y rehacer.
-- **T**: añadir una pista. **M**, **S**, **R**, **U**: silencio, solo, armar y escuchar la pista elegida. **A**: su automatización. **K**: escribir automatización. **Ctrl+↓ / Ctrl+↑**: pista más alta o más baja.
+- **T**: añadir una pista. **M**, **S**, **R**, **U**: silencio, solo, armar y escuchar la pista elegida. **A**: su automatización. **K**: escribir automatización. **↑ / ↓**: pista de arriba o de abajo. **Ctrl+↓ / Ctrl+↑**: pista más alta o más baja.
 - **F2**: notas. **F3**: mezclador. **F11**: pedalera. **F5**: explorador. **F6** a **F9**: sus cuatro partes. **E / W**: acercar y alejar. **Alt+Z**: la canción entera. **Mayús+S**: acercar a lo seleccionado.
 - **Ctrl+S**: guardar. **Ctrl+Mayús+S**: guardar como. **Ctrl+N / Ctrl+O**: proyecto nuevo o abrir. **Ctrl+Mayús+O**: importar. **Ctrl+E**: exportar.
 
@@ -669,15 +677,16 @@ Ideas para componer: progresiones de acordes que funcionan, el círculo de quint
 - Elige la **tonalidad** (nota y mayor o menor), el **estilo** y cuántos **acordes**. **Nueva (reglas de armonía)** inventa una distinta cada vez con las reglas clásicas: empieza en el acorde de reposo y termina en uno que pide volver a él. Los **estilos** son progresiones conocidas (pop, años 50, cadencia andaluza, blues de 12 compases, ii–V–I de jazz…).
 - **Otra** da otra nueva (o la siguiente del estilo). **Con séptimas** añade la séptima a cada acorde.
 - Cada tarjeta muestra el acorde, su **grado** (I, IV, V…) y la forma más fácil en la guitarra. El color dice lo que hace: **verde** tónica (reposo), **ámbar** subdominante (se aleja), **rojo** dominante (pide volver).
-- **Clic** en una tarjeta: suena. **Botón derecho**: cambiarlo por otro de la tonalidad (también con séptima, suspendidos o prestados del modo contrario), un compás más o menos, duplicarlo o quitarlo. La tarjeta **+** añade otro al final.
+- **Clic** en una tarjeta: suena; con la progresión en marcha, salta a ese acorde. **Arrástrala** para cambiarla de sitio. **Los tres puntos** (o el botón derecho): cambiarlo por otro de la tonalidad (también con séptima, suspendidos o prestados del modo contrario), un compás más o menos, duplicarlo o quitarlo. La tarjeta **+** añade otro al final.
 - Si cambias la tonalidad después de retocar una progresión, se **transporta** entera.
+- **Deshacer** y **Rehacer** (**Ctrl+Z**, **Ctrl+Y**) recuperan lo que había: también si cambias de estilo o pulsas *Otra* sin querer.
 - **Escuchar** la toca en bucle con el **toque** elegido (acordes enteros, pulso en cada tiempo o arpegio), con o sin bajo, al **tempo** que marques.
-- **Al estudio**: crea una pista MIDI con la progresión al tempo del proyecto, empezando en el compás donde está el cursor. Allí puedes cambiarle el instrumento o editarla en el piano roll.
+- **Al estudio**: crea una pista MIDI con la progresión al tempo de la canción, empezando en el compás donde está el cursor. Si no hay ninguna canción abierta, crea una; si aún está vacía, le pone el tempo de la progresión. Allí puedes cambiarle el instrumento o editarla en el piano roll.
 - **A partitura**: abre una partitura con piano, bajo y el cifrado encima. **Exportar MIDI...**: la guarda como archivo .mid.
 ## Círculo de quintas
 - Fuera están las tonalidades mayores y dentro sus **relativas menores** (las mismas notas). Cada paso en el sentido del reloj añade un sostenido; al revés, un bemol. Las vecinas comparten casi todas las notas, por eso pasar de una a otra suena natural.
 - **Clic** en una tonalidad: ves su armadura, su escala y sus siete acordes (con y sin séptima). Clic en un acorde para oírlo.
-- **Usar en progresiones** lleva la tonalidad a la pestaña de progresiones; **Ver su escala**, a la de escalas.
+- **Usar en progresiones** lleva la tonalidad a la pestaña de progresiones; **Ver su escala**, a la de escalas. **Añadir a la progresión** pone al final de la progresión el último acorde que has oído; está también en *Acordes* y en *Escalas*.
 ## Acordes
 - Elige la **nota**, el **tipo** (mayor, menor, séptimas, sus, sextas, novenas, disminuidos…) y el **bajo** (para acordes como C/E). Ves sus notas e intervalos en el piano y hasta 8 formas en el mástil, de la más fácil a la más difícil. **Clic** en una forma para oírla rasgueada.
 - **Afinación**: guitarra estándar, Drop D, Open G, DADGAD, bajo, ukelele… Las formas se calculan para esa afinación.
@@ -685,9 +694,9 @@ Ideas para componer: progresiones de acordes que funcionan, el círculo de quint
 - **¿Qué acorde es?**: marca notas en el piano y te dice qué acorde forman (la más grave cuenta como bajo).
 ## Escalas
 - Elige la **nota** y la **escala** (mayor, menor natural, armónica y melódica, modos griegos, pentatónicas, blues, cromática…). Ves sus notas bien escritas, los **grados**, el piano y el mástil entero hasta el traste 15. La **tónica** va en un color más fuerte.
-- **Clic** en una tecla o en un punto del mástil para oír esa nota, y en los acordes de la escala para oírlos.
+- **Clic** en una tecla o en un punto del mástil para oír esa nota (con el botón apretado, desliza para tocar varias), y en los acordes de la escala para oírlos.
 ## Teclas
-**Espacio** escuchar o parar.
+**Espacio** escuchar o parar. En las progresiones: **← →** elegir un acorde, **Mayús+← →** moverlo, **+ / -** compases, **Ctrl+D** duplicarlo, **Supr** quitarlo, **Ctrl+Z / Ctrl+Y** deshacer y rehacer.
 
 # Separar pistas
 Separa una canción en **batería**, **bajo**, **otros** (guitarras, teclados…) y **voz** con inteligencia artificial, en tu propio equipo.
@@ -908,7 +917,7 @@ Lo que sigue son las teclas de serie.
 - **Alt** (mantener) + ratón: ayuda de lo que hay debajo. **F1**: ayuda fija.
 - **Ctrl+Alt+H** pantalla de arranque · **Ctrl+Re Pág / Av Pág** herramienta anterior y siguiente · **Ctrl+,** ajustes · **Ctrl+Alt+K** atajos.
 ## Estudio
-- **Espacio** reproducir o parar · **Ctrl+Espacio** grabar · **Inicio** al principio · **L** bucle · **C** metrónomo · **1**–**5** herramientas · **N** imán · **T** pista nueva · **M / S / R / U** silencio, solo, armar, escuchar · **A** automatización · **K** escribirla · **D** duplicar · **Alt+X** dividir · **Supr** borrar · **Insert** marcador · **Mayús+T** tempo a golpes · **Mayús+R** capturar lo tocado · **F2** notas · **F3** mezclador · **F5** explorador · **F11** pedalera · **E / W** acercar, alejar · **Ctrl+E** exportar · **Ctrl+S** guardar. Son las de Studio One.
+- **Espacio** reproducir o parar · **Ctrl+Espacio** grabar · **Inicio** al principio · **←→** cursor · **↑↓** pista · **L** bucle · **C** metrónomo · **1**–**5** herramientas · **N** imán · **T** pista nueva · **M / S / R / U** silencio, solo, armar, escuchar · **A** automatización · **K** escribirla · **D** duplicar · **Alt+X** dividir · **Supr** borrar · **Insert** marcador · **Mayús+T** tempo a golpes · **Mayús+R** capturar lo tocado · **F2** notas · **F3** mezclador · **F5** explorador · **F11** pedalera · **E / W** acercar, alejar · **Ctrl+E** exportar · **Ctrl+S** guardar. Son las de Studio One.
 ## Metrónomo
 - **Espacio** iniciar o parar · **↑↓** ±1 BPM · **Re Pág / Av Pág** ±5 BPM · **T** tap tempo.
 ## Práctica

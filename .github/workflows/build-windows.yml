@@ -117,6 +117,10 @@ jobs:
       - name: Tests unitarios
         run: ctest --test-dir build -C Release --output-on-failure
 
+      - name: Qué ha dicho la captura del audio del ordenador
+        run: Select-String -Path build/Testing/Temporary/LastTest.log -Pattern 'captura:' | ForEach-Object { $_.Line }
+        shell: pwsh
+
       - name: Pruebas del servidor MCP (audio y composición de principio a fin)
         shell: pwsh
         env:
