@@ -152,22 +152,154 @@ namespace amt::transcription
     }
 #endif
 
-    void detectTempo (const std::vector<float>& mono, dsp::TempoEstimate& tempo, std::vector<double>& beats)
+    // =====================================================================================
+    juce::File BeatTracker::modelFile()
     {
-        tempo = {};
-        beats.clear();
-        if (mono.empty())
-            return;
-        const auto grid = dsp::detectBeats (mono.data(), mono.size(), transcription::sampleRate);
-        if (grid.bpm > 0.0 && ! grid.beats.empty())
+        const auto custom = juce::SystemStats::getEnvironmentVariable ("AMT_BEAT_MODEL", {});
+        if (juce::File::isAbsolutePath (custom))
+            return juce::File (custom);
+        return juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory()
+                   .getChildFile ("modelos").getChildFile ("beat-this.onnx");
+    }
+
+#if AMT_HAS_ONNXRUNTIME
+    struct BeatTracker::Impl
+    {
+        std::unique_ptr<Ort::Session> session;
+    };
+
+    BeatTracker::BeatTracker() : impl (std::make_unique<Impl>()) {}
+    BeatTracker::~BeatTracker() = default;
+
+    juce::String BeatTracker::load()
+    {
+        if (impl->session != nullptr)
+            return {};
+        const auto& rt = ml::runtime();
+        if (rt.api == nullptr)
+            return rt.error;
+        const auto file = modelFile();
+        juce::MemoryBlock data;
+        if (! file.existsAsFile() || ! file.loadFileAsData (data))
+            return u ("No se encuentra ") + file.getFullPathName();
+        try
         {
-            tempo.bpm = grid.bpm;
-            tempo.confidence = grid.confidence;
-            tempo.firstBeat = std::fmod (grid.beats.front(), 60.0 / grid.bpm);
-            beats = grid.beats;
+            Ort::SessionOptions so;
+            so.SetGraphOptimizationLevel (GraphOptimizationLevel::ORT_ENABLE_ALL);
+            // Los trozos no miden todos lo mismo: sin reservas que se queden con la memoria del mayor
+            so.DisableCpuMemArena();
+            so.DisableMemPattern();
+            auto session = std::make_unique<Ort::Session> (ml::environment(), data.getData(), data.getSize(), so);
+            Ort::AllocatorWithDefaultOptions allocator;
+            const auto shape = session->GetInputCount() == 1 ? session->GetInputTypeInfo (0).GetTensorTypeAndShapeInfo().GetShape()
+                                                             : std::vector<int64_t>();
+            if (session->GetOutputCount() != 2 || shape.size() != 3 || shape[2] != beatmodel::bands
+                || std::string (session->GetInputNameAllocated (0, allocator).get()) != "spectrogram"
+                || std::string (session->GetOutputNameAllocated (0, allocator).get()) != "beat"
+                || std::string (session->GetOutputNameAllocated (1, allocator).get()) != "downbeat")
+                throw std::runtime_error ("no es el modelo Beat This");
+            impl->session = std::move (session);
+        }
+        catch (const std::exception& e)
+        {
+            return u ("No se pudo cargar el modelo de pulsos: ") + errorText (e);
+        }
+        return {};
+    }
+
+    juce::String BeatTracker::run (const std::vector<float>& mono, MeterGrid& out, const std::function<bool (double)>& keepGoing)
+    {
+        out = {};
+        if (impl->session == nullptr)
+            return u ("El modelo no está cargado.");
+        const auto spectrogram = beatmodel::spectrogram (mono.data(), mono.size());
+        if (spectrogram.empty())
+            return u ("No hay audio que transcribir.");
+        const auto memory = Ort::MemoryInfo::CreateCpu (OrtArenaAllocator, OrtMemTypeDefault);
+        juce::String error;
+        double done = 0.0;
+        const double total = static_cast<double> (spectrogram.size());
+        const auto chunk = [&] (const std::vector<float>& input, int frames, std::vector<float>& beat, std::vector<float>& downbeat)
+        {
+            if (keepGoing && ! keepGoing (std::min (1.0, done / total)))
+            {
+                error = u ("Cancelado.");
+                return false;
+            }
+            try
+            {
+                const std::array<int64_t, 3> shape { 1, frames, beatmodel::bands };
+                const char* inputs[] = { "spectrogram" };
+                const char* outputs[] = { "beat", "downbeat" };
+                const auto tensor = Ort::Value::CreateTensor<float> (memory, const_cast<float*> (input.data()), input.size(), shape.data(), shape.size());
+                const auto result = impl->session->Run (Ort::RunOptions { nullptr }, inputs, &tensor, 1, outputs, 2);
+                const auto count = static_cast<size_t> (frames);
+                for (const auto& r : result)
+                    if (r.GetTensorTypeAndShapeInfo().GetElementCount() != count)
+                        throw std::runtime_error ("la salida no tiene el tamaño esperado");
+                beat.assign (result[0].GetTensorData<float>(), result[0].GetTensorData<float>() + count);
+                downbeat.assign (result[1].GetTensorData<float>(), result[1].GetTensorData<float>() + count);
+            }
+            catch (const std::exception& e)
+            {
+                error = u ("Error al buscar los pulsos: ") + errorText (e);
+                return false;
+            }
+            done += static_cast<double> (input.size());
+            return true;
+        };
+        beatmodel::Activations activations;
+        if (! beatmodel::predict (spectrogram, chunk, activations))
+            return error.isNotEmpty() ? error : u ("Error al buscar los pulsos: ");
+        out = buildMeterGrid (beatmodel::pickPeaks (activations), static_cast<double> (mono.size()) / beatmodel::sampleRate);
+        return {};
+    }
+#else
+    struct BeatTracker::Impl {};
+    BeatTracker::BeatTracker() : impl (std::make_unique<Impl>()) {}
+    BeatTracker::~BeatTracker() = default;
+    juce::String BeatTracker::load() { return u ("La IA no está disponible en este sistema (falta ONNX Runtime)."); }
+    juce::String BeatTracker::run (const std::vector<float>&, MeterGrid&, const std::function<bool (double)>&) { return load(); }
+#endif
+
+    Rhythm detectRhythm (const std::vector<float>& mono, const std::function<bool (double)>& keepGoing)
+    {
+        static_assert (beatmodel::sampleRate == transcription::sampleRate);
+        Rhythm rhythm;
+        if (mono.empty())
+            return rhythm;
+
+        BeatTracker tracker;
+        MeterGrid grid;
+        auto error = tracker.load();
+        if (error.isEmpty())
+            error = tracker.run (mono, grid, keepGoing);
+        if (error.isNotEmpty())
+            juce::Logger::writeToLog ("Beat This: " + error);
+        if (grid.bpm > 0.0 && grid.confidence >= 0.5)
+        {
+            rhythm.tempo.bpm = grid.bpm;
+            rhythm.tempo.confidence = grid.confidence;
+            rhythm.tempo.firstBeat = grid.beatsPerBar > 0 ? grid.firstDownbeat : grid.beats.front();
+            rhythm.beats = std::move (grid.beats);
+            rhythm.beatsPerBar = grid.beatsPerBar;
+            rhythm.meterConfidence = grid.meterConfidence;
+            return rhythm;
+        }
+        if (keepGoing && ! keepGoing (1.0))
+            return rhythm;
+
+        auto classic = dsp::detectBeats (mono.data(), mono.size(), transcription::sampleRate);
+        if (classic.bpm > 0.0 && ! classic.beats.empty())
+        {
+            rhythm.tempo.bpm = classic.bpm;
+            rhythm.tempo.confidence = classic.confidence;
+            rhythm.tempo.firstBeat = std::fmod (classic.beats.front(), 60.0 / classic.bpm);
+            rhythm.beats = std::move (classic.beats);
         }
         else
-            tempo = dsp::estimateTempo (mono.data(), mono.size(), transcription::sampleRate);
+            rhythm.tempo = dsp::estimateTempo (mono.data(), mono.size(), transcription::sampleRate);
+        return rhythm;
     }
 
     juce::String analyse (const juce::AudioBuffer<float>& audio, double rate, Transcriber& transcriber, Analysis& out,
@@ -177,11 +309,12 @@ namespace amt::transcription
         if (mono.empty())
             return u ("No hay audio que transcribir.");
         out.seconds = static_cast<double> (mono.size()) / transcription::sampleRate;
-        detectTempo (mono, out.tempo, out.beats);
-        if (keepGoing && ! keepGoing (0.05))
+        constexpr double share = 0.5;    // Beat This tarda parecido a Basic Pitch
+        out.rhythm = detectRhythm (mono, [&keepGoing] (double p) { return ! keepGoing || keepGoing (share * p); });
+        if (keepGoing && ! keepGoing (share))
             return u ("Cancelado.");
         if (auto error = transcriber.load(); error.isNotEmpty())
             return error;
-        return transcriber.run (mono, out.activations, [&keepGoing] (double p) { return ! keepGoing || keepGoing (0.05 + 0.95 * p); });
+        return transcriber.run (mono, out.activations, [&keepGoing] (double p) { return ! keepGoing || keepGoing (share + (1.0 - share) * p); });
     }
 }

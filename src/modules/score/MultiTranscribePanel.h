@@ -50,6 +50,8 @@ namespace amt::modules
         void scheduleDecode();
         void updateSummary();
         void setTempo (double bpm);
+        void updateFirstBeatRange();
+        void meterChanged();
         void saveMidi();
         std::vector<transcription::SourceNotes> includedSources() const;
 
@@ -58,6 +60,7 @@ namespace amt::modules
         std::vector<transcription::SourceNotes> decoded;   // una por pista analizada (incluidas o no)
         transcription::KeyEstimate detectedKey;
         bool keyTouched = false;
+        bool compoundMeter = false;
 
         juce::Label titleLabel, summaryLabel, tracksLabel, sensitivityCaption, tempoLabel, tempoInfo, firstBeatLabel,
                     meterLabel, keyLabel, noteLabel;

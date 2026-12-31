@@ -65,7 +65,7 @@ src/practice/   Practice player (tempo and pitch with Signalsmith Stretch) and s
 src/separation/ Stem separator (HT-Demucs with ONNX Runtime) and verified model download
 src/media/      Web downloads with yt-dlp and audio extraction from videos
 src/ml/         ONNX Runtime loading (shared by the separator and the transcriber)
-src/transcription/ Transcription with Basic Pitch and drum transcription: windows, decoding to notes, key, score and MIDI
+src/transcription/ Transcription with Basic Pitch (notes), Beat This (beats and bars) and drum transcription: decoding, key, piano hands, score and MIDI. The beat model is generated with packaging/modelos/reducir-beat-this.py
 src/help/       Reading and searching the help document (pure C++, with tests)
 src/i18n/       Languages: translation table (pure C++, with tests) and choosing the language at start-up
 src/ai/         Windowless tools (JSON): audio, composing in Studio projects and the MCP server

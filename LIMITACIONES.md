@@ -48,6 +48,12 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
   charles suenan a la vez puede inventar golpes de charles. Con 808 muy desafinados acierta menos (≈79 %).
 - **Tempo.** Las notas siguen los pulsos reales solo si usas el tempo detectado (o su doble o mitad). Con otro tempo
   escrito a mano se usa un tempo constante.
+- **Compás.** Se busca un solo compás para toda la canción (de 2 a 7 pulsos): si cambia a la mitad o hay un compás
+  suelto más corto, las barras se desplazan desde ahí. El 6/8, el 9/8 y el 12/8 salen como 2, 3 o 4 pulsos; elígelos a
+  mano. Con el tempo muy libre (rubato) se equivoca más.
+- **Dos voces por pentagrama.** Si suenan más de dos líneas a la vez, como un arpegio con el pedal pisado, las notas más
+  largas se escriben más cortas de lo que suenan. La partitura no tiene pedal.
+- **Manos del piano.** Se reparten por lo que abarca cada una: los cruces de manos salen cambiados.
 - **Voz.** La melodía se deja como una sola línea; los glissandos y adornos rápidos se cuantizan y pueden perderse.
 - **Limpieza de notas.** Quita las notas débiles una octava (o una octava y quinta) por encima de otra y une la misma
   nota partida. Si de verdad se tocan esas octavas muy suaves, o la misma nota repetida muy deprisa y sin acento,

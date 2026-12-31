@@ -5888,5 +5888,10 @@
 "El plugin funciona en un proceso aparte y tiene su propia ventana.": "The plugin runs in a separate process and has its own window.",
 "Mostrar la ventana del plugin": "Show the plugin's window",
 "El plugin se ha cerrado al abrirlo.": "The plugin closed while opening.",
-"El plugin tarda demasiado en abrirse.": "The plugin takes too long to open."
+"El plugin tarda demasiado en abrirse.": "The plugin takes too long to open.",
+" · compás de ": " · bar of ",
+" pulsos": " beats",
+" · compás sin detectar: elígelo tú": " · time signature not detected: choose it yourself",
+"No se pudo cargar el modelo de pulsos: ": "The beat model couldn't be loaded: ",
+"Error al buscar los pulsos: ": "Error while finding the beats: "
 }

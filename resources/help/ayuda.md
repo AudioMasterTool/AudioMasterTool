@@ -541,7 +541,8 @@ Cada parte tiene su notación (pentagrama, tablatura o percusión), clave, afina
 Guarda en MusicXML (lo abre MuseScore); abre MusicXML, .mxl y MIDI. **Exportar** a PDF, MusicXML, MIDI, WAV o **Al estudio**.
 ## Transcribir una grabación con IA
 - *Importar → Transcribir una grabación con IA*: elige un audio o un vídeo.
-- Se detecta el **tempo**, dónde cae el **primer tiempo** y la **tonalidad** probable. En el panel eliges el instrumento (piano a dos manos, guitarra, bajo, voz o melodía), la sensibilidad, el tempo (con /2 y x2 si sale al doble o a la mitad), el compás y la armadura. Con el tempo detectado (o su doble o su mitad), las notas siguen los pulsos reales de la grabación: aunque acelere o frene (un directo sin metrónomo), cada nota cae en su compás.
+- Se detecta el **tempo**, los **pulsos por compás**, dónde cae el **primer tiempo** del primer compás y la **tonalidad** probable; el panel dice si el compás es fiable o conviene comprobarlo. Si las barras no caen donde deben, mueve **Primer tiempo** (llega a un compás entero). En el panel eliges el instrumento (piano a dos manos, guitarra, bajo, voz o melodía), la sensibilidad, el tempo (con /2 y x2 si sale al doble o a la mitad), el compás y la armadura. Con el tempo detectado (o su doble o su mitad), las notas siguen los pulsos reales de la grabación: aunque acelere o frene (un directo sin metrónomo), cada nota cae en su compás. El 6/8, el 9/8 y el 12/8 se eligen a mano: el tempo cambia solo a negras.
+- Lo que suena a la vez se escribe en **dos voces** por pentagrama (una melodía sobre un acorde mantenido, por ejemplo), y el piano se reparte entre las manos según lo que cada una abarca. Con más de dos líneas a la vez, las notas más largas se acortan.
 - Luego: **partitura nueva**, **añadir las partes a la actual** o **guardar un MIDI sin cuantizar** para otro programa.
 - Funciona mejor con un solo instrumento: si la canción tiene varios, sepárala antes en **Separar pistas**. Las notas fantasma más débiles una octava (o una octava y quinta) por encima de otra y las notas cortadas en trozos se arreglan solas con **Quitar armónicos fantasma y unir notas partidas** (activado). Si aun así salen notas de más, baja la sensibilidad.
 ## Transcribir las pistas separadas
@@ -973,5 +974,5 @@ Tus archivos y los del programa van en dos carpetas distintas, así que actualiz
 AudioMasterTool es software libre bajo la licencia **GNU AGPL v3** (archivo *LICENSE*): puedes usarlo, estudiarlo, modificarlo y compartirlo, y quien lo reciba tiene derecho a su código fuente. La música que hagas con él es tuya: la licencia afecta al programa, no a tus grabaciones.
 - Los autores de todo lo que usa (bibliotecas, modelos de IA, tipografías e instrumentos) están en *CREDITOS.md*, junto al programa.
 - Junto al programa van los textos de las licencias de todo lo que incluye: *LICENCIAS-TERCEROS.txt*, *ONNXRUNTIME-TERCEROS.txt* y *DIRECTML-LICENCIA.txt*.
-- El modelo de transcripción Basic Pitch (Spotify, Apache-2.0) va incluido. El modelo del separador (HT-Demucs, MIT) y yt-dlp se descargan aparte desde el programa.
+- Los modelos de transcripción Basic Pitch (Spotify, Apache-2.0) y Beat This (JKU Linz, MIT; pulsos y compases) van incluidos. El modelo del separador (HT-Demucs, MIT) y yt-dlp se descargan aparte desde el programa.
 - FFmpeg va como programa aparte bajo LGPLv3.

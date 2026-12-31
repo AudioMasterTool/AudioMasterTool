@@ -6,6 +6,8 @@
 #include <map>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <queue>
 #include <tuple>
 
@@ -529,6 +531,16 @@ namespace amt::transcription
             };
             out = dsp::rescaleBeats (detected, 0.5, distance (1) < distance (0) ? 1 : 0);
         }
+        else if (near (1.5) || near (0.75) || near (3.0))
+        {
+            // Compases compuestos: el pulso es la negra con puntillo y la rejilla va en negras. Se
+            // cuenta desde el pulso más cercano al primer tiempo, que tiene que caer en una negra
+            const double step = near (1.5) ? 2.0 / 3.0 : near (0.75) ? 4.0 / 3.0 : 1.0 / 3.0;
+            const double origin = std::round (dsp::beatIndexAt (detected, firstBeat));
+            const double last = static_cast<double> (detected.size() - 1);
+            for (double k = std::ceil (-origin / step - 1.0e-9); origin + k * step <= last + 1.0e-9; k += 1.0)
+                out.push_back (dsp::beatTimeAt (detected, origin + k * step));
+        }
         else
             return out;
         if (out.size() < 2)
@@ -572,6 +584,110 @@ namespace amt::transcription
         return m;
     }
 
+    namespace
+    {
+        constexpr double chordWindow = 0.035;   // s: lo que empieza dentro de esta ventana es un mismo acorde
+
+        /** Índices de las notas ordenados por inicio y, dentro, los grupos que empiezan a la vez. */
+        std::vector<std::vector<size_t>> onsetGroups (const std::vector<NoteEvent>& notes)
+        {
+            std::vector<size_t> order (notes.size());
+            for (size_t i = 0; i < order.size(); ++i)
+                order[i] = i;
+            std::stable_sort (order.begin(), order.end(), [&notes] (size_t a, size_t b) { return notes[a].start < notes[b].start; });
+            std::vector<std::vector<size_t>> groups;
+            for (size_t i : order)
+            {
+                const bool joins = ! groups.empty() && notes[i].start - notes[groups.back().front()].start < chordWindow
+                                   && std::none_of (groups.back().begin(), groups.back().end(),
+                                                    [&] (size_t j) { return notes[j].pitch == notes[i].pitch; });
+                if (joins)
+                    groups.back().push_back (i);
+                else
+                    groups.push_back ({ i });
+            }
+            return groups;
+        }
+    }
+
+    std::vector<bool> assignHands (const std::vector<NoteEvent>& notes, int splitPitch)
+    {
+        std::vector<bool> right (notes.size());
+        if (splitPitch > automaticSplit)
+        {
+            for (size_t i = 0; i < notes.size(); ++i)
+                right[i] = notes[i].pitch >= splitPitch;
+            return right;
+        }
+
+        // Camino de menor coste de los cortes posibles (Viterbi): uno por cada grupo de notas
+        constexpr int lowest = 41, highest = 79, count = highest - lowest + 1;
+        constexpr double holdLimit = 1.0;       // s: con pedal, lo que suena desde hace más ya no lo sujeta la mano
+        const auto groups = onsetGroups (notes);
+        if (groups.empty())
+            return right;
+        std::array<double, count> cost {};
+        std::vector<std::array<std::int8_t, count>> from (groups.size());
+        std::vector<size_t> held;
+        for (size_t g = 0; g < groups.size(); ++g)
+        {
+            const double now = notes[groups[g].front()].start;
+            held.erase (std::remove_if (held.begin(), held.end(),
+                                        [&] (size_t i) { return notes[i].end <= now + 0.05 || now - notes[i].start > holdLimit; }),
+                        held.end());
+            std::array<double, count> next {};
+            for (int c = 0; c < count; ++c)
+            {
+                const int split = lowest + c;
+                struct Hand { int low = 128, high = -1, fingers = 0; } left, rightHand;
+                const int away = std::abs (split - 60);
+                double local = 0.05 * away + 0.6 * std::max (0, away - 10);
+                auto take = [&] (size_t i, double nearWeight)
+                {
+                    const int p = notes[i].pitch;
+                    auto& h = p >= split ? rightHand : left;
+                    h.low = std::min (h.low, p);
+                    h.high = std::max (h.high, p);
+                    ++h.fingers;
+                    // Mejor cortar por un hueco que al lado de una nota
+                    const double distance = p >= split ? p - split + 0.5 : split - p - 0.5;
+                    local += nearWeight * std::max (0.0, 4.0 - distance);
+                };
+                for (size_t i : groups[g])
+                    take (i, 0.5);
+                for (size_t i : held)
+                    take (i, 0.25);
+                for (const auto* h : { &left, &rightHand })
+                {
+                    if (h->fingers == 0)
+                        continue;
+                    local += 2.0 * std::max (0, h->high - h->low - 9);   // más de una sexta cuesta
+                    local += 3.0 * std::max (0, h->fingers - 5);
+                }
+                double best = std::numeric_limits<double>::max();
+                int source = c;
+                for (int k = 0; k < count; ++k)
+                    if (const double v = cost[static_cast<size_t> (k)] + 0.6 * std::abs (k - c); v < best)
+                    {
+                        best = v;
+                        source = k;
+                    }
+                next[static_cast<size_t> (c)] = best + local;
+                from[g][static_cast<size_t> (c)] = static_cast<std::int8_t> (source);
+            }
+            cost = next;
+            held.insert (held.end(), groups[g].begin(), groups[g].end());
+        }
+        int c = static_cast<int> (std::min_element (cost.begin(), cost.end()) - cost.begin());
+        for (size_t g = groups.size(); g > 0; --g)
+        {
+            for (size_t i : groups[g - 1])
+                right[i] = notes[i].pitch >= lowest + c;
+            c = from[g - 1][static_cast<size_t> (c)];
+        }
+        return right;
+    }
+
     std::vector<score::Part> partsFor (Instrument instrument, const std::vector<NoteEvent>& notes, int splitPitch)
     {
         using score::PartPreset;
@@ -581,8 +697,8 @@ namespace amt::transcription
             case Instrument::piano:
             {
                 bool high = false, low = false;
-                for (const auto& n : notes)
-                    (n.pitch >= splitPitch ? high : low) = true;
+                for (const bool right : assignHands (notes, splitPitch))
+                    (right ? high : low) = true;
                 if (high || ! low)
                 {
                     auto p = score::makePart (PartPreset::piano);
@@ -594,7 +710,15 @@ namespace amt::transcription
                 {
                     auto p = score::makePart (PartPreset::piano);
                     p.name = i18n::tr (high ? "Piano (mano izquierda)" : "Piano");
-                    p.clef = score::Clef::bass;
+                    // Si la izquierda también toca por encima del Do central, en clave de sol se lee mejor
+                    const auto hands = assignHands (notes, splitPitch);
+                    std::vector<int> pitches;
+                    for (size_t i = 0; i < notes.size(); ++i)
+                        if (! hands[i])
+                            pitches.push_back (notes[i].pitch);
+                    const auto middle = pitches.begin() + static_cast<std::ptrdiff_t> (pitches.size() / 2);
+                    std::nth_element (pitches.begin(), middle, pitches.end());
+                    p.clef = *middle > 62 ? score::Clef::treble : score::Clef::bass;
                     parts.push_back (p);
                 }
                 break;
@@ -624,13 +748,21 @@ namespace amt::transcription
         const auto parts = partsFor (instrument, notes, splitPitch);
         std::vector<std::vector<score::RawNote>> raw (parts.size());
         const int limit = score::maxMeasures * score::ticksPerWhole;   // tope prudente (compás de 4/4)
-        for (const auto& n : notes)
+        std::vector<bool> right;
+        if (instrument == Instrument::piano && parts.size() == 2)
+            right = assignHands (notes, splitPitch);
+        // Las notas de un acorde nunca empiezan en el mismo instante exacto: se igualan al del medio
+        // para que la cuantización no las reparta en dos sitios
+        std::vector<double> starts (notes.size());
+        for (const auto& group : onsetGroups (notes))
+            for (size_t i : group)
+                starts[i] = notes[group[group.size() / 2]].start;
+        for (size_t i = 0; i < notes.size(); ++i)
         {
-            size_t index = 0;
-            if (instrument == Instrument::piano && parts.size() == 2)
-                index = n.pitch >= splitPitch ? 0 : 1;
+            const auto& n = notes[i];
+            const size_t index = ! right.empty() && ! right[i] ? 1 : 0;
             const auto& part = parts[index];
-            const int start = mapper.ticks (n.start);
+            const int start = mapper.ticks (starts[i]);
             const int end = mapper.ticks (n.end);
             if (start >= limit)
                 continue;
@@ -650,7 +782,7 @@ namespace amt::transcription
         auto s = score::makeScore (parts, 1, beats, beatType, std::clamp (options.keyFifths, -7, 7), mapper.bpm);
         s.title = options.title;
         for (size_t p = 0; p < raw.size(); ++p)
-            score::placeNotes (s, static_cast<int> (p), raw[p], 0, options.allowTriplets);
+            score::placeNotes (s, static_cast<int> (p), raw[p], 0, score::PlaceOptions { options.allowTriplets, true });
         return s;
     }
 
@@ -743,7 +875,7 @@ namespace amt::transcription
         auto s = score::makeScore (built.parts, 1, beats, beatType, std::clamp (options.keyFifths, -7, 7), mapper.bpm);
         s.title = options.title;
         for (size_t p = 0; p < built.notes.size(); ++p)
-            score::placeNotes (s, static_cast<int> (p), built.notes[p], 0, options.allowTriplets);
+            score::placeNotes (s, static_cast<int> (p), built.notes[p], 0, score::PlaceOptions { options.allowTriplets, true });
         return s;
     }
 

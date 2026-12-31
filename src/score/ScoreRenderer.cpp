@@ -1142,18 +1142,21 @@ namespace amt::score
                 const bool up = ! a->stemUp;
                 const float yOff = (up ? -0.55f : 0.55f) * sp;
                 g.setColour (key.second == 1 && style.colourVoices ? style.voice2 : style.ink);
+                auto isVisible = [&visible] (const SystemLayout& sys) { return sys.bottom >= visible.getY() && sys.top <= visible.getBottom(); };
                 if (a->system == b->system)
                 {
-                    const auto& sys = layout.systems[static_cast<size_t> (a->system)];
-                    if (sys.bottom >= visible.getY() && sys.top <= visible.getBottom())
+                    if (isVisible (layout.systems[static_cast<size_t> (a->system)]))
                         tieArc (g, a->x + a->w + 0.15f * sp, b->x - 0.15f * sp, a->y + yOff, up, sp);
                 }
                 else
                 {
                     const auto& sa = layout.systems[static_cast<size_t> (a->system)];
                     const auto& sb = layout.systems[static_cast<size_t> (b->system)];
-                    tieArc (g, a->x + a->w + 0.15f * sp, sa.x1 + 0.5f * sp, a->y + yOff, up, sp);
-                    tieArc (g, sb.measures.front().x0 - 1.0f * sp, b->x - 0.15f * sp, b->y + yOff, up, sp);
+                    // Cada mitad, solo si se ve su sistema (en el PDF, el siguiente puede estar en otra página)
+                    if (isVisible (sa))
+                        tieArc (g, a->x + a->w + 0.15f * sp, sa.x1 + 0.5f * sp, a->y + yOff, up, sp);
+                    if (isVisible (sb))
+                        tieArc (g, sb.measures.front().x0 - 1.0f * sp, b->x - 0.15f * sp, b->y + yOff, up, sp);
                 }
             }
         }

@@ -273,11 +273,22 @@ namespace amt::score
         int velocity = 90;
     };
 
+    struct PlaceOptions
+    {
+        bool allowTriplets = true;
+        /** Notas de una grabación (finales poco exactos): cierra los huecos cortos y no abre voces por solapes pequeños. */
+        bool tidy = false;
+    };
+
     /**
-        Coloca notas en una parte: cuantiza (semicorcheas o tresillos de corchea, lo que
-        mejor encaje en cada pulso), agrupa en acordes las que empiezan juntas y las corta
-        en la siguiente para que la parte sea legible. Añade compases si hace falta.
-        Escribe en la voz 1 a partir del tick absoluto 'offset'.
+        Coloca notas en una parte a partir del tick absoluto 'offset' y añade compases si hace falta:
+        - cuantiza a semicorcheas o tresillos de corchea, lo que mejor encaje en cada pulso;
+        - agrupa en acordes las que empiezan juntas;
+        - en los pentagramas reparte lo que suena a la vez entre las dos voces, recortando lo menos
+          posible (en tablatura y percusión usa solo la primera);
+        - escribe las figuras de modo que se vean los pulsos del compás, con ligaduras.
+        Con más de dos líneas a la vez, algo se recorta: la partitura tiene dos voces por parte.
     */
+    void placeNotes (Score& score, int part, std::vector<RawNote> notes, int offset, const PlaceOptions& options);
     void placeNotes (Score& score, int part, std::vector<RawNote> notes, int offset, bool allowTriplets);
 }
