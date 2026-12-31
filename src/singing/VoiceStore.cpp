@@ -1,4 +1,5 @@
 #include "singing/VoiceStore.h"
+#include "core/DataFolder.h"
 #include "i18n/I18n.h"
 
 #include "AmtLyricsData.h"
@@ -63,8 +64,7 @@ namespace amt::singing
 
     juce::File voiceFolder (const VoiceInfo& voice)
     {
-        return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-                   .getChildFile ("AudioMasterTool").getChildFile ("Voces").getChildFile (voice.id);
+        return amt::folders::programFolder ("Voces/" + juce::String (voice.id));
     }
 
     // =====================================================================================

@@ -1,4 +1,5 @@
 #include "modules/internet/InternetComponent.h"
+#include "core/DataFolder.h"
 #include "i18n/I18n.h"
 
 #include "core/Paths.h"
@@ -186,7 +187,7 @@ namespace amt::modules
 
     juce::File InternetComponent::downloadsFolder()
     {
-        return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("AudioMasterTool").getChildFile ("Descargas");
+        return amt::folders::root().getChildFile ("Descargas");
     }
 
     juce::File InternetComponent::ffmpegFolder() const

@@ -50,7 +50,7 @@ descomprímelo en una carpeta tuya (no en *Archivos de programa*) y abre `AudioM
 **Actualizaciones**: el programa las busca una vez al día, comprueba su huella y las instala al cerrarse. Tus canciones y
 ajustes no se tocan. Las novedades de cada versión están en [Releases](https://github.com/AudioMasterTool/AudioMasterTool/releases).
 
-> Esta página describe la versión 0.49.0. Si la publicada en *Releases* es anterior, lo más nuevo llegará con la próxima.
+> Esta página describe la versión 0.50.0. Si la publicada en *Releases* es anterior, lo más nuevo llegará con la próxima.
 
 ## Primeros pasos
 

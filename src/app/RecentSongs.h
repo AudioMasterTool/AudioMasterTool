@@ -17,7 +17,7 @@ namespace amt::app
     /** Carpeta con un project.xml dentro. */
     bool isSongFolder (const juce::File& folder);
     /** La más nueva primero. No se leen los proyectos: solo se mira que estén. */
-    std::vector<RecentSong> recentSongs (const juce::PropertiesFile& settings, const juce::File& projectsFolder, size_t max = 60);
+    std::vector<RecentSong> recentSongs (const juce::PropertiesFile& settings, const juce::Array<juce::File>& projectsFolders, size_t max = 60);
     /** La canción que se acaba de abrir, crear o guardar con otro nombre: es la última y la primera de la lista. */
     void rememberSong (juce::PropertiesFile& settings, const juce::File& folder);
     /** La quita de la lista (la canción no se toca). */

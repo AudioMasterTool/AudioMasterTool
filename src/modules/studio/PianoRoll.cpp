@@ -80,6 +80,7 @@ namespace amt::modules
             {
                 releasePreview();
                 mode = Mode::none;
+                hoverPitch = -1;
             }
         }
 
@@ -113,7 +114,7 @@ namespace amt::modules
         float yOf (int pitch) const { return static_cast<float> (rulerHeight) + (topPitch - static_cast<float> (pitch)) * rowHeight; }
         int pitchAt (float y) const
         {
-            return juce::jlimit (0, 127, static_cast<int> (std::floor (topPitch - (y - static_cast<float> (rulerHeight)) / rowHeight + 1.0f)));
+            return juce::jlimit (0, 127, static_cast<int> (std::ceil (topPitch - (y - static_cast<float> (rulerHeight)) / rowHeight)));
         }
 
         juce::Rectangle<float> noteRect (const studio::MidiNote& n) const
@@ -172,6 +173,12 @@ namespace amt::modules
                 g.fillRect (static_cast<float> (grid.getX()), y, static_cast<float> (grid.getWidth()), rowHeight);
                 g.setColour (ui::Colours::outline.withAlpha (p % 12 == 0 ? 0.7f : 0.25f));
                 g.fillRect (static_cast<float> (grid.getX()), y + rowHeight - 1.0f, static_cast<float> (grid.getWidth()), 1.0f);
+            }
+            // La fila de la nota que se está poniendo, moviendo o señalando
+            if (const int p = shownPitch(); p >= 0)
+            {
+                g.setColour (ui::Colours::amber.withAlpha (0.13f));
+                g.fillRect (static_cast<float> (grid.getX()), yOf (p), static_cast<float> (grid.getWidth()), rowHeight);
             }
             paintTimeLines (g, grid);
 
@@ -235,6 +242,83 @@ namespace amt::modules
                 paintVelocity (g, colour);
             else
                 paintCurveLane (g, colour);
+            if (const auto tag = tagArea(); ! tag.isEmpty())
+            {
+                g.setColour (ui::Colours::panelRaised);
+                g.fillRoundedRectangle (tag.toFloat(), 4.0f);
+                g.setColour (ui::Colours::amber);
+                g.drawRoundedRectangle (tag.toFloat().reduced (0.5f), 4.0f, 1.0f);
+                g.setColour (ui::Colours::text);
+                g.setFont (tagFont());
+                g.drawText (pitchText (shownPitch()), tag, juce::Justification::centred, false);
+            }
+        }
+
+        // --- Qué nota es ---------------------------------------------------------------------------
+        /** El nombre de la nota o, en una batería, el del sonido. */
+        juce::String pitchText (int pitch) const
+        {
+            if (! owner.studio.isDrumTrack (owner.track))
+                return noteName (pitch);
+            const auto name = drumName (pitch);
+            return name.isNotEmpty() ? name + " (" + juce::String (pitch) + ")" : juce::String (pitch);
+        }
+
+        /** La nota que se marca en el teclado: la que se arrastra o se pone, la tecla pulsada o la que hay bajo el puntero (-1: ninguna). */
+        int shownPitch() const
+        {
+            switch (mode)
+            {
+                case Mode::keys:   return heldKey;
+                case Mode::move:
+                case Mode::resize: return lastPreviewPitch;
+                case Mode::none:   return hoverPitch;
+                case Mode::velocity:
+                case Mode::rubberBand:
+                case Mode::laneEdge:
+                case Mode::curvePoint:
+                case Mode::curveStroke: break;
+            }
+            return -1;
+        }
+
+        static juce::Font tagFont() { return ui::makeFont (14.0f, true); }
+
+        /** El cartel con la nota, junto al puntero: al ponerla o moverla y, con el lápiz, antes de pulsar. */
+        juce::Rectangle<int> tagArea() const
+        {
+            const bool placing = mode == Mode::move || mode == Mode::resize || (mode == Mode::none && owner.pencil.getToggleState());
+            const int pitch = shownPitch();
+            const auto grid = gridArea();
+            if (! placing || pitch < 0 || grid.getWidth() < 40 || grid.getHeight() < 24)
+                return {};
+            const auto font = tagFont();
+            const int width = juce::GlyphArrangement::getStringWidthInt (font, pitchText (pitch)) + 14;
+            const int height = juce::roundToInt (font.getHeight()) + 6;
+            const auto p = pointer.toInt();
+            juce::Rectangle<int> tag (p.x + 12, p.y - height - 10, width, height);
+            if (tag.getY() < grid.getY())
+                tag.setY (p.y + 20);                 // arriba no cabe: debajo del puntero
+            if (tag.getRight() > grid.getRight())
+                tag.setX (p.x - width - 12);
+            return tag.constrainedWithin (grid);
+        }
+
+        /** El puntero está en 'p': marca la nota que hay ahí. */
+        void pointAt (juce::Point<float> p)
+        {
+            const auto rows = gridArea().withLeft (0).toFloat();        // también encima de las teclas
+            const auto before = tagArea();
+            const int pitchBefore = shownPitch();
+            pointer = p;
+            hoverPitch = rows.contains (p) ? pitchAt (p.y) : -1;
+            if (shownPitch() != pitchBefore)
+                repaint();
+            else if (const auto now = tagArea(); now != before)
+            {
+                repaint (before.expanded (1));
+                repaint (now.expanded (1));
+            }
         }
 
         void paintBendOnNote (juce::Graphics& g, const EditNote& n, juce::Rectangle<int> grid) const
@@ -723,13 +807,14 @@ namespace amt::modules
             g.saveState();
             g.reduceClipRegion (keys);
             g.setFont (ui::makeFont (std::min (11.0f, rowHeight - 1.5f)));
+            const int shown = shownPitch();
             for (int p = 0; p < 128; ++p)
             {
                 const float y = yOf (p);
                 if (y > static_cast<float> (keys.getBottom()) || y + rowHeight < static_cast<float> (keys.getY()))
                     continue;
                 const bool black = isBlackKey (p);
-                const bool down = p == heldKey;
+                const bool down = p == shown;
                 auto r = juce::Rectangle<float> (0.0f, y, static_cast<float> (keysWidth()), rowHeight);
                 g.setColour (down ? ui::Colours::amber : (black && ! drums) ? juce::Colour (0xff1a1612) : juce::Colour (0xffe9e1d0));
                 g.fillRect (drums || ! black ? r : r.withWidth (r.getWidth() * 0.62f));
@@ -745,11 +830,24 @@ namespace amt::modules
                     label = drumName (p).isNotEmpty() ? drumName (p) + " (" + juce::String (p) + ")" : juce::String (p);
                 else if (p % 12 == 0)
                     label = noteName (p);
-                if (label.isNotEmpty() && rowHeight >= 8.0f)
+                if (label.isNotEmpty() && rowHeight >= 8.0f && ! down)
                 {
-                    g.setColour (down ? juce::Colours::black : juce::Colour (0xff3a2f24));
+                    g.setColour (juce::Colour (0xff3a2f24));
                     g.drawText (label, r.reduced (4.0f, 0.0f).toNearestInt(), drums ? juce::Justification::centredLeft : juce::Justification::centredRight, true);
                 }
+            }
+            // La marcada, siempre con su nombre y a un tamaño que se lea, aunque las filas sean bajas
+            if (shown >= 0)
+            {
+                const auto font = ui::makeFont (12.5f, true);
+                const auto plate = juce::Rectangle<float> (0.0f, yOf (shown), static_cast<float> (keysWidth()), rowHeight)
+                                       .withSizeKeepingCentre (static_cast<float> (keysWidth()), std::max (rowHeight, font.getHeight() + 2.0f))
+                                       .constrainedWithin (keys.toFloat());
+                g.setColour (ui::Colours::amber);
+                g.fillRect (plate);
+                g.setColour (juce::Colours::black);
+                g.setFont (font);
+                g.drawText (pitchText (shown), plate.reduced (4.0f, 0.0f).toNearestInt(), drums ? juce::Justification::centredLeft : juce::Justification::centredRight, true);
             }
             g.restoreState();
         }
@@ -783,9 +881,19 @@ namespace amt::modules
             return -1;
         }
 
+        void mouseExit (const juce::MouseEvent&) override
+        {
+            if (mode == Mode::none && hoverPitch >= 0)
+            {
+                hoverPitch = -1;
+                repaint();
+            }
+        }
+
         void mouseMove (const juce::MouseEvent& e) override
         {
             const auto p = e.position;
+            pointAt (p);
             if (onLaneEdge (p))
             {
                 setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
@@ -820,6 +928,7 @@ namespace amt::modules
         {
             owner.grabKeyboardFocus();
             const auto p = e.position;
+            pointer = p;
             changed = false;
 
             // Teclado: suena la nota
@@ -914,6 +1023,7 @@ namespace amt::modules
             }
             if (! e.mods.isShiftDown())
                 owner.clearSelection();
+            origin = owner.notes;            // lo que ya estaba elegido (con Mayús) se conserva; el resto, según el recuadro
             mode = Mode::rubberBand;
             rubberStart = p;
             rubber = { p, p };
@@ -922,6 +1032,7 @@ namespace amt::modules
         void mouseDrag (const juce::MouseEvent& e) override
         {
             const auto p = e.position;
+            pointer = p;
             switch (mode)
             {
                 case Mode::keys:
@@ -955,10 +1066,10 @@ namespace amt::modules
                 case Mode::rubberBand:
                 {
                     rubber = juce::Rectangle<float> (rubberStart, p);
-                    const auto selectionRect = rubber;
-                    for (auto& n : owner.notes)
-                        if (noteRect (n.note).intersects (selectionRect))
-                            n.selected = true;
+                    // Se mira entero cada vez: al encoger el recuadro, lo que queda fuera se suelta
+                    for (size_t i = 0; i < owner.notes.size(); ++i)
+                        owner.notes[i].selected = (i < origin.size() && origin[i].selected) || noteRect (owner.notes[i].note).intersects (rubber);
+                    owner.updateControls();
                     repaint();
                     return;
                 }
@@ -1025,11 +1136,12 @@ namespace amt::modules
             }
         }
 
-        void mouseUp (const juce::MouseEvent&) override
+        void mouseUp (const juce::MouseEvent& e) override
         {
             const auto finished = mode;
             releasePreview();
             mode = Mode::none;
+            pointAt (e.position);
             if (finished == Mode::keys)
             {
                 repaint();
@@ -1098,6 +1210,7 @@ namespace amt::modules
                 topPitch += delta * 8.0f;
             }
             clampView();
+            pointAt (e.position);            // bajo el puntero ha quedado otra nota
             repaint();
         }
 
@@ -1200,6 +1313,8 @@ namespace amt::modules
         int anchor = -1;
         int heldKey = -1;
         int lastPreviewPitch = -1;
+        int hoverPitch = -1;                         // la nota bajo el puntero, sin pulsar
+        juce::Point<float> pointer;
         bool changed = false;
         bool addedByClick = false, addedBefore = false;     // el último clic en la curva, y el anterior, pusieron un punto
         int curveNote = -1, curvePoint = -1;         // lo que se arrastra en el carril de curvas
@@ -1315,7 +1430,7 @@ namespace amt::modules
         addAndMakeVisible (laneBox);
         fillLaneBox();
 
-        ui::setHelp (*canvas, u ("Piano roll\nCada fila es una nota (a la izquierda, el teclado: haz clic para oírla). Doble clic en un hueco pone una nota; "
+        ui::setHelp (*canvas, u ("Piano roll\nCada fila es una nota (a la izquierda, el teclado: haz clic para oírla). La nota que señalas, pones o mueves se marca en el teclado con su nombre. Doble clic en un hueco pone una nota; "
                                  "doble clic en una nota la borra. Arrastra una nota para moverla y su borde derecho para alargarla. "
                                  "Abajo, la fuerza de cada nota: arrástrala arriba o abajo. Lo sombreado queda fuera del trozo que suena.\n"
                                  "Con «Debajo» se cambia la fuerza por la inflexión o un controlador: clic para poner un punto, arrastrar para moverlo, "

@@ -37,8 +37,11 @@ namespace amt::modules
         juce::ToggleButton startToggle, pluginsToggle;
         juce::Label pluginsCaption, pluginsNote;
         juce::TextButton shortcutsButton, toolsButton, setupButton;
+        juce::Label folderCaption, folderPath;
+        juce::TextButton folderChange, folderOpen, folderDefault;
+        void refreshFolder();
         juce::Label help;
-        juce::Rectangle<int> languageBounds, sizeBounds, startBounds, pluginsBounds, plateBounds, helpBounds;
+        juce::Rectangle<int> languageBounds, sizeBounds, startBounds, pluginsBounds, folderBounds, plateBounds, helpBounds;
         juce::AudioDeviceSelectorComponent selector;
         juce::Viewport viewport;
 

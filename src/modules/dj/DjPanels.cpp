@@ -31,7 +31,7 @@ namespace amt::modules
             { &styleButton, nullptr, nullptr, nullptr },
             { &autoDjButton, "Auto DJ", "Auto DJ: mezcla sola las canciones de la lista, en orden, con el estilo elegido (carga la siguiente en el plato libre y mezcla al llegar al final de la que suena)",
               [this] { owner.setAutoDj (! owner.autoDj); } },
-            { &recButton, nullptr, "Grabar la sesión (lo que sale por el máster) en Documentos/AudioMasterTool/Sesiones DJ", [this]
+            { &recButton, nullptr, "Grabar la sesión (lo que sale por el máster) en la carpeta «Sesiones DJ»", [this]
               {
                   if (owner.dj.isRecording())
                       owner.stopRecording();

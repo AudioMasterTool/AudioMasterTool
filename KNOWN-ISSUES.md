@@ -5,7 +5,7 @@
 What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
 release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
 
-Last reviewed: 29-12-2026 (v0.49.0).
+Last reviewed: 31-12-2026 (v0.50.0).
 
 ## Not yet tested on real hardware
 

@@ -1,4 +1,5 @@
 #include "studio/ClipCache.h"
+#include "core/DataFolder.h"
 
 #include <cmath>
 #include <mutex>
@@ -19,12 +20,8 @@ namespace amt::studio
             if (otherFolder != juce::File())
                 return otherFolder;
         }
-       #if JUCE_WINDOWS
-        const auto base = juce::File::getSpecialLocation (juce::File::windowsLocalAppData);      // no viaja con el perfil
-       #else
-        const auto base = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
-       #endif
-        return base.getChildFile ("AudioMasterTool").getChildFile ("cache").getChildFile ("tomas");
+        // Se rehace sola: siempre en la carpeta de ahora
+        return amt::folders::newProgramFolder ("cache/tomas", true);
     }
 
     void ClipCache::setFolder (const juce::File& other)

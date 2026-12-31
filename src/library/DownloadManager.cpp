@@ -1,4 +1,5 @@
 #include "library/DownloadManager.h"
+#include "core/DataFolder.h"
 #include "i18n/I18n.h"
 #include "sfz/SfzFile.h"
 
@@ -74,6 +75,15 @@ namespace amt::library
         }
 
         /** Lee la marca de una carpeta instalada (contenidos encontrados en Internet). */
+        /** Todas las carpetas donde puede haber contenido instalado: las de ahora y las de antes. */
+        juce::Array<juce::File> installRoots()
+        {
+            juce::Array<juce::File> roots;
+            for (const auto& r : amt::folders::allRoots())
+                roots.addArray ({ r.getChildFile ("Biblioteca"), r.getChildFile ("Plugins") });
+            return roots;
+        }
+
         std::optional<ContentItem> itemFromMarker (const juce::File& folder)
         {
             auto xml = juce::XmlDocument::parse (folder.getChildFile (markerName));
@@ -126,7 +136,7 @@ namespace amt::library
         : juce::Thread ("AMT descargas"), library (lib)
     {
         // Contenidos instalados desde el buscador en sesiones anteriores
-        for (const auto& root : { contentRoot(), pluginRoot() })
+        for (const auto& root : installRoots())
             if (root.isDirectory())
                 for (const auto& folder : root.findChildFiles (juce::File::findDirectories, false))
                     if (auto item = itemFromMarker (folder); item.has_value() && findContent (item->id) == nullptr
@@ -151,18 +161,21 @@ namespace amt::library
 
     juce::File DownloadManager::pluginRoot()
     {
-        return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                   .getChildFile ("AudioMasterTool").getChildFile ("Plugins");
+        return amt::folders::root().getChildFile ("Plugins");
     }
 
     juce::File DownloadManager::installFolder (const ContentItem& item)
     {
-        return (item.kind == ContentKind::pluginArchive ? pluginRoot() : contentRoot()).getChildFile (raw (item.id));
+        const juce::String kind (item.kind == ContentKind::pluginArchive ? "Plugins" : "Biblioteca");
+        for (const auto& r : amt::folders::allRoots())
+            if (const auto folder = r.getChildFile (kind).getChildFile (raw (item.id)); folder.getChildFile (markerName).existsAsFile())
+                return folder;
+        return amt::folders::root().getChildFile (kind).getChildFile (raw (item.id));
     }
 
     const ContentItem* DownloadManager::contentForFile (const juce::File& file)
     {
-        for (const auto& root : { contentRoot(), pluginRoot() })
+        for (const auto& root : installRoots())
         {
             if (! file.isAChildOf (root))
                 continue;

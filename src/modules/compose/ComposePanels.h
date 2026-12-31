@@ -3,6 +3,7 @@
 // Pestañas de la página de composición (en una cabecera para las pruebas de la interfaz).
 
 #include "modules/compose/ComposeComponent.h"
+#include "core/DataFolder.h"
 #include "i18n/I18n.h"
 #include "modules/compose/TheoryViews.h"
 #include "score/Score.h"
@@ -408,7 +409,7 @@ namespace amt::modules
 
         void exportMidi()
         {
-            auto folder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("AudioMasterTool");
+            auto folder = amt::folders::root();
             folder.createDirectory();
             const auto suggested = folder.getChildFile (juce::File::createLegalFileName (title()) + ".mid");
             owner.chooser = std::make_unique<juce::FileChooser> (u ("Exportar la progresión a MIDI"), suggested, "*.mid");

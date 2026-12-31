@@ -1,4 +1,5 @@
 #include "media/WebDownloader.h"
+#include "core/DataFolder.h"
 #include "i18n/I18n.h"
 
 #include "core/ErrorText.h"
@@ -35,8 +36,7 @@ namespace amt::media
 
     juce::File toolsFolder()
     {
-        return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-                   .getChildFile ("AudioMasterTool").getChildFile ("Herramientas");
+        return amt::folders::programFolder ("Herramientas");
     }
 
     juce::File ytDlpExecutable()

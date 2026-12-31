@@ -1,4 +1,5 @@
 #include "studio/StudioEngine.h"
+#include "core/DataFolder.h"
 #include "i18n/I18n.h"
 
 #include "core/Paths.h"
@@ -3349,8 +3350,7 @@ namespace amt::studio
     // =====================================================================================
     juce::File StudioEngine::defaultProjectsFolder()
     {
-        return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                   .getChildFile ("AudioMasterTool").getChildFile ("Proyectos");
+        return amt::folders::root().getChildFile ("Proyectos");
     }
 
     void StudioEngine::closeProject()

@@ -1,4 +1,5 @@
 #include "modules/content/ContentComponent.h"
+#include "app/DataFolderChooser.h"
 #include "i18n/I18n.h"
 
 #include "ui/AmtLookAndFeel.h"
@@ -240,7 +241,7 @@ namespace amt::modules
     // =====================================================================================
     ContentComponent::ContentComponent (library::DownloadManager& d) : downloads (d)
     {
-        intro.setText (u ("Instrumentos y efectos gratuitos verificados. Se descargan a Documentos\\AudioMasterTool y se añaden solos a la biblioteca. "
+        intro.setText (u ("Instrumentos y efectos gratuitos verificados. Se descargan a tu carpeta de datos y se añaden solos a la biblioteca. "
                           "La etiqueta indica si puedes publicar música hecha con ellos (guía orientativa: manda el texto de cada licencia)."),
                        juce::dontSendNotification);
         intro.setFont (ui::makeFont (13.5f));
@@ -284,6 +285,12 @@ namespace amt::modules
             folder.revealToUser();
         };
         addAndMakeVisible (folderButton);
+        changeFolderButton.setTooltip (u ("Elegir dónde se guardan los instrumentos que descargas (otro disco, por ejemplo), las canciones y los modelos de IA"));
+        changeFolderButton.onClick = [this]
+        {
+            app::chooseDataFolder (this, [safe = juce::Component::SafePointer<ContentComponent> (this)] { if (safe != nullptr) safe->refresh(); });
+        };
+        addAndMakeVisible (changeFolderButton);
 
         // Pestañas: catálogo revisado / buscador de Internet
         catalogTab.setButtonText (u ("Catálogo revisado"));
@@ -339,6 +346,7 @@ namespace amt::modules
         filter.setVisible (! online);
         packButton.setVisible (! online);
         folderButton.setVisible (! online);
+        changeFolderButton.setVisible (! online);
         summary.setVisible (! online);
         kindBox.setVisible (online);
         searchButton.setVisible (online);
@@ -347,7 +355,7 @@ namespace amt::modules
         intro.setText (online
             ? u ("Busca bibliotecas gratuitas en GitHub. Se descarga exactamente el commit actual y se comprueba antes de instalar. "
                  "La licencia es la que declara cada repositorio y NO está revisada a mano: compruébala antes de publicar música.")
-            : u ("Instrumentos y efectos gratuitos verificados. Se descargan a Documentos\\AudioMasterTool y se añaden solos a la biblioteca. "
+            : u ("Instrumentos y efectos gratuitos verificados. Se descargan a tu carpeta de datos y se añaden solos a la biblioteca. "
                  "La etiqueta indica si puedes publicar música hecha con ellos (guía orientativa: manda el texto de cada licencia)."),
             juce::dontSendNotification);
         searchBox.setTextToShowWhenEmpty (online ? u ("Qué buscar en GitHub: piano, guitarra, drums, strings...")
@@ -530,6 +538,8 @@ namespace amt::modules
             searchStatus.setBounds (info);
         else
         {
+            changeFolderButton.setBounds (info.removeFromRight (190));
+            info.removeFromRight (6);
             folderButton.setBounds (info.removeFromRight (150));
             summary.setBounds (info);
         }

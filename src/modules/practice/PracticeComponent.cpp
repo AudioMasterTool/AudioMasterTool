@@ -1,4 +1,5 @@
 #include "modules/practice/PracticeComponent.h"
+#include "core/DataFolder.h"
 #include "keys/Shortcuts.h"
 #include "i18n/I18n.h"
 
@@ -38,7 +39,7 @@ namespace amt::modules
 
         juce::File exportsFolder()
         {
-            auto f = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("AudioMasterTool").getChildFile ("Exportaciones");
+            auto f = amt::folders::root().getChildFile ("Exportaciones");
             f.createDirectory();
             return f;
         }

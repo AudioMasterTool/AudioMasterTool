@@ -1,4 +1,5 @@
 #include "support/ErrorReportDialog.h"
+#include "core/DataFolder.h"
 
 #include "core/AudioEngine.h"
 #include "i18n/I18n.h"
@@ -236,7 +237,7 @@ namespace amt::support
 
     juce::File ErrorReportDialog::saveReport()
     {
-        auto folder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("AudioMasterTool").getChildFile ("Informes");
+        auto folder = amt::folders::root().getChildFile ("Informes");
         if (! folder.createDirectory())
             folder = AppLog::folder();
         const auto file = folder.getChildFile ("informe-" + juce::Time::getCurrentTime().formatted ("%Y-%m-%d_%H-%M-%S") + ".txt")

@@ -356,6 +356,11 @@ namespace amt::modules
         class PluginWindow;
         void openPianoRoll (int trackIndex, int clipIndex);
         void showSoundMenu (int trackIndex, juce::Component* target);
+        /** El botón del instrumento de una pista: su menú de sonidos o, si graba el de Instrumentos como audio, cómo ponerle uno propio. */
+        void showInstrumentMenu (int trackIndex, juce::Component* target);
+        /** Abre el explorador para buscarle un instrumento a la pista. */
+        void browseSoundFor (int trackIndex);
+        int soundTrackId = 0;            // la pista a la que se le busca instrumento en el explorador
         void loadTrackInstrument (int trackIndex, const library::LibraryEntry& entry);
         void openTrackPluginWindow (int trackIndex);
         void newMidiClip (int trackIndex, std::int64_t position);

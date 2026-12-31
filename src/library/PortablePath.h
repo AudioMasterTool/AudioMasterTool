@@ -19,8 +19,10 @@
 */
 namespace amt::library::portable
 {
-    /** Documentos/AudioMasterTool/Biblioteca: donde se instala el contenido descargable. */
+    /** La carpeta «Biblioteca» de la de datos (core/DataFolder.h): donde se instala el contenido descargable. */
     juce::File contentRoot();
+    /** Esa y las de las carpetas de datos que se usaron antes, donde puede quedar contenido instalado. */
+    juce::Array<juce::File> contentRoots();
 
     /** Las carpetas de muestras del usuario. Las pone quien gestiona la biblioteca (programa o servidor MCP). */
     void setLibraryFolders (const juce::Array<juce::File>& folders);

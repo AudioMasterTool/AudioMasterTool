@@ -1,4 +1,5 @@
 #include "modules/dj/DjModule.h"
+#include "core/DataFolder.h"
 
 // Lógica de la mesa: transporte, sincronía, bucles, pads, efectos, pistas, muestras, grabación y biblioteca
 
@@ -147,7 +148,7 @@ namespace amt::modules
 
     juce::File DjComponent::recordingsFolder() const
     {
-        return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("AudioMasterTool").getChildFile ("Sesiones DJ");
+        return amt::folders::root().getChildFile ("Sesiones DJ");
     }
 
     const DjComponent::TrackInfo* DjComponent::getTrackInfo (int deck) const { return deckState (deck).info.get(); }

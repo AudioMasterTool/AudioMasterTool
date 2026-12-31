@@ -1,4 +1,5 @@
 #include "generation/MusicModelStore.h"
+#include "core/DataFolder.h"
 #include "i18n/I18n.h"
 
 #include "library/ContentCatalog.h"
@@ -17,7 +18,6 @@ namespace amt::generation
         constexpr juce::int64 spareSpace = 512ll * 1024 * 1024;
         constexpr juce::int64 maxUnpackedEngine = 600ll * 1024 * 1024;
 
-        juce::File engineFolder (const juce::File& root) { return root.getChildFile (engineFolderName); }
         juce::File markerIn (const juce::File& folder) { return folder.getChildFile ("instalado.json"); }
 
         bool markerSays (const juce::File& folder, const char* sha256)
@@ -121,21 +121,16 @@ namespace amt::generation
        #endif
     }
 
-    juce::File musicFolder()
+    juce::File musicFolder (const juce::String& part)
     {
-       #if JUCE_WINDOWS
-        const auto base = juce::File::getSpecialLocation (juce::File::windowsLocalAppData);
-       #else
-        const auto base = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
-       #endif
-        return base.getChildFile ("AudioMasterTool").getChildFile ("Musica IA");
+        return amt::folders::programFolder ("Musica IA/" + part, true);
     }
 
     // =====================================================================================
     juce::File installedEngine (const juce::File& root)
     {
         const bool own = root == juce::File();
-        const auto folder = engineFolder (own ? musicFolder() : root);
+        const auto folder = own ? musicFolder (engineFolderName) : root.getChildFile (engineFolderName);
         const auto exe = folder.getChildFile (engineFileName());
         return exe.existsAsFile() && (! own || markerSays (folder, musicEngine().sha256)) ? exe : juce::File();
     }
@@ -143,7 +138,7 @@ namespace amt::generation
     juce::File installedModel (const MusicModel& model, const juce::File& root)
     {
         const bool own = root == juce::File();
-        const auto folder = (own ? musicFolder() : root).getChildFile (model.id);
+        const auto folder = own ? musicFolder (model.id) : root.getChildFile (model.id);
         const auto file = folder.getChildFile (model.fileName);
         return file.existsAsFile() && (! own || (file.getSize() == model.size && markerSays (folder, model.sha256))) ? file : juce::File();
     }
@@ -187,13 +182,13 @@ namespace amt::generation
 
     bool removeMusicModel (const MusicModel& model)
     {
-        const auto folder = musicFolder().getChildFile (model.id);
+        const auto folder = musicFolder (model.id);
         bool removed = ! folder.exists() || folder.deleteRecursively();
         // Sin ningún modelo, el motor no sirve de nada
         const auto& all = musicModels();
-        if (std::none_of (all.begin(), all.end(), [] (const auto& m) { return musicFolder().getChildFile (m.id).exists(); }))
+        if (std::none_of (all.begin(), all.end(), [] (const auto& m) { return musicFolder (m.id).exists(); }))
         {
-            const auto engine = engineFolder (musicFolder());
+            const auto engine = musicFolder (engineFolderName);
             removed = (! engine.exists() || engine.deleteRecursively()) && removed;
         }
         return removed;
@@ -202,8 +197,14 @@ namespace amt::generation
     juce::int64 musicDiskUse()
     {
         juce::int64 total = 0;
-        for (const auto& f : musicFolder().findChildFiles (juce::File::findFiles, true))
-            total += f.getSize();
+        const auto add = [&total] (const juce::File& folder)
+        {
+            for (const auto& f : folder.findChildFiles (juce::File::findFiles, true))
+                total += f.getSize();
+        };
+        add (musicFolder (engineFolderName));
+        for (const auto& m : musicModels())
+            add (musicFolder (m.id));
         return total;
     }
 
@@ -370,22 +371,22 @@ namespace amt::generation
         juce::ignoreUnused (model, progress);
         return u ("La música con IA solo se puede instalar en Windows.");
        #else
-        const auto root = musicFolder();
         const auto& engine = musicEngine();
         if (installedEngine() == juce::File())
         {
-            const auto zip = root.getChildFile ("motor.zip");
+            const auto target = musicFolder (engineFolderName);
+            const auto zip = target.getSiblingFile ("motor.zip");
             const auto part = [&progress] (double p, const juce::String& text) { return ! progress || progress (p < 0.0 ? p : 0.02 * p, u ("Motor: ") + text); };
             if (const auto error = downloadPinned (engine.url, engine.sha256, engine.size, zip, part); error.isNotEmpty())
                 return error;
-            const auto error = unpackEngine (zip, engineFolder (root));
+            const auto error = unpackEngine (zip, target);
             zip.deleteFile();
             if (error.isNotEmpty())
                 return error;
         }
         if (installedModel (model) != juce::File())
             return {};
-        const auto folder = root.getChildFile (model.id);
+        const auto folder = musicFolder (model.id);
         const auto part = [&progress] (double p, const juce::String& text) { return ! progress || progress (p < 0.0 ? p : 0.02 + 0.98 * p, text); };
         if (const auto error = downloadPinned (model.url, model.sha256, model.size, folder.getChildFile (model.fileName), part); error.isNotEmpty())
             return error;

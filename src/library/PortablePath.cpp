@@ -1,4 +1,5 @@
 #include "library/PortablePath.h"
+#include "core/DataFolder.h"
 
 #include "core/Paths.h"
 #include "library/ContentCatalog.h"
@@ -94,8 +95,9 @@ namespace amt::library::portable
             const auto folders = getLibraryFolders();
             for (const auto& name : names)
             {
-                if (const auto file = child (contentRoot().getChildFile (name), rest); file.existsAsFile())
-                    return file;
+                for (const auto& root : contentRoots())
+                    if (const auto file = child (root.getChildFile (name), rest); file.existsAsFile())
+                        return file;
                 for (const auto& folder : folders)
                 {
                     if (folder.getFileName().equalsIgnoreCase (name))
@@ -111,8 +113,15 @@ namespace amt::library::portable
 
     juce::File contentRoot()
     {
-        return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                   .getChildFile ("AudioMasterTool").getChildFile ("Biblioteca");
+        return amt::folders::root().getChildFile ("Biblioteca");
+    }
+
+    juce::Array<juce::File> contentRoots()
+    {
+        juce::Array<juce::File> roots;
+        for (const auto& r : amt::folders::allRoots())
+            roots.add (r.getChildFile ("Biblioteca"));
+        return roots;
     }
 
     void setLibraryFolders (const juce::Array<juce::File>& folders)
@@ -167,9 +176,10 @@ namespace amt::library::portable
                 if (const auto relative = relativeTo (file, projectFolder); relative.isNotEmpty())
                     return projectPrefix + relative;
 
-            if (file.isAChildOf (contentRoot()))
-                if (const auto relative = relativeTo (file, contentRoot()); relative.containsChar ('/'))
-                    return libraryPrefix + relative;
+            for (const auto& root : contentRoots())
+                if (file.isAChildOf (root))
+                    if (const auto relative = relativeTo (file, root); relative.containsChar ('/'))
+                        return libraryPrefix + relative;
 
             // La carpeta más larga manda: con «Muestras» y «Muestras/Pianos» en la biblioteca, «Pianos/...»
             juce::File best;

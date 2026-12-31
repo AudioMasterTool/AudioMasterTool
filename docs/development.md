@@ -186,4 +186,7 @@ Projects, scores, the downloaded library, plugins, pedalboard presets (`Presets`
 Downloaded updates go in `%APPDATA%\AudioMasterTool\Actualizaciones` (it can be deleted).
 The separator model goes in `%APPDATA%\AudioMasterTool\Modelos` and yt-dlp in `%APPDATA%\AudioMasterTool\Herramientas`
 (they can be deleted; they are downloaded again from the program). Separations and downloads, in `Documents\AudioMasterTool`.
+If another data folder is chosen (Settings, Library or the installer), everything in `Documents` goes in it, and the models, voices, yt-dlp and
+copies for reading go in its `Programa` folder. The choice is stored in `%APPDATA%\AudioMasterTool\carpeta-de-datos.txt` (`src/core/DataFolder.h`):
+no module should build `Documents\AudioMasterTool` by itself, but call `folders::root()` or `folders::programFolder()`.
 To go back to the initial configuration, just delete the settings file.

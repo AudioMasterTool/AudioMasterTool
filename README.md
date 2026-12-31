@@ -51,7 +51,7 @@ unzip it into a folder of yours (not *Program Files*) and open `AudioMasterTool.
 **Updates**: the program looks for them once a day, checks their fingerprint and installs them when it closes. Your songs
 and settings are not touched. What is new in each version is in [Releases](https://github.com/AudioMasterTool/AudioMasterTool/releases).
 
-> This page describes version 0.49.0. If the one published in *Releases* is older, the newest features will arrive with the next one.
+> This page describes version 0.50.0. If the one published in *Releases* is older, the newest features will arrive with the next one.
 
 ## First steps
 

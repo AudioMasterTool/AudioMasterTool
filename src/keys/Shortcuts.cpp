@@ -1,4 +1,5 @@
 #include "keys/Shortcuts.h"
+#include "core/DataFolder.h"
 
 #include "i18n/I18n.h"
 
@@ -447,7 +448,7 @@ namespace amt::keys
 
     juce::File Shortcuts::folder()
     {
-        return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("AudioMasterTool").getChildFile ("Atajos");
+        return amt::folders::root().getChildFile ("Atajos");
     }
 
     juce::String Shortcuts::saveTo (const juce::File& file) const

@@ -1,4 +1,5 @@
 #include "modules/about/AboutComponent.h"
+#include "core/DataFolder.h"
 #include "i18n/I18n.h"
 
 #include "ui/AmtLookAndFeel.h"
@@ -148,7 +149,7 @@ namespace amt::modules
         documentsFolderButton.setButtonText (u ("Proyectos y bibliotecas"));
         documentsFolderButton.onClick = []
         {
-            const auto folder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("AudioMasterTool");
+            const auto folder = amt::folders::root();
             folder.createDirectory();
             folder.revealToUser();
         };

@@ -1,4 +1,5 @@
 #include "modules/drums/DrumMachineComponent.h"
+#include "core/DataFolder.h"
 #include "keys/Shortcuts.h"
 #include "modules/instruments/InstrumentControlsPanel.h"
 #include "i18n/I18n.h"
@@ -585,8 +586,7 @@ namespace amt::modules
 
     juce::File DrumMachineComponent::rhythmsFolder()
     {
-        return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                   .getChildFile ("AudioMasterTool").getChildFile ("Ritmos");
+        return amt::folders::root().getChildFile ("Ritmos");
     }
 
     void DrumMachineComponent::saveSessionFile() const
@@ -1356,8 +1356,7 @@ namespace amt::modules
         {
             if (weak.lock() == nullptr)
                 return;
-            const auto folder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                                    .getChildFile ("AudioMasterTool").getChildFile ("Exportaciones");
+            const auto folder = amt::folders::root().getChildFile ("Exportaciones");
             folder.createDirectory();
             chooser = std::make_unique<juce::FileChooser> (u ("Exportar el ritmo"), folder.getChildFile (u ("Ritmo.wav")), "*.wav");
             chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
@@ -1389,8 +1388,7 @@ namespace amt::modules
         {
             if (weak.lock() == nullptr)
                 return;
-            const auto folder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                                    .getChildFile ("AudioMasterTool").getChildFile ("Exportaciones");
+            const auto folder = amt::folders::root().getChildFile ("Exportaciones");
             folder.createDirectory();
             chooser = std::make_unique<juce::FileChooser> (u ("Exportar MIDI"), folder.getChildFile (u ("Ritmo.mid")), "*.mid");
             chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles

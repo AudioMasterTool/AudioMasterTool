@@ -1,4 +1,5 @@
 #include "modules/editor/EditorComponent.h"
+#include "core/DataFolder.h"
 #include "keys/Shortcuts.h"
 #include "i18n/I18n.h"
 
@@ -56,7 +57,7 @@ namespace amt::modules
 
         juce::File editedFolder()
         {
-            auto f = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("AudioMasterTool").getChildFile ("Editados");
+            auto f = amt::folders::root().getChildFile ("Editados");
             f.createDirectory();
             return f;
         }
@@ -1722,7 +1723,7 @@ namespace amt::modules
             return;
         auto* w = new juce::AlertWindow (u ("Procesar por lotes"),
                                          u ("Se aplica a cada archivo, en este orden: canales, continua, silencios de los extremos, normalizar y fundidos. "
-                                            "Los originales no se tocan: los resultados van a Documentos/AudioMasterTool/Editados."),
+                                            "Los originales no se tocan: los resultados van a la carpeta «Editados»."),
                                          juce::MessageBoxIconType::QuestionIcon, this);
         w->addComboBox ("normalize", { u ("No normalizar"), u ("Pico a -1 dBFS"), u ("Pico a -0,1 dBFS"), u ("Sonoridad -14 LUFS (plataformas)"),
                                        u ("Sonoridad -16 LUFS (podcast)"), u ("Sonoridad -23 LUFS (radio y TV, EBU R128)") }, u ("Normalizar:"));

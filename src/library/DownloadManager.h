@@ -61,8 +61,9 @@ namespace amt::library
 
         bool isBusy() const;
 
-        static juce::File contentRoot();     // Documentos/AudioMasterTool/Biblioteca
-        static juce::File pluginRoot();      // Documentos/AudioMasterTool/Plugins
+        static juce::File contentRoot();     // «Biblioteca» de la carpeta de datos (core/DataFolder.h)
+        static juce::File pluginRoot();      // «Plugins» de la carpeta de datos
+        /** Donde está instalado (también en una carpeta de datos anterior) o, si no lo está, donde se instalará. */
         static juce::File installFolder (const ContentItem& item);
 
         /** Contenido del catálogo al que pertenece un archivo instalado (nullptr si es del usuario). */

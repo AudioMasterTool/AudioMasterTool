@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.49.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.50.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -460,6 +460,7 @@ if (AMT_BUILD_APP)
         src/app/ChoiceCard.cpp
         src/app/RecentSongs.cpp
         src/app/SongTemplates.cpp
+        src/app/DataFolderChooser.cpp
         src/app/StartComponent.cpp
         src/core/AudioEngine.cpp
         src/core/ErrorText.cpp
@@ -948,6 +949,7 @@ if (AMT_BUILD_APP)
             tests/TestModelStore.cpp
             tests/TestVocalTake.cpp
             tests/TestMusicGeneration.cpp
+            tests/TestDataFolder.cpp
             tests/TestPortablePath.cpp
             tests/TestProjectPackage.cpp
             tests/TestExchange.cpp

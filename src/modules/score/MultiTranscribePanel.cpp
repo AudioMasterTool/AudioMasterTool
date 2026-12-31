@@ -1,4 +1,5 @@
 #include "modules/score/MultiTranscribePanel.h"
+#include "core/DataFolder.h"
 
 #include "modules/score/TranscribePanel.h"
 #include "ui/AmtLookAndFeel.h"
@@ -331,7 +332,7 @@ namespace amt::modules
 
     void MultiTranscribePanel::saveMidi()
     {
-        const auto folder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("AudioMasterTool").getChildFile ("Partituras");
+        const auto folder = amt::folders::root().getChildFile ("Partituras");
         folder.createDirectory();
         chooser = std::make_unique<juce::FileChooser> (u ("Guardar MIDI"), folder.getChildFile (juce::File::createLegalFileName (analysis->name) + ".mid"), "*.mid");
         std::weak_ptr<bool> weak = alive;

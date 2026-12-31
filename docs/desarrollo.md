@@ -186,4 +186,7 @@ Los proyectos, las partituras, la biblioteca descargada, los plugins, los preset
 Las actualizaciones descargadas van en `%APPDATA%\AudioMasterTool\Actualizaciones` (se puede borrar).
 El modelo del separador va en `%APPDATA%\AudioMasterTool\Modelos` y yt-dlp en `%APPDATA%\AudioMasterTool\Herramientas`
 (se pueden borrar; se vuelven a descargar desde el programa). Las separaciones y descargas, en `Documentos\AudioMasterTool`.
+Si se elige otra carpeta de datos (Ajustes, Biblioteca o el instalador), todo lo de `Documentos` va en ella, y los modelos, voces, yt-dlp y
+copias de lectura, en su carpeta `Programa`. La elección está en `%APPDATA%\AudioMasterTool\carpeta-de-datos.txt` (`src/core/DataFolder.h`):
+ningún módulo debe pedir `Documentos\AudioMasterTool` por su cuenta, sino `folders::root()` o `folders::programFolder()`.
 Para volver a la configuración inicial basta con borrar el archivo de ajustes.

@@ -63,6 +63,13 @@ This is where you choose the program language and where the sound comes in and g
 - The plugin's window is its own: if it ends up behind, press **Show the plugin's window**.
 - Each plugin uses a little more memory this way. Turn it off only if one gives you trouble; it applies to the ones you open afterwards.
 - When **scanning**, a plugin that fails is set aside and the search goes on.
+## Data folder
+Where the instruments and plugins you download, your songs, exports, AI models and voices are saved. By default, in *Documents*.
+- **Change** chooses another one, for example on a drive with more room. It is also in **Library → Change folder**. If the one you point at has other things in it, an *AudioMasterTool* folder is created inside.
+- It applies to what is new. **What you already have is not moved**: it stays where it is and keeps working. Presets, templates, beats and shortcuts are copied to the new one.
+- To take an instrument to the new folder, uninstall it in *Library* and download it again.
+- **Default** goes back to *Documents*.
+- You can also choose it when you install the program for the first time.
 ## Device type
 - **ASIO**: the lowest latency (delay). Audio interfaces for musicians include it; if your card does not have it, there are generic drivers such as ASIO4ALL or FlexASIO.
 - **Windows Audio (WASAPI)** and **DirectSound**: they work with any card, but with somewhat more delay.
@@ -97,7 +104,8 @@ Free instruments and plugins ready to download: pianos, guitars, basses, drums, 
 - When installing, the program checks that the file is exactly the expected one; if it does not match, nothing is installed.
 - Each item comes with its license. Labels: **Free use** (you can release and sell what you make), **Free with credit** (credit the author; *Attribution* button), **With conditions** (read its conditions) and **Unknown license** (use it only privately until you check it).
 - **Search the Internet** searches GitHub for more SFZ and SoundFont libraries (for example *piano*, *guitar*, *drums*). Their license is whatever the repository declares and nobody has reviewed it: check it on its page.
-- What you install appears automatically in **Instruments** and in the studio pedalboard.
+- What you install appears automatically in **Instruments**, on the Studio's MIDI tracks and in its pedalboard.
+- **Change folder** chooses where your downloads are saved (see *Settings: Data folder*).
 - Some libraries carry our own **adjustments** (a corrected or added SFZ). The original is kept next to it, with the *.original* extension.
 - The **MC** packs are AudioMasterTool's own: inside, *LICENCIAS.txt* says where each sound comes from.
 - When you open someone else's song, the Studio offers to download from here whatever is missing.
@@ -130,7 +138,7 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - **Mixer** (**F3**), **Pedalboard** (**F11**) and **Notes** (**F2**) share the space below. Drag the edge to give it more room, or close it with the **✕**. **F5** hides the browser.
 - The studio is on its own: its **Play** only plays the song. The drum machine, practice and the DJ decks each have theirs.
 ## Browser: drag into the song
-- **Instruments** (**F6**): each one is marked **AUDIO** (real ones: microphone, guitar, line) or **MIDI** (the ones the program plays from notes). Drag one to an empty area and its track is created; onto a MIDI track or an empty one, that track plays with it. Double-click: new track.
+- **Instruments** (**F6**): each one is marked **AUDIO** (real ones: microphone, guitar, line) or **MIDI** (the ones the program plays from notes). Drag one to an empty area and its track is created; onto a MIDI track or an empty one, that track plays with it. Double-click: new track, unless you are choosing a track's instrument: then it goes on that one.
 - **Effects** (**F7**): drag them onto a track, a mixer channel (including the master) or the place you want on the pedalboard. With **Alt**, only onto the take underneath.
 - **Beats** (**F8**): they go in as MIDI notes, at the song's tempo.
 - **Files** (**F9**): audio and MIDI on your computer. When you select one you can **listen to it** first with the play button.
@@ -317,7 +325,9 @@ It opens the same **Mastering** panel in a window, without exporting first or to
 
 ## MIDI tracks and piano roll
 A **MIDI** track records the **notes** you play on the MIDI keyboard, not the sound: you can then correct them one by one and change instrument without playing again.
-- **Track → MIDI track**, or choose *MIDI (notes)* as the input of an empty track. Each MIDI track has **its own sound**: in the gear → *Sound* choose the built-in synth, the built-in drums or any SFZ, SoundFont or plugin from the library (and its program or preset). *Open the plugin window* shows its controls.
+- **Track → MIDI track**, or choose *MIDI (notes)* as the input of an empty track. Each MIDI track has **its own sound**: its name is on the **piano button** in the header. Click it and choose the built-in synth, the built-in drums or any SFZ, SoundFont or plugin from the library (and its program or preset). *Open the plugin window* shows its controls.
+- **Giving it a downloaded instrument**: what you install in *Library* shows up in that button, under *SFZ*, *SoundFont* or *VST3 plugins*. If you have many, use **Search by name in the browser**: type part of the name and double-click; you can try several in a row. You can also drag it from the browser (**F6**) onto the track.
+- A *Virtual instrument* track is something else: it records what plays on the *Instruments* page **as audio**. If it is empty, its piano button turns it into MIDI so you can give it an instrument of its own.
 - **Recording**: arm the track and record as usual. When you stop, what you played becomes notes (the sustain pedal lengthens the ones you release while it is down; the pitch wheel and modulation are stored too). The output delay is subtracted, because you react to what you hear.
 - **Capture what was played** (keyboard button, on the bottom bar, or **Shift+R**): if you were playing without recording, the last thing you played becomes a take. With the song playing it lands in its place, and if you were repeating a loop there is one take per pass. With the song stopped it goes to the cursor, from the last pause longer than 8 seconds. It goes to the selected MIDI track or to a new one.
 - **Writing without a keyboard**: double-click an empty area of the MIDI track to create an empty 4-bar take and open the **piano roll**. Also in the gear → *New empty MIDI take*.
@@ -338,7 +348,7 @@ MIDI track gear → *Sound* → **Synthesizer with controls**. It is for basses,
 - Every control can be **automated** and undone like those of the pedals.
 - *Single note, legato* with some **Glide** slides from one note to the next when they overlap.
 ## The piano roll
-Double-click a MIDI take (or **F2** with it selected). It opens below the tracks; the window button takes it out. On the left, the keyboard (click to hear the note) or, for drums, the name of each sound.
+Double-click a MIDI take (or **F2** with it selected). It opens below the tracks; the window button takes it out. On the left, the keyboard (click to hear the note) or, for drums, the name of each sound. The note you point at, add or move is marked there with its name; with the pencil and when dragging, next to the pointer too.
 - **Add**: double-click an empty spot, or turn on the **Pencil** (**P** key) and click; dragging lengthens it.
 - **Delete**: double-click the note, or **Del** with notes selected.
 - **Move**: drag the note (up and down changes the pitch). **Lengthen**: drag its right edge. With **Shift**, without the grid.
@@ -945,8 +955,9 @@ Solutions to what most often goes wrong. If it is not fixed, also look at the to
 
 # Where everything is saved
 Your files and the program's go into two different folders, so updating or reinstalling does not delete your work.
-- **Documents\AudioMasterTool**: studio projects, templates, scores, beats, pedalboard and track presets, exports, separations, downloads, library and downloaded plugins. The folder names inside it (*Proyectos*, *Separaciones*, *Exportaciones*...) are the same in both languages.
+- **Documents\AudioMasterTool**, or the **data folder** you chose in *Settings*: studio projects, templates, scores, beats, pedalboard and track presets, exports, separations, downloads, library and downloaded plugins. The folder names inside it (*Proyectos*, *Separaciones*, *Exportaciones*...) are the same in both languages.
 - **%APPDATA%\AudioMasterTool**: the program settings, the separator model, yt-dlp, downloaded updates and the logs for bug reports (*Registros*).
+- With your own data folder, the models, voices, yt-dlp and copies for reading also go in it, under *Programa*. Only the settings, logs and updates stay in *%APPDATA%*.
 - To go back to the initial configuration, just delete the settings file *AudioMasterTool.settings* from that folder.
 
 # Licenses

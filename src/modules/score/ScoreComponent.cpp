@@ -1,4 +1,5 @@
 #include "modules/score/ScoreComponent.h"
+#include "core/DataFolder.h"
 #include "i18n/I18n.h"
 
 #include "core/Paths.h"
@@ -94,7 +95,7 @@ namespace amt::modules
 
         juce::File exportsFolder()
         {
-            auto f = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("AudioMasterTool").getChildFile ("Exportaciones");
+            auto f = amt::folders::root().getChildFile ("Exportaciones");
             f.createDirectory();
             return f;
         }
@@ -628,7 +629,7 @@ namespace amt::modules
 
     juce::File ScoreComponent::scoresFolder() const
     {
-        auto f = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("AudioMasterTool").getChildFile ("Partituras");
+        auto f = amt::folders::root().getChildFile ("Partituras");
         f.createDirectory();
         return f;
     }
