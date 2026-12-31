@@ -114,6 +114,15 @@ jobs:
       - name: Compilar (Release)
         run: cmake --build build --config Release --parallel
 
+      - name: Encender el servicio de audio de Windows (para probar la captura)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Set-Service -Name AudioEndpointBuilder -StartupType Manual
+          Set-Service -Name Audiosrv -StartupType Manual
+          Start-Service -Name AudioEndpointBuilder, Audiosrv
+          Get-Service -Name AudioEndpointBuilder, Audiosrv
+
       - name: Tests unitarios
         run: ctest --test-dir build -C Release --output-on-failure
 
