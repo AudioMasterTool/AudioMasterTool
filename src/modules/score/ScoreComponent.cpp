@@ -262,7 +262,13 @@ namespace amt::modules
                 if (threadShouldExit())
                     return;
                 setStatusMessage (juce::String::fromUTF8 (amt::i18n::tr ("Buscando el tempo...")));
-                transcription::detectTempo (mix, analysis->tempo, analysis->beats);
+                analysis->rhythm = transcription::detectRhythm (mix, [this] (double p)
+                {
+                    setProgress (p);
+                    return ! threadShouldExit();
+                });
+                if (threadShouldExit())
+                    return;
                 result = std::move (analysis);
             }
 
@@ -1802,7 +1808,7 @@ namespace amt::modules
                 first = index;
             engine.getScorePlayer().setPartInstrument (index, nullptr).reset();
             if (i < notes.size())
-                placeNotes (score, index, std::move (notes[i]), 0, true);
+                placeNotes (score, index, std::move (notes[i]), 0, PlaceOptions { true, true });
         }
         if (first >= 0)
             cursor = { first, 0, 0, 0 };

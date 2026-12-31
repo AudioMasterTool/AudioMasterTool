@@ -2,6 +2,10 @@
 #include "score/MidiFile.h"
 #include "score/Score.h"
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
 using namespace amt::score;
 
 namespace
@@ -257,4 +261,150 @@ TEST_CASE ("Partitura: tempo, colocar notas y MIDI")
     const std::uint8_t junk[] = { 'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 2, 0, 1, 0, 96 };
     CHECK (! readMidiFile (junk, sizeof (junk), in, error));
     CHECK (! readMidiFile (bytes.data(), 10, in, error));
+}
+
+namespace
+{
+    struct Fidelity { double onsets = 0.0, sounding = 0.0; int upper = 0, lower = 0; bool full = false; };
+
+    /** Cuánto queda de unas notas al pasarlas a la partitura y volverlas a tocar. */
+    Fidelity roundTrip (const std::vector<RawNote>& notes, const PlaceOptions& options, int beats = 4, int beatType = 4)
+    {
+        auto s = makeScore ({ makePart (PartPreset::piano) }, 1, beats, beatType, 0, 120.0);
+        placeNotes (s, 0, notes, 0, options);
+        auto played = playNotes (s);
+        Fidelity f;
+        double wanted = 0.0, kept = 0.0;
+        int found = 0;
+        for (const auto& n : notes)
+        {
+            wanted += n.length;
+            for (auto& p : played)
+                if (p.midi == n.midi && std::abs (p.start - n.start) <= 60)
+                {
+                    ++found;
+                    kept += std::min (p.length, n.length);
+                    p.midi = -1;                 // cada nota tocada vale una vez
+                    break;
+                }
+        }
+        f.onsets = found / static_cast<double> (notes.size());
+        f.sounding = kept / wanted;
+        for (const auto& m : s.parts[0].measures)
+            for (int v = 0; v < 2; ++v)
+                for (const auto& e : m.voices[static_cast<size_t> (v)])
+                    (v == 0 ? f.upper : f.lower) += e.rest ? 0 : 1;
+        f.full = measuresFull (s);
+        return f;
+    }
+}
+
+TEST_CASE ("Partitura: lo que suena a la vez se reparte en dos voces sin recortarlo")
+{
+    // Melodía en corcheas sobre un acorde que dura todo el compás
+    std::vector<RawNote> notes;
+    const int melody[] { 72, 74, 76, 77, 79, 77, 76, 74 };
+    for (int bar = 0; bar < 4; ++bar)
+    {
+        for (int i = 0; i < 8; ++i)
+            notes.push_back ({ bar * 1920 + i * 240, 240, melody[i], 90 });
+        for (int midi : { 48, 55 })
+            notes.push_back ({ bar * 1920, 1920, midi, 80 });
+    }
+    for (const bool tidy : { false, true })
+    {
+        const auto f = roundTrip (notes, { true, tidy });
+        CHECK (f.full);
+        CHECK_NEAR (f.onsets, 1.0, 1e-9);
+        CHECK_NEAR (f.sounding, 1.0, 1e-9);
+        CHECK (f.upper == 32 && f.lower == 4);
+    }
+
+    // Al revés: nota larga arriba y bajo que se mueve
+    std::vector<RawNote> held { { 0, 1920, 76, 90 } };
+    for (int i = 0; i < 4; ++i)
+        held.push_back ({ i * 480, 480, 48 + 2 * i, 80 });
+    const auto h = roundTrip (held, { true, false });
+    CHECK (h.full && h.lower == 4 && h.upper == 1);
+    CHECK_NEAR (h.sounding, 1.0, 1e-9);
+
+    // Una melodía ligada (cada nota pisa un poco la siguiente) sigue en una voz
+    std::vector<RawNote> legato;
+    for (int i = 0; i < 16; ++i)
+        legato.push_back ({ i * 240, i < 15 ? 300 : 240, melody[i % 8], 90 });
+    const auto l = roundTrip (legato, { true, true });
+    CHECK (l.lower == 0 && l.upper == 16);
+
+    // Percusión y tablatura: una sola voz
+    for (auto preset : { PartPreset::drums, PartPreset::guitarTab })
+    {
+        auto s = makeScore ({ makePart (preset) }, 1, 4, 4, 0, 120.0);
+        placeNotes (s, 0, { { 0, 1920, 45, 90 }, { 480, 480, 50, 90 } }, 0, true);
+        CHECK (s.parts[0].measures[0].voices[1].empty());
+        CHECK (measuresFull (s));
+    }
+}
+
+TEST_CASE ("Partitura: las figuras respetan los pulsos y ninguna nota se pierde")
+{
+    // Semicorchea a contratiempo que dura una blanca: se parte en los pulsos, con ligaduras
+    auto s = makeScore ({ makePart (PartPreset::piano) }, 1, 4, 4, 0, 120.0);
+    placeNotes (s, 0, { { 120, 960, 60, 90 } }, 0, false);
+    const auto& v = s.parts[0].measures[0].voices[0];
+    CHECK (v.size() >= 4 && v[0].rest && v[0].ticks() == 120 && v[1].ticks() == 360 && v[1].notes[0].tieToNext);
+    auto played = playNotes (s);
+    CHECK (played.size() == 1 && played[0].start == 120 && played[0].length == 960);
+
+    // Negra con puntillo en el pulso y síncopa de negra: una sola figura
+    s = makeScore ({ makePart (PartPreset::piano) }, 1, 4, 4, 0, 120.0);
+    placeNotes (s, 0, { { 0, 720, 60, 90 }, { 720, 480, 62, 90 } }, 0, false);
+    CHECK (s.parts[0].measures[0].voices[0][0].ticks() == 720);
+    CHECK (s.parts[0].measures[0].voices[0][1].ticks() == 480);
+
+    // De un pulso de semicorcheas a uno de tresillos (antes, la nota larga desaparecía)
+    s = makeScore ({ makePart (PartPreset::piano) }, 1, 4, 4, 0, 120.0);
+    placeNotes (s, 0, { { 0, 120, 60, 90 }, { 120, 520, 62, 90 }, { 640, 160, 64, 90 }, { 800, 160, 65, 90 } }, 0, true);
+    played = playNotes (s);
+    CHECK (played.size() == 4);
+    CHECK (played[1].midi == 62 && played[1].start == 120 && played[1].length == 520);
+    CHECK (measuresFull (s));
+
+    // 6/8 (sin tresillos falsos) y 7/8 (los pulsos se cuentan desde cada barra)
+    for (const auto& [beats, type] : { std::pair { 6, 8 }, std::pair { 7, 8 }, std::pair { 5, 4 }, std::pair { 9, 8 } })
+    {
+        std::vector<RawNote> notes;
+        const int length = 1920 * beats / type;
+        for (int bar = 0; bar < 5; ++bar)
+        {
+            for (int t = 0; t < length; t += 240)
+                notes.push_back ({ bar * length + t, 240, 70 + t / 240, 90 });
+            notes.push_back ({ bar * length, length, 48, 90 });
+        }
+        const auto f = roundTrip (notes, { true, false }, beats, type);
+        CHECK (f.full);
+        CHECK_NEAR (f.sounding, 1.0, 1e-9);
+    }
+}
+
+TEST_CASE ("Partitura: notas al azar, los compases siempre cuadran")
+{
+    std::uint32_t seed = 7;
+    auto random = [&seed] (int limit) { seed = seed * 1664525u + 1013904223u; return static_cast<int> ((seed >> 8) % static_cast<std::uint32_t> (limit)); };
+    for (int round = 0; round < 400; ++round)
+    {
+        const int beatTypes[] { 4, 4, 8, 2 };
+        auto s = makeScore ({ makePart (PartPreset::piano) }, 1 + random (3), 2 + random (8), beatTypes[random (4)], 0, 120.0);
+        std::vector<RawNote> notes;
+        for (int i = 0; i < 80; ++i)
+            notes.push_back ({ random (9000), 1 + random (3000), 36 + random (50), 1 + random (127) });
+        placeNotes (s, 0, notes, random (2) * s.measureLength (0), { random (2) == 0, random (2) == 0 });
+        CHECK (measuresFull (s));
+        CHECK (! playNotes (s).empty());
+    }
+    // Sin notas, o solo con notas imposibles, no cambia nada
+    auto s = makeScore ({ makePart (PartPreset::piano) }, 1, 4, 4, 0, 120.0);
+    const auto before = s;
+    placeNotes (s, 0, {}, 0, true);
+    placeNotes (s, 0, { { 0, 480, 200, 90 } }, 0, true);
+    CHECK (s == before);
 }

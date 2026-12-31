@@ -46,6 +46,8 @@ namespace amt::modules
         void scheduleDecode();
         void updateSummary();
         void setTempo (double bpm);
+        void updateFirstBeatRange();
+        void meterChanged();
         void saveMidi();
 
         std::shared_ptr<const transcription::Analysis> analysis;
@@ -53,6 +55,7 @@ namespace amt::modules
         std::vector<transcription::NoteEvent> notes;
         transcription::KeyEstimate detectedKey;
         bool keyTouched = false;
+        bool compoundMeter = false;
 
         juce::Label titleLabel, summaryLabel, instrumentLabel, sensitivityLabel, onsetLabel, minLengthLabel,
                     tempoLabel, tempoInfo, firstBeatLabel, meterLabel, keyLabel, noteLabel;

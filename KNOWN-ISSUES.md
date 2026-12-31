@@ -48,6 +48,12 @@ set of annotated real recordings. With real music the figures will be lower.
   snare and hi-hat play together it may invent hi-hat hits. With badly detuned 808s it is less accurate (≈79 %).
 - **Tempo.** Notes follow the real beats only if you use the detected tempo (or its double or half). With any other
   tempo typed in by hand, a constant tempo is used.
+- **Time signature.** A single one is looked for in the whole song (2 to 7 beats): if it changes halfway or there is an
+  odd shorter bar, the bar lines are shifted from there on. 6/8, 9/8 and 12/8 come out as 2, 3 or 4 beats; choose them by
+  hand. With very free tempo (rubato) it makes more mistakes.
+- **Two voices per staff.** When more than two lines sound at once, such as an arpeggio with the pedal down, the longest
+  notes are written shorter than they sound. The score has no pedal.
+- **Piano hands.** They are divided by what each hand can reach: crossed hands come out swapped.
 - **Vocals.** The melody is kept as a single line; glissandos and fast ornaments are quantized and may be lost.
 - **Note cleanup.** It removes weak notes an octave (or an octave and a fifth) above another one and joins the same note
   split into pieces. If those very soft octaves are really played, or the same note is repeated very fast without an

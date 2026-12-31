@@ -51,6 +51,11 @@ foreach ($name in @("LICENCIAS-TERCEROS.txt", "ONNXRUNTIME-TERCEROS.txt", "onnxr
 Get-ChildItem -LiteralPath $bin -File -Filter "*.dll" |
     Where-Object { $_.Name -match '^(msvcp|vcruntime|concrt|vccorlib)[0-9_a-z]*\.dll$' } |
     ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $stage }
+# Modelo Beat This: pulsos y compases al transcribir a partitura
+$beatModel = Join-Path $bin "modelos\beat-this.onnx"
+if (-not (Test-Path -LiteralPath $beatModel -PathType Leaf)) { throw "Falta $beatModel (se copia al compilar)." }
+New-Item -ItemType Directory -Force -Path (Join-Path $stage "modelos") | Out-Null
+Copy-Item -LiteralPath $beatModel -Destination (Join-Path $stage "modelos")
 $ffmpeg = Join-Path $bin "ffmpeg"
 if (Test-Path -LiteralPath $ffmpeg -PathType Container) {
     Copy-Item -LiteralPath $ffmpeg -Destination (Join-Path $stage "ffmpeg") -Recurse

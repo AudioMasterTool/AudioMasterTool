@@ -152,10 +152,12 @@ add_library(amt_core_logic STATIC
     src/update/Version.cpp
     src/update/Signature.cpp
     src/score/Score.cpp
+    src/score/PlaceNotes.cpp
     src/score/MidiFile.cpp
     src/score/LeadSheet.cpp
     src/transcription/Transcription.cpp
     src/transcription/DrumTranscription.cpp
+    src/transcription/BeatModel.cpp
     src/help/HelpDoc.cpp
     src/support/ReportText.cpp
     src/media/WavRepair.cpp
@@ -421,6 +423,7 @@ if (AMT_BUILD_APP)
         "Share Tech Mono|${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/OFL-ShareTechMono.txt"
         "Bravura (tipografía musical SMuFL)|${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/OFL-Bravura.txt"
         "Basic Pitch (modelo de transcripción de Spotify)|${CMAKE_CURRENT_SOURCE_DIR}/resources/models/BASIC-PITCH-LICENSE.txt"
+        "Beat This (modelo de pulsos y compases del Institute of Computational Perception, JKU Linz)|${CMAKE_CURRENT_SOURCE_DIR}/resources/models/BEAT-THIS-LICENSE.txt"
         "CMUdict (diccionario de pronunciación inglés de la voz cantada)|${CMAKE_CURRENT_SOURCE_DIR}/resources/lyrics/CMUDICT-LICENSE.txt"
         "OpenUtau (la preparación de los datos para la voz cantada sigue su código)|${CMAKE_CURRENT_SOURCE_DIR}/resources/lyrics/OPENUTAU-LICENSE.txt"
         "Monocypher (firmas de las actualizaciones; se usa bajo la licencia BSD de 2 cláusulas)|${monocypher_SOURCE_DIR}/LICENCE.md")
@@ -656,6 +659,12 @@ if (AMT_BUILD_APP)
     if (AMT_ORT_INCLUDE)
         target_include_directories(AudioMasterTool SYSTEM PRIVATE "${AMT_ORT_INCLUDE}")
         target_compile_definitions(AudioMasterTool PRIVATE AMT_HAS_ONNXRUNTIME=1)
+        # Beat This (23 MB): va en un archivo aparte, no dentro del ejecutable
+        add_custom_command(TARGET AudioMasterTool POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:AudioMasterTool>/modelos"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/resources/models/beat-this-int8.onnx"
+                    "$<TARGET_FILE_DIR:AudioMasterTool>/modelos/beat-this.onnx"
+            VERBATIM)
         foreach (ortFile IN LISTS AMT_ORT_FILES)
             add_custom_command(TARGET AudioMasterTool POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ortFile}" "$<TARGET_FILE_DIR:AudioMasterTool>"

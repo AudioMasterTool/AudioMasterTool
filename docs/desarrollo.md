@@ -65,7 +65,7 @@ src/practice/   Reproductor de práctica (tempo y tono con Signalsmith Stretch) 
 src/separation/ Separador de pistas (HT-Demucs con ONNX Runtime) y descarga verificada del modelo
 src/media/      Descargas de webs con yt-dlp y extracción del audio de vídeos
 src/ml/         Carga de ONNX Runtime (compartida por el separador y el transcriptor)
-src/transcription/ Transcripción con Basic Pitch: ventanas, decodificación a notas, tonalidad, partitura y MIDI
+src/transcription/ Transcripción con Basic Pitch (notas) y Beat This (pulsos y compases): decodificación, tonalidad, manos del piano, partitura y MIDI. El modelo de pulsos se genera con packaging/modelos/reducir-beat-this.py
 src/help/       Lectura y búsqueda del documento de ayuda (C++ puro, con tests)
 src/i18n/       Idiomas: tabla de traducciones (C++ puro, con tests) y elección del idioma al arrancar
 src/ai/         Herramientas sin interfaz (JSON): audio, composición en proyectos del Estudio y servidor MCP

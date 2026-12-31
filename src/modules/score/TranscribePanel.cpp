@@ -1,4 +1,5 @@
 #include "modules/score/TranscribePanel.h"
+#include "modules/score/TranscribeRhythm.h"
 #include "core/DataFolder.h"
 #include "i18n/I18n.h"
 
@@ -12,10 +13,6 @@ namespace amt::modules
     namespace
     {
         juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
-
-        struct Meter { int beats, beatType; const char* label; };
-        constexpr Meter meters[] { { 4, 4, "4/4" }, { 3, 4, "3/4" }, { 2, 4, "2/4" }, { 6, 8, "6/8" },
-                                   { 12, 8, "12/8" }, { 5, 4, "5/4" }, { 7, 8, "7/8" }, { 9, 8, "9/8" } };
 
         int instrumentId (Instrument i)
         {
@@ -136,9 +133,10 @@ namespace amt::modules
         addAndMakeVisible (halfButton);
         addAndMakeVisible (doubleButton);
 
-        for (int i = 0; i < static_cast<int> (std::size (meters)); ++i)
-            meterBox.addItem (meters[i].label, i + 1);
+        for (int i = 0; i < static_cast<int> (std::size (transcribeMeters)); ++i)
+            meterBox.addItem (transcribeMeters[i].label, i + 1);
         meterBox.setSelectedId (1, juce::dontSendNotification);
+        meterBox.onChange = [this] { meterChanged(); };
         addAndMakeVisible (meterBox);
 
         for (int f = -7; f <= 7; ++f)
@@ -160,7 +158,7 @@ namespace amt::modules
                 return;
             auto options = scoreOptions();
             options.bpm = scoreTempo;
-            options.beatTimes = transcription::alignBeats (analysis->beats, options.bpm, options.firstBeat);
+            options.beatTimes = transcription::alignBeats (analysis->rhythm.beats, options.bpm, options.firstBeat);
             const auto mapper = transcription::makeTickMapper (notes, options);
             onAddParts (transcription::partsFor (options.instrument, notes, options.splitPitch),
                         transcription::rawNotesFor (options.instrument, notes, mapper, options.splitPitch));
@@ -174,15 +172,14 @@ namespace amt::modules
             addAndMakeVisible (*b);
 
         // Valores iniciales: lo detectado
-        const auto& tempo = analysis->tempo;
+        const auto& tempo = analysis->rhythm.tempo;
         const double bpm = tempo.bpm > 0.0 ? tempo.bpm : 120.0;
+        meterBox.setSelectedId (meterIdFor (analysis->rhythm.beatsPerBar), juce::dontSendNotification);
         tempoSlider.setValue (std::round (bpm * 10.0) / 10.0, juce::dontSendNotification);
         setTempo (tempoSlider.getValue());
         firstBeatSlider.setValue (tempo.bpm > 0.0 ? tempo.firstBeat : 0.0, juce::dontSendNotification);
         if (tempo.bpm > 0.0)
-            tempoInfo.setText (u ("Detectado: ") + juce::String (tempo.bpm, 1)
-                                   + (tempo.confidence >= 0.5 ? u (" (fiable)") : u (" (dudoso: compruébalo)")),
-                               juce::dontSendNotification);
+            tempoInfo.setText (rhythmSummary (analysis->rhythm), juce::dontSendNotification);
         else
             tempoInfo.setText (u ("No se ha podido detectar el tempo"), juce::dontSendNotification);
 
@@ -233,8 +230,8 @@ namespace amt::modules
         o.instrument = instrumentFromId (instrumentBox.getSelectedId());
         o.bpm = tempoSlider.getValue();
         o.firstBeat = firstBeatSlider.getValue();
-        o.beatTimes = transcription::alignBeats (analysis->beats, o.bpm, o.firstBeat);
-        const auto& m = meters[static_cast<size_t> (juce::jlimit (1, static_cast<int> (std::size (meters)), meterBox.getSelectedId()) - 1)];
+        o.beatTimes = transcription::alignBeats (analysis->rhythm.beats, o.bpm, o.firstBeat);
+        const auto& m = meterFor (meterBox.getSelectedId());
         o.beats = m.beats;
         o.beatType = m.beatType;
         o.keyFifths = keyBox.getSelectedId() > 0 ? keyBox.getSelectedId() - 8 : detectedKey.fifths;
@@ -299,11 +296,30 @@ namespace amt::modules
         bpm = juce::jlimit (20.0, 300.0, bpm);
         if (std::abs (tempoSlider.getValue() - bpm) > 1.0e-9)
             tempoSlider.setValue (bpm, juce::dontSendNotification);
-        // El primer tiempo se mueve dentro de un pulso
-        const double period = 60.0 / bpm;
-        const double first = std::fmod (firstBeatSlider.getValue(), period);
-        firstBeatSlider.setRange (0.0, period, 0.001);
-        firstBeatSlider.setValue (first, juce::dontSendNotification);
+        updateFirstBeatRange();
+    }
+
+    void TranscribePanel::updateFirstBeatRange()
+    {
+        // El primer tiempo se mueve dentro de un compás
+        const double bar = barSeconds (tempoSlider.getValue(), meterBox.getSelectedId());
+        const double limit = std::max (bar, analysis->rhythm.tempo.firstBeat);   // con tempo libre, el primer compás puede ser más largo
+        const double current = firstBeatSlider.getValue();
+        firstBeatSlider.setRange (0.0, limit, 0.001);
+        firstBeatSlider.setValue (current <= limit ? current : std::fmod (current, bar), juce::dontSendNotification);
+    }
+
+    void TranscribePanel::meterChanged()
+    {
+        // El pulso de los compases compuestos es la negra con puntillo: el tempo en negras es 1,5 veces el del pulso
+        const bool compound = isCompound (meterBox.getSelectedId());
+        if (compound != compoundMeter)
+        {
+            compoundMeter = compound;
+            setTempo (tempoSlider.getValue() * (compound ? 1.5 : 1.0 / 1.5));
+        }
+        else
+            updateFirstBeatRange();
     }
 
     void TranscribePanel::saveMidi()

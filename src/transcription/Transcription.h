@@ -139,6 +139,9 @@ namespace amt::transcription
 
     // --- Partitura y MIDI ------------------------------------------------------------------
 
+    /** Piano: el corte entre las manos se decide en cada momento (assignHands). */
+    constexpr int automaticSplit = 0;
+
     struct ScoreOptions
     {
         std::string title = "Transcripción";
@@ -151,7 +154,7 @@ namespace amt::transcription
         int beats = 4;
         int beatType = 4;
         int keyFifths = 0;
-        int splitPitch = 60;             // piano: desde aquí, mano derecha
+        int splitPitch = automaticSplit; // piano: desde aquí, mano derecha (automaticSplit: según lo que se toca)
         bool allowTriplets = true;
     };
 
@@ -170,13 +173,22 @@ namespace amt::transcription
     /**
         Rejilla de pulsos detectados adaptada al tempo y al primer tiempo elegidos: si el tempo
         elegido es el detectado, su doble o su mitad (±3 %), los pulsos se doblan o se toma uno
-        de cada dos, y se desplazan para que uno caiga en firstBeat. Si el tempo elegido no tiene
+        de cada dos; con 1,5 veces el detectado (o el doble o la mitad de eso) se pasa de negras con
+        puntillo a negras (6/8, 9/8, 12/8). Después se desplazan para que uno caiga en firstBeat. Si el tempo elegido no tiene
         que ver con el detectado (o no hay pulsos), devuelve una lista vacía: tempo constante.
     */
     std::vector<double> alignBeats (const std::vector<double>& detectedBeats, double bpm, double firstBeat);
     TickMapper makeTickMapper (const std::vector<NoteEvent>& notes, const ScoreOptions& options);
     /** Lo mismo sabiendo solo el primer instante con sonido (segundos). */
     TickMapper makeTickMapper (double earliest, const ScoreOptions& options);
+
+    /**
+        Mano de cada nota de piano (true = derecha), en el mismo orden que 'notes'. Con un
+        splitPitch fijo, desde esa altura es la derecha. Con automaticSplit, el corte se mueve
+        para que cada mano abarque lo que puede (contando lo que aún suena), las líneas no
+        salten de una mano a otra y, si no hay otra pista, quede cerca del Do central.
+    */
+    std::vector<bool> assignHands (const std::vector<NoteEvent>& notes, int splitPitch);
 
     /** Partitura nueva con las notas (piano: dos partes, mano derecha e izquierda). */
     score::Score notesToScore (const std::vector<NoteEvent>& notes, const ScoreOptions& options);

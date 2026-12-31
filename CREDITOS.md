@@ -37,6 +37,7 @@ AudioMasterTool existe gracias a mucha gente que ha publicado su trabajo para qu
 | [Demucs / HT-Demucs](https://github.com/facebookresearch/demucs) | Separar pistas | Simon Rouard, Francisco Massa y Alexandre Défossez (Meta AI Research) | MIT |
 | [htdemucs-onnx](https://huggingface.co/StemSplitio/htdemucs-onnx), [htdemucs-ft-onnx](https://huggingface.co/StemSplitio/htdemucs-ft-onnx) y [htdemucs-6s-onnx](https://huggingface.co/StemSplitio/htdemucs-6s-onnx) | Versiones ONNX de los modelos anterior, afinado y de 6 pistas (se bajan desde el programa) | StemSplitio (Hugging Face) | MIT |
 | [Basic Pitch](https://github.com/spotify/basic-pitch) | Transcribir audio a notas (va incluido) | Spotify AB (Rachel Bittner, Juan José Bosch, David Rubinstein, Gabriel Meseguer-Brocal y Sebastian Ewert) | Apache-2.0 |
+| [Beat This](https://github.com/CPJKU/beat_this) | Encontrar los pulsos y los compases al transcribir (va incluido, reducido a 8 bits) | Francesco Foscarin, Jan Schlüter y Gerhard Widmer (Institute of Computational Perception, JKU Linz); exportación a ONNX de [shiwano](https://github.com/shiwano/beat-this-onnx) | MIT |
 | [CHiAKi](https://chiaki.ch/en/character/chiaki) 1.8.2 | Voz que canta (se baja desde el programa) | Voz: Suzukaze Chiaki. Vocoder: Chiaki.C, entrenado con VocalSet (CC BY 4.0) y NIT SONG070 F001 (CC BY 3.0). Motor: Team OpenVPI | [Condiciones propias](https://chiaki.ch/en/character/chiaki#chiaki-terms); vocoder, Apache-2.0. Crédito al publicar: *Vocal: CHiAKi (DiffSinger)* |
 | [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) (Turbo y XL Turbo) | Música con IA (se baja desde el programa) | ACE Studio y StepFun. Conversión a GGUF: proyecto audio.cpp y CaptainArni | MIT |
 | [audio.cpp](https://github.com/0xShug0/audio.cpp) 0.9.9 | Motor de la música con IA (se baja desde el programa) | ShugoAI LLC y colaboradores | Apache-2.0 (programa aparte, no enlazado) |
@@ -120,7 +121,7 @@ El código de AudioMasterTool es propio, pero se apoya en trabajos publicados po
 - **Cambio de tono de la voz**: PSOLA (solapamiento y suma síncrona con el tono).
 - **Tempo y pulsos**: seguimiento de pulsos por programación dinámica de Daniel P. W. Ellis, tal como lo implementa librosa.
 - **Tonalidad**: perfiles de Carol L. Krumhansl y Edward J. Kessler.
-- **Transcripción**: decodificación de notas portada de la implementación de referencia de Basic Pitch (Spotify).
+- **Transcripción**: decodificación de notas portada de la implementación de referencia de Basic Pitch (Spotify); espectrograma y selección de pulsos portados de la de Beat This (JKU Linz).
 - **Voz cantada**: la preparación de los datos para los modelos sigue el código de [OpenUtau](https://github.com/openutau/OpenUtau) y OpenUtau-Chiaki (MIT); los modelos son [DiffSinger](https://github.com/openvpi/DiffSinger), de Jinglin Liu y otros, en la versión de Team OpenVPI.
 - **Transcripción de batería**: factorización no negativa semiadaptativa (NMF) de Christian Dittmar y Daniel Gärtner (2014).
 - **Reverb**: estructura del Freeverb de Jezar at Dreampoint (dominio público).

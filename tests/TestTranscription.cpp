@@ -3,6 +3,7 @@
 #include "dsp/TempoEstimator.h"
 #include "dsp/Fft.h"
 #include "score/MidiFile.h"
+#include "transcription/BeatModel.h"
 #include "transcription/Transcription.h"
 
 #include <algorithm>
@@ -512,4 +513,162 @@ TEST_CASE ("Transcripcion: limpieza une notas partidas y quita armonicos fantasm
     CHECK (clean[1].pitch == 64 && clean[1].end == 1.20);
     CHECK (clean[2].pitch == 64 && clean[2].start == 1.22);
     CHECK (clean[3].pitch == 48 && clean[4].pitch == 60 && clean[4].start == 2.0);
+}
+
+TEST_CASE ("Transcripcion: las manos del piano se reparten segun lo que se toca")
+{
+    // Melodía de la derecha que baja de Do4, con un bajo claramente aparte: sigue en la derecha
+    std::vector<NoteEvent> notes;
+    const int melody[] { 64, 62, 60, 59, 57, 59, 60, 62 };
+    for (int i = 0; i < 32; ++i)
+        notes.push_back (note (0.25 * i, 0.25 * i + 0.24, melody[i % 8]));
+    for (int i = 0; i < 8; ++i)
+        for (int p : { 36, 43 })
+            notes.push_back (note (1.0 * i, 1.0 * i + 0.95, p));
+    const auto automatic = assignHands (notes, automaticSplit);
+    int wrong = 0;
+    for (size_t i = 0; i < notes.size(); ++i)
+        wrong += automatic[i] != (i < 32) ? 1 : 0;
+    CHECK (wrong == 0);
+
+    // Con un corte fijo, por la altura
+    const auto fixed = assignHands (notes, 60);
+    for (size_t i = 0; i < notes.size(); ++i)
+        CHECK (fixed[i] == (notes[i].pitch >= 60));
+    CHECK (assignHands ({}, automaticSplit).empty());
+
+    // Un acorde con las notas algo separadas no se parte en dos sitios de la rejilla
+    ScoreOptions o;
+    o.bpm = 120.0;
+    o.instrument = Instrument::other;
+    const auto s = notesToScore ({ note (0.055, 0.5, 60), note (0.061, 0.5, 64), note (0.069, 0.5, 67) }, o);
+    const auto played = score::playNotes (s);
+    CHECK (played.size() == 3 && played[0].start == played[2].start);
+}
+
+TEST_CASE ("Transcripcion: en compas compuesto la rejilla pasa de negras con puntillo a negras")
+{
+    std::vector<double> beats;
+    for (int i = 0; i < 40; ++i)
+        beats.push_back (0.2 + 0.75 * i);                 // 80 negras con puntillo = 120 negras por minuto
+    ScoreOptions o;
+    o.bpm = 120.0;
+    o.beats = 6;
+    o.beatType = 8;
+    o.firstBeat = beats[2];
+    o.beatTimes = alignBeats (beats, o.bpm, o.firstBeat);
+    REQUIRE (o.beatTimes.size() > 50);
+    const auto mapper = makeTickMapper (beats[2], o);
+    CHECK (mapper.ticks (beats[2]) == 0);
+    CHECK (mapper.ticks (beats[3]) == 720);
+    CHECK (mapper.ticks (beats[4]) == 1440);              // principio del segundo compás
+}
+
+TEST_CASE ("Pulsos: espectrograma de Beat This")
+{
+    // Valores de la implementación original (torchaudio) con esta misma señal
+    std::vector<float> x (22050);
+    for (size_t i = 0; i < x.size(); ++i)
+    {
+        const double t = static_cast<double> (i) / 22050.0;
+        x[i] = static_cast<float> (0.5 * std::sin (2.0 * 3.141592653589793 * 440.0 * t) + 0.25 * std::sin (2.0 * 3.141592653589793 * 3000.0 * t));
+    }
+    const auto s = beatmodel::spectrogram (x.data(), x.size());
+    REQUIRE (s.size() == 51u * beatmodel::bands);
+    CHECK_NEAR (s[0 * beatmodel::bands + 0], 5.74940, 1e-3);
+    CHECK_NEAR (s[0 * beatmodel::bands + 18], 6.80150, 1e-3);
+    CHECK_NEAR (s[25 * beatmodel::bands + 18], 3.89380, 1e-3);
+    CHECK_NEAR (s[25 * beatmodel::bands + 19], 2.83361, 1e-3);
+    CHECK_NEAR (s[25 * beatmodel::bands + 75], 0.64625, 1e-3);
+    CHECK_NEAR (s[25 * beatmodel::bands + 127], 0.00013, 1e-3);
+    CHECK_NEAR (s[50 * beatmodel::bands + 18], 6.80083, 1e-3);
+    CHECK_NEAR (s[50 * beatmodel::bands + 40], 3.83775, 1e-3);
+    CHECK (beatmodel::spectrogram (x.data(), 1000).empty());
+    CHECK (beatmodel::spectrogram (nullptr, 0).empty());
+}
+
+TEST_CASE ("Pulsos: los trozos se unen sin huecos ni desplazamientos")
+{
+    // Un «modelo» que devuelve el número de trama escrito en el espectrograma
+    for (int frames : { 1, 40, 1488, 1489, 1500, 3000, 9001 })
+    {
+        std::vector<float> spec (static_cast<size_t> (frames) * beatmodel::bands, 0.0f);
+        for (int t = 0; t < frames; ++t)
+            spec[static_cast<size_t> (t) * beatmodel::bands] = static_cast<float> (t + 1);
+        int longest = 0;
+        beatmodel::Activations a;
+        const bool ok = beatmodel::predict (spec, [&longest] (const std::vector<float>& in, int n, std::vector<float>& beat, std::vector<float>& down)
+        {
+            longest = std::max (longest, n);
+            beat.clear();
+            for (int t = 0; t < n; ++t)
+                beat.push_back (in[static_cast<size_t> (t) * beatmodel::bands]);
+            down = beat;
+            return true;
+        }, a);
+        CHECK (ok && longest <= beatmodel::chunkFrames);
+        REQUIRE (a.beat.size() == static_cast<size_t> (frames));
+        int wrong = 0;
+        for (int t = 0; t < frames; ++t)
+            wrong += a.beat[static_cast<size_t> (t)] != static_cast<float> (t + 1) || a.downbeat[static_cast<size_t> (t)] != static_cast<float> (t + 1) ? 1 : 0;
+        CHECK (wrong == 0);
+        CHECK (! beatmodel::predict (spec, [] (const auto&, int, auto&, auto&) { return false; }, a));
+    }
+}
+
+TEST_CASE ("Pulsos: rejilla, compas y primer tiempo a partir de los picos")
+{
+    // Vals a 150, empieza con dos pulsos de anacrusa; faltan pulsos, sobra uno y falla un primer tiempo
+    beatmodel::Peaks peaks;
+    for (int i = 0; i < 90; ++i)
+    {
+        const double t = std::round ((0.5 + 0.4 * i) * 50.0) / 50.0;
+        if (i == 20 || i == 41 || i == 42)
+            continue;
+        peaks.beats.push_back (t);
+        if (i == 60)
+            peaks.beats.push_back (t + 0.18);
+        if (i % 3 == 2 && i != 50)
+            peaks.downbeats.push_back (t);
+    }
+    auto g = buildMeterGrid (peaks, 37.0);
+    CHECK_NEAR (g.bpm, 150.0, 1.0);
+    CHECK (g.beatsPerBar == 3 && g.meterConfidence > 0.9 && g.confidence > 0.9);
+    CHECK_NEAR (std::fmod (g.firstDownbeat - 0.1 + 1.2, 1.2), 0.0, 0.03);      // los primeros tiempos caen en 0,1 + 1,2k
+    for (size_t i = 1; i < g.beats.size(); ++i)
+        CHECK (std::abs (g.beats[i] - g.beats[i - 1] - 0.4) < 0.05);
+
+    // 4/4 no se confunde con 2/4, ni con primeros tiempos sueltos equivocados
+    peaks = {};
+    for (int i = 0; i < 80; ++i)
+    {
+        peaks.beats.push_back (0.5 * i);
+        if (i % 4 == 1 || i == 38)
+            peaks.downbeats.push_back (0.5 * i);
+    }
+    g = buildMeterGrid (peaks, 40.0);
+    CHECK (g.beatsPerBar == 4);
+    CHECK_NEAR (g.firstDownbeat, 0.5, 0.02);
+
+    // Dos pulsos por compás: a 60 es un 4/4 a 120; a 120, un 2/4
+    for (const double period : { 1.0, 0.5 })
+    {
+        beatmodel::Peaks two;
+        for (int i = 0; i < 40; ++i)
+        {
+            two.beats.push_back (period * i);
+            if (i % 2 == 1)
+                two.downbeats.push_back (period * i);
+        }
+        const auto t = buildMeterGrid (two, period * 40.0);
+        CHECK (t.beatsPerBar == (period > 0.8 ? 4 : 2));
+        CHECK_NEAR (t.bpm, 120.0, 0.5);
+        CHECK_NEAR (t.firstDownbeat, period, 0.02);
+    }
+
+    // Sin pulsos, o sin primeros tiempos
+    CHECK (buildMeterGrid ({}, 10.0).bpm == 0.0);
+    peaks.downbeats.clear();
+    g = buildMeterGrid (peaks, 40.0);
+    CHECK (g.bpm > 0.0 && g.beatsPerBar == 0);
 }

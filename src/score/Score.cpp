@@ -94,13 +94,19 @@ namespace amt::score
                 }
                 if (! placed)
                 {
-                    for (const auto& d : durationsForTicks (to - pos))
+                    // A mitad de un tresillo: primero hasta el final del pulso, y desde ahí ya cuadra
+                    const int next = std::min (to, (pos / ticksPerQuarter + 1) * ticksPerQuarter);
+                    auto figures = durationsForTicks (next - pos);
+                    const int end = figures.empty() ? to : next;
+                    if (figures.empty())
+                        figures = durationsForTicks (to - pos);
+                    for (const auto& d : figures)
                     {
                         Event e;
                         e.duration = d;
                         out.push_back (e);
                     }
-                    break;
+                    pos = end;
                 }
             }
             return out;
@@ -1228,108 +1234,5 @@ namespace amt::score
             if (q.seconds <= seconds)
                 p = &q;
         return p->tick + static_cast<int> (std::floor ((seconds - p->seconds) * p->bpm / 60.0 * ticksPerQuarter + 1e-6));
-    }
-
-    // ------------------------------------------------------------------------------------
-    void placeNotes (Score& score, int part, std::vector<RawNote> notes, int offset, bool allowTriplets)
-    {
-        if (part < 0 || part >= static_cast<int> (score.parts.size()) || notes.empty())
-            return;
-        offset = std::max (0, offset);
-        const bool percussion = score.parts[static_cast<size_t> (part)].kind == StaffKind::percussion;
-
-        // Rejilla por pulso: semicorcheas o tresillos de corchea, la que menos mueva las notas
-        std::map<int, int> gridForBeat;
-        {
-            std::map<int, std::pair<long, long>> error;   // pulso -> (error semicorcheas, error tresillos)
-            for (const auto& n : notes)
-            {
-                const int s = std::max (0, n.start);
-                const int beat = s / ticksPerQuarter;
-                auto distance = [s] (int grid) { const int r = s % grid; return static_cast<long> (std::min (r, grid - r)); };
-                auto& e = error[beat];
-                e.first += distance (120);
-                e.second += distance (160);
-            }
-            for (const auto& [beat, e] : error)
-                gridForBeat[beat] = (allowTriplets && e.second < e.first) ? 160 : 120;
-        }
-        auto quantise = [&gridForBeat] (int t)
-        {
-            t = std::max (0, t);
-            const int beat = t / ticksPerQuarter;
-            const auto it = gridForBeat.find (beat);
-            const int grid = it != gridForBeat.end() ? it->second : 120;
-            const int base = beat * ticksPerQuarter;
-            const int q = static_cast<int> (std::lround (static_cast<double> (t - base) / grid)) * grid;
-            return base + q;
-        };
-
-        struct Group { int start; int end; std::vector<RawNote> notes; };
-        std::vector<Group> groups;
-        std::sort (notes.begin(), notes.end(), [] (const RawNote& a, const RawNote& b) { return a.start < b.start; });
-        for (const auto& n : notes)
-        {
-            if (n.midi < 0 || n.midi > 127)
-                continue;
-            const int s = quantise (n.start);
-            int e = quantise (n.start + std::max (1, n.length));
-            if (e <= s)
-                e = s + (s % 160 == 0 && s % 120 != 0 ? 160 : 120);
-            if (! groups.empty() && groups.back().start == s)
-            {
-                groups.back().end = std::max (groups.back().end, e);
-                groups.back().notes.push_back (n);
-            }
-            else
-            {
-                groups.push_back ({ s, e, { n } });
-            }
-        }
-        if (groups.empty())
-            return;
-        for (size_t i = 0; i + 1 < groups.size(); ++i)
-            groups[i].end = std::min (groups[i].end, groups[i + 1].start);
-
-        const int lastEnd = offset + groups.back().end;
-        while (score.totalTicks() < lastEnd && score.numMeasures() < maxMeasures)
-            ensureMeasures (score, score.numMeasures() + 1);
-
-        auto positionFor = [&score, part] (int absolute)
-        {
-            const int m = score.measureAt (absolute);
-            return Position { part, m, 0, absolute - score.measureStart (m) };
-        };
-
-        int cursor = groups.front().start;
-        for (const auto& g : groups)
-        {
-            if (g.start > cursor)
-            {
-                Event rest;
-                rest.duration = durationsForTicks (g.start - cursor).empty() ? Duration {} : durationsForTicks (g.start - cursor).front();
-                const auto pos = positionFor (offset + cursor);
-                writeTicks (score, pos, g.start - cursor, rest);
-            }
-            Event e;
-            e.rest = false;
-            int velocity = 0;
-            for (const auto& n : g.notes)
-            {
-                const int key = score.measures[static_cast<size_t> (score.measureAt (offset + g.start))].keyFifths;
-                Note note = percussion ? Note { n.midi, 0, 0, 4, false, -1 } : spell (n.midi, key);
-                e.notes.push_back (note);
-                velocity = std::max (velocity, n.velocity);
-            }
-            sortNotes (e);
-            e.velocity = std::clamp (velocity, 1, 127);
-            const int len = g.end - g.start;
-            const auto ds = durationsForTicks (len);
-            if (ds.empty())
-                continue;
-            e.duration = ds.front();
-            writeTicks (score, positionFor (offset + g.start), len, e);
-            cursor = g.end;
-        }
     }
 }
