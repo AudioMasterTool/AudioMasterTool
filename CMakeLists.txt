@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.51.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.52.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -191,6 +191,7 @@ if (AMT_BUILD_TESTS)
         tests/TestMidiCapture.cpp
         tests/TestConversion.cpp
         tests/TestMidiAndLibrary.cpp
+        tests/TestMidiTiming.cpp
         tests/TestTestSynth.cpp
         tests/TestEffects.cpp
         tests/TestStudio.cpp
@@ -322,6 +323,30 @@ if (AMT_BUILD_APP)
         SOURCE_SUBDIR  no-cmake)
     FetchContent_MakeAvailable(signalsmith_stretch signalsmith_linear)
 
+    # Ableton Link 4.1.1 (GPL-2.0 o posterior): tocar a la vez que otros programas de la red. Solo cabeceras, con
+    # ASIO de Christopher Kohlhoff (BSL-1.0, no tiene que ver con el de Steinberg) dentro. Fijado por commit.
+    FetchContent_Declare(ableton_link
+        GIT_REPOSITORY https://github.com/Ableton/link.git
+        GIT_TAG        5ba907ae027a8c2ec8824463e37296dcefc5e9be
+        GIT_SUBMODULES modules/asio-standalone
+        SOURCE_SUBDIR  no-cmake)
+    FetchContent_MakeAvailable(ableton_link)
+    add_library(amt_link STATIC src/sync/LinkSession.cpp)
+    target_include_directories(amt_link PUBLIC src)
+    target_include_directories(amt_link SYSTEM PRIVATE
+        "${ableton_link_SOURCE_DIR}/include" "${ableton_link_SOURCE_DIR}/modules/asio-standalone/asio/include")
+    set_target_properties(amt_link PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    if (WIN32)
+        target_compile_definitions(amt_link PRIVATE LINK_PLATFORM_WINDOWS=1 INCL_EXTRA_HTON_FUNCTIONS=1 NOMINMAX _WIN32_WINNT=0x0A00 _SCL_SECURE_NO_WARNINGS)
+        target_compile_options(amt_link PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/bigobj>)
+        target_link_libraries(amt_link PUBLIC ws2_32 iphlpapi winmm)
+    elseif (APPLE)
+        target_compile_definitions(amt_link PRIVATE LINK_PLATFORM_MACOSX=1 LINK_PLATFORM_UNIX=1)
+    else()
+        target_compile_definitions(amt_link PRIVATE LINK_PLATFORM_LINUX=1 LINK_PLATFORM_UNIX=1)
+        target_link_libraries(amt_link PUBLIC atomic pthread)
+    endif()
+
     # TagLib 2.3.2 (LGPL-2.1 o MPL-1.1, se usa bajo LGPL-2.1): etiquetas y carátulas de MP3, FLAC,
     # Ogg/Opus, M4A, WAV, AIFF... y utfcpp 4.2.0 (BSL-1.0), que TagLib necesita. Biblioteca estática.
     FetchContent_Declare(utfcpp
@@ -403,6 +428,8 @@ if (AMT_BUILD_APP)
         "TinySoundFont|${tinysoundfont_SOURCE_DIR}/LICENSE"
         "Signalsmith Stretch|${signalsmith_stretch_SOURCE_DIR}/LICENSE.txt"
         "ONNX Runtime (sus componentes de terceros están en ONNXRUNTIME-TERCEROS.txt)|${AMT_ORT_LICENSE}"
+        "Ableton Link (se usa bajo la GPL, versión 2 o posterior; el código fuente está en https://github.com/Ableton/link)|${ableton_link_SOURCE_DIR}/LICENSE.md"
+        "Asio de Christopher M. Kohlhoff (parte de Ableton Link)|${ableton_link_SOURCE_DIR}/modules/asio-standalone/LICENSE_1_0.txt"
         "Signalsmith Linear (parte de Signalsmith Stretch)|${signalsmith_linear_SOURCE_DIR}/LICENSE.txt"
         "TagLib (se usa bajo la LGPL 2.1; el código fuente está en https://github.com/taglib/taglib)|${taglib_SOURCE_DIR}/COPYING.LGPL"
         "pyaaf2 (genera las definiciones comunes de los AAF)|${CMAKE_CURRENT_SOURCE_DIR}/resources/exchange/PYAAF2-LICENSE.txt"
@@ -472,6 +499,8 @@ if (AMT_BUILD_APP)
         src/core/ErrorText.cpp
         src/core/InputTap.cpp
         src/core/DeviceHub.cpp
+        src/midi/MidiOutputs.cpp
+        src/sync/LinkControl.cpp
         src/instruments/BuiltinInstrument.cpp
         src/instruments/SfzInstrument.cpp
         src/instruments/Sf2Instrument.cpp
@@ -575,6 +604,7 @@ if (AMT_BUILD_APP)
         src/modules/mastering/MasteringAdvancedPanel.cpp
         src/modules/studio/StudioComponent.cpp
         src/modules/studio/StudioWorkspace.cpp
+        src/modules/studio/StudioConnections.cpp
         src/modules/studio/StudioArrange.cpp
         src/modules/studio/StudioDrop.cpp
         src/modules/studio/BrowserPanel.cpp
@@ -728,6 +758,7 @@ if (AMT_BUILD_APP)
             amt_exchange_data
             amt_lyrics_data
             tag
+            amt_link
             amt_sfz
             sfizz::sfizz
             juce::juce_audio_utils
@@ -951,6 +982,11 @@ if (AMT_BUILD_APP)
             tests/TestDiskStreaming.cpp
             tests/TestStudioMixer.cpp
             tests/TestStudioTracks.cpp
+            tests/TestConnections.cpp
+            tests/TestLink.cpp
+            src/sync/LinkControl.cpp
+            src/midi/MidiOutputs.cpp
+            src/instruments/PluginInstrument.cpp
             tests/TestAudioWarp.cpp
             tests/TestInstrumentHost.cpp
             tests/TestLayerRack.cpp
@@ -1024,8 +1060,10 @@ if (AMT_BUILD_APP)
                 amt_i18n
                 amt_exchange_data
                 amt_lyrics_data
+                amt_link
                 amt_sfz
                 sfizz::sfizz
+                juce::juce_audio_devices
                 juce::juce_audio_formats
                 juce::juce_audio_processors
                 juce::juce_cryptography
@@ -1073,6 +1111,7 @@ if (AMT_BUILD_APP)
         juce_add_console_app(amt_plugin_tests PRODUCT_NAME "amt_plugin_tests")
         target_sources(amt_plugin_tests PRIVATE
             tests/TestRemotePlugin.cpp
+            src/studio/TempoMap.cpp
             src/i18n/LanguageSetup.cpp
             src/plugins/PluginBridge.cpp
             src/plugins/PluginWorker.cpp

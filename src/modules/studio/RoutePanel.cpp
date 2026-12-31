@@ -182,7 +182,8 @@ namespace amt::modules
         const auto& t = studio.getTrack (index);
         juce::String now = juce::String (t.outputBus) + ":";
         for (const auto& send : t.sends)
-            now << send.busId << ",";
+            if (send.output == 0)           // las salidas del instrumento no son envíos
+                now << send.busId << ",";
         for (int i = 0; i < studio.getNumTracks(); ++i)
             if (studio.getTrack (i).isBus())
                 now << "|" << studio.getTrack (i).id << studio.getTrack (i).name << (studio.routeWouldLoop (index, studio.getTrack (i).id) ? "x" : "");
@@ -216,11 +217,12 @@ namespace amt::modules
             addBox.addSeparator();
         addBox.addItem (u ("Bus nuevo..."), newBusItem);
         output.setSelectedId (t.outputBus != 0 ? firstBusItem + t.outputBus : directItem, juce::dontSendNotification);
-        addBox.setEnabled (static_cast<int> (t.sends.size()) < studio::StudioEngine::maxSends);
+        addBox.setEnabled (std::count_if (t.sends.begin(), t.sends.end(), [] (const auto& s) { return s.output == 0; }) < studio::StudioEngine::maxSends);
 
         rows.clear();
         for (const auto& send : t.sends)
-            rows.push_back (std::make_unique<SendRow> (*this, send.busId));
+            if (send.output == 0)
+                rows.push_back (std::make_unique<SendRow> (*this, send.busId));
         setSize (width, 12 + 26 + 34 + rowHeight * static_cast<int> (rows.size()) + 34 + (rows.empty() ? 38 : 0) + 10);
         resized();
     }

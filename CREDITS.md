@@ -19,6 +19,8 @@ AudioMasterTool exists thanks to many people who have published their work so th
 | ASIO SDK (included in JUCE) | Low-latency ASIO devices on Windows | Steinberg Media Technologies GmbH | GPLv3 (compatible with the AGPLv3) |
 | [sfizz](https://sfz.tools/sfizz) 1.2.3 | SFZ instruments | Paul Ferrand, Andrea Zanellato, Jean-Pierre Cimalando and the rest of the sfizz contributors (see their AUTHORS.md) | BSD-2-Clause |
 | ↳ Abseil, ghc::filesystem, SIMDe, atomic_queue, cephes, jsl, st_audiofile, dr_libs, stb_vorbis, WavPack, libaiff | Internal dependencies of sfizz | Their respective authors (full copyright notices in `LICENCIAS-TERCEROS.txt`) | Apache-2.0, MIT, BSD, public domain and others (see `LICENCIAS-TERCEROS.txt`) |
+| [Ableton Link](https://github.com/Ableton/link) 4.1.1 | Playing together with other programs and devices on the network | Ableton AG | GPLv2 or later (compatible with the AGPLv3) |
+| ↳ [Asio](https://think-async.com/Asio) (the network library, not the ASIO drivers) | Ableton Link dependency | Christopher M. Kohlhoff | Boost Software License 1.0 |
 | [TinySoundFont](https://github.com/schellingb/TinySoundFont) | SoundFont (SF2) instruments | Bernhard Schelling (based on Steve Folta's SFZero) | MIT |
 | [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) 1.4.0 and [Linear](https://github.com/Signalsmith-Audio/linear) 0.6.6 | Changing tempo and pitch without losing quality (Practice, Analyze, Editor, DJ decks) | Geraint Luff / Signalsmith Audio Ltd. | MIT |
 | [ONNX Runtime](https://onnxruntime.ai) 1.22.0 | Running the AI models on your computer | Microsoft Corporation and contributors | MIT |

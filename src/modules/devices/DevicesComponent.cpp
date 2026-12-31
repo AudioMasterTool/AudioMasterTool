@@ -9,6 +9,7 @@ namespace amt::modules
     {
         constexpr int midiRowHeight = 58;
         constexpr int inputRowHeight = 44;
+        constexpr int outputRowHeight = 34;
     }
 
     // =========================================================================
@@ -68,6 +69,29 @@ namespace amt::modules
     {
         enabledToggle.setBounds (getLocalBounds().removeFromRight (110).reduced (8, 14));
     }
+
+    // =========================================================================
+    DevicesComponent::OutputRow::OutputRow (DeviceHub& hub, const juce::MidiDeviceInfo& d, bool f) : device (d), failed (f)
+    {
+        clockToggle.setToggleState (hub.isClockOutput (device), juce::dontSendNotification);
+        clockToggle.setTooltip (ui::utf8 ("El equipo conectado aquí sigue el tempo del Estudio y arranca y para con él. En el equipo, elige reloj externo (MIDI)."));
+        clockToggle.onClick = [this, &hub] { hub.setClockOutput (device, clockToggle.getToggleState()); };
+        addAndMakeVisible (clockToggle);
+    }
+
+    void DevicesComponent::OutputRow::paint (juce::Graphics& g)
+    {
+        auto area = getLocalBounds().toFloat().reduced (4.0f, 2.0f);
+        ui::drawRecess (g, area, 6.0f);
+        area = area.reduced (12.0f, 0.0f);
+        area.removeFromRight (120.0f);
+        g.setColour (failed ? ui::Colours::warning : ui::Colours::text);
+        g.setFont (ui::makeFont (14.5f, true));
+        g.drawFittedText (device.name + (failed ? ui::utf8 (": no se puede abrir (¿la usa otro programa?)") : juce::String()),
+                          area.toNearestInt(), juce::Justification::centredLeft, 1, 0.7f);
+    }
+
+    void DevicesComponent::OutputRow::resized() { clockToggle.setBounds (getLocalBounds().removeFromRight (126).reduced (4, 4)); }
 
     // =========================================================================
     DevicesComponent::InputRow::InputRow (int i, const juce::String& n) : index (i), name (n) {}
@@ -164,6 +188,22 @@ namespace amt::modules
         addAndMakeVisible (midiViewport);
         addAndMakeVisible (inputViewport);
 
+        outputViewport.setViewedComponent (&outputRowsHolder, false);
+        outputViewport.setScrollBarsShown (true, false);
+        addAndMakeVisible (outputViewport);
+        offsetLabel.setText (ui::utf8 ("Adelantar o retrasar lo que sale"), juce::dontSendNotification);
+        offsetLabel.setFont (ui::makeFont (13.5f));
+        offsetLabel.setColour (juce::Label::textColourId, ui::Colours::textDim);
+        offsetLabel.setMinimumHorizontalScale (0.7f);
+        offsetSlider.setRange (-200.0, 200.0, 1.0);
+        offsetSlider.setTextValueSuffix (" ms");
+        offsetSlider.setDoubleClickReturnValue (true, 0.0);
+        offsetSlider.setValue (engine.getMidiOutputs().getOffset(), juce::dontSendNotification);
+        offsetSlider.setTooltip (ui::utf8 ("Las notas y el reloj salen a la vez que se oye la canción. Si un equipo suena tarde, ponlo en negativo."));
+        offsetSlider.onValueChange = [this] { hub.setMidiOutputOffset (offsetSlider.getValue()); };
+        addAndMakeVisible (offsetLabel);
+        addAndMakeVisible (offsetSlider);
+
         hub.addChangeListener (this);
         engine.getDeviceManager().addChangeListener (this);
         rebuild();
@@ -205,12 +245,19 @@ namespace amt::modules
             midiRows.push_back (std::move (row));
         }
 
-        juce::StringArray outputs;
+        outputRows.clear();
+        shownProblems = engine.getMidiOutputs().getProblems();
         for (const auto& info : hub.getMidiOutputs())
-            outputs.add (info.name);
-        midiOutputsLabel.setText (outputs.isEmpty() ? ui::utf8 ("Salidas MIDI: ninguna")
-                                                    : juce::String::fromUTF8 (amt::i18n::tr ("Salidas MIDI: ")) + outputs.joinIntoString (", "),
+        {
+            auto row = std::make_unique<OutputRow> (hub, info, shownProblems.contains (info.name));
+            outputRowsHolder.addAndMakeVisible (*row);
+            outputRows.push_back (std::move (row));
+        }
+        midiOutputsLabel.setText (outputRows.empty() ? ui::utf8 ("Salidas MIDI: ninguna")
+                                                     : ui::utf8 ("Salidas MIDI (qué pista va a cada una se elige en el menú de la pista, en el Estudio)"),
                                   juce::dontSendNotification);
+        for (auto* c : std::initializer_list<juce::Component*> { &offsetLabel, &offsetSlider, &outputViewport })
+            c->setVisible (! outputRows.empty());
 
         // --- Audio ------------------------------------------------------------
         inputRows.clear();
@@ -265,12 +312,17 @@ namespace amt::modules
                                juce::dontSendNotification);
         detectedLabel.setTooltip (detected.joinIntoString ("\n"));
 
-        layoutRows();
+        resized();
         repaint();
     }
 
     void DevicesComponent::timerCallback()
     {
+        if (engine.getMidiOutputs().getProblems() != shownProblems)
+        {
+            rebuild();
+            return;
+        }
         for (auto& row : midiRows)
             row->update();
 
@@ -299,6 +351,11 @@ namespace amt::modules
         for (size_t i = 0; i < midiRows.size(); ++i)
             midiRows[i]->setBounds (0, static_cast<int> (i) * midiRowHeight, midiWidth, midiRowHeight);
 
+        const int outputWidth = outputViewport.getWidth() - outputViewport.getScrollBarThickness();
+        outputRowsHolder.setSize (juce::jmax (0, outputWidth), static_cast<int> (outputRows.size()) * outputRowHeight);
+        for (size_t i = 0; i < outputRows.size(); ++i)
+            outputRows[i]->setBounds (0, static_cast<int> (i) * outputRowHeight, outputWidth, outputRowHeight);
+
         const int inputWidth = inputViewport.getWidth() - inputViewport.getScrollBarThickness();
         inputRowsHolder.setSize (juce::jmax (0, inputWidth), static_cast<int> (inputRows.size()) * inputRowHeight);
         for (size_t i = 0; i < inputRows.size(); ++i)
@@ -320,6 +377,13 @@ namespace amt::modules
             inner.removeFromTop (4);
             midiHint.setBounds (inner.removeFromTop (54));
             inner.removeFromTop (6);
+            if (! outputRows.empty())
+            {
+                auto line = inner.removeFromBottom (28);
+                offsetLabel.setBounds (line.removeFromLeft (juce::jmin (230, line.getWidth() / 2)));
+                offsetSlider.setBounds (line);
+                outputViewport.setBounds (inner.removeFromBottom (juce::jmin (static_cast<int> (outputRows.size()), 3) * outputRowHeight));
+            }
             midiOutputsLabel.setBounds (inner.removeFromBottom (22));
             autoEnableToggle.setBounds (inner.removeFromBottom (30));
             inner.removeFromBottom (6);

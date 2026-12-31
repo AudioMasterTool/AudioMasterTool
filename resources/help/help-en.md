@@ -82,6 +82,7 @@ The program carries on with the Windows sound card and, when you connect it agai
 # Devices
 Shows everything you have connected.
 - **MIDI keyboards and controllers**: they are detected when you plug them in (USB or Bluetooth) and turned on automatically; you can turn off the ones you do not want to use. What you play sounds on the instrument chosen in **Instruments**, whatever page you are on.
+- **MIDI outputs**: check **MIDI clock** on the ones that go to a drum machine or a sequencer, and they will follow the Studio's tempo and start and stop with it. On the gear, choose external clock. If it sounds late, move it with **Send it earlier or later**.
 - **Audio inputs**: each active input has its meter. Play or sing and see which one moves: that is your instrument's or microphone's.
 - A notice appears when you connect or disconnect something.
 
@@ -343,6 +344,20 @@ A **MIDI** track records the **notes** you play on the MIDI keyboard, not the so
 - **Play on channel 10**: for General MIDI drums (a SoundFont with a drum kit).
 - **SoundFont drum kit**: on a channel 10 track, the *Sound* menu lets you choose the kit (TR-808, for example), if the SoundFont has several.
 - SFZ and SoundFont instruments chosen from *Sound* are level-matched automatically, so none gets buried.
+## Several keyboards, external gear and separate outputs
+Everything is in the MIDI track's gear menu.
+- **MIDI input**: which keyboard plays on that track and on which channel. That way two people can record at once, each on their own. The on-screen keyboard always plays.
+- **MIDI output**: the track plays a real synthesizer or drum machine, on the channel you choose. Its instrument goes silent, unless you check *Play its instrument too*.
+- To hear that gear, connect it to an input of your interface. **Record it on an audio track before exporting**: otherwise it won't be in the file.
+- **Instrument outputs**: shown for plugins that have several, such as drums. Send the kick, the snare or any sound to its own bus, with its pedals and its volume. In the plugin, assign each sound to its output.
+- Whatever isn't connected is kept in the song and comes back by itself when you plug it in.
+## Playing together with other programs (Ableton Link)
+**LINK** button on the transport bar, or **Transport → Play with other programs**. It joins programs and devices on the same local network that have Link: same tempo and same bar.
+- Turn it on in all of them. The number on the button tells how many others there are.
+- When you press play, the song **waits for the start of the others' bar**. Meanwhile the play button blinks.
+- If someone changes the tempo, the song follows by itself when it is stopped and has no audio or tempo changes. Otherwise the button turns red and you choose in its menu who sets the tempo.
+- **Start and stop with the others**: it plays and stops when anyone does. It has to be on in the other program too.
+- If they don't see each other, check that they are on the same network and that the Windows firewall lets AudioMasterTool through.
 ## Arpeggiator, chords and scale
 MIDI track gear → **Arpeggiator, chords and scale** (also in its *Sound* menu). They work between the notes and the instrument, on what is recorded and on what you play. The notes in the takes don't change.
 - **Scale**: moves each note to the nearest one in the scale, so there are no wrong notes.
@@ -397,7 +412,7 @@ Each studio track has its pedalboard: a row of pedals the sound goes through, fr
 - The **footswitch** at the bottom of each pedal turns it on or off (the red light shows it is on). You can do it while the song plays: it switches with a short fade and, if the pedal delays the sound (limiter, auto-tune, some plugins), when off it keeps the same delay so nothing slips out of place.
 - The arrows move the pedal left or right; the X removes it.
 - **Double-click** a knob to return it to its initial value. Drag while holding **Ctrl** to move it very slowly. Drop-down lists (key, scale…) are chosen from the list. **Right-click**: type the exact value (for example “-3.5” or “2.5k”). It can also show the control's automation. A control whose name is in amber is being moved by a curve.
-- You can also add VST3 effect plugins from the library; **Interface** opens their window.
+- You can also add VST3 effect plugins from the library; **Interface** opens their window. If the plugin has a sidechain input, its pedal shows **Trigger track**.
 ## The built-in effects
 - **Noise gate**: silences what is below the threshold (background noise between phrases).
 - **Compressor**: evens out the volume by lowering the peaks. Threshold (where it starts acting), ratio (how much it lowers), attack, release and make-up gain. **Knee** brings it in gradually, **Listen from** keeps the kick from ruling and **Mix** adds the uncompressed sound (parallel compression).
@@ -433,6 +448,7 @@ Each studio track has its pedalboard: a row of pedals the sound goes through, fr
 3. Play and lower the **Threshold** until the **Reduction** meter moves with every hit. **Ratio** and **Max. reduction** decide how far it goes down; **Release**, how long it takes to come back.
 - If the kick is on the same track as the rest of the drums, set **Key: up to** to about 150 Hz: the pedal will only react to the kick. **Hear key** lets you listen to what it listens to.
 - The trigger track is taken after its pedals and before its volume: if you mute it, it still triggers. That way you can use a kick nobody hears just to drive the pumping.
+- **In a VST3 plugin** (a compressor, a gate, a vocoder): choose the track in its pedal's **Trigger track**. In the plugin's window, turn on its external sidechain if it has that option.
 - Two tracks cannot trigger each other. On the master and in the audio editor the pedal follows its own signal.
 
 # Vocals: tuning and effects

@@ -341,13 +341,25 @@ namespace amt::plugins
                 shared.midiBytes = at;
                 shared.samples = count;
                 shared.offline = isNonRealtime() ? 1 : 0;
-                shared.bpm = 0.0;
+                shared.hasSong = 0;
                 if (auto* head = getPlayHead())
-                    if (const auto position = head->getPosition())
+                    if (const auto p = head->getPosition())
                     {
-                        shared.bpm = position->getBpm().orFallback (0.0);
-                        shared.beat = position->getPpqPosition().orFallback (0.0);
-                        shared.playing = position->getIsPlaying() ? 1 : 0;
+                        // Solo los bloques enormes llegan partidos: el pulso de cada parte, a tempo constante
+                        const double seconds = from / std::max (1.0, preparedRate), moved = p->getIsPlaying() ? 1.0 : 0.0;
+                        const auto loop = p->getLoopPoints().orFallback (juce::AudioPlayHead::LoopPoints {});
+                        shared.hasSong = 1;
+                        shared.bpm = p->getBpm().orFallback (120.0);
+                        shared.beat = p->getPpqPosition().orFallback (0.0) + moved * seconds * shared.bpm / 60.0;
+                        shared.barBeat = p->getPpqPositionOfLastBarStart().orFallback (0.0);
+                        shared.beatsPerBar = p->getTimeSignature().orFallback (juce::AudioPlayHead::TimeSignature { 4, 4 }).numerator;
+                        shared.songSample = p->getTimeInSamples().orFallback (0) + (p->getIsPlaying() ? from : 0);
+                        shared.songSeconds = p->getTimeInSeconds().orFallback (0.0) + moved * seconds;
+                        shared.playing = p->getIsPlaying() ? 1 : 0;
+                        shared.recording = p->getIsRecording() ? 1 : 0;
+                        shared.looping = p->getIsLooping() ? 1 : 0;
+                        shared.loopFrom = loop.ppqStart;
+                        shared.loopTo = loop.ppqEnd;
                     }
                 const auto mine = last + 1;
                 shared.asked.store (mine, std::memory_order_release);

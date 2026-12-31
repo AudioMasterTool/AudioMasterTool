@@ -10,6 +10,8 @@ namespace amt
         {
             constexpr const char* autoEnable   = "devices.autoEnableMidi";
             constexpr const char* disabledMidi = "devices.disabledMidi";
+            constexpr const char* clockOutputs = "devices.midiClockOutputs";
+            constexpr const char* outputOffset = "devices.midiOutputOffsetMs";
         }
 
         /** Tiempo durante el que un cambio del gestor de audio se atribuye a un cambio de la lista de dispositivos. */
@@ -91,12 +93,24 @@ namespace amt
         knownAudioDevices = currentAudioDeviceNames();
         refreshMidiDevices (false);
 
+        // Las pistas del estudio nombran sus aparatos; quien sabe cuáles están conectados es esto
+        auto& outputs = engine.getMidiOutputs();
+        outputs.setOffset (settings.getDoubleValue (Keys::outputOffset, 0.0));
+        for (const auto& line : juce::StringArray::fromLines (settings.getValue (Keys::clockOutputs)))
+            if (const auto id = line.upToFirstOccurrenceOf ("\t", false, false); id.isNotEmpty())
+                clockOutputs.push_back ({ line.fromFirstOccurrenceOf ("\t", false, false), id });
+        outputs.devicesChanged (getMidiOutputs());
+        outputs.setClockPorts (clockOutputs);
+        engine.getStudio().setMidiPortFinder ([this] (const studio::MidiDevice& d, bool output)
+                                              { return output ? engine.getMidiOutputs().portFor (d.identifier, d.name) : inputPortFor (d); });
+
         midiListConnection = juce::MidiDeviceListConnection::make ([this] { refreshMidiDevices (true); });
     }
 
     DeviceHub::~DeviceHub()
     {
         midiListConnection.reset();
+        engine.getStudio().setMidiPortFinder ({});
 
         for (auto* type : deviceManager.getAvailableDeviceTypes())
             type->removeListener (this);
@@ -146,6 +160,12 @@ namespace amt
 
         knownMidiInputs = available;
 
+        if (announce)
+        {
+            engine.getMidiOutputs().devicesChanged (getMidiOutputs());
+            engine.getMidiOutputs().setClockPorts (clockOutputs);
+            engine.getStudio().midiPortsChanged();
+        }
         sendChangeMessage();
     }
 
@@ -160,6 +180,42 @@ namespace amt
     juce::Array<juce::MidiDeviceInfo> DeviceHub::getMidiOutputs() const
     {
         return juce::MidiOutput::getAvailableDevices();
+    }
+
+    int DeviceHub::inputPortFor (const studio::MidiDevice& device)
+    {
+        const auto available = juce::MidiInput::getAvailableDevices();
+        for (const auto& info : available)
+            if (info.identifier == device.identifier)
+                return sourceIdFor (info.identifier);
+        for (const auto& info : available)
+            if (info.name == device.name)
+                return sourceIdFor (info.identifier);
+        return 0;
+    }
+
+    bool DeviceHub::isClockOutput (const juce::MidiDeviceInfo& output) const
+    {
+        return engine.getMidiOutputs().sendsClock (output.identifier);
+    }
+
+    void DeviceHub::setClockOutput (const juce::MidiDeviceInfo& output, bool on)
+    {
+        std::erase_if (clockOutputs, [&output] (const auto& o) { return o.identifier == output.identifier || o.name == output.name; });
+        if (on)
+            clockOutputs.push_back (output);
+        juce::StringArray lines;
+        for (const auto& o : clockOutputs)
+            lines.add (o.identifier + "\t" + o.name);
+        settings.setValue (Keys::clockOutputs, lines.joinIntoString ("\n"));
+        engine.getMidiOutputs().setClockPorts (clockOutputs);
+        sendChangeMessage();
+    }
+
+    void DeviceHub::setMidiOutputOffset (double ms)
+    {
+        engine.getMidiOutputs().setOffset (ms);
+        settings.setValue (Keys::outputOffset, engine.getMidiOutputs().getOffset());
     }
 
     void DeviceHub::setMidiInputEnabled (const juce::String& identifier, bool enabled)
@@ -253,6 +309,8 @@ namespace amt
         if (length > 0 && length <= size && ! realtime)
         {
             midi::MidiEvent event;
+            // La hora a la que llega, no la que dice el controlador: algunos cuentan con otro reloj, que se va separando
+            event.time = juce::Time::getMillisecondCounterHiRes();
             event.size = static_cast<std::uint8_t> (length);
             event.source = sourceId;
             for (int i = 0; i < length; ++i)

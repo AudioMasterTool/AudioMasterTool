@@ -7,8 +7,11 @@
 #include "dsp/StereoTap.h"
 #include "fx/EffectChain.h"
 #include "instruments/InstrumentHost.h"
+#include "midi/ClockOut.h"
 #include "midi/MidiCapture.h"
 #include "midi/MidiEventQueue.h"
+#include "midi/MidiSink.h"
+#include "studio/SongPlace.h"
 #include "studio/StripSilence.h"
 #include "studio/AudioClip.h"
 #include "studio/Automation.h"
@@ -87,8 +90,10 @@ namespace amt::studio
         // Notas del teclado (pista armada) que han llegado al instrumento y aún no se han soltado:
         // su apagado pasa aunque la pista ya no esté armada, escuchando o grabando.
         std::array<bool, 128> liveHeld {};
+        std::array<std::uint16_t, 128> liveHeldBy {};  // en qué teclado está pisada cada una
         int liveHeldCount = 0;
         bool liveSustain = false;
+        bool wasHeard = true;                          // con equipo de fuera: la pista se oía en el bloque anterior
         void resetLive() noexcept { liveHeld.fill (false); liveHeldCount = 0; liveSustain = false; }
     };
 
@@ -148,6 +153,9 @@ namespace amt::studio
         std::atomic<float> level { 0.5f };         // 0..1,5 lineal
         std::atomic<bool>  preFader { false };     // antes del volumen y el panorama de la pista
 
+        /** Salida de más del instrumento que se manda (Send::output): lo que suena por ella en este trozo. Se reserva al crearlo. */
+        std::unique_ptr<juce::AudioBuffer<float>> tap;
+
         // Solo hilo de audio
         float gainLeft = 0.0f, gainRight = 0.0f;
         dsp::DelayLine delay { maxPathDelay };
@@ -157,6 +165,8 @@ namespace amt::studio
     struct Send
     {
         int busId = 0;                             // Track::id del bus
+        /** 0: la señal de la pista. n: la salida de más n del plugin de instrumento (sin los pedales ni el volumen de la pista). */
+        int output = 0;
         std::shared_ptr<SendControls> controls = std::make_shared<SendControls>();
     };
 
@@ -196,6 +206,31 @@ namespace amt::studio
         int tailLeft = 0;
     };
 
+    /** Un aparato MIDI, como se guarda en la canción: en otro ordenador se busca por el nombre. */
+    struct MidiDevice
+    {
+        juce::String identifier, name;
+        bool isSet() const noexcept { return identifier.isNotEmpty() || name.isNotEmpty(); }
+        bool operator== (const MidiDevice&) const = default;
+    };
+
+    /** Qué teclado toca en una pista MIDI. */
+    struct MidiInputChoice
+    {
+        MidiDevice device;              // vacío: todos
+        int channel = 0;                // 1..16; 0: todos
+        bool operator== (const MidiInputChoice&) const = default;
+    };
+
+    /** Equipo de fuera (sintetizador, caja de ritmos...) al que manda sus notas una pista MIDI. */
+    struct MidiOutputChoice
+    {
+        MidiDevice device;              // vacío: suena el instrumento de la pista
+        int channel = 1;                // 1..16
+        bool instrumentToo = false;     // además, el instrumento de la pista
+        bool operator== (const MidiOutputChoice&) const = default;
+    };
+
     struct Track
     {
         int id = 0;
@@ -213,6 +248,8 @@ namespace amt::studio
         std::vector<Send> sends;
         std::vector<AutomationLane> automation;
         MidiEffectSettings midiEffects;          // escala, acordes y arpegiador (pistas MIDI)
+        MidiInputChoice midiInput;
+        MidiOutputChoice midiOutput;
         bool followTempo = true;                 // sus tomas de audio se estiran al cambiar el tempo (si el proyecto lo hace)
         std::vector<TrackClip> frozenClips;      // congelada: suena este audio en vez de tomas, instrumento y pedales
         int folder = 0;                          // Track::id de la carpeta (o del bus) que la contiene (0: ninguna)
@@ -293,11 +330,21 @@ namespace amt::studio
             std::int64_t position = 0;
             TempoMap::Span beats;          // pulsos de este trozo
             double beatEnd = 0.0;          // pulso con el que empezará el siguiente
+            int beatsPerBar = 4;
             bool recordsDrums = false;     // se está grabando una pista cuya entrada es la caja de ritmos
         };
 
         /** Hilo de audio, al principio de cada trozo: aplica las órdenes pendientes y dice dónde está el transporte. */
         Transport beginBlock (int numSamples = maxChunk) noexcept;
+
+        // Arrancar a la vez que otros (hilo de audio, antes de beginBlock)
+        /** Se ha pedido reproducir y aún no ha empezado: el pulso y el compás de donde arrancaría. */
+        struct PendingPlay { double beat = 0.0, bpm = 120.0; int beatsPerBar = 4; };
+        std::optional<PendingPlay> pendingPlay() const noexcept;
+        /** Mientras esté puesto, la orden de reproducir espera. */
+        void holdPlay (bool hold) noexcept { playHeld = hold; }
+        /** Hilo de interfaz: se ha pedido reproducir y está esperando. */
+        bool isWaitingToPlay() const noexcept { return command.load() == static_cast<int> (Command::play); }
 
         /** Fuentes en directo de este trozo (pueden ser nullptr). */
         struct LiveSources
@@ -311,6 +358,9 @@ namespace amt::studio
             int systemLatency = 0;
             const juce::MidiBuffer* midi = nullptr;    // lo tocado en los teclados en este bloque
             int midiFrom = 0, midiTo = std::numeric_limits<int>::max();   // qué parte de 'midi' toca en este trozo
+            const std::uint16_t* midiSources = nullptr;    // de qué teclado es cada mensaje de 'midi' (nullptr: no se sabe)
+            int midiDelay = 0;                         // cuánto después de tocarlo llega (muestras)
+            int blockOffset = 0;                       // dónde empieza este trozo en el bloque de la tarjeta
         };
 
         static constexpr int usedInstrument = 1;
@@ -531,6 +581,20 @@ namespace amt::studio
         juce::String addMidiSequence (const juce::String& trackName, const MidiSequence& sequence, std::int64_t position);
         /** Toma MIDI vacía (para escribir notas) en una pista MIDI. Devuelve su índice o -1. */
         int addMidiClip (int trackIndex, std::int64_t start, std::int64_t length);
+        // --- Teclados y equipos MIDI -----------------------------------------------------------
+        /** El número de un aparato (el de MidiEvent::source o el de MidiSink): 0 si ahora no está. */
+        using MidiPortFinder = std::function<int (const MidiDevice& device, bool output)>;
+        void setMidiPortFinder (MidiPortFinder finder);
+        /** Adónde van las notas de las pistas con equipo de fuera y el reloj. Antes de que suene nada, y tiene que durar más que el estudio. */
+        void setMidiSink (midi::MidiSink* sink) noexcept { midiSink = sink; }
+        /** Se ha conectado o desconectado algún aparato (si ahora no se puede cambiar, se hace al llamar a updateMidiPorts). */
+        void midiPortsChanged() { midiPortsStale = true; updateMidiPorts(); }
+        void updateMidiPorts();
+        void setTrackMidiInput (int index, const MidiInputChoice& choice);
+        void setTrackMidiOutput (int index, const MidiOutputChoice& choice);
+        /** Pistas que solo suenan en un equipo de fuera: en la exportación no están, a menos que se grabe su sonido en otra. */
+        juce::StringArray getExternalOnlyTracks() const;
+
         /** Hay notas tocadas en los teclados que no se han grabado ni capturado. */
         bool canCaptureMidi() const noexcept { return midiCapture.hasNotes(); }
         /**
@@ -605,7 +669,19 @@ namespace amt::studio
         int  addSend (int trackIndex, int busId);
         void removeSend (int trackIndex, int busId);
         void setSendPreFader (int trackIndex, int busId, bool preFader);
+        /** El envío de la pista a ese bus (los de las salidas del instrumento no cuentan). */
         const Send* findSend (int trackIndex, int busId) const;
+
+        // --- Salidas separadas de un instrumento ------------------------------------------------
+        /** Salidas de más del plugin de una pista MIDI (batería por piezas, varios sonidos a la vez...). Vacío si solo tiene una. */
+        juce::StringArray getInstrumentOutputs (int trackIndex) const;
+        /** Bus (Track::id) al que va esa salida, de 1 en adelante, o 0. */
+        int  getInstrumentOutputBus (int trackIndex, int output) const;
+        /** Lleva esas salidas a buses nuevos, debajo de la pista: cada una con sus pedales y su volumen. Un paso de deshacer. */
+        juce::String separateInstrumentOutputs (int trackIndex, const std::vector<int>& outputs);
+        bool usesInstrumentOutputs (int trackIndex) const;
+        static Send makeOutputSend (int busId, int output);
+        static constexpr int maxInstrumentOutputs = 64;
         static constexpr int maxSends = 8;
 
         // --- Mandos y automatización ----------------------------------------------------------
@@ -1100,6 +1176,7 @@ namespace amt::studio
         {
             int bus;                                   // posición del bus
             SendControls* controls;
+            int output = 0;                            // Send::output
         };
 
         struct RtLane
@@ -1126,6 +1203,11 @@ namespace amt::studio
             std::vector<RtSegment> segments;
             MidiInstrument* midi = nullptr;            // pistas MIDI
             MidiEffectSettings midiEffects;
+            int inputPort = 0, midiChannel = 0;        // teclado que toca en ella (0: todos; -1: el elegido no está) y canal (0: todos)
+            bool external = false;                     // sus notas van a un equipo de fuera
+            int outputPort = 0;                        // (0: no está conectado)
+            int outputChannel = 0;                     // 0..15
+            bool instrumentToo = true;
             std::vector<ScheduledMidi> midiEvents;     // notas de sus tomas, en muestras del proyecto
             bool frozen = false;                       // sus trozos son ya el resultado de los pedales
             int output = -1;                           // posición del bus por el que sale (-1 = máster)
@@ -1255,8 +1337,8 @@ namespace amt::studio
         OfflineScope scopeFor (const Arrangement& arrangement, const TrackSet& soloed) const noexcept;
 
         // Calcular pistas a la vez (solo al exportar): su instrumento, sus tomas y sus pedales
-        struct SongPlace { double bpm, beat; };
-        SongPlace transportAt (const TempoMap& map, std::int64_t pos) const noexcept;
+        /** 'running': la canción suena (o se está calculando). El mapa tiene que seguir vivo mientras se use. */
+        SongPlace transportAt (const TempoMap& map, std::int64_t pos, bool running = true, bool live = false) const noexcept;
         /** Dónde empezar a calcular para que en 'from' todo suene como en la canción entera. */
         std::int64_t renderStart (const Arrangement& arrangement, std::int64_t from, std::int64_t preroll, int chunk) const noexcept;
         /** Coloca los LFO donde estarían después de tantas muestras (audio en pausa). */
@@ -1297,7 +1379,9 @@ namespace amt::studio
         juce::MidiBuffer& applyMidiEffects (const RtTrack& t, int n, std::int64_t readPos, const TempoMap& tempo, bool songRuns) noexcept;
         void processMidiTrack (const RtTrack& t, Take* take, const LiveSources& live, float* left, float* right, int n,
                                std::int64_t pos, int ahead, std::int64_t recordTime, bool playClips, bool forExport,
-                               const TempoMap& tempo, bool songRuns) noexcept;
+                               const TempoMap& tempo, bool songRuns, bool heard = true) noexcept;
+        /** Manda al equipo de fuera los mensajes de 'buffer'. 'delay' (muestras): lo que falta para que se oigan; negativo, ya. */
+        void sendOutside (const RtTrack& t, const juce::MidiBuffer& buffer, int blockOffset, int delay, bool heard) noexcept;
         /** Al empezar a leer en otro sitio: el valor que tendrían ahí los controladores y las notas en su tono. */
         void chaseExpression (const RtTrack& t, juce::MidiBuffer& buffer, std::int64_t readPos) noexcept;
         void addScheduledMidi (const RtTrack& t, juce::MidiBuffer& buffer, int destOffset, std::int64_t readPos, int n) noexcept;
@@ -1545,6 +1629,15 @@ namespace amt::studio
         std::int64_t captureClock = 0;
         std::uint16_t captureSession = 0, capturePass = 0;
         void captureLiveMidi (const LiveSources& live, int from, int count, std::int64_t pos, bool isPlaying) noexcept;
+
+        // Teclados y equipos MIDI
+        MidiPortFinder midiPortFinder;
+        midi::MidiSink* midiSink = nullptr;
+        bool midiPortsStale = false;
+        std::vector<std::pair<int, int>> outsideChannels;     // salida y canal que usa cada pista
+        midi::ClockOut clockOut;                               // hilo de audio
+        std::atomic<int> midiInputDelay { 0 };
+        bool playHeld = false;                                 // hilo de audio
 
         dsp::StereoTap masterTap;
         std::array<std::atomic<float>, 2> masterPeaks {};

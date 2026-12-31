@@ -12,8 +12,11 @@
 #include "dsp/LatencyProbe.h"
 #include "fx/EffectChain.h"
 #include "instruments/LayerRack.h"
+#include "midi/BlockClock.h"
 #include "midi/MidiEventQueue.h"
+#include "midi/MidiOutputs.h"
 #include "studio/StudioEngine.h"
+#include "sync/LinkSession.h"
 
 #include <juce_audio_devices/juce_audio_devices.h>
 
@@ -103,6 +106,10 @@ namespace amt
 
         /** Cola de MIDI hacia el instrumento (dispositivos MIDI y teclado en pantalla). */
         midi::MidiEventQueue& getMidiQueue() noexcept { return midiQueue; }
+        /** Salidas MIDI: las pistas con equipo de fuera y el reloj. */
+        midi::MidiOutputs& getMidiOutputs() noexcept { return midiOutputs; }
+        /** Ableton Link. */
+        sync::LinkSession& getLink() noexcept { return link; }
 
         /** Pico de entrada desde la última llamada (0..1). Hilo de interfaz. */
         float consumeInputPeak() noexcept { return inputPeak.exchange (0.0f); }
@@ -152,7 +159,12 @@ namespace amt
         instruments::LayerRack instrumentLayers;
         midi::MidiEventQueue midiQueue { 4096 };
         juce::MidiBuffer midiBlock;       // reservado en el constructor
-        juce::MidiBuffer emptyMidi;
+        juce::MidiBuffer midiChunk;       // lo de midiBlock que cae en un trozo
+        std::vector<std::uint16_t> midiSources, chunkSources;    // de qué dispositivo es cada mensaje, en el mismo orden
+        midi::BlockClock blockClock;
+        midi::MidiOutputs midiOutputs;    // antes que el estudio, que lo usa
+        sync::LinkSession link;
+        std::atomic<int> outputDelay { 0 };
 
         studio::StudioEngine studio;
         drums::DrumEngine drumMachine;

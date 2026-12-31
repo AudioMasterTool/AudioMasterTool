@@ -13,6 +13,7 @@
 #include "modules/studio/Shortcuts.h"
 #include "modules/studio/StudioControls.h"
 #include "practice/PracticePlayer.h"
+#include "sync/LinkControl.h"
 #include "ui/Widgets.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -393,6 +394,11 @@ namespace amt::modules
         int pluginWindowTrack = -1;
         const instruments::Instrument* pluginWindowInstrument = nullptr;
         void toggleRecord();
+        /** Entrada y salida MIDI de la pista y salidas separadas de su instrumento, en su menú. */
+        void addConnectionItems (juce::PopupMenu& m, int index);
+        void separateOutputs (int trackId, const std::vector<int>& outputs);
+        juce::PopupMenu linkMenu();
+        void refreshLink();
         void showWarnings (const juce::StringArray& warnings);
         bool confirmDiscard();
         /** Si otro programa (una IA, otra copia) ha cambiado el proyecto, se carga de nuevo (o se pregunta si hay cambios sin guardar). */
@@ -403,6 +409,7 @@ namespace amt::modules
         studio::StudioEngine& studio;
         library::LibraryManager& libraryManager;
         juce::PropertiesFile& settings;
+        sync::LinkControl link;
         StudioShortcuts shortcuts;
         keys::Watcher keyTexts;
 
@@ -416,7 +423,7 @@ namespace amt::modules
         ui::IconTextButton browserButton { {}, ui::Icon::sidePanel };
         ui::IconTextButton captureButton { {}, ui::Icon::piano };
         ui::IconTextButton metersButton { {}, ui::Icon::analysis };
-        juce::TextButton tapButton;
+        juce::TextButton tapButton, linkButton;
         ui::IconTextButton rewindButton { {}, ui::Icon::chevronLeft };
         ui::IconTextButton playButton   { {}, ui::Icon::play };
         ui::IconTextButton stopButton   { {}, ui::Icon::stop };

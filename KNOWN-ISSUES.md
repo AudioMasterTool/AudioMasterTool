@@ -5,7 +5,7 @@
 What AudioMasterTool does not do yet, what it does with limits, and the bugs we know about. It is updated with every
 release. If you find something that is not listed here, open an issue on GitHub with the steps to reproduce it.
 
-Last reviewed: 31-12-2026 (v0.51.0).
+Last reviewed: 31-12-2026 (v0.52.0).
 
 ## Not yet tested on real hardware
 
@@ -14,7 +14,9 @@ Actions, but these parts **have not yet been tested with real hardware or real c
 
 - Real ASIO audio interfaces, and the DJ decks with headphones on outputs 3-4, booth on 5-6 and a microphone.
 - Physical MIDI controllers (DJ and keyboards), including mappings imported from Mixxx and button lights.
-- Third-party VST3 plugins (instruments and effects).
+- Third-party VST3 plugins (instruments and effects), including tempo, sidechain and separate outputs: tested with test plugins of our own.
+- MIDI output and clock with real synthesizers or drum machines (tested with simulated outputs), and Ableton Link with Ableton Live or other
+  programs (tested between two copies of the same code on one computer).
 - The stem separator with the real models (the three you can choose) and graphics-card acceleration (DirectML). The
   fine-tuned model opens four models at once and uses more memory; how much has not been measured.
 - The studio's automatic latency measurement with real interfaces (tested with simulated signals).
@@ -113,8 +115,16 @@ set of annotated real recordings. With real music the figures will be lower.
 - The **DJ decks** keys have no active deck: each deck has its own.
 - A take from a recording that was cut short is recovered with what was recorded up to one second before the crash.
 - **Tempo changes** happen at the start of a bar and at once (no ramps). Audio stretches to follow them, always from the original take. When a tempo change falls inside a take, the whole take is stretched by the same ratio and may not line up with each bar inside: split it at the change first. Beyond about 20 % you can hear it, mostly on drums and vocals. The beat that is counted is the quarter note.
-- The **sidechain** is only for the built-in pedals: VST3 plugins do not receive another track's signal. If pedals that
-  delay the sound come after it (auto-tune, about 38 ms), it acts late by that same amount: put it last.
+- The **sidechain**: if pedals that delay the sound come after it (auto-tune, about 38 ms), it acts late by that same amount: put it last. In a VST3 plugin
+  only its first sidechain input is used, and there is no reduction meter: look at the plugin's own.
+- **Separate instrument outputs**: up to 64 extra outputs and 128 channels. While they go to other buses, the track can't be frozen, and DAWproject and AAF don't carry the split.
+- **External gear**: a track that plays on external gear doesn't go into the exported file unless you record its sound. Automation of the instrument's controls and
+  program changes aren't sent, only the notes and controllers of the takes. The gear's own delay isn't measured: adjust it by hand in Devices.
+- **MIDI keyboards**: each note falls on its exact moment in exchange for always sounding one audio block later (about 10 ms with 480 samples). Capture keeps what you play on every keyboard, not just the track's.
+- **MIDI clock**: it is only sent, never received, and there is no MTC. A loop that doesn't last a whole number of beats stops and restarts the gear at every pass. The DJ decks and the drum machine page don't send it.
+- **Ableton Link**: only in the Studio. The song follows the session's tempo by itself when it is stopped, has a single tempo and no audio takes; otherwise it is up to you. If you jump to
+  another place while playing with others, it doesn't line up again until you stop and press play. When recording, it waits for the bar before the count-in.
+- A project with separate outputs, or with a chosen keyboard or external gear, needs 0.52.0.
 - Undo does not cover what is changed in a VST3 plugin's own window.
 - **Plugins in a separate process**: tested with a test plugin of our own (closing, hanging, being slow) on Linux and in the automatic Windows build, not with commercial plugins or by hand. If one closes while exporting, that part comes out without it: export again. What was changed in the last two seconds may be lost. There is one process per plugin: with many, memory use goes up.
 - **DAWproject**: what is written complies with the official schema, but it has not been opened in Bitwig, Studio One or Cubase. Our own pedals (except parametric EQ, compressor, gate and limiter), SFZ, SoundFont and synthesizer instruments, single-take pedals and take lanes are not included. When importing, VST2, CLAP and AU plugins, the other program's effects, VCAs, scenes and tempo ramps (they go bar by bar) are not brought in.

@@ -180,6 +180,7 @@ Desde la v0.42 también se compensa el sobremuestreo ×2 de Overdrive, Distorsi�
 ### Menú de la pista (engranaje)
 - **Importar audio** o, en una pista MIDI, **Importar MIDI**.
 - **Sonido**, **Abrir la ventana del plugin**, **Tocar por el canal 10** y **Nueva toma MIDI vacía** (solo en pistas MIDI).
+- **Entrada MIDI**, **Salida MIDI** y **Salidas del instrumento** (solo en pistas MIDI).
 - **Congelar** y **Descongelar**, **Salida y envíos**, **Automatización**.
 - **Preset de pista**: guardar esta pista como preset, o poner uno en ella.
 - **Subir**, **Bajar**, **Color** y **Eliminar pista**.
@@ -225,6 +226,12 @@ Desde la v0.42 también se compensa el sobremuestreo ×2 de Overdrive, Distorsi�
 
 ## Pistas MIDI y piano roll
 @ayuda Estudio > Pistas MIDI y piano roll
+### Varios teclados, equipos de fuera y salidas separadas
+@ayuda Estudio > Varios teclados, equipos de fuera y salidas separadas
+!> Cada mensaje MIDI guarda la hora a la que llega y cae en su muestra, un bloque de audio después. Las tomas grabadas descuentan ese retraso. Las notas para equipos de fuera y el reloj MIDI (24 por negra, con arranque, parada, continuación y posición) salen cuando se oye la canción, con un error de alrededor de un milisegundo. Las salidas de más salen del plugin antes de los pedales y el volumen de la pista, y esperan lo que retrasen esos pedales.
+### Tocar a la vez que otros programas (Ableton Link)
+@ayuda Estudio > Tocar a la vez que otros programas (Ableton Link)
+!> Mientras suena, la canción va al paso de la tarjeta de sonido y el audio no se estira nunca: lo que se corrige es la sesión, en menos de un 0,02 %.
 ### Arpegiador, acordes y escala
 @captura tec-arpegio | Efectos MIDI de una pista: acordes de la escala y arpegio a semicorcheas
 @ayuda Estudio > Arpegiador, acordes y escala
@@ -359,7 +366,7 @@ Desde la v0.42 también se compensa el sobremuestreo ×2 de Overdrive, Distorsi�
 ## Sidechain
 @ayuda Pedalera y efectos > Sidechain: que una pista deje sitio a otra
 @pedal sidechain
-!> Detector de pico con caída de 10 ms, codo suave de 6 dB y filtros de clave de 12 dB por octava. La clave se toma después de los pedales y antes del volumen y del silencio de la pista que manda. Los plugins VST3 no reciben clave externa.
+!> Detector de pico con caída de 10 ms, codo suave de 6 dB y filtros de clave de 12 dB por octava. La clave se toma después de los pedales y antes del volumen y del silencio de la pista que manda. Los plugins VST3 con entrada de sidechain reciben la misma clave, por su primera entrada auxiliar.
 ### Puntos de partida
 | Uso | Ratio | Ataque | Retención | Suelta | Máx. reducción |
 |---|---|---|---|---|---|

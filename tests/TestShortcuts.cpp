@@ -208,3 +208,80 @@ TEST_CASE ("MIDI de la mesa de DJ: los cuatro platos se guardan y se leen")
     REQUIRE (action.has_value());
     CHECK (action->deck == 3 && action->control == dj::Control::pad8 && action->pressed);
 }
+
+TEST_CASE ("mapa MIDI: los mandos de 14 bits se reconocen solos")
+{
+    dj::MidiMap map;
+    map.add ({ dj::Control::pitch, 0, 0xB0, 0, 9, false, false });
+    const auto send = [&map] (int number, int value)
+    {
+        const juce::uint8 m[3] = { 0xB0, static_cast<juce::uint8> (number), static_cast<juce::uint8> (value) };
+        return map.translate (m, 3);
+    };
+    // Hasta que se está seguro, como siempre
+    CHECK_NEAR (send (9, 64)->value, 64.0 / 127.0, 1.0e-6);
+    CHECK (! send (41, 0).has_value());
+    send (9, 64); send (41, 1);
+    send (9, 64);
+    const auto fine = send (41, 2);
+    REQUIRE (fine.has_value());
+    CHECK (fine->control == dj::Control::pitch);
+    CHECK_NEAR (fine->value, (64 * 128 + 2) / 16383.0, 1.0e-6);
+
+    // De un extremo al otro, sin saltos ni pasos atrás
+    send (9, 0);
+    send (41, 0);
+    float last = -1.0f;
+    bool rising = true, small = true;
+    for (int v = 0; v < 16384; v += 40)
+    {
+        const float high = send (9, v >> 7)->value, low = send (41, v & 127)->value;
+        rising = rising && high >= last - 1.0e-6f && low >= high - 1.0e-6f;
+        small = small && (last < 0.0f || low - last < 0.004f);
+        last = low;
+    }
+    CHECK (rising && small);
+    CHECK_NEAR (send (9, 127)->value, 127 * 128 / 16383.0, 0.008);
+    CHECK_NEAR (send (41, 127)->value, 1.0, 1.0e-6);
+}
+
+TEST_CASE ("mapa MIDI: dos mandos de 7 bits con números a 32 no se toman por uno")
+{
+    dj::MidiMap map;
+    map.add ({ dj::Control::fader, 0, 0xB0, 0, 9, false, false });
+    map.add ({ dj::Control::fader, 1, 0xB0, 0, 41, false, false });
+    const juce::uint8 a[3] = { 0xB0, 9, 127 }, b[3] = { 0xB0, 41, 127 };
+    for (int i = 0; i < 10; ++i)
+    {
+        CHECK (map.translate (a, 3)->deck == 0 && map.translate (a, 3)->value == 1.0f);
+        CHECK (map.translate (b, 3)->deck == 1 && map.translate (b, 3)->value == 1.0f);
+    }
+}
+
+TEST_CASE ("mapa MIDI: faders por rueda de tono, y los de 14 bits de Mixxx")
+{
+    const juce::uint8 wheel[3] = { 0xE2, 0x7F, 0x7F }, middle[3] = { 0xE2, 0x00, 0x40 };
+    const auto learned = dj::learnFrom (wheel, 3, dj::Control::pitch, 1);
+    REQUIRE (learned.has_value());
+    dj::MidiMap map;
+    map.add (*learned);
+    CHECK_NEAR (map.translate (wheel, 3)->value, 1.0, 1.0e-6);
+    CHECK_NEAR (map.translate (middle, 3)->value, 0.5, 1.0e-4);
+    CHECK (map.translate (middle, 3)->deck == 1);
+    CHECK (! dj::learnFrom (wheel, 3, dj::Control::play, 0).has_value());
+
+    const auto xml = juce::parseXML (R"(<MixxxControllerPreset><info><name>P</name></info><controller id="P"><controls>
+        <control><group>[Channel1]</group><key>rate</key><status>0xB0</status><midino>0x09</midino><options><fourteen-bit-msb/></options></control>
+        <control><group>[Channel1]</group><key>rate</key><status>0xB0</status><midino>0x29</midino><options><fourteen-bit-lsb/></options></control>
+        </controls></controller></MixxxControllerPreset>)");
+    REQUIRE (xml != nullptr);
+    int imported = 0;
+    const auto from = dj::MidiMap::fromMixxx (*xml, &imported);
+    REQUIRE (from.bindings().size() == 1);
+    CHECK (from.bindings()[0].fine && from.bindings()[0].number == 9);
+    const auto again = dj::MidiMap::fromXml (*from.toXml());
+    CHECK (again.bindings() == from.bindings());
+    const juce::uint8 high[3] = { 0xB0, 9, 127 }, low[3] = { 0xB0, 41, 127 };
+    again.translate (high, 3);
+    CHECK_NEAR (std::abs (again.translate (low, 3)->value - 0.5f), 0.5, 1.0e-6);        // al primer mensaje, sin esperar
+}

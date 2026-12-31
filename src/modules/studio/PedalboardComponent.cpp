@@ -294,7 +294,7 @@ namespace amt::modules
                 colour = juce::Colour (d.colour);
                 ui::setHelp (*this, u (d.name) + "\n" + ui::effectHelp (d.id));
                 if (auto* sidechain = dynamic_cast<dsp::fx::SidechainCompressor*> (&effect))
-                    addKeyControls (*sidechain);
+                    addKeyControls (sidechain);
 
                 for (int p = 0; p < effect.numParams(); ++p)
                 {
@@ -432,6 +432,8 @@ namespace amt::modules
                                                          "Conmutador de abajo: encender o apagar. Flechas, o arrastrarlo: mover el pedal en la cadena; en otra pista, copiarlo. X: quitarlo."));
                 editorButton.onClick = [this] { openEditor(); };
                 addAndMakeVisible (editorButton);
+                if (slot.acceptsKey())
+                    addKeyControls (nullptr);
             }
 
             for (auto* b : { &leftButton, &rightButton, &removeButton })
@@ -521,6 +523,8 @@ namespace amt::modules
 
             const int columns = (static_cast<int> (controls.size()) + 1) / 2;
             const int rowHeight = area.getHeight() / 2;
+            if (editorButton.isVisible())       // un plugin con sidechain: la pista que manda y, debajo, su ventana
+                editorButton.setBounds (area.withTrimmedTop (rowHeight).withSizeKeepingCentre (std::min (area.getWidth(), 120), 30));
             const int knob = juce::jlimit (26, knobSize, rowHeight - 14);
             const int startX = area.getX() + (area.getWidth() - columns * column - firstColumnExtra) / 2;
 
@@ -572,6 +576,7 @@ namespace amt::modules
                 shownBypass = slot.isBypassed();
                 repaint();
             }
+            refreshKeySelection();
             if (builtin == nullptr)
                 return;
             auto& effect = builtin->getEffect();
@@ -594,7 +599,6 @@ namespace amt::modules
                     control->label.setColour (juce::Label::textColourId, automated ? ui::Colours::amber : ui::Colours::text);
                 }
             }
-            refreshKeySelection();
             if (fileBox != nullptr && shownFile != slot.getFile())
                 refreshFile();
         }
@@ -701,8 +705,8 @@ namespace amt::modules
             controls.push_back (std::move (control));
         }
 
-        /** Los dos primeros huecos del sidechain: qué pista manda y cuánto está bajando. */
-        void addKeyControls (dsp::fx::SidechainCompressor& effect)
+        /** Los dos primeros huecos del sidechain: qué pista manda y cuánto está bajando (de un plugin, solo la pista). */
+        void addKeyControls (dsp::fx::SidechainCompressor* effect)
         {
             firstColumnExtra = 84;
             auto source = std::make_unique<Control>();
@@ -724,8 +728,9 @@ namespace amt::modules
             addAndMakeVisible (*keyBox);
             controls.push_back (std::move (source));
 
-            addMeter (u ("Reducción"), u ("Reducción (Sidechain)\nCuántos dB está bajando la pista en este momento. Si no se mueve: elige la pista que manda o baja el umbral."),
-                      std::make_unique<ReductionMeter> ([&effect] { return effect.currentReductionDb(); }, 24.0f, slot));
+            if (effect != nullptr)
+                addMeter (u ("Reducción"), u ("Reducción (Sidechain)\nCuántos dB está bajando la pista en este momento. Si no se mueve: elige la pista que manda o baja el umbral."),
+                      std::make_unique<ReductionMeter> ([effect] { return effect->currentReductionDb(); }, 24.0f, slot));
 
             refreshKeySources();
         }

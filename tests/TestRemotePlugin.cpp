@@ -1,7 +1,9 @@
 // Plugins en un proceso aparte, con un VST3 de verdad (tests/plugin). Este mismo programa hace de los dos procesos.
 #include "TestFramework.h"
 #include "plugins/PluginWorker.h"
+#include "plugins/PluginLayout.h"
 #include "plugins/RemotePlugin.h"
+#include "plugins/SongPlayHead.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_events/juce_events.h>
@@ -132,6 +134,50 @@ TEST_CASE ("Plugin aparte: suena igual que uno de dentro")
     std::sort (times.begin(), times.end());
     std::cout << "ida y vuelta: mediana " << times[1000] << " ms, 99 % " << times[1980] << " ms, peor " << times.back() << " ms\n";
     CHECK (times[1000] < 2.0);
+}
+
+TEST_CASE ("Plugin aparte: sabe el tempo y por dónde va la canción, y le llega el sidechain")
+{
+    auto p = open();
+    if (p == nullptr) { CHECK (false); return; }
+    const auto key = amt::plugins::keyChannelsOf (*p);
+    CHECK (key.count == 2 && key.first == 2 && p->getTotalNumInputChannels() == 4 && p->getTotalNumOutputChannels() == 2);
+    juce::AudioBuffer<float> audio (4, 256);
+    juce::MidiBuffer midi;
+    const auto run = [&]
+    {
+        for (int c = 0; c < 4; ++c)
+            juce::FloatVectorOperations::fill (audio.getWritePointer (c), c < 2 ? 0.8f : 0.1f * static_cast<float> (c), 256);
+        p->processBlock (audio, midi);
+    };
+    param (*p, "Gain")->setValue (0.5f);
+    run();
+    CHECK (near (audio.getSample (0, 10), 0.4f + 0.1f) && near (audio.getSample (1, 10), 0.4f + 0.15f));
+
+    param (*p, "Tell")->setValue (1.0f);
+    run();
+    CHECK (near (audio.getSample (0, 0), 0.0f));                    // nadie se lo ha dicho
+    const amt::studio::TempoMap map (90.0, 3);
+    amt::studio::SongPlace place;
+    place.bpm = 90.0;
+    place.beat = 3.0;
+    place.map = &map;
+    place.position = 96000;
+    place.sampleRate = 48000.0;
+    place.playing = true;
+    amt::plugins::SongPlayHead head;
+    p->setPlayHead (&head);
+    head.set (place, 0);
+    run();
+    CHECK (near (audio.getSample (0, 0), 90.0f) && near (audio.getSample (1, 0), 3.0f));
+    head.set (place, 32000);
+    run();
+    CHECK (near (audio.getSample (1, 0), 4.0f));
+    place.playing = false;
+    head.set (place, 32000);
+    run();
+    CHECK (near (audio.getSample (0, 0), 90.0f) && near (audio.getSample (1, 0), -1.0f));
+    p->setPlayHead (nullptr);
 }
 
 TEST_CASE ("Plugin aparte: guarda y recupera sus ajustes")

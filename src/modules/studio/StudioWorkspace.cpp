@@ -589,6 +589,7 @@ namespace amt::modules
         tempo.addItem (22, u ("El audio se queda como está"), ! recording, studio.getAudioTempo() == AudioTempo::stay);
         tempo.addItem (23, u ("Preguntarlo la próxima vez"), ! recording, studio.getAudioTempo() == AudioTempo::ask);
         m.addSubMenu (u ("Al cambiar el tempo"), tempo);
+        m.addSubMenu (u ("Tocar con otros programas (Ableton Link)"), linkMenu(), ! recording);
         m.addSeparator();
         addCommand (m, shortcuts, C::marker, ! recording);
         addCommand (m, shortcuts, C::nextMarker);

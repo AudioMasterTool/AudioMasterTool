@@ -20,7 +20,9 @@ namespace amt::instruments
     InstrumentHost::InstrumentHost()
     {
         scratch.setSize (2, 512);
+        extraScratch.setSize (2, 512);
         filtered.ensureSize (filteredCapacity);
+        chunkMidi.ensureSize (filteredCapacity);
     }
 
     InstrumentHost::~InstrumentHost()
@@ -38,6 +40,7 @@ namespace amt::instruments
         sampleRate.store (newSampleRate > 0.0 ? newSampleRate : 44100.0);
         blockSize.store (maxBlockSize);
         scratch.setSize (2, maxBlockSize, false, true, false);
+        extraScratch.setSize (2, maxBlockSize, false, true, false);
         prepared = true;
 
         if (owned != nullptr)
@@ -171,7 +174,8 @@ namespace amt::instruments
         audioBusy.store (false, std::memory_order_release);
     }
 
-    void InstrumentHost::process (float* const* outputs, int numOutputs, int numSamples, const juce::MidiBuffer& midi) noexcept
+    void InstrumentHost::process (float* const* outputs, int numOutputs, int numSamples, const juce::MidiBuffer& midi,
+                                  const ExtraOutput* extra, int numExtra) noexcept
     {
         audioBusy.store (true, std::memory_order_seq_cst);
         auto* instrument = active.load (std::memory_order_seq_cst);
@@ -189,8 +193,7 @@ namespace amt::instruments
                 instrument->allSoundOff();
 
             filterMidi (midi, panicNow);
-            instrument->setTransport (transportBpm, transportBeat);
-
+            instrument->setTransport (song, songAhead);
             const float targetGain = gain.load();
             const int capacity = scratch.getNumSamples();
             float peak = 0.0f;
@@ -201,11 +204,29 @@ namespace amt::instruments
                 const int chunk = juce::jmin (capacity, numSamples - offset);
                 juce::AudioBuffer<float> block (scratch.getArrayOfWritePointers(), 2, chunk);
 
-                // Todo el MIDI del bloque llega al primer trozo (los eventos vienen con posición 0).
-                instrument->process (block, offset == 0 ? filtered : emptyMidi);
+                if (chunk == numSamples)
+                    instrument->process (block, filtered);
+                else
+                {
+                    // Bloque partido: a cada trozo, los mensajes que caen en él
+                    chunkMidi.clear();
+                    for (const auto m : filtered)
+                        if (m.samplePosition >= offset && (m.samplePosition < offset + chunk || offset + chunk >= numSamples))
+                            chunkMidi.addEvent (m.data, m.numBytes, juce::jmin (m.samplePosition - offset, chunk - 1));
+                    instrument->process (block, chunkMidi);
+                }
 
                 // Rampa de volumen para evitar chasquidos al mover el control.
                 block.applyGainRamp (0, chunk, smoothedGain, targetGain);
+                for (int x = 0; x < numExtra; ++x)
+                {
+                    juce::AudioBuffer<float> side (extraScratch.getArrayOfWritePointers(), 2, chunk);
+                    side.clear();
+                    instrument->addExtraOutput (extra[x].index, side);
+                    side.applyGainRamp (0, chunk, smoothedGain, targetGain);
+                    juce::FloatVectorOperations::add (extra[x].left + offset, side.getReadPointer (0), chunk);
+                    juce::FloatVectorOperations::add (extra[x].right + offset, side.getReadPointer (1), chunk);
+                }
                 smoothedGain = targetGain;
 
                 for (int ch = 0; ch < numOutputs; ++ch)
@@ -226,6 +247,8 @@ namespace amt::instruments
             panicRequested.store (false);
             resetTracking();
         }
+        song.finish();
+        songAhead = 0;
 
         audioBusy.store (false, std::memory_order_release);
     }

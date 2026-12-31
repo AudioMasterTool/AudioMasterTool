@@ -52,7 +52,8 @@ JUCE se descarga en `build\<preset>\_deps\juce-src`. Si esa carpeta existe y tie
 ```
 src/dsp/        Algoritmos puros en C++ (sin JUCE), cubiertos por tests
 src/convert/    Lógica del conversor sin JUCE (argumentos de FFmpeg, progreso, nombres), con tests
-src/midi/       Cola de MIDI hacia el hilo de audio (sin bloqueos), con tests
+src/midi/       MIDI con su hora: cola hacia el hilo de audio (sin bloqueos), salidas a equipos de fuera y reloj, con tests
+src/sync/       Ableton Link: la sesión (sin JUCE) y quién manda en el tempo, con tests
 src/library/    Catálogo de la biblioteca (con tests) y gestor de escaneo y carga
 src/instruments/ Instrumentos (incluido, SFZ, SoundFont, VST3) y su alojamiento en el motor
 src/dsp/fx/     Efectos de pedal y presets (C++ puro, con tests)

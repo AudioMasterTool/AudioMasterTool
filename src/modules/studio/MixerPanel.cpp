@@ -78,7 +78,7 @@ namespace amt::modules
             {
                 const auto& t = st.getTrack (index);
                 for (const auto& s : t.sends)
-                    if (const int bus = st.trackIndexForId (s.busId); bus >= 0)
+                    if (const int bus = st.trackIndexForId (s.busId); bus >= 0 && s.output == 0)      // las salidas del instrumento no son envíos
                         sends.add (st.getTrack (bus).name + "  " + juce::Decibels::toString (juce::Decibels::gainToDecibels (s.controls->level.load()), 0));
                 const int bus = t.outputBus != 0 ? st.trackIndexForId (t.outputBus) : -1;
                 output.setButtonText (bus >= 0 ? st.getTrack (bus).name : u ("Máster"));

@@ -4,18 +4,25 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <optional>
 
 namespace amt
 {
     namespace
     {
         constexpr int scratchSize = 8192;
+        constexpr std::size_t maxBlockMidi = 4096;      // mensajes de los teclados en un bloque
     }
 
     AudioEngine::AudioEngine()
         : monoScratch (static_cast<size_t> (scratchSize), 0.0f)
     {
-        midiBlock.ensureSize (4096 * 3);
+        midiBlock.ensureSize (maxBlockMidi * 16);
+        midiChunk.ensureSize (maxBlockMidi * 16);
+        midiSources.reserve (maxBlockMidi);
+        studio.setMidiSink (&midiOutputs);
+        chunkSources.reserve (maxBlockMidi);
         for (auto& p : channelPeaks)
             p.store (0.0f);
     }
@@ -90,6 +97,8 @@ namespace amt
         sequencePlayer.prepare (sampleRate, blockSize);
         djEngine.prepare (sampleRate, blockSize);
         midiQueue.clear();
+        blockClock.reset();
+        outputDelay.store (device != nullptr ? device->getOutputLatencyInSamples() : 0);
         if (device != nullptr)
             support::AppLog::write ("Audio: " + device->getTypeName() + juce::String::fromUTF8 (" · ") + device->getName() + ", "
                                     + juce::String (sampleRate, 0) + " Hz, " + juce::String (blockSize) + " muestras, "
@@ -156,11 +165,23 @@ namespace amt
         if (numInputs > 0 && inputs != nullptr)
             processInput (inputs, numInputs, numSamples);
 
-        // MIDI pendiente (dispositivos y teclado en pantalla) hacia el instrumento.
+        // A qué hora le tocaba empezar a este bloque, y a cuál se oirá
+        const double sampleRate = deviceSampleRate.load(), now = juce::Time::getMillisecondCounterHiRes();
+        const double blockTime = blockClock.next (now, numSamples, sampleRate);
+        const double msPerSample = sampleRate > 0.0 ? 1000.0 / sampleRate : 0.0;
+        const double heardAt = blockTime + outputDelay.load() * msPerSample;
+        midiOutputs.beginBlock (heardAt, sampleRate);
+
+        // MIDI pendiente (dispositivos y teclado en pantalla), cada mensaje en su muestra
         midiBlock.clear();
-        midiQueue.popAll ([this] (const midi::MidiEvent& e)
+        midiSources.clear();
+        midiQueue.popBlock (blockTime, numSamples, sampleRate, [this] (const midi::MidiEvent& e, int sample)
         {
-            midiBlock.addEvent (e.data, e.size, 0);
+            if (midiSources.size() < maxBlockMidi)
+            {
+                midiBlock.addEvent (e.data, e.size, sample);
+                midiSources.push_back (e.source);
+            }
         });
 
         // Por trozos: el instrumento y la caja de ritmos se renderizan aparte para que el estudio
@@ -186,9 +207,39 @@ namespace amt
             if (usableOutputs > 1 && outputChunk[1] != nullptr) juce::FloatVectorOperations::add (outputChunk[1], right, n);
         };
 
-        for (int offset = 0; offset < numSamples; offset += studio::StudioEngine::maxChunk)
+        const bool linked = link.isEnabled();
+        for (int offset = 0, n = 0; offset < numSamples; offset += n)
         {
-            const int n = std::min (studio::StudioEngine::maxChunk, numSamples - offset);
+            n = std::min (studio::StudioEngine::maxChunk, numSamples - offset);
+
+            // Con Link, la canción arranca en el mismo tiempo del compás que los demás
+            const double chunkHeardAt = heardAt + offset * msPerSample;
+            int wait = 0;
+            if (const auto start = linked ? studio.pendingPlay() : std::nullopt)
+                wait = link.samplesToStart (start->beat, start->bpm, start->beatsPerBar, chunkHeardAt, now, sampleRate);
+            studio.holdPlay (wait > 0);
+            if (wait > 0)
+                n = std::min (n, wait);
+
+            const juce::MidiBuffer* midi = &midiBlock;
+            const auto* sources = &midiSources;
+            if (offset > 0 || n < numSamples)
+            {
+                midiChunk.clear();
+                chunkSources.clear();
+                std::size_t number = 0;
+                for (const auto m : midiBlock)
+                {
+                    if (m.samplePosition >= offset && m.samplePosition < offset + n)
+                    {
+                        midiChunk.addEvent (m.data, m.numBytes, m.samplePosition - offset);
+                        chunkSources.push_back (midiSources[number]);
+                    }
+                    ++number;
+                }
+                midi = &midiChunk;
+                sources = &chunkSources;
+            }
 
             for (int ch = 0; ch < usableOutputs; ++ch)
                 outputChunk[ch] = outputs[ch] != nullptr ? outputs[ch] + offset : nullptr;
@@ -197,10 +248,15 @@ namespace amt
 
             // Transporte del estudio para este trozo (la caja de ritmos solo lo sigue si se está grabando en una pista)
             const auto transport = studio.beginBlock (n);
+            if (linked && transport.playing && transport.beats.samplesPerBeat > 0.0)
+                link.follow (transport.beats.beat, 60.0 * sampleRate / transport.beats.samplesPerBeat, transport.beatsPerBar,
+                             chunkHeardAt, now, n / sampleRate);
+            else if (linked)
+                link.idle();
 
             instrumentScratch.clear (0, n);
             float* instrumentChannels[2] = { instrumentScratch.getWritePointer (0), instrumentScratch.getWritePointer (1) };
-            instrumentLayers.process (instrumentChannels, 2, n, offset == 0 ? midiBlock : emptyMidi);
+            instrumentLayers.process (instrumentChannels, 2, n, *midi);
 
             float* drumChannels[2] = { drumScratch.getWritePointer (0), drumScratch.getWritePointer (1) };
             drumMachine.process (drumChannels[0], drumChannels[1], n,
@@ -213,7 +269,7 @@ namespace amt
             const studio::StudioEngine::LiveSources live { instrumentChannels[0], instrumentChannels[1],
                                                           drumChannels[0], drumChannels[1],
                                                           systemChannels[0], systemChannels[1], systemAudio.getLatency(),
-                                                          offset == 0 ? &midiBlock : nullptr };
+                                                          midi, 0, std::numeric_limits<int>::max(), sources->data(), numSamples, offset };
             const int used = studio.process (inputChunk, usableInputs, live, outputChunk, usableOutputs, n);
 
             if ((used & studio::StudioEngine::usedInstrument) == 0)
@@ -223,7 +279,7 @@ namespace amt
 
             // Partituras: suenan directas (para grabarlas en el estudio se usa "Al estudio")
             float* scoreChannels[2] = { scoreScratch.getWritePointer (0), scoreScratch.getWritePointer (1) };
-            scorePlayer.process (scoreChannels[0], scoreChannels[1], n, offset == 0 ? midiBlock : emptyMidi);
+            scorePlayer.process (scoreChannels[0], scoreChannels[1], n, *midi);
             addDirect (scoreChannels[0], scoreChannels[1], n);
 
             // Reproductor de práctica (se reutiliza el búfer de la partitura)

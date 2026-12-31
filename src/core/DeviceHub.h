@@ -48,6 +48,11 @@ namespace amt
 
         std::vector<MidiDevice> getMidiInputs() const;
         juce::Array<juce::MidiDeviceInfo> getMidiOutputs() const;
+        /** Mandar el reloj MIDI de la canción por esa salida (se recuerda). */
+        void setClockOutput (const juce::MidiDeviceInfo& output, bool on);
+        bool isClockOutput (const juce::MidiDeviceInfo& output) const;
+        /** Adelanto (negativo) o retraso de todo lo que sale por MIDI, en ms (se recuerda). */
+        void setMidiOutputOffset (double ms);
 
         void setMidiInputEnabled (const juce::String& identifier, bool enabled);
         Activity getActivity (const juce::String& identifier) const;
@@ -98,6 +103,8 @@ namespace amt
         juce::StringArray currentAudioDeviceNames() const;
         void saveMidiSettings();
         std::uint16_t sourceIdFor (const juce::String& identifier);
+        /** El número de un teclado de los que hay conectados (por identificador o, si ha cambiado, por el nombre), o 0. */
+        int inputPortFor (const studio::MidiDevice& device);
 
         AudioEngine& engine;
         juce::AudioDeviceManager& deviceManager;
@@ -106,6 +113,7 @@ namespace amt
         juce::MidiDeviceListConnection midiListConnection;
         juce::Array<juce::MidiDeviceInfo> knownMidiInputs;
         juce::StringArray userDisabledMidi;   // identificadores desactivados a mano
+        std::vector<juce::MidiDeviceInfo> clockOutputs;
         bool autoEnable = true;
 
         juce::StringArray knownAudioDevices;

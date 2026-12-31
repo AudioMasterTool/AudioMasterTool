@@ -52,7 +52,8 @@ JUCE is downloaded into `build\<preset>\_deps\juce-src`. If that folder exists a
 ```
 src/dsp/        Pure C++ algorithms (no JUCE), covered by tests
 src/convert/    Converter logic without JUCE (FFmpeg arguments, progress, names), with tests
-src/midi/       Lock-free MIDI queue to the audio thread, with tests
+src/midi/       Time-stamped MIDI: lock-free queue to the audio thread, outputs to external gear and clock, with tests
+src/sync/       Ableton Link: the session (no JUCE) and who sets the tempo, with tests
 src/library/    Library catalogue (with tests) and scanning and loading manager
 src/instruments/ Instruments (built-in, SFZ, SoundFont, VST3) and their hosting in the engine
 src/dsp/fx/     Pedal effects and presets (pure C++, with tests)
