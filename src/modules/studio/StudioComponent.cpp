@@ -156,7 +156,8 @@ namespace amt::modules
             fillSourceBox();
             source.onChange = [this] { applySource(); };
             source.setTooltip (u ("Qué graba la pista: una entrada de audio (micrófono, guitarra...), el instrumento cargado en Instrumentos (como audio), "
-                                  "la caja de ritmos o MIDI (notas que se editan en el piano roll, con el sonido propio de la pista)"));
+                                  "la caja de ritmos, MIDI (notas que se editan en el piano roll, con el sonido propio de la pista) o el audio del ordenador "
+                                  "(un vídeo, el navegador...), sin lo que suena en este programa"));
             addAndMakeVisible (source);
 
             styleToggleButton (arm, u ("Armar para grabar"));
@@ -222,6 +223,8 @@ namespace amt::modules
             source.addItem (u ("Instrumento virtual"), 2);
             source.addItem (u ("Caja de ritmos"), 3);
             source.addItem (u ("MIDI (notas)"), 4);
+            source.addItem (u ("Audio del ordenador"), 5);
+            source.setItemEnabled (5, SystemAudio::isSupported());
             source.addSeparator();
 
             const int inputs = std::max (1, owner.engine.getNumActiveInputs());
@@ -237,6 +240,8 @@ namespace amt::modules
                 id = 3;
             else if (track.source == studio::TrackSource::midi)
                 id = 4;
+            else if (track.source == studio::TrackSource::system)
+                id = 5;
             else if (track.source == studio::TrackSource::input)
             {
                 id = (track.stereoInput ? 200 : 100) + track.inputChannel;
@@ -268,6 +273,7 @@ namespace amt::modules
             else if (id == 4)   owner.studio.setTrackSource (index, studio::TrackSource::midi, 0, false);
             else if (id == 2)   owner.studio.setTrackSource (index, studio::TrackSource::instrument, 0, false);
             else if (id == 3)   owner.studio.setTrackSource (index, studio::TrackSource::drums, 0, false);
+            else if (id == 5)   owner.studio.setTrackSource (index, studio::TrackSource::system, 0, true);
             else if (id >= 200) owner.studio.setTrackSource (index, studio::TrackSource::input, id - 200, true);
             else if (id >= 100) owner.studio.setTrackSource (index, studio::TrackSource::input, id - 100, false);
         }
@@ -280,13 +286,13 @@ namespace amt::modules
                 name.setText (track.name, juce::dontSendNotification);
             arm.setToggleState (c.armed.load(), juce::dontSendNotification);
             const bool plain = track.takesClips(), frozen = track.isFrozen();
-            const bool canRecord = track.source != studio::TrackSource::none && plain && ! frozen;
+            const bool canRecord = owner.canRecordTrack (index);
             if (layoutNow() != shownLayout)
                 resized();
             const auto* group = owner.studio.findGroup (track.group);
             name.setTooltip (u ("Doble clic para cambiar el nombre") + (group != nullptr ? "\n" + u ("Grupo: ") + group->name : juce::String()));
             arm.setEnabled (canRecord && ! owner.studio.isRecording());
-            monitor.setEnabled (canRecord);
+            monitor.setEnabled (canRecord && track.source != studio::TrackSource::system);      // lo del ordenador ya se oye
             source.setEnabled (! owner.studio.isRecording() && ! frozen);
             if (plain)
                 fillSourceBox();
@@ -546,6 +552,30 @@ namespace amt::modules
             g.drawFittedText (text, getLocalBounds().withTrimmedLeft (headerWidth).reduced (14, 8), juce::Justification::centredLeft, 2, 0.9f);
         }
 
+        /** Qué se puede hacer con una pista vacía: es lo primero que se ve al crearla. */
+        juce::String emptyHint (const studio::Track& track) const
+        {
+            if (! owner.canRecordTrack (index))
+                return u ("Vacía: arrastra aquí un archivo de audio");
+            const bool armed = owner.studio.getControls (index).armed.load();
+            switch (track.source)
+            {
+                case studio::TrackSource::midi:
+                    return armed ? u ("Lista: pulsa Grabar y toca, o doble clic aquí para escribir notas") : u ("Vacía: doble clic aquí para escribir notas, o arrastra un ritmo o un archivo MIDI");
+                case studio::TrackSource::system:
+                    return armed ? u ("Lista: pulsa Grabar y pon en marcha el vídeo o la canción") : u ("Vacía: pulsa Grabar para recoger lo que suene en el ordenador, sin las demás pistas");
+                case studio::TrackSource::input:
+                case studio::TrackSource::instrument:
+                case studio::TrackSource::drums:
+                case studio::TrackSource::none:
+                case studio::TrackSource::bus:
+                case studio::TrackSource::folder:
+                case studio::TrackSource::vca:
+                    break;
+            }
+            return armed ? u ("Lista: pulsa Grabar y toca") : u ("Vacía: pulsa Grabar, o arrastra aquí un archivo de audio");
+        }
+
         /** Las tomas que se ven: si está congelada, el audio ya calculado. */
         const std::vector<studio::TrackClip>& visibleClips() const
         {
@@ -557,10 +587,10 @@ namespace amt::modules
         studio::TrackClip shownClip (int k) const
         {
             const auto& track = owner.studio.getTrack (index);
-            if (dragging && k == dragClip && ! track.isFrozen())
+            if (dragging && k == dragClip && ! track.isFrozen() && ! owner.clipDrag.copy)
                 return preview;
             auto clip = visibleClips()[static_cast<size_t> (k)];
-            if (owner.clipDrag.active && owner.clipDrag.trackDelta == 0 && ! track.isFrozen() && owner.isClipSelected (clip.uid))
+            if (owner.clipDrag.active && ! owner.clipDrag.copy && owner.clipDrag.trackDelta == 0 && ! track.isFrozen() && owner.isClipSelected (clip.uid))
                 clip.start += owner.clipDrag.delta;
             return clip;
         }
@@ -581,6 +611,8 @@ namespace amt::modules
         void paintClips (juce::Graphics& g)
         {
             const auto& track = owner.studio.getTrack (index);
+            if (owner.isEmptyTrack (index) && ! owner.studio.isRecording())
+                paintNote (g, emptyHint (track));
             g.saveState();
             g.reduceClipRegion (getLocalBounds().withTrimmedLeft (headerWidth));
 
@@ -724,7 +756,7 @@ namespace amt::modules
         {
             const auto& drag = owner.clipDrag;
             const int from = index - drag.trackDelta;
-            if (! drag.active || drag.trackDelta == 0 || ! juce::isPositiveAndBelow (from, owner.studio.getNumTracks()))
+            if (! drag.active || (drag.trackDelta == 0 && ! drag.copy) || ! juce::isPositiveAndBelow (from, owner.studio.getNumTracks()))
                 return;
             g.saveState();
             g.reduceClipRegion (getLocalBounds().withTrimmedLeft (headerWidth));
@@ -959,6 +991,7 @@ namespace amt::modules
             const bool already = k >= 0 && owner.isClipSelected (owner.studio.getTrack (index).clips[static_cast<size_t> (k)].uid);
             const bool free = ! e.mods.isPopupMenu() && ! e.mods.isAltDown() && owner.tool != Tool::range;
             onClick = OnClick::nothing;
+            justAdded = false;
             anchor = owner.primaryClip;
             if (free && k >= 0 && e.mods.isCommandDown())
             {
@@ -968,7 +1001,10 @@ namespace amt::modules
                     onClick = OnClick::remove;      // al soltar, si no se arrastra
                 }
                 else
+                {
                     owner.toggleClip (index, k);
+                    justAdded = true;
+                }
             }
             else if (already && (owner.selectedClips.size() > 1 || e.mods.isPopupMenu()))
             {
@@ -1092,6 +1128,13 @@ namespace amt::modules
                 juce::Component::mouseWheelMove (e, w);
         }
 
+        /** Hasta dónde puede llegar la toma que se recorta: una MIDI se alarga lo que haga falta. */
+        std::int64_t sourceLength() const
+        {
+            const auto data = owner.studio.getClip (original.clipId);
+            return data != nullptr && data->isMidi() ? std::int64_t { 1 } << 50 : owner.studio.getClipSourceLength (original.clipId);
+        }
+
         std::int64_t snapped (double seconds, bool free) const
         {
             return owner.snapSamples (seconds, free);
@@ -1156,6 +1199,9 @@ namespace amt::modules
             }
             if (dragClip < 0 || dragMode == DragMode::none || e.getDistanceFromDragStart() < 3)
                 return;
+            // Ctrl y arrastrar una que no estaba elegida: se copia esa, no también las de antes
+            if (! dragging && dragMode == DragMode::move && std::exchange (justAdded, false))
+                owner.selectClip (index, dragClip);
             dragging = true;
             const double sr = owner.sampleRate();
             const double dx = e.getDistanceFromDragStartX() / owner.pxPerSecond;
@@ -1167,7 +1213,7 @@ namespace amt::modules
                 case DragMode::move:
                     preview = original;
                     preview.start = snapped (static_cast<double> (original.start) / sr + dx, free);
-                    owner.dragClips (preview.start - original.start, owner.trackIndexAtScreen (e.getScreenPosition()) - index);
+                    owner.dragClips (preview.start - original.start, owner.trackIndexAtScreen (e.getScreenPosition()) - index, e.mods.isCommandDown());
                     preview.start = original.start + (owner.clipDrag.trackDelta == 0 ? owner.clipDrag.delta : 0);
                     break;
                 case DragMode::trimStart:
@@ -1175,7 +1221,7 @@ namespace amt::modules
                     break;
                 case DragMode::trimEnd:
                     preview = studio::trimEnd (original, snapped (static_cast<double> (original.end()) / sr + dx, free),
-                                               owner.studio.getClipSourceLength (original.clipId));
+                                               sourceLength());
                     break;
                 case DragMode::stretch:
                 {
@@ -1222,7 +1268,7 @@ namespace amt::modules
                 selectingRange = false;
                 // Un clic sin arrastrar: cursor a ese punto
                 if (e.getDistanceFromDragStart() < 3 && ! owner.studio.isRecording())
-                    owner.studio.locate (owner.secondsToSamples (std::max (0.0, owner.xToSeconds (e.x - headerWidth))));
+                    owner.studio.locate (owner.snapSamples (owner.xToSeconds (e.x - headerWidth), e.mods.isShiftDown()));
                 return;
             }
             if (! dragging && dragClip >= 0)
@@ -1234,11 +1280,15 @@ namespace amt::modules
                     case OnClick::onlyThis: owner.selectClip (index, dragClip); break;
                     case OnClick::nothing:  break;
                 }
+                if (! e.mods.isAnyModifierKeyDown())
+                    owner.followInEditor (index, dragClip);
             }
             if (dragging && dragMode == DragMode::move)
             {
                 const auto drag = std::exchange (owner.clipDrag, {});
-                if (drag.active)
+                if (drag.active && drag.copy)
+                    owner.dropCopies (drag);
+                else if (drag.active)
                     owner.studio.moveClips (owner.selectedClips, drag.delta, drag.trackDelta, owner.ripple);
                 owner.syncClipSelection();
             }
@@ -1562,6 +1612,7 @@ namespace amt::modules
         int shownLayout = -1;
         /** Qué pasa al soltar si no se ha arrastrado. */
         enum class OnClick { nothing, onlyThis, remove, extend } onClick = OnClick::nothing;
+        bool justAdded = false;           // este clic (con Ctrl) la ha sumado a las elegidas
         int anchor = 0;                   // la toma principal antes de pulsar (para elegir hasta aquí)
         int dragClip = -1;
         bool dragging = false;
@@ -2303,13 +2354,31 @@ namespace amt::modules
                 owner.studio.locate (owner.studio.getMarkers()[static_cast<size_t> (marker)].position);
                 return;
             }
+            if ((loopEdge = loopEdgeAt (e.getPosition())) != 0)
+                return;
             selecting = false;
             selectFrom = positionAt (e.x, e.mods.isShiftDown());
-            seek (e.x);
+            seek (e.x, e.mods.isShiftDown());
+        }
+
+        void mouseMove (const juce::MouseEvent& e) override
+        {
+            setMouseCursor (! owner.studio.isRecording() && loopEdgeAt (e.getPosition()) != 0 ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
         }
 
         void mouseDrag (const juce::MouseEvent& e) override
         {
+            if (loopEdge != 0)
+            {
+                auto& st = owner.studio;
+                const auto at = positionAt (std::max (headerWidth, e.x), e.mods.isShiftDown());
+                const auto from = loopEdge < 0 ? at : st.getLoopStart(), to = loopEdge < 0 ? st.getLoopEnd() : at;
+                if (to - from >= studio::minClipLength)
+                    st.setLoopRange (from, to);
+                repaint();
+                owner.repaintOverlay();
+                return;
+            }
             if (pressedMarker >= 0 || (e.x < headerWidth && ! selecting))
                 return;
             if (e.mods.isPopupMenu() || owner.studio.isRecording())
@@ -2332,6 +2401,7 @@ namespace amt::modules
 
         void mouseUp (const juce::MouseEvent&) override
         {
+            loopEdge = 0;
             if (! selecting)
                 return;
             selecting = false;
@@ -2351,7 +2421,8 @@ namespace amt::modules
 
         void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
         {
-            if (e.mods.isCommandDown())
+            // Aquí la rueda sola acerca y aleja, como con Ctrl; con Mayús, a los lados
+            if (e.mods.isCommandDown() || ! (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY)))
             {
                 owner.zoomAround (owner.xToSeconds (std::max (headerWidth, e.x) - headerWidth), owner.pxPerSecond * std::pow (2.0, w.deltaY * 1.6));
                 return;
@@ -2361,11 +2432,22 @@ namespace amt::modules
         }
 
     private:
-        void seek (int x)
+        void seek (int x, bool free)
         {
             if (x < headerWidth || owner.studio.isRecording())
                 return;
-            owner.studio.locate (owner.secondsToSamples (std::max (0.0, owner.xToSeconds (x - headerWidth))));
+            owner.studio.locate (owner.snapSamples (owner.xToSeconds (x - headerWidth), free));
+        }
+
+        /** Borde de la barra del bucle que hay ahí: -1 el principio, 1 el final, 0 ninguno. */
+        int loopEdgeAt (juce::Point<int> p) const
+        {
+            const auto& st = owner.studio;
+            if (st.getLoopEnd() <= st.getLoopStart() || p.x < headerWidth || p.y < markerLane || p.y > markerLane + 11)
+                return 0;
+            const auto distance = [&] (std::int64_t edge) { return std::abs (p.x - headerWidth - juce::roundToInt (owner.secondsToX (owner.samplesToSeconds (edge)))); };
+            const int start = distance (st.getLoopStart()), end = distance (st.getLoopEnd());
+            return std::min (start, end) > 5 ? 0 : end <= start ? 1 : -1;
         }
 
         std::int64_t positionAt (int x, bool free) const
@@ -2442,7 +2524,7 @@ namespace amt::modules
                 m.addSubMenu (u ("Ir al marcador"), go);
             }
             m.addSeparator();
-            m.addItem (1, st.isLoopEnabled() ? owner.withKey ("Desactivar el bucle (L)", StudioCommand::loop) : owner.withKey ("Activar el bucle (L)", StudioCommand::loop), st.getLoopEnd() > st.getLoopStart());
+            m.addItem (1, st.isLoopEnabled() ? owner.withKey ("Desactivar el bucle (L)", StudioCommand::loop) : owner.withKey ("Activar el bucle (L)", StudioCommand::loop));
             const bool clipSelected = owner.selectedTrack >= 0 && owner.selectedClip >= 0
                                       && owner.selectedClip < static_cast<int> (st.getTrack (owner.selectedTrack).clips.size());
             m.addItem (2, u ("Bucle en la toma seleccionada"), clipSelected);
@@ -2519,6 +2601,7 @@ namespace amt::modules
 
         StudioComponent& owner;
         bool selecting = false;
+        int loopEdge = 0;
         int pressedMarker = -1;
         std::int64_t selectFrom = 0, selectTo = 0;
     };
@@ -3240,7 +3323,7 @@ namespace amt::modules
         redoButton.setEnabled (project && studio.canRedo());
         undoButton.setTooltip (studio.canUndo() ? u ("Deshacer: ") + studio.getUndoDescription() + withKey (" (Ctrl+Z)", StudioCommand::undo) : u ("Nada que deshacer"));
         redoButton.setTooltip (studio.canRedo() ? u ("Rehacer: ") + studio.getRedoDescription() + withKey (" (Ctrl+Y)", StudioCommand::redo) : u ("Nada que rehacer"));
-        loopButton.setEnabled (project && studio.getLoopEnd() > studio.getLoopStart());
+        loopButton.setEnabled (project);
         loopButton.setToggleState (studio.isLoopEnabled(), juce::dontSendNotification);
         ui::setPrimary (loopButton, studio.isLoopEnabled());
         tempoBox.setEnabled (! recording);
@@ -3375,12 +3458,34 @@ namespace amt::modules
             resized();
     }
 
-    void StudioComponent::dragClips (std::int64_t delta, int trackDelta)
+    void StudioComponent::dropCopies (const ClipDrag& drag)
+    {
+        if (drag.delta == 0 && drag.trackDelta == 0)
+            return;
+        const auto c = studio.copyClips (selectedClips);
+        int first = studio.getNumTracks();
+        std::int64_t start = std::numeric_limits<std::int64_t>::max();
+        for (const int uid : selectedClips)
+            if (const auto at = studio.findClip (uid); at.track >= 0)
+            {
+                first = std::min (first, at.track);
+                start = std::min (start, studio.getTrack (at.track).clips[static_cast<size_t> (at.clip)].start);
+            }
+        if (c.isEmpty())
+            return;
+        first += drag.trackDelta;
+        start += drag.delta;
+        const auto before = allClips();
+        if (studio.ripplePaste (c, first, start, ripple, u ("Copiar toma")))
+            selectPasted (first, first + static_cast<int> (c.tracks.size()) - 1, start, start + c.length, before);
+    }
+
+    void StudioComponent::dragClips (std::int64_t delta, int trackDelta, bool copy)
     {
         for (const int uid : selectedClips)
             if (const auto at = studio.findClip (uid); at.track >= 0)
                 delta = std::max (delta, -studio.getTrack (at.track).clips[static_cast<size_t> (at.clip)].start);
-        clipDrag = { true, delta, trackDelta != 0 && studio.canMoveClips (selectedClips, trackDelta) ? trackDelta : 0 };
+        clipDrag = { true, delta, trackDelta != 0 && studio.canMoveClips (selectedClips, trackDelta) ? trackDelta : 0, copy };
         trackList->repaint();
     }
 
@@ -3403,6 +3508,7 @@ namespace amt::modules
             studio.addWarning (u ("La grabación se ha parado porque el dispositivo de audio dejó de funcionar "
                                   "(¿se desconectó la interfaz o se cambiaron sus ajustes?). Lo grabado hasta ese momento se ha guardado."));
         }
+        checkSystemAudio();
         // Las tomas que se cargaban en segundo plano entran en sus pistas
         if (studio.completeRecording (false))
             updateControls();
@@ -3550,7 +3656,17 @@ namespace amt::modules
             case C::none:         return false;
             case C::play:         togglePlay(); break;
             case C::record:       toggleRecord(); break;
-            case C::toStart:      if (! recording) studio.locate (0); break;
+            case C::toStart:
+                if (! recording)
+                {
+                    studio.locate (0);
+                    revealTime (0, 0);
+                }
+                break;
+            case C::cursorLeft:   moveCursor (-1); break;
+            case C::cursorRight:  moveCursor (1); break;
+            case C::trackUp:      moveToTrack (-1); break;
+            case C::trackDown:    moveToTrack (1); break;
             case C::tapTempo:     tapTempo(); break;
             case C::capture:      captureMidi(); break;
             case C::loop:         toggleLoop(); break;
@@ -3573,7 +3689,10 @@ namespace amt::modules
                 // Hacia atrás sonando: con medio segundo de margen, para poder pasar del marcador que acaba de sonar
                 const auto target = command == C::nextMarker ? studio.markerAfter (now) : studio.markerBefore (now - (studio.isPlaying() ? secondsToSamples (0.5) : 0));
                 if (target >= 0)
+                {
                     studio.locate (target);
+                    revealTime (target, target);
+                }
                 break;
             }
             case C::write:        studio.setAutomationWrite (! studio.isAutomationWrite()); break;
@@ -3669,7 +3788,7 @@ namespace amt::modules
         recordButton.setTooltip (withKey ("Grabar en las pistas armadas (R)", C::record));
         captureButton.setTooltip (withKey ("Capturar lo que acabas de tocar sin grabar (Mayús+R)", C::capture));
         tapButton.setTooltip (withKey ("Pulsa al ritmo para poner el tempo (T)", C::tapTempo));
-        loopButton.setTooltip (withKey ("Repetir un tramo: arrástralo sobre la regla (L)", C::loop));
+        loopButton.setTooltip (withKey ("Repetir un tramo: el que arrastres sobre la regla o, si no hay, lo que tengas elegido (L)", C::loop));
         saveButton.setTooltip (withKey ("Guardar el proyecto: las tomas se guardan solas al grabar (Ctrl+S)", C::save));
         writeButton.setTooltip (withKey ("Escribir automatización: lo que muevas mientras suena queda grabado (W)", C::write));
         ui::setHelp (writeButton, withKey ("Escribir automatización\nCon esto encendido, lo que muevas (volumen, panorama, silencio, envíos, mandos de los pedales, volumen general) queda grabado: "
@@ -3730,10 +3849,33 @@ namespace amt::modules
     {
         if (studio.getLoopEnd() <= studio.getLoopStart())
         {
-            showWarnings ({ u ("Primero marca el tramo: arrastra sobre la regla de compases (encima de las pistas).") });
-            return;
+            // Sin tramo marcado: lo elegido o, si no hay nada, cuatro compases desde el cursor
+            auto from = selection.from, to = selection.to;
+            if (! selection.active)
+            {
+                if (selectedTrack >= 0 && selectedClip >= 0)
+                {
+                    const auto& clip = studio.getTrack (selectedTrack).clips[static_cast<size_t> (selectedClip)];
+                    from = clip.start;
+                    to = clip.end();
+                }
+                else
+                {
+                    const auto& map = studio.getTempoMap();
+                    const double bar = std::floor (map.fractionalBar (map.beatAt (studio.getPosition(), sampleRate())) + 1.0e-6);
+                    from = map.sampleAtBeat (map.beatOfFractionalBar (bar), sampleRate());
+                    to = map.sampleAtBeat (map.beatOfFractionalBar (bar + 4.0), sampleRate());
+                }
+            }
+            studio.setLoopRange (from, to);
+            studio.setLoopEnabled (true);
+            revealTime (from, to);
         }
-        studio.setLoopEnabled (! studio.isLoopEnabled());
+        else
+            studio.setLoopEnabled (! studio.isLoopEnabled());
+        ruler->repaint();
+        repaintOverlay();
+        updateControls();
     }
 
     void StudioComponent::openPitchEditor (int trackIndex, int clipIndex)
@@ -4061,6 +4203,7 @@ namespace amt::modules
         else
             setSelection (first, last, at, at + length);
         studio.locate (at + length);
+        revealTime (at, at + length);
         return true;
     }
 
@@ -4074,6 +4217,7 @@ namespace amt::modules
             if (c.isEmpty() || ! studio.ripplePaste (c, selection.firstTrack, selection.to, ripple, u ("Duplicar")))
                 return false;
             setSelection (selection.firstTrack, selection.lastTrack, selection.to, selection.to + c.length);
+            revealTime (selection.from, selection.to);
             return true;
         }
         const auto c = studio.copyClips (selectedClips);
@@ -4091,6 +4235,7 @@ namespace amt::modules
         if (! studio.ripplePaste (c, first, end, ripple, u ("Duplicar")))
             return false;
         selectPasted (first, first + static_cast<int> (c.tracks.size()) - 1, end, end + c.length, before);
+        revealTime (end, end + c.length);
         return true;
     }
 
@@ -4436,11 +4581,153 @@ namespace amt::modules
         {
             if (studio.isPlaying())
                 studio.stop();
-            const auto error = studio.record();
-            if (error.isNotEmpty())
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, u ("Grabar"), error);
+            startRecording();
         }
         updateControls();
+    }
+
+    bool StudioComponent::canRecordTrack (int index) const
+    {
+        if (! juce::isPositiveAndBelow (index, studio.getNumTracks()))
+            return false;
+        const auto& t = studio.getTrack (index);
+        return t.source != studio::TrackSource::none && t.takesClips() && ! t.isFrozen();
+    }
+
+    void StudioComponent::startRecording()
+    {
+        int able = 0, only = -1;
+        bool armed = false;
+        for (int i = 0; i < studio.getNumTracks(); ++i)
+            if (canRecordTrack (i))
+            {
+                armed = armed || studio.getControls (i).armed.load();
+                ++able;
+                only = i;
+            }
+        if (const int target = canRecordTrack (selectedTrack) ? selectedTrack : able == 1 ? only : -1; ! armed && target >= 0)
+        {
+            studio.getControls (target).armed.store (true);
+            syncTrackRow (target);
+        }
+        if (offerSystemAudio())
+            return;
+        engine.updateSystemAudio();
+        const auto error = studio.record();
+        if (error.isNotEmpty())
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, u ("Grabar"), error);
+        updateControls();
+    }
+
+    bool StudioComponent::offerSystemAudio()
+    {
+        if (offeredSystemAudio || ! SystemAudio::isSupported())
+            return false;
+        auto* device = engine.getDeviceManager().getCurrentAudioDevice();
+        if (device == nullptr)
+            return false;
+        const auto isMix = [] (const juce::String& name)
+        {
+            for (const char* known : { "mezcla est", "stereo mix", "what u hear", "wave out mix", "cable output", "loopback", "voicemeeter out" })
+                if (name.containsIgnoreCase (known))
+                    return true;
+            return false;
+        };
+        const bool whole = isMix (engine.getDeviceManager().getAudioDeviceSetup().inputDeviceName);
+        juce::StringArray channels;
+        const auto names = device->getInputChannelNames();
+        const auto active = device->getActiveInputChannels();
+        for (int i = 0; i < names.size(); ++i)
+            if (active[i])
+                channels.add (names[i]);
+        std::vector<int> ids;
+        for (int i = 0; i < studio.getNumTracks(); ++i)
+            if (const auto& t = studio.getTrack (i); t.source == studio::TrackSource::input && canRecordTrack (i) && t.controls->armed.load()
+                                                     && (whole || isMix (channels[t.inputChannel])))
+                ids.push_back (t.id);
+        if (ids.empty())
+            return false;
+        offeredSystemAudio = true;
+        juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, u ("Grabar"),
+            u ("Esa entrada es la mezcla de todo lo que suena en el ordenador: también se grabarían las demás pistas de la canción.\n\n"
+               "La fuente «Audio del ordenador» graba solo lo de fuera (un vídeo, el navegador...). ¿La pongo en la pista?"),
+            u ("Sí, solo lo de fuera"), u ("No, grabarlo todo"), this,
+            juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<StudioComponent> (this), ids] (int yes)
+            {
+                if (safe == nullptr || ! safe->studio.hasProject() || safe->studio.isRecording())
+                    return;
+                if (yes != 0)
+                    for (const int id : ids)
+                        if (const int i = safe->studio.trackIndexForId (id); i >= 0)
+                        {
+                            safe->studio.setTrackSource (i, studio::TrackSource::system, 0, true);
+                            safe->studio.getControls (i).armed.store (true);
+                            safe->syncTrackRow (i);
+                        }
+                safe->startRecording();
+            }));
+        return true;
+    }
+
+    void StudioComponent::checkSystemAudio()
+    {
+        engine.updateSystemAudio();
+        const auto error = studio.wantsSystemAudio() ? SystemAudio::isSupported() ? engine.getSystemAudio().getError()
+                                                                                  : u ("Grabar el audio del ordenador necesita Windows 10 versión 2004 o posterior.")
+                                                     : juce::String();
+        if (error != systemAudioError)
+        {
+            systemAudioError = error;
+            if (error.isNotEmpty())
+                studio.addWarning (error);
+        }
+    }
+
+    void StudioComponent::revealTime (std::int64_t from, std::int64_t to)
+    {
+        const double visible = std::max (1.0, (viewport.getWidth() - headerWidth - viewport.getScrollBarThickness()) / pxPerSecond);
+        const double a = samplesToSeconds (from), b = samplesToSeconds (to);
+        if (a >= viewStart && b <= viewStart + visible)
+            return;
+        // El final a la vista, pero antes que nada el principio
+        const double wanted = a < viewStart || b - a > visible * 0.9 ? a - visible * 0.05 : b - visible * 0.95;
+        viewStart = std::max (0.0, wanted);
+        updateScrollRange();
+    }
+
+    void StudioComponent::moveCursor (int direction)
+    {
+        if (studio.isRecording())
+            return;
+        const auto& map = studio.getTempoMap();
+        const double grid = gridBeats() < 0.0 ? 1.0 : gridBeats();
+        const double now = map.beatAt (studio.getPosition(), sampleRate());
+        // La casilla de al lado, no la más cercana. Atrás, por debajo de la línea en la que ya se está
+        const double line = map.floorBeat (now + 1.0e-4, grid);
+        double target = line;
+        if (direction > 0)
+        {
+            const double at = map.secondsAtBeat (line);
+            target = map.snapBeat (map.beatAtSeconds (at + map.gridSecondsAt (at + 1.0e-6, grid)), grid);
+        }
+        else if (now - line < 1.0e-3)
+            target = map.floorBeat (std::max (0.0, line - 1.0e-3), grid);
+        const auto to = std::max<std::int64_t> (0, map.sampleAtBeat (std::max (0.0, target), sampleRate()));
+        studio.locate (to);
+        revealTime (to, to);
+    }
+
+    void StudioComponent::moveToTrack (int direction)
+    {
+        const int count = studio.getNumTracks();
+        int to = juce::isPositiveAndBelow (selectedTrack, count) ? selectedTrack + direction : direction > 0 ? 0 : count - 1;
+        while (juce::isPositiveAndBelow (to, count) && shownHeightOf (to) <= 0)
+            to += direction;                // dentro de una carpeta cerrada
+        if (! juce::isPositiveAndBelow (to, count))
+            return;
+        clearSelection();
+        selectTrack (to);
+        revealTrack (to);
     }
 
     void StudioComponent::showWarnings (const juce::StringArray& warnings)
@@ -4613,6 +4900,8 @@ namespace amt::modules
         juce::PopupMenu m;
         m.addItem (1, u ("Pista de entrada de audio (micrófono, guitarra, bajo...)"));
         m.addItem (5, u ("Pista MIDI (notas que se editan, con un instrumento de tu biblioteca)"));
+        m.addItem (9, SystemAudio::isSupported() ? u ("Pista que graba el audio del ordenador (un vídeo, el navegador...)")
+                                                 : u ("Pista que graba el audio del ordenador (hace falta Windows 10 2004 o posterior)"), SystemAudio::isSupported());
         m.addItem (2, u ("Pista que graba como audio lo que suena en Instrumentos"));
         m.addItem (4, u ("Pista de caja de ritmos (graba lo que toca la caja)"));
         m.addItem (3, u ("Pista solo para importar audio"));
@@ -4654,9 +4943,10 @@ namespace amt::modules
                               : r == 2 ? studio::TrackSource::instrument
                               : r == 4 ? studio::TrackSource::drums
                               : r == 5 ? studio::TrackSource::midi
+                              : r == 9 ? studio::TrackSource::system
                                        : studio::TrackSource::none;
-            const auto name = r == 1 ? u ("Audio") : r == 2 ? u ("Instrumento") : r == 4 ? u ("Ritmo") : r == 5 ? u ("MIDI") : r == 6 ? u ("Bus") : u ("Importado");
-            const int index = studio.addTrack (name + " " + juce::String (studio.getNumTracks() + 1), source, 0, false);
+            const auto name = r == 1 ? u ("Audio") : r == 2 ? u ("Instrumento") : r == 4 ? u ("Ritmo") : r == 5 ? u ("MIDI") : r == 6 ? u ("Bus") : r == 9 ? u ("Ordenador") : u ("Importado");
+            const int index = studio.addTrack (name + " " + juce::String (studio.getNumTracks() + 1), source, 0, r == 9);
             if (index >= 0)
             {
                 selectTrack (index);
@@ -5650,7 +5940,19 @@ namespace amt::modules
         updateWorkspace();
     }
 
-    void StudioComponent::openPianoRoll (int trackIndex, int clipIndex)
+    void StudioComponent::followInEditor (int trackIndex, int clipIndex)
+    {
+        const auto* shown = dynamic_cast<const PianoRoll*> (dockedRoll.get());
+        if (shown == nullptr || ! dockOpen || dock != Dock::editor || ! juce::isPositiveAndBelow (trackIndex, studio.getNumTracks()))
+            return;
+        const auto& track = studio.getTrack (trackIndex);
+        if (! track.isMidi() || track.isFrozen() || ! juce::isPositiveAndBelow (clipIndex, static_cast<int> (track.clips.size())))
+            return;
+        if (track.clips[static_cast<size_t> (clipIndex)].uid != shown->getClipUid())
+            openPianoRoll (trackIndex, clipIndex, false);
+    }
+
+    void StudioComponent::openPianoRoll (int trackIndex, int clipIndex, bool takeKeyboard)
     {
         if (pianoRoll != nullptr)
             if (auto* dw = pianoRoll->findParentComponentOfClass<juce::DialogWindow>())
@@ -5678,7 +5980,10 @@ namespace amt::modules
             };
             addAndMakeVisible (editor);
             showDock (Dock::editor);
-            editor->grabKeyboardFocus();
+            if (takeKeyboard)
+                editor->grabKeyboardFocus();
+            else
+                grabKeyboardFocus();        // Supr sigue borrando la toma elegida, no sus notas
             return;
         }
         closeDockedRoll();

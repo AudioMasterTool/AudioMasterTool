@@ -311,7 +311,7 @@ namespace amt::modules
             if (track.isMidi() && ! track.isFrozen() && juce::isPositiveAndBelow (selectedClip, static_cast<int> (track.clips.size())))
             {
                 const auto* roll = dynamic_cast<PianoRoll*> (dockedRoll.get());
-                if (roll == nullptr || roll->getClipId() != track.clips[static_cast<size_t> (selectedClip)].clipId)
+                if (roll == nullptr || roll->getClipUid() != track.clips[static_cast<size_t> (selectedClip)].uid)
                 {
                     openPianoRoll (selectedTrack, selectedClip);
                     return;
@@ -678,6 +678,7 @@ namespace amt::modules
             case Kind::instrument:   return t.isMidi() || empty;
             case Kind::rhythm:       return empty || (t.isMidi() && studio.isDrumTrack (trackIndex));
             case Kind::input:
+            case Kind::system:
             case Kind::drumMachine:  return empty || (! t.isMidi() && t.takesClips());
             case Kind::file:         return t.takesClips() && fileFromPath (item.id).hasFileExtension ("mid;midi") == t.isMidi();
             case Kind::trackPreset:  return ! t.isControl();
@@ -756,6 +757,12 @@ namespace amt::modules
                     studio.setTrackSource (trackIndex, studio::TrackSource::input, item.number, item.stereo);
                 else
                     newTrack (item.name, studio::TrackSource::input, item.number, item.stereo);
+                break;
+            case Kind::system:
+                if (intoTrack)
+                    studio.setTrackSource (trackIndex, studio::TrackSource::system, 0, true);
+                else
+                    newTrack (item.name, studio::TrackSource::system, 0, true);
                 break;
             case Kind::drumMachine:
                 if (intoTrack)
@@ -894,7 +901,8 @@ namespace amt::modules
         const int clip = studio.addMidiClip (index, position, static_cast<std::int64_t> (std::llround (notes.length * sr)));
         if (clip < 0)
             return;
-        const auto problem = studio.replaceClipMidi (index, studio.getTrack (index).clips[static_cast<size_t> (clip)].clipId, notes, u ("Añadir un ritmo"));
+        const auto problem = studio.replaceClipMidi (index, studio.getTrack (index).clips[static_cast<size_t> (clip)].clipId, notes, u ("Añadir un ritmo"),
+                                                      nullptr, {}, studio.getTrack (index).clips[static_cast<size_t> (clip)].uid);
         if (problem.isNotEmpty())
             showWarnings ({ problem });
         selectClip (index, clip);

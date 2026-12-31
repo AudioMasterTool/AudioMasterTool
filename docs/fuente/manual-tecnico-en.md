@@ -198,6 +198,8 @@ Since v0.42 the ×2 oversampling of Overdrive, Distortion, Fuzz and Amplifier is
 
 ## Recording
 @ayuda Studio > Recording
+### Recording the audio of a video or the browser
+@ayuda Studio > Recording the audio of a video or the browser
 ### Recording a range or loop takes
 @ayuda Studio > Recording a range or loop takes
 ### What the musicians hear

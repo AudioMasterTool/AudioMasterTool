@@ -28,8 +28,11 @@ namespace amt
         void prepare (double sampleRate, int maxBlockSize);
         void deviceStopped();
 
-        /** Toca unas notas (en bucle si 'loop'). Sustituye lo que sonara. */
-        void play (const studio::MidiSequence& sequence, bool loop, int channel = 0);
+        /**
+            Toca unas notas (en bucle si 'loop'). Sustituye lo que sonara. Con 'from' (segundos) empieza por ahí: las notas
+            que ya estarían sonando se oyen, y las que sonaban y siguen en lo nuevo no se cortan ni se repiten.
+        */
+        void play (const studio::MidiSequence& sequence, bool loop, int channel = 0, double from = 0.0);
         /** Toca un acorde (o una nota) ya: 'strum' > 0 separa las notas de grave a agudo (rasgueo). */
         void playNotes (const std::vector<int>& notes, double seconds, double strum = 0.0, int velocity = 90, int channel = 0);
         void stop();
@@ -56,10 +59,14 @@ namespace amt
             std::vector<Event> events;    // ordenados; los apagados antes que los encendidos
             double length = 0.0;
             bool loop = false;
+            double from = 0.0;            // por dónde se empieza
+            std::array<std::uint8_t, 128> held {};    // fuerza de las notas que ya suenan ahí (0: ninguna)
+            std::uint8_t channel = 0;
         };
 
         void emitUntil (const Material& m, double endSeconds, int sampleBase, double blockStart, double rate) noexcept;
         void allOff (int sample) noexcept;
+        void changeHeld (const Material& m) noexcept;
 
         RtPublisher<Material> publisher;
         instruments::InstrumentHost host;

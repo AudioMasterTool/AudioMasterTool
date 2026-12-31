@@ -35,6 +35,8 @@ namespace amt::modules
         std::function<void (score::Score)> onScore;
         /** Lleva a la página del Estudio. */
         std::function<void()> onShowStudio;
+        /** Crea en el Estudio una canción vacía a ese tempo. */
+        std::function<void (double bpm)> onNewSong;
 
         enum Tab { progressionsTab, circleTab, chordsTab, scalesTab, numTabs };
         void showTab (int tab);
@@ -44,6 +46,9 @@ namespace amt::modules
         theory::NoteNaming naming() const;
 
     private:
+        /** Pone el acorde al final de la progresión y lo toca. false si ya no caben más. */
+        bool addToProgression (const theory::Chord& chord);
+        class AddButton;
         class ProgressionPanel;
         class CirclePanel;
         class ChordPanel;

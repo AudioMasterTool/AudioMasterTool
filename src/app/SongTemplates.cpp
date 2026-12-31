@@ -166,7 +166,7 @@ namespace amt::app
             {
                 tracks.add ("Guitarra", "input");
                 tracks.add ("Voz", "input");
-                tracks.add ("Teclado", "instrument");
+                tracks.addMidi ("Teclado");
             }
         }
         xml->setAttribute ("tempo", juce::jlimit (30.0, 300.0, song.bpm));

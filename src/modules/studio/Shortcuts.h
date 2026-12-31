@@ -15,7 +15,7 @@ namespace amt::modules
         showMixer, showEditor, showEffects, showBrowser, browseInstruments, browseEffects, browseLoops, browseFiles,
         toolArrow, toolRange, toolSplit, toolErase, toolPaint, snap,
         mute, solo, arm, monitor, automation, loopSelection, zoomFull, zoomSelection,
-        group, ungroup, ripple, lanes
+        group, ungroup, ripple, lanes, cursorLeft, cursorRight, trackUp, trackDown
     };
 
     /**

@@ -23,6 +23,7 @@ namespace amt::modules
             { C::zoomSelection, "zoom.selection" }, { C::newProject, "new" }, { C::openProject, "open" }, { C::save, "save" },
             { C::saveAs, "save.as" }, { C::importFile, "import" }, { C::exportMix, "export" },
             { C::group, "group" }, { C::ungroup, "ungroup" }, { C::ripple, "ripple" }, { C::lanes, "lanes" },
+            { C::cursorLeft, "cursor.left" }, { C::cursorRight, "cursor.right" }, { C::trackUp, "track.up" }, { C::trackDown, "track.down" },
         };
     }
 

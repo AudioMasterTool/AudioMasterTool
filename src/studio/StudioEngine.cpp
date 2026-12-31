@@ -44,6 +44,7 @@ namespace amt::studio
                 case TrackSource::input:      return "input";
                 case TrackSource::instrument: return "instrument";
                 case TrackSource::drums:      return "drums";
+                case TrackSource::system:     return "system";
                 case TrackSource::midi:       return "midi";
                 case TrackSource::bus:        return "bus";
                 case TrackSource::folder:     return "folder";
@@ -57,6 +58,7 @@ namespace amt::studio
             if (key == "input")      return TrackSource::input;
             if (key == "instrument") return TrackSource::instrument;
             if (key == "drums")      return TrackSource::drums;
+            if (key == "system")     return TrackSource::system;
             if (key == "midi")       return TrackSource::midi;
             if (key == "bus")        return TrackSource::bus;
             if (key == "folder")     return TrackSource::folder;
@@ -189,6 +191,7 @@ namespace amt::studio
             case TrackSource::input:      return "Entrada de audio";
             case TrackSource::instrument: return "Instrumento virtual";
             case TrackSource::drums:      return "Caja de ritmos";
+            case TrackSource::system:     return "Audio del ordenador";
             case TrackSource::midi:       return "MIDI (notas)";
             case TrackSource::bus:        return "Bus";
             case TrackSource::folder:     return "Carpeta";
@@ -372,8 +375,12 @@ namespace amt::studio
                 live.instrumentRight != nullptr ? live.instrumentRight + offset : nullptr,
                 live.drumsLeft != nullptr ? live.drumsLeft + offset : nullptr,
                 live.drumsRight != nullptr ? live.drumsRight + offset : nullptr,
+                live.systemLeft != nullptr ? live.systemLeft + offset : nullptr,
+                live.systemRight != nullptr ? live.systemRight + offset : nullptr,
+                live.systemLatency,
                 live.midi, offset, offset + n < numSamples ? offset + n : std::numeric_limits<int>::max()
             };
+            systemLatency.store (live.systemLatency, std::memory_order_relaxed);
             captureLiveMidi (live, offset, n, pos, isPlaying);
             processChunk (arr.get(), session.get(), inputs, numInputs, offset, chunk,
                           left, right, n, pos, isPlaying, false, used);
@@ -692,13 +699,19 @@ namespace amt::studio
                     liveLeft = live.drumsLeft;
                     liveRight = live.drumsRight != nullptr ? live.drumsRight : live.drumsLeft;
                 }
+                else if (t.source == TrackSource::system && live.systemLeft != nullptr && c.armed.load())
+                {
+                    liveLeft = live.systemLeft;
+                    liveRight = live.systemRight != nullptr ? live.systemRight : live.systemLeft;
+                }
             }
 
             // Medidor de entrada: con la pista armada se ve lo que se va a grabar (antes de fader y efectos)
             if (liveLeft != nullptr && c.armed.load() && ! forExport)
                 raisePeak (c.inputPeak, std::max (peakOf (liveLeft, n), peakOf (liveRight, n)));
 
-            if (liveLeft != nullptr && c.armed.load() && c.monitor.load())
+            // Lo del ordenador ya se está oyendo: escucharlo también aquí sería un eco
+            if (liveLeft != nullptr && c.armed.load() && c.monitor.load() && t.source != TrackSource::system)
             {
                 juce::FloatVectorOperations::add (left, liveLeft, n);
                 juce::FloatVectorOperations::add (right, liveRight, n);
@@ -1971,10 +1984,11 @@ namespace amt::studio
             return;
         auto& current = t->clips[static_cast<size_t> (clipIndex)];
         const auto c = fittedEdit (current, edited);
-        if (c == current)
+        const bool grows = growsMidi (current, edited);
+        if (c == current && ! grows)
             return;
         pushUndo (description);
-        current = c;
+        current = grows ? grownMidi (current, edited, t->name) : c;
         rebuildArrangement();
         dirty = true;
         sendChangeMessage();
@@ -2839,6 +2853,7 @@ namespace amt::studio
                 // reacciona a lo que oye (salida). Caja de ritmos: va alineada con el estudio.
                 take->latency = t.source == TrackSource::drums      ? 0
                               : t.source == TrackSource::instrument ? outputLatency.load()
+                              : t.source == TrackSource::system     ? systemLatency.load()
                                                                     : inputLatency.load() + outputLatency.load() + offset;
                 const auto placed = compensateLatency (session->recordStart, take->latency);
                 // Lo que se toca al final del tramo llega tarde: se sigue escribiendo hasta que ha llegado todo
@@ -3081,7 +3096,8 @@ namespace amt::studio
             if (take->overflow.load())
                 warnings.add (u ("El disco no daba abasto y se perdió un trozo de una toma: ese trozo ha quedado en silencio y el resto sigue en su sitio. Cierra otros programas que usen el disco o graba en un disco más rápido."));
 
-            if (written <= 0 || track == nullptr)
+            // Parada en la cuenta previa o al momento: un hilo de toma que no se ve pero estorba
+            if (written < static_cast<std::int64_t> (sr * 0.05) || track == nullptr)
             {
                 take->file.deleteFile();
                 take->sidecar.deleteFile();
@@ -3431,7 +3447,7 @@ namespace amt::studio
         {
             addTrack (u ("Guitarra"), TrackSource::input, 0, false);
             addTrack (u ("Voz"), TrackSource::input, 0, false);
-            addTrack (u ("Teclado"), TrackSource::instrument, 0, false);
+            addTrack (u ("Teclado"), TrackSource::midi, 0, false);
         }
         undoStack.clear();   // un proyecto nuevo empieza sin nada que deshacer
 
@@ -5430,8 +5446,35 @@ namespace amt::studio
         return {};
     }
 
+    bool StudioEngine::wantsSystemAudio() const
+    {
+        return std::any_of (tracks.begin(), tracks.end(), [] (const Track& t) { return t.source == TrackSource::system && ! t.isFrozen() && t.controls->armed.load(); });
+    }
+
+    bool StudioEngine::growsMidi (const TrackClip& current, const TrackClip& edited) const
+    {
+        const auto data = clips.find (current.clipId);
+        return data != clips.end() && data->second->isMidi() && edited.offset + edited.length > data->second->length();
+    }
+
+    TrackClip StudioEngine::grownMidi (const TrackClip& current, const TrackClip& edited, const juce::String& trackName)
+    {
+        // Solo esta colocación: las demás de la misma toma siguen con la de antes
+        const auto& data = *clips.at (current.clipId);
+        auto sequence = *data.midi;
+        sequence.length = std::min (maxSequenceSeconds, static_cast<double> (edited.offset + edited.length) / data.sampleRate);
+        auto clip = makeMidiClip (std::move (sequence), data.sampleRate);
+        clip->id = nextClipId();
+        clip->file = uniqueMidiFile (trackName);
+        clips[clip->id] = clip;
+        pendingMidi.insert (clip->id);
+        auto placed = current;
+        placed.clipId = clip->id;
+        return fittedEdit (placed, edited);
+    }
+
     juce::String StudioEngine::replaceClipMidi (int trackIndex, int clipId, const MidiSequence& sequence,
-                                                const juce::String& undoDescription, int* newClipId)
+                                                const juce::String& undoDescription, int* newClipId, std::optional<juce::Range<double>> show, int onlyUid)
     {
         if (! hasProject() || ! juce::isPositiveAndBelow (trackIndex, getNumTracks()))
             return u ("No hay ninguna pista.");
@@ -5461,11 +5504,21 @@ namespace amt::studio
         pushUndo (undoDescription);
         const auto newLength = clip->length();
         for (auto& tc : tracks[static_cast<size_t> (trackIndex)].clips)
-            if (tc.clipId == clipId)
+            if (tc.clipId == clipId && (onlyUid == 0 || tc.uid == onlyUid))
             {
                 tc.clipId = clip->id;
                 if (tc.offset + tc.length >= oldLength)
                     tc.length = newLength - tc.offset;      // llegaba hasta el final: sigue llegando
+                if (show)
+                {
+                    // Recortada, y lo nuevo cae fuera: se abre hasta ahí, por el lado que sea
+                    const double sr = clip->sampleRate;
+                    const auto from = static_cast<std::int64_t> (std::floor (show->getStart() * sr)), to = static_cast<std::int64_t> (std::ceil (show->getEnd() * sr - 1.0e-6));
+                    const auto left = std::clamp<std::int64_t> (tc.offset - from, 0, std::min (tc.offset, tc.start));
+                    tc.offset -= left;
+                    tc.start -= left;
+                    tc.length = std::max (tc.length + left, to - tc.offset);
+                }
                 tc.length = std::clamp<std::int64_t> (tc.length, 1, std::max<std::int64_t> (1, newLength - tc.offset));
             }
         rebuildArrangement();

@@ -12,7 +12,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <random>
+#include <string_view>
+#include <utility>
 
 namespace amt::modules
 {
@@ -84,6 +87,38 @@ namespace amt::modules
 
     using namespace compose_detail;
 
+    /** Lleva a la progresión el acorde que se está viendo u oyendo, y dice que lo ha hecho. */
+    class ComposeComponent::AddButton final : public juce::TextButton,
+                                              private juce::Timer
+    {
+    public:
+        AddButton (ComposeComponent& o, std::function<std::optional<th::Chord>()> which) : owner (o), chord (std::move (which))
+        {
+            setButtonText (u ("Añadir a la progresión"));
+            setTooltip (u ("Pone este acorde al final de la pestaña Progresiones"));
+            setWantsKeyboardFocus (false);
+            onClick = [this]
+            {
+                const auto c = chord();
+                if (! c)
+                    return;
+                const bool added = owner.addToProgression (*c);
+                setButtonText (added ? u ("Añadido: ") + u (th::chordName (*c, owner.naming(), flatsFor (c->root))) : u ("Ya no caben más acordes"));
+                startTimer (1600);
+            };
+        }
+
+    private:
+        void timerCallback() override
+        {
+            stopTimer();
+            setButtonText (u ("Añadir a la progresión"));
+        }
+
+        ComposeComponent& owner;
+        std::function<std::optional<th::Chord>()> chord;
+    };
+
     // =====================================================================================
     // Progresiones
     // =====================================================================================
@@ -129,13 +164,15 @@ namespace amt::modules
             sevenths.onClick = [this] { edited = false; regenerate (false); };
             patternBox.onChange = [this] { restartIfPlaying(); save(); };
             withBass.onClick = [this] { restartIfPlaying(); save(); };
-            tempo.onValueChange = [this] { restartIfPlaying(); save(); };
+            tempo.onValueChange = [this] { save(); };        // lo que suena lo sigue: followTempo()
 
             struct Tool { juce::Button* b; const char* text; const char* tip; std::function<void()> action; };
             const std::vector<Tool> tools = {
+                { &undoButton, "Deshacer", "Deshacer el último cambio de la progresión (Ctrl+Z)", [this] { undo(); } },
+                { &redoButton, "Rehacer", "Rehacer lo deshecho (Ctrl+Y)", [this] { redo(); } },
                 { &newButton, "Otra", "Otra progresión nueva con las mismas reglas (o el siguiente estilo)", [this] { another(); } },
                 { &playButton, "Escuchar", "Escuchar la progresión en bucle (Espacio)", [this] { togglePlay(); } },
-                { &studioButton, "Al estudio", "Pista MIDI nueva en el estudio con la progresión, al tempo del proyecto, en el compás del cursor", [this] { toStudio(); } },
+                { &studioButton, "Al estudio", "Pista MIDI nueva en el estudio con la progresión, en el compás del cursor y al tempo de la canción. Si no hay ninguna abierta, crea una", [this] { toStudio(); } },
                 { &scoreButton, "A partitura", "Partitura con piano, bajo y el cifrado", [this] { toScore(); } },
                 { &midiButton, "Exportar MIDI...", "Guardar la progresión como archivo .mid", [this] { exportMidi(); } },
             };
@@ -151,7 +188,7 @@ namespace amt::modules
 
             hint.setFont (ui::makeFont (12.5f));
             hint.setColour (juce::Label::textColourId, ui::Colours::textDim);
-            hint.setText (u ("Clic en un acorde: suena · botón derecho: cambiarlo, alargarlo, quitarlo o añadir otro detrás · "
+            hint.setText (u ("Clic en un acorde: suena · arrástralo para cambiarlo de sitio · los tres puntos o el botón derecho: cambiarlo, alargarlo o quitarlo · "
                              "verde = tónica (reposo), ámbar = subdominante (se aleja), rojo = dominante (pide volver)"),
                           juce::dontSendNotification);
             addAndMakeVisible (hint);
@@ -161,8 +198,9 @@ namespace amt::modules
 
             ui::setHelp (styleBox, u ("Estilo\nProgresiones conocidas (pop, años 50, blues, jazz, cadencia andaluza...) o una nueva generada con reglas de armonía funcional: "
                                       "empieza en la tónica y acaba preparando la vuelta. «Otra» da una nueva."));
-            ui::setHelp (cards, u ("Acordes\nCada tarjeta es un acorde con su grado (I, ii, V7...) y cómo se toca en la guitarra. Clic para oírlo; botón derecho para cambiarlo "
-                                   "por otro de la tonalidad, alargarlo, quitarlo o añadir uno detrás."));
+            ui::setHelp (cards, u ("Acordes\nCada tarjeta es un acorde con su grado (I, ii, V7...) y cómo se toca en la guitarra. Clic para oírlo (con la progresión sonando, "
+                                   "salta a él); arrástralo para cambiarlo de sitio. Los tres puntos (o el botón derecho) lo cambian por otro de la tonalidad, lo alargan, lo duplican o lo quitan. "
+                                   "Con el teclado: flechas para elegir, Mayús+flechas para moverlo, + y - para los compases, Supr para quitarlo."));
             load();
         }
 
@@ -253,8 +291,70 @@ namespace amt::modules
                 c.roman = th::romanFor (c.chord, key(), &c.diatonic, &c.function);
         }
 
+        /** Todo lo que se deshace: los acordes y los mandos que los hacen. El toque y el tempo, no. */
+        struct State
+        {
+            std::vector<th::ProgressionChord> chords;
+            int key = 1, mode = 1, style = 2, length = 4;
+            bool sevenths = false, edited = false;
+            std::uint32_t seed = 1;
+        };
+
+        State capture() const
+        {
+            return { progression, keyBox.getSelectedId(), modeBox.getSelectedId(), styleBox.getSelectedId(), lengthBox.getSelectedId(), sevenths.getToggleState(), edited, seed };
+        }
+
+        void restore (const State& s)
+        {
+            progression = s.chords;
+            keyBox.setSelectedId (s.key, juce::dontSendNotification);
+            modeBox.setSelectedId (s.mode, juce::dontSendNotification);
+            styleBox.setSelectedId (s.style, juce::dontSendNotification);
+            lengthBox.setSelectedId (s.length, juce::dontSendNotification);
+            lengthBox.setEnabled (s.style == 1);
+            sevenths.setToggleState (s.sevenths, juce::dontSendNotification);
+            edited = s.edited;
+            seed = s.seed;
+            lastKey = key();
+            refreshRomans();
+            shown = s;
+            refreshAfterChange();
+        }
+
+        void undo() { step (undoStack, redoStack); }
+        void redo() { step (redoStack, undoStack); }
+
+        void step (std::vector<State>& from, std::vector<State>& to)
+        {
+            if (from.empty())
+                return;
+            to.push_back (capture());
+            const auto wanted = std::move (from.back());
+            from.pop_back();
+            restore (wanted);
+        }
+
+        /** Los acordes han cambiado: lo de antes se puede deshacer. */
         void changed()
         {
+            if (! loading)
+            {
+                undoStack.push_back (std::move (shown));
+                if (undoStack.size() > 100)
+                    undoStack.erase (undoStack.begin());
+                redoStack.clear();
+            }
+            shown = capture();
+            refreshAfterChange();
+        }
+
+        void refreshAfterChange()
+        {
+            undoButton.setEnabled (! undoStack.empty());
+            redoButton.setEnabled (! redoStack.empty());
+            if (selected >= static_cast<int> (progression.size()))
+                selected = -1;
             cards.update();
             resized();
             restartIfPlaying();
@@ -268,21 +368,40 @@ namespace amt::modules
                 return;
             progression[static_cast<size_t> (i)].chord = c;
             edited = true;
+            selected = i;
             refreshRomans();
             changed();
-            playChord (i);
+            hear (i);
         }
-        void insertChord (int at, th::Chord c)
+        void insertChord (int at, th::Chord c, int bars = 1)
         {
             if (progression.size() >= 64)
                 return;
             th::ProgressionChord pc;
             pc.chord = c;
+            pc.bars = juce::jlimit (1, 8, bars);
             at = juce::jlimit (0, static_cast<int> (progression.size()), at);
             progression.insert (progression.begin() + at, pc);
             edited = true;
+            selected = at;
             refreshRomans();
             changed();
+            hear (at);
+            cards.reveal (at);
+        }
+        /** Lleva el acorde i al sitio 'to' (contando sin él). */
+        void moveChord (int i, int to)
+        {
+            const int count = static_cast<int> (progression.size());
+            if (! juce::isPositiveAndBelow (i, count) || ! juce::isPositiveAndBelow (to, count) || i == to)
+                return;
+            const auto moved = progression[static_cast<size_t> (i)];
+            progression.erase (progression.begin() + i);
+            progression.insert (progression.begin() + to, moved);
+            edited = true;
+            selected = to;
+            changed();
+            cards.reveal (to);
         }
         void removeChord (int i)
         {
@@ -290,14 +409,50 @@ namespace amt::modules
                 return;
             progression.erase (progression.begin() + i);
             edited = true;
+            if (selected >= i)
+                selected = std::min (std::max (0, selected - (selected > i ? 1 : 0)), static_cast<int> (progression.size()) - 1);
             changed();
         }
+        /** Una orden de teclado de keys::areas(), «compose». */
+        bool perform (std::string_view command)
+        {
+            const int count = static_cast<int> (progression.size());
+            const bool any = juce::isPositiveAndBelow (selected, count);
+            if (command == "undo") { undo(); return true; }
+            if (command == "redo") { redo(); return true; }
+            if (command == "previous" || command == "next")
+            {
+                const int step = command == "next" ? 1 : -1;
+                select (any ? juce::jlimit (0, count - 1, selected + step) : step > 0 ? 0 : count - 1);
+                hear (selected);
+                return true;
+            }
+            if (! any)
+                return false;
+            if (command == "earlier")        moveChord (selected, selected - 1);
+            else if (command == "later")     moveChord (selected, selected + 1);
+            else if (command == "longer")    setBars (selected, progression[static_cast<size_t> (selected)].bars + 1);
+            else if (command == "shorter")   setBars (selected, progression[static_cast<size_t> (selected)].bars - 1);
+            else if (command == "duplicate") insertChord (selected + 1, progression[static_cast<size_t> (selected)].chord, progression[static_cast<size_t> (selected)].bars);
+            else if (command == "delete")    removeChord (selected);
+            else return false;
+            return true;
+        }
+
+        void select (int i)
+        {
+            selected = i;
+            cards.repaint();
+            cards.reveal (i);
+        }
+
         void setBars (int i, int bars)
         {
-            if (! juce::isPositiveAndBelow (i, static_cast<int> (progression.size())))
+            if (! juce::isPositiveAndBelow (i, static_cast<int> (progression.size())) || juce::jlimit (1, 8, bars) == progression[static_cast<size_t> (i)].bars)
                 return;
             progression[static_cast<size_t> (i)].bars = juce::jlimit (1, 8, bars);
             edited = true;
+            selected = i;
             changed();
         }
 
@@ -321,6 +476,44 @@ namespace amt::modules
             updatePlayButton();
         }
 
+        /** Para oír un cambio: si suena la progresión, ya se oye en ella. */
+        void hear (int i)
+        {
+            if (! (playingLoop && owner.player.isPlaying()))
+                playChord (i);
+        }
+
+        /** Clic en una tarjeta: suena o, con la progresión en marcha, salta a ese acorde. */
+        void clicked (int i)
+        {
+            if (! (playingLoop && owner.player.isPlaying()))
+            {
+                playChord (i);
+                return;
+            }
+            int bars = 0;
+            for (int k = 0; k < i; ++k)
+                bars += progression[static_cast<size_t> (k)].bars;
+            playFrom (static_cast<double> (bars * 4));
+        }
+
+        /** En bucle, desde ese pulso. */
+        void playFrom (double beat)
+        {
+            playingBpm = tempo.getValue();
+            const auto seq = sequence (playingBpm);
+            const double length = std::max (seq.length, seq.endOfNotes()), at = beat * 60.0 / playingBpm;
+            owner.player.play (seq, true, 0, length > 0.0 ? std::fmod (at, length) : 0.0);
+            playingLoop = true;
+        }
+
+        /** El tempo se mueve con la progresión sonando: sigue por donde iba. */
+        void followTempo()
+        {
+            if (playingLoop && owner.player.isPlaying() && std::abs (playingBpm - tempo.getValue()) > 1.0e-6)
+                restartIfPlaying();
+        }
+
         void togglePlay()
         {
             if (playingLoop && owner.player.isPlaying())
@@ -330,8 +523,7 @@ namespace amt::modules
             }
             else
             {
-                owner.player.play (sequence (tempo.getValue()), true);
-                playingLoop = true;
+                playFrom (0.0);
             }
             updatePlayButton();
         }
@@ -339,7 +531,7 @@ namespace amt::modules
         void restartIfPlaying()
         {
             if (playingLoop && owner.player.isPlaying())
-                owner.player.play (sequence (tempo.getValue()), true);
+                playFrom (owner.player.getPosition() * playingBpm / 60.0);
         }
 
         void updatePlayButton()
@@ -353,7 +545,7 @@ namespace amt::modules
         {
             if (! playingLoop || ! owner.player.isPlaying())
                 return -1;
-            const double bar = 60.0 / tempo.getValue() * 4.0;
+            const double bar = 60.0 / playingBpm * 4.0;
             double t = owner.player.getPosition();
             for (size_t i = 0; i < progression.size(); ++i)
             {
@@ -372,6 +564,8 @@ namespace amt::modules
         juce::String toStudio()
         {
             auto& st = owner.engine.getStudio();
+            if (! st.hasProject() && owner.onNewSong)
+                owner.onNewSong (tempo.getValue());
             if (! st.hasProject())
             {
                 juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, u ("Al estudio"),
@@ -380,6 +574,12 @@ namespace amt::modules
             }
             // Al tempo y en el compás del proyecto, desde el compás donde está el cursor
             const double sr = st.getSampleRate() > 0.0 ? st.getSampleRate() : 48000.0;
+            // Una canción en la que aún no hay nada: al tempo con el que se ha compuesto
+            bool blank = st.getTempoMap().isConstant();
+            for (int i = 0; blank && i < st.getNumTracks(); ++i)
+                blank = st.getTrack (i).clips.empty();
+            if (blank && std::abs (st.getTempo() - tempo.getValue()) > 1.0e-6)
+                st.setTempo (tempo.getValue());
             const auto& map = st.getTempoMap();
             const double cursorBeat = map.beatAt (st.getPosition(), sr);
             double startBeat = map.floorBeat (cursorBeat, 0.0);
@@ -499,6 +699,9 @@ namespace amt::modules
             }
             lengthBox.setEnabled (styleBox.getSelectedId() == 1);
             loading = false;
+            shown = capture();
+            undoButton.setEnabled (false);
+            redoButton.setEnabled (false);
         }
 
         void namingChanged()
@@ -549,6 +752,21 @@ namespace amt::modules
                 return -1;
             }
 
+            /** Los tres puntos de una tarjeta: su menú. */
+            juce::Rectangle<int> menuRect (int i) const { return cardRect (i).removeFromTop (34).removeFromRight (30); }
+
+            void reveal (int i)
+            {
+                if (auto* v = findParentComponentOfClass<juce::Viewport>(); v != nullptr && i >= 0)
+                {
+                    const auto r = cardRect (i);
+                    if (r.getY() < v->getViewPositionY())
+                        v->setViewPosition (0, r.getY());
+                    else if (r.getBottom() > v->getViewPositionY() + v->getMaximumVisibleHeight())
+                        v->setViewPosition (0, r.getBottom() - v->getMaximumVisibleHeight());
+                }
+            }
+
             void paint (juce::Graphics& g) override
             {
                 const auto naming = panel.owner.naming();
@@ -561,13 +779,20 @@ namespace amt::modules
                     g.setColour (i == playing ? ui::Colours::panelRaised.brighter (0.25f) : ui::Colours::panelRaised);
                     g.fillRoundedRectangle (r, 8.0f);
                     const auto accent = functionColour (c.function);
-                    g.setColour (i == playing ? ui::Colours::amber : accent.withAlpha (0.8f));
-                    g.drawRoundedRectangle (r.reduced (0.5f), 8.0f, i == playing ? 2.5f : 1.2f);
+                    const bool chosen = i == panel.selected;
+                    if (i == dragging)
+                        g.setOpacity (0.5f);
+                    g.setColour (i == playing ? ui::Colours::amber : chosen ? ui::Colours::brassLight : accent.withAlpha (0.8f));
+                    g.drawRoundedRectangle (r.reduced (0.5f), 8.0f, i == playing || chosen ? 2.5f : 1.2f);
                     g.fillRoundedRectangle (r.removeFromTop (5.0f).reduced (8.0f, 0.0f), 2.0f);
                     auto inner = r.reduced (8.0f, 4.0f);
                     g.setColour (ui::Colours::text);
                     g.setFont (ui::displayFont (24.0f));
-                    g.drawFittedText (u (th::chordName (c.chord, naming, flats)), inner.removeFromTop (30.0f).toNearestInt(), juce::Justification::centred, 1, 0.6f);
+                    g.drawFittedText (u (th::chordName (c.chord, naming, flats)), inner.removeFromTop (30.0f).reduced (20.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1, 0.6f);
+                    const auto dots = menuRect (i).toFloat();
+                    g.setColour (i == overMenu ? ui::Colours::text : ui::Colours::textDim);
+                    for (int d = -1; d <= 1; ++d)
+                        g.fillEllipse (juce::Rectangle<float> (3.6f, 3.6f).withCentre ({ dots.getCentreX(), dots.getCentreY() + 2.0f + 6.0f * static_cast<float> (d) }));
                     g.setColour (c.diatonic ? accent.brighter (0.3f) : ui::Colours::textDim);
                     g.setFont (ui::makeFont (14.0f, true));
                     auto info = inner.removeFromTop (20.0f);
@@ -587,11 +812,60 @@ namespace amt::modules
                 g.setColour (ui::Colours::textDim);
                 g.setFont (ui::makeFont (34.0f));
                 g.drawText ("+", add.toNearestInt(), juce::Justification::centred);
+                if (dragging >= 0 && dropAt >= 0)
+                {
+                    // Dónde caerá: una raya entre dos tarjetas
+                    const auto before = cardRect (dropAt);
+                    g.setColour (ui::Colours::verdigris);
+                    g.fillRoundedRectangle (juce::Rectangle<int> (std::max (0, before.getX() - gap / 2 - 2), before.getY(), 4, cardH).toFloat(), 2.0f);
+                }
+            }
+
+            void mouseMove (const juce::MouseEvent& e) override
+            {
+                const int i = cardAt (e.getPosition());
+                const int over = i >= 0 && i < static_cast<int> (panel.progression.size()) && menuRect (i).contains (e.getPosition()) ? i : -1;
+                if (std::exchange (overMenu, over) != over)
+                    repaint();
+            }
+            void mouseExit (const juce::MouseEvent&) override
+            {
+                if (std::exchange (overMenu, -1) >= 0)
+                    repaint();
+            }
+
+            void mouseDrag (const juce::MouseEvent& e) override
+            {
+                if (pressed < 0 || e.getDistanceFromDragStart() < 6)
+                    return;
+                dragging = pressed;
+                const int count = static_cast<int> (panel.progression.size());
+                const int over = cardAt (e.getPosition());
+                if (over >= 0)
+                    dropAt = over >= count ? count : over + (e.x > cardRect (over).getCentreX() ? 1 : 0);
+                setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+                if (auto* v = findParentComponentOfClass<juce::Viewport>())
+                {
+                    const auto p = e.getEventRelativeTo (v).getPosition();
+                    v->autoScroll (p.x, p.y, 24, 10);
+                }
+                repaint();
+            }
+
+            void mouseUp (const juce::MouseEvent&) override
+            {
+                const int from = std::exchange (dragging, -1), to = std::exchange (dropAt, -1);
+                pressed = -1;
+                setMouseCursor (juce::MouseCursor::NormalCursor);
+                if (from >= 0 && to >= 0)
+                    panel.moveChord (from, to > from ? to - 1 : to);
+                repaint();
             }
 
             void mouseDown (const juce::MouseEvent& e) override
             {
                 const int i = cardAt (e.getPosition());
+                pressed = -1;
                 if (i < 0)
                     return;
                 const int count = static_cast<int> (panel.progression.size());
@@ -600,10 +874,14 @@ namespace amt::modules
                     showChordMenu (-1, true);
                     return;
                 }
-                if (e.mods.isPopupMenu())
+                panel.select (i);
+                if (e.mods.isPopupMenu() || menuRect (i).contains (e.getPosition()))
                     showChordMenu (i, false);
                 else
-                    panel.playChord (i);
+                {
+                    pressed = i;
+                    panel.clicked (i);
+                }
             }
 
             /** Acordes de la tonalidad para elegir (tríadas, séptimas y algunos prestados). */
@@ -661,10 +939,12 @@ namespace amt::modules
                     if (safe == nullptr || r <= 0)
                         return;
                     auto& p = safe->panel;
+                    if (! append && ! juce::isPositiveAndBelow (index, static_cast<int> (p.progression.size())))
+                        return;             // ha cambiado mientras el menú estaba abierto
                     if (r == 900 || r == 901)
                         p.setBars (index, p.progression[static_cast<size_t> (index)].bars + (r == 900 ? 1 : -1));
                     else if (r == 902)
-                        p.insertChord (index + 1, p.progression[static_cast<size_t> (index)].chord);
+                        p.insertChord (index + 1, p.progression[static_cast<size_t> (index)].chord, p.progression[static_cast<size_t> (index)].bars);
                     else if (r == 903)
                         p.removeChord (index);
                     else if (r >= 1 && r <= static_cast<int> (options.size()))
@@ -680,6 +960,7 @@ namespace amt::modules
         private:
             ProgressionPanel& panel;
             std::vector<th::GuitarVoicing> voicings;
+            int pressed = -1, dragging = -1, dropAt = -1, overMenu = -1;
         };
 
         void resized() override
@@ -720,7 +1001,7 @@ namespace amt::modules
             y += 58;
             // Opciones y botones, también en filas
             const std::vector<std::pair<juce::Component*, int>> buttons = {
-                { &sevenths, 130 }, { &withBass, 110 }, { &newButton, 80 }, { &playButton, 100 },
+                { &sevenths, 130 }, { &withBass, 110 }, { &newButton, 80 }, { &undoButton, 90 }, { &redoButton, 84 }, { &playButton, 100 },
                 { &studioButton, 100 }, { &scoreButton, 110 }, { &midiButton, 130 },
             };
             x = 0;
@@ -747,12 +1028,16 @@ namespace amt::modules
         th::Key lastKey;
         std::uint32_t seed = 1;
         bool edited = false, loading = false, playingLoop = false;
+        double playingBpm = 96.0;            // al que se calculó lo que suena
+        int selected = -1;                   // tarjeta elegida
+        State shown;
+        std::vector<State> undoStack, redoStack;
 
         juce::Label keyCaption, styleCaption, lengthCaption, patternCaption, tempoCaption, hint;
         juce::ComboBox keyBox, modeBox, styleBox, lengthBox, patternBox;
         juce::Slider tempo { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
         juce::ToggleButton sevenths, withBass;
-        juce::TextButton newButton, playButton, studioButton, scoreButton, midiButton;
+        juce::TextButton newButton, undoButton, redoButton, playButton, studioButton, scoreButton, midiButton;
         Cards cards;
         juce::Viewport viewport;
     };
@@ -793,6 +1078,7 @@ namespace amt::modules
                 triadButtons[i].onClick = [this, i] { play (i, false); };
                 seventhButtons[i].onClick = [this, i] { play (i, true); };
             }
+            addAndMakeVisible (addButton);
             useButton.setButtonText (u ("Usar en progresiones"));
             useButton.setTooltip (u ("Llevar esta tonalidad a la pestaña de progresiones"));
             scaleButton.setButtonText (u ("Ver su escala"));
@@ -827,6 +1113,7 @@ namespace amt::modules
             scaleNotes.setText (u ("Escala: ") + list, juce::dontSendNotification);
             relative.setText (u ("Relativa: ") + u (th::keyName (key.relative(), naming)) + u (" (mismas notas)"), juce::dontSendNotification);
             diatonic = th::diatonicChords (key, key.minor);
+            heard = diatonic.front().triad;
             const bool flats = key.usesFlats();
             for (size_t i = 0; i < 7; ++i)
             {
@@ -845,6 +1132,8 @@ namespace amt::modules
             if (! juce::isPositiveAndBelow (degree, static_cast<int> (diatonic.size())))
                 return;
             const auto& d = diatonic[static_cast<size_t> (degree)];
+            heard = seventh ? d.seventh : d.triad;
+            addButton.setEnabled (true);
             owner.player.playNotes (th::pianoVoicing (seventh ? d.seventh : d.triad, 60, true), 1.4, 0.0, 88);
         }
 
@@ -965,6 +1254,8 @@ namespace amt::modules
             useButton.setBounds (buttons.removeFromLeft (190));
             buttons.removeFromLeft (8);
             scaleButton.setBounds (buttons.removeFromLeft (130));
+            buttons.removeFromLeft (8);
+            addButton.setBounds (buttons.removeFromLeft (210));
             r.removeFromTop (10);
             hint.setBounds (r.removeFromTop (60));
         }
@@ -975,6 +1266,8 @@ namespace amt::modules
         Wheel wheel;
         juce::Label title, signature, scaleNotes, relative, triadsHeader, seventhsHeader, hint;
         juce::TextButton triadButtons[7], seventhButtons[7], useButton, scaleButton;
+        th::Chord heard;                     // el último que se ha oído (o la tónica)
+        AddButton addButton { owner, [this] { return std::optional (heard); } };
     };
 
     // =====================================================================================
@@ -1011,7 +1304,13 @@ namespace amt::modules
             typeBox.onChange = [this] { refresh(); play(); };
             bassBox.onChange = [this] { refresh(); play(); };
             tuningBox.onChange = [this] { owner.settings.setValue (Keys::tuning, tuningBox.getSelectedId()); refresh(); };
-            identify.onClick = [this] { picked.clear(); refresh(); };
+            identify.onClick = [this]
+            {
+                picked.clear();
+                keyboard.setGlide (! identify.getToggleState());     // marcando, cada clic es una nota
+                refresh();
+            };
+            addAndMakeVisible (addButton);
             playButton.onClick = [this] { play(); };
 
             name.setFont (ui::displayFont (40.0f));
@@ -1058,13 +1357,29 @@ namespace amt::modules
             refresh();
         }
 
+        /** El del diccionario o, reconociendo, el que forman las notas marcadas. */
+        std::optional<th::Chord> shownChord() const
+        {
+            if (! identify.getToggleState())
+                return chord();
+            std::vector<int> pcs;
+            for (const int n : picked)
+                pcs.push_back (n % 12);
+            if (picked.size() < 2)
+                return std::nullopt;
+            const auto found = th::identifyChords (pcs, *std::min_element (picked.begin(), picked.end()) % 12);
+            return found.empty() ? std::nullopt : std::optional (found.front());
+        }
+
         std::vector<int> tuning() const { return tuningFromPreset (tuningBox.getSelectedId() - 1); }
 
         void refresh()
         {
             const auto naming = owner.naming();
+            addButton.setEnabled (shownChord().has_value());
             if (identify.getToggleState())
             {
+                voicings.clear();
                 std::vector<int> pcs;
                 int lowest = 200;
                 for (int n : picked)
@@ -1203,7 +1518,9 @@ namespace amt::modules
             put (tuningCaption, tuningBox, 260);
             playButton.setBounds (row2.removeFromLeft (100));
             r.removeFromTop (8);
-            identify.setBounds (r.removeFromTop (26));
+            auto third = r.removeFromTop (28);
+            addButton.setBounds (third.removeFromRight (210));
+            identify.setBounds (third);
             r.removeFromTop (6);
             auto left = r.removeFromLeft (std::max (320, r.getWidth() * 2 / 5));
             name.setBounds (left.removeFromTop (54));
@@ -1223,6 +1540,7 @@ namespace amt::modules
         juce::ComboBox rootBox, typeBox, bassBox, tuningBox;
         juce::ToggleButton identify;
         juce::TextButton playButton;
+        AddButton addButton { owner, [this] { return shownChord(); } };
         KeyboardView keyboard;
         Diagrams diagrams;
     };
@@ -1277,6 +1595,7 @@ namespace amt::modules
             fretboard.onNoteClick = [this] (int n) { owner.player.playNotes ({ n }, 0.8, 0.0, 90); };
             addAndMakeVisible (keyboard);
             addAndMakeVisible (fretboard);
+            addAndMakeVisible (addButton);
             ui::setHelp (fretboard, u ("Mástil\nTodas las notas de la escala hasta el traste 15, con la tónica resaltada. Clic en una para oírla."));
             fillRootBox (rootBox, owner.naming());
             refresh();
@@ -1326,6 +1645,8 @@ namespace amt::modules
             fretboard.setTuning (tuningFromPreset (tuningBox.getSelectedId() - 1));
             fretboard.setNotes (pcs, root(), names);
             triads = th::scaleTriads (root(), scale());
+            heard = triads.empty() ? std::nullopt : std::optional (triads.front());
+            addButton.setVisible (heard.has_value());
             chordsHeader.setVisible (! triads.empty());
             for (size_t i = 0; i < 7; ++i)
             {
@@ -1366,8 +1687,10 @@ namespace amt::modules
 
         void playTriad (int i)
         {
-            if (juce::isPositiveAndBelow (i, static_cast<int> (triads.size())))
-                owner.player.playNotes (th::pianoVoicing (triads[static_cast<size_t> (i)], 60, true), 1.4, 0.0, 88);
+            if (! juce::isPositiveAndBelow (i, static_cast<int> (triads.size())))
+                return;
+            heard = triads[static_cast<size_t> (i)];
+            owner.player.playNotes (th::pianoVoicing (triads[static_cast<size_t> (i)], 60, true), 1.4, 0.0, 88);
         }
 
         void namingChanged()
@@ -1399,7 +1722,8 @@ namespace amt::modules
             r.removeFromTop (6);
             chordsHeader.setBounds (r.removeFromTop (20));
             auto chips = r.removeFromTop (30);
-            const int w = std::min (110, (chips.getWidth() - 36) / 7);
+            addButton.setBounds (chips.removeFromRight (210));
+            const int w = std::min (110, (chips.getWidth() - 42) / 7);
             for (auto& b : chordButtons)
             {
                 b.setBounds (chips.removeFromLeft (w));
@@ -1416,6 +1740,8 @@ namespace amt::modules
         juce::Label rootCaption, scaleCaption, tuningCaption, chordsHeader, name, notes, degrees;
         juce::ComboBox rootBox, scaleBox, tuningBox;
         juce::TextButton playButton, chordButtons[7];
+        std::optional<th::Chord> heard;      // el último que se ha oído (o el primero)
+        AddButton addButton { owner, [this] { return heard; } };
         KeyboardView keyboard;
         FretboardView fretboard;
     };

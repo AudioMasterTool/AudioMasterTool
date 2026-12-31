@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AudioMasterTool VERSION 0.50.0 LANGUAGES C CXX)
+project(AudioMasterTool VERSION 0.51.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -74,6 +74,7 @@ add_library(amt_dsp STATIC
     src/dsp/AudioEdit.cpp
     src/dsp/Dereverb.cpp
     src/dsp/Repair.cpp
+    src/dsp/ClockBridge.cpp
     src/dsp/Convolver.cpp
     src/dsp/fx/Impulses.cpp
     src/dsp/fx/ImpulseEffect.cpp
@@ -208,6 +209,7 @@ if (AMT_BUILD_TESTS)
         tests/TestTransients.cpp
         tests/TestDereverb.cpp
         tests/TestRepair.cpp
+        tests/TestClockBridge.cpp
         tests/TestConvolver.cpp
         tests/TestImpulses.cpp
         tests/TestMidiEffects.cpp
@@ -463,6 +465,7 @@ if (AMT_BUILD_APP)
         src/app/DataFolderChooser.cpp
         src/app/StartComponent.cpp
         src/core/AudioEngine.cpp
+        src/core/SystemAudio.cpp
         src/core/ErrorText.cpp
         src/core/InputTap.cpp
         src/core/DeviceHub.cpp
@@ -950,6 +953,8 @@ if (AMT_BUILD_APP)
             tests/TestVocalTake.cpp
             tests/TestMusicGeneration.cpp
             tests/TestDataFolder.cpp
+            tests/TestSystemAudio.cpp
+            tests/TestSequencePlayer.cpp
             tests/TestPortablePath.cpp
             tests/TestProjectPackage.cpp
             tests/TestExchange.cpp
@@ -970,6 +975,8 @@ if (AMT_BUILD_APP)
             src/app/RecentSongs.cpp
             src/app/SongTemplates.cpp
             src/core/ErrorText.cpp
+            src/core/SequencePlayer.cpp
+            src/core/SystemAudio.cpp
             src/practice/PracticePlayer.cpp
             src/studio/AudioWarp.cpp
             src/studio/ClipStretch.cpp

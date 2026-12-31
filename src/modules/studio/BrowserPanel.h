@@ -28,7 +28,8 @@ namespace amt::modules
             effect,         // pedal incluido: 'id'
             effectPlugin,   // VST3: 'id'
             rhythm,         // 'number' = posición en drums::rhythmPresets()
-            file            // audio o MIDI: 'id' = ruta
+            file,           // audio o MIDI: 'id' = ruta
+            system          // grabar lo que suena en el ordenador (un vídeo...)
         };
         Kind kind = Kind::file;
         juce::String id, name;

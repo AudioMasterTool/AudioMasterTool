@@ -44,6 +44,7 @@ namespace amt::studio
         midi,         // notas MIDI con su propio instrumento (se editan en el piano roll)
         bus,          // no tiene tomas: suma las pistas que salen por él o le mandan un envío
         folder,       // carpeta: ni tomas ni señal; su volumen, su silencio y su solo valen para lo que lleva dentro
+        system,       // lo que suena en el ordenador (un vídeo...), sin lo que toca este programa (core/SystemAudio.h)
         vca           // solo un mando: su volumen, su silencio y su solo valen para las pistas que lo siguen
     };
 
@@ -305,6 +306,9 @@ namespace amt::studio
             const float* instrumentRight = nullptr;
             const float* drumsLeft = nullptr;
             const float* drumsRight = nullptr;
+            const float* systemLeft = nullptr;         // lo que suena en el ordenador, y con cuánto retraso llega
+            const float* systemRight = nullptr;
+            int systemLatency = 0;
             const juce::MidiBuffer* midi = nullptr;    // lo tocado en los teclados en este bloque
             int midiFrom = 0, midiTo = std::numeric_limits<int>::max();   // qué parte de 'midi' toca en este trozo
         };
@@ -543,8 +547,11 @@ namespace amt::studio
             colocaciones que llegaban hasta el final de la toma se alargan si las notas pasan.
             Se puede deshacer. El .mid se escribe al guardar el proyecto.
         */
+        /** ... 'show' (segundos de la toma): lo que tiene que quedar a la vista; si está recortada, se alarga hasta ahí.
+            'onlyUid': solo esa colocación (TrackClip::uid); sus copias se quedan como estaban. */
         juce::String replaceClipMidi (int trackIndex, int clipId, const MidiSequence& sequence,
-                                      const juce::String& undoDescription, int* newClipId = nullptr);
+                                      const juce::String& undoDescription, int* newClipId = nullptr,
+                                      std::optional<juce::Range<double>> show = std::nullopt, int onlyUid = 0);
         /** Guarda en un .mid lo que suena de una toma MIDI (su tramo, desde 0). */
         juce::String exportClipMidi (int trackIndex, int clipIndex, const juce::File& file) const;
         /** Las notas y los controladores que suenan de una toma MIDI colocada (su tramo, desde 0). */
@@ -808,6 +815,9 @@ namespace amt::studio
         bool sharesClipChain (int trackIndex, int clipIndex) const;
         /** Después de poner, quitar u ordenar pedales de una toma. */
         void clipChainChanged();
+
+        /** true si alguna pista armada graba lo que suena en el ordenador. */
+        bool wantsSystemAudio() const;
 
         /** Mueve una toma a otra pista (y posición). */
         bool moveClipToTrack (int trackIndex, int clipIndex, int newTrack, std::int64_t newStart);
@@ -1391,6 +1401,7 @@ namespace amt::studio
         TempoMap tempoMap;                            // hilo de interfaz (el audio usa tempoMapRt)
         bool midiFollowsTempo = false;
         AudioTempo audioTempo = AudioTempo::ask;
+        std::atomic<int> systemLatency { 0 };
         std::atomic<bool> recordsDrums { false };
         void publishTempoMap();
 
@@ -1432,6 +1443,9 @@ namespace amt::studio
         void adoptClips();
         /** Copia de los pedales de una toma. Devuelve su número. */
         int cloneClipFx (const ClipFx& source);
+        /** Alargar una toma MIDI más allá de su final: no hay audio que se acabe, así que crece. */
+        bool growsMidi (const TrackClip& current, const TrackClip& edited) const;
+        TrackClip grownMidi (const TrackClip& current, const TrackClip& edited, const juce::String& trackName);
         TrackClip fittedEdit (const TrackClip& current, TrackClip edited) const;
         void shiftLanes (Track& track, std::int64_t pivot, std::int64_t delta);
         /** Copias para otro sitio: sin identidad y con grupos nuevos. */

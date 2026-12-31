@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <utility>
 
 namespace amt::modules
 {
@@ -38,6 +39,16 @@ namespace amt::modules
             { "1/16 tresillo", 1.0 / 6.0 },
         };
         constexpr int defaultGrid = 4;
+
+        /** Con qué se estaba trabajando: el siguiente piano roll que se abra empieza igual. */
+        struct Habits
+        {
+            int grid = defaultGrid + 1, lane = -1, velocity = 100;
+            bool pencil = false;
+            double length = 0.0;
+            float rowHeight = 12.0f;
+        };
+        Habits habits;
     }
 
     juce::String PianoRoll::noteName (int pitch)
@@ -68,11 +79,23 @@ namespace amt::modules
     class PianoRoll::Canvas final : public juce::Component
     {
     public:
-        explicit Canvas (PianoRoll& o) : owner (o) { setWantsKeyboardFocus (false); }
+        explicit Canvas (PianoRoll& o) : owner (o)
+        {
+            setWantsKeyboardFocus (false);
+            rowHeight = habits.rowHeight;
+            lastVelocity = habits.velocity;
+            lastLength = habits.length;
+        }
 
         // Si el piano roll se cierra o se oculta con el botón del ratón pulsado, la nota de
         // prueba se apaga (el soltar del ratón ya no llegaría).
-        ~Canvas() override { releasePreview(); }
+        ~Canvas() override
+        {
+            releasePreview();
+            habits.rowHeight = rowHeight;
+            habits.velocity = lastVelocity;
+            habits.length = lastLength;
+        }
 
         void visibilityChanged() override
         {
@@ -130,6 +153,27 @@ namespace amt::modules
             topPitch = juce::jlimit (visibleRows - 1.0f, 127.0f, topPitch);
             viewStart = std::max (-1.0, viewStart);
             pxPerSecond = juce::jlimit (8.0, 4000.0, pxPerSecond);
+            owner.syncBars();
+        }
+
+        float visibleRows() const { return static_cast<float> (gridArea().getHeight()) / rowHeight; }
+        double visibleSeconds() const { return std::max (1, gridArea().getWidth()) / pxPerSecond; }
+
+        /** Arrastrando fuera de lo que se ve: la vista va detrás, y lo que se arrastra, con ella. */
+        void scrollWhileDragging()
+        {
+            if (mode != Mode::move && mode != Mode::resize && mode != Mode::rubberBand)
+                return;
+            const auto grid = gridArea().toFloat();
+            const auto past = [] (float v, float low, float high) { return v < low ? v - low : v > high ? v - high : 0.0f; };
+            const float dx = past (pointer.x, grid.getX(), grid.getRight() - 1.0f), dy = mode == Mode::resize ? 0.0f : past (pointer.y, grid.getY(), grid.getBottom() - 1.0f);
+            if (juce::exactlyEqual (dx, 0.0f) && juce::exactlyEqual (dy, 0.0f))
+                return;
+            viewStart += juce::jlimit (-25.0, 25.0, static_cast<double> (dx) * 0.4) / pxPerSecond;
+            topPitch -= juce::jlimit (-1.0f, 1.0f, dy * 0.03f);
+            moved = true;
+            clampView();
+            dragTo (pointer, juce::ModifierKeys::currentModifiers);
         }
 
         /** Muestra la toma entera y centra las notas. */
@@ -224,6 +268,7 @@ namespace amt::modules
             // Selección con recuadro
             if (mode == Mode::rubberBand)
             {
+                const auto rubber = rubberRect();
                 g.setColour (ui::Colours::verdigris.withAlpha (0.18f));
                 g.fillRect (rubber);
                 g.setColour (ui::Colours::verdigris);
@@ -930,6 +975,12 @@ namespace amt::modules
             const auto p = e.position;
             pointer = p;
             changed = false;
+            dragged = false;
+            unselectOnUp = -1;
+            copying = false;
+            dragTime = secondsAt (p.x);
+            dragRow = rowAt (p.y);
+            pencilledBefore = std::exchange (pencilled, false);
 
             // Teclado: suena la nota
             if (p.x < static_cast<float> (keysWidth()) && p.y >= static_cast<float> (rulerHeight) && p.y < static_cast<float> (gridArea().getBottom()))
@@ -981,11 +1032,13 @@ namespace amt::modules
                 auto& n = owner.notes[static_cast<size_t> (i)];
                 if (e.mods.isShiftDown() || e.mods.isCommandDown())
                 {
-                    n.selected = ! n.selected;
+                    // Una ya elegida solo se suelta si no se arrastra: con Ctrl se copia y con Mayús va sin rejilla
+                    if (n.selected)
+                        unselectOnUp = i;
+                    n.selected = true;
+                    copying = e.mods.isCommandDown();
                     repaint();
                     owner.updateControls();
-                    if (! n.selected)
-                        return;
                 }
                 else if (! n.selected)
                 {
@@ -994,7 +1047,7 @@ namespace amt::modules
                 anchor = i;
                 origin = owner.notes;
                 const auto r = noteRect (n.note);
-                mode = r.getWidth() > 10.0f && p.x > r.getRight() - 6.0f ? Mode::resize : Mode::move;
+                mode = r.getWidth() > 10.0f && p.x > r.getRight() - 6.0f && ! copying ? Mode::resize : Mode::move;
                 lastPreviewPitch = n.note.pitch;
                 owner.studio.playTrackNote (owner.track, n.note.pitch, n.note.velocity);
                 return;
@@ -1015,6 +1068,7 @@ namespace amt::modules
                 origin = owner.notes;
                 mode = Mode::resize;
                 changed = true;
+                pencilled = true;
                 lastPreviewPitch = pitchAt (p.y);
                 owner.studio.playTrackNote (owner.track, lastPreviewPitch, lastVelocity);
                 description = u ("Añadir nota");
@@ -1025,8 +1079,15 @@ namespace amt::modules
                 owner.clearSelection();
             origin = owner.notes;            // lo que ya estaba elegido (con Mayús) se conserva; el resto, según el recuadro
             mode = Mode::rubberBand;
-            rubberStart = p;
-            rubber = { p, p };
+        }
+
+        /** En qué fila cae una altura, con decimales: no cambia al desplazar la vista. */
+        float rowAt (float y) const { return topPitch - (y - static_cast<float> (rulerHeight)) / rowHeight; }
+
+        /** El recuadro, desde donde se empezó (en tiempo y nota) hasta el puntero. */
+        juce::Rectangle<float> rubberRect() const
+        {
+            return { juce::Point<float> (xOf (dragTime), static_cast<float> (rulerHeight) + (topPitch - dragRow) * rowHeight), pointer };
         }
 
         void mouseDrag (const juce::MouseEvent& e) override
@@ -1064,8 +1125,42 @@ namespace amt::modules
                     strokeTo (secondsAt (juce::jlimit (static_cast<float> (keysWidth()), static_cast<float> (getWidth()), p.x)), laneValueAt (p.y, true), false);       // a mano alzada, sin escalones
                     return;
                 case Mode::rubberBand:
+                case Mode::move:
+                case Mode::resize:
+                    if (dragged || e.getDistanceFromDragStart() >= 3)
+                        dragTo (p, e.mods);
+                    return;
+                case Mode::none:
+                    return;
+            }
+        }
+
+        /** Copias de las elegidas para llevarlas: las de antes se quedan donde estaban. */
+        void startCopying()
+        {
+            std::vector<EditNote> copies;
+            int newAnchor = anchor;
+            for (size_t i = 0; i < origin.size(); ++i)
+                if (origin[i].selected)
                 {
-                    rubber = juce::Rectangle<float> (rubberStart, p);
+                    if (static_cast<int> (i) == anchor)
+                        newAnchor = static_cast<int> (origin.size() + copies.size());
+                    copies.push_back (origin[i]);
+                    origin[i].selected = false;
+                }
+            origin.insert (origin.end(), copies.begin(), copies.end());
+            anchor = newAnchor;
+        }
+
+        void dragTo (juce::Point<float> p, const juce::ModifierKeys& mods)
+        {
+            if (! std::exchange (dragged, true) && copying && mode == Mode::move)
+                startCopying();
+            switch (mode)
+            {
+                case Mode::rubberBand:
+                {
+                    const auto rubber = rubberRect();
                     // Se mira entero cada vez: al encoger el recuadro, lo que queda fuera se suelta
                     for (size_t i = 0; i < owner.notes.size(); ++i)
                         owner.notes[i].selected = (i < origin.size() && origin[i].selected) || noteRect (owner.notes[i].note).intersects (rubber);
@@ -1076,17 +1171,15 @@ namespace amt::modules
                 case Mode::move:
                 case Mode::resize:
                 {
-                    if (e.getDistanceFromDragStart() < 3 && description.isEmpty())
-                        return;
-                    const bool free = e.mods.isShiftDown() || e.mods.isAltDown();
-                    const double dx = e.getDistanceFromDragStartX() / pxPerSecond;
+                    const bool free = mods.isShiftDown() || mods.isAltDown();
+                    const double dx = secondsAt (p.x) - dragTime;
                     const auto& a = origin[static_cast<size_t> (anchor)].note;
                     owner.notes = origin;
                     if (mode == Mode::move)
                     {
                         const double target = owner.snapProject (owner.projectSeconds (a.start) + dx, free);
                         const double dt = target - owner.projectSeconds (a.start);
-                        const int dp = static_cast<int> (std::lround (-e.getDistanceFromDragStartY() / rowHeight));
+                        const int dp = static_cast<int> (std::lround (rowAt (p.y) - dragRow));
                         // Que ninguna nota se salga por delante de la toma ni del teclado
                         double minStart = 1.0e9;
                         int minPitch = 127, maxPitch = 0;
@@ -1113,7 +1206,7 @@ namespace amt::modules
                             lastPreviewPitch = pitch;
                         }
                         if (description.isEmpty())
-                            description = u ("Mover notas");
+                            description = copying ? u ("Copiar notas") : u ("Mover notas");
                     }
                     else
                     {
@@ -1132,6 +1225,11 @@ namespace amt::modules
                     return;
                 }
                 case Mode::none:
+                case Mode::keys:
+                case Mode::velocity:
+                case Mode::laneEdge:
+                case Mode::curvePoint:
+                case Mode::curveStroke:
                     return;
             }
         }
@@ -1147,6 +1245,8 @@ namespace amt::modules
                 repaint();
                 return;
             }
+            if (finished == Mode::move && ! dragged && juce::isPositiveAndBelow (unselectOnUp, static_cast<int> (owner.notes.size())))
+                owner.notes[static_cast<size_t> (unselectOnUp)].selected = false;
             if (finished == Mode::resize && anchor >= 0 && anchor < static_cast<int> (owner.notes.size()))
                 lastLength = owner.notes[static_cast<size_t> (anchor)].note.length;
             if (changed && description.isNotEmpty())
@@ -1171,9 +1271,12 @@ namespace amt::modules
                     removePoint (note, point);
                 return;
             }
-            if (! gridArea().toFloat().contains (e.position) || owner.pencil.getToggleState())
+            if (! gridArea().toFloat().contains (e.position))
                 return;
             const int i = noteAt (e.position);
+            // Con el lápiz, el primer clic ya la ha puesto: el doble clic solo borra las que estaban
+            if (owner.pencil.getToggleState() && (i < 0 || pencilled || pencilledBefore))
+                return;
             if (i >= 0)
             {
                 owner.clearSelection();
@@ -1182,26 +1285,28 @@ namespace amt::modules
                 return;
             }
             const double start = owner.floorProject (secondsAt (e.position.x));
-            owner.addNote (start, pitchAt (e.position.y), lastLength > 0.0 ? lastLength : owner.stepSeconds (start),
-                           lastVelocity);
+            if (owner.addNote (start, pitchAt (e.position.y), lastLength > 0.0 ? lastLength : owner.stepSeconds (start), lastVelocity))
+                owner.blip (pitchAt (e.position.y), lastVelocity);
         }
 
         void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
         {
             moved = true;
             const float delta = std::abs (w.deltaX) > std::abs (w.deltaY) ? w.deltaX : w.deltaY;
-            if (e.mods.isCommandDown())
+            const bool sideways = e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY);
+            // Encima de la regla de compases, la rueda sola también acerca y aleja
+            if (e.mods.isCommandDown() || (e.position.y < static_cast<float> (rulerHeight) && ! e.mods.isAltDown() && ! sideways))
             {
-                const double anchorTime = secondsAt (e.position.x);
-                pxPerSecond *= delta > 0.0f ? 1.25 : 0.8;
+                const double anchorTime = secondsAt (std::max (e.position.x, static_cast<float> (keysWidth())));
+                pxPerSecond *= std::pow (2.0, static_cast<double> (delta) * 1.6);
                 clampView();
-                viewStart = anchorTime - (e.position.x - static_cast<float> (keysWidth())) / pxPerSecond;
+                viewStart = anchorTime - std::max (0.0f, e.position.x - static_cast<float> (keysWidth())) / pxPerSecond;
             }
             else if (e.mods.isAltDown())
             {
                 rowHeight = juce::jlimit (6.0f, 28.0f, rowHeight + (delta > 0.0f ? 1.0f : -1.0f));
             }
-            else if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY))
+            else if (sideways)
             {
                 viewStart -= static_cast<double> (delta) * (getWidth() - keysWidth()) / pxPerSecond * 0.3;
             }
@@ -1321,11 +1426,59 @@ namespace amt::modules
         double lastCurveTime = 0.0, lastCurveValue = 0.0;
         juce::String description;
         std::vector<EditNote> origin;
-        juce::Point<float> rubberStart;
-        juce::Rectangle<float> rubber;
+        double dragTime = 0.0;                       // dónde se pulsó, en segundos y en notas
+        float dragRow = 0.0f;
+        bool dragged = false, copying = false;       // con Ctrl, se llevan copias
+        int unselectOnUp = -1;
+        bool pencilled = false, pencilledBefore = false;     // el último clic, y el anterior, pusieron una nota con el lápiz
     };
 
     // =====================================================================================
+    class PianoRoll::Bars final : public juce::ScrollBar::Listener
+    {
+    public:
+        explicit Bars (PianoRoll& o) : owner (o) {}
+        void scrollBarMoved (juce::ScrollBar* bar, double start) override
+        {
+            auto& c = *owner.canvas;
+            if (bar == &owner.horizontalBar)
+                c.viewStart = start;
+            else
+                c.topPitch = static_cast<float> (127.0 - start);
+            c.moved = true;
+            c.clampView();
+            c.repaint();
+        }
+
+    private:
+        PianoRoll& owner;
+    };
+
+    void PianoRoll::syncBars()
+    {
+        if (canvas == nullptr || canvas->getWidth() <= canvas->keysWidth())
+            return;
+        // Un poco más allá de la toma, para poder escribir detrás
+        const auto* tc = placement();
+        const double start = tc != nullptr ? static_cast<double> (tc->start) / sampleRate : 0.0, end = tc != nullptr ? static_cast<double> (tc->end()) / sampleRate : 1.0;
+        const double shown = canvas->visibleSeconds(), margin = std::max (shown * 0.5, 4.0 * studio.getTempoMap().gridSecondsAt (std::max (0.0, end), 0.0));
+        horizontalBar.setRangeLimits (std::min (std::max (-1.0, start - margin), canvas->viewStart), std::max (end + margin, canvas->viewStart + shown), juce::dontSendNotification);
+        horizontalBar.setCurrentRange (canvas->viewStart, shown, juce::dontSendNotification);
+        verticalBar.setRangeLimits (0.0, 128.0, juce::dontSendNotification);
+        verticalBar.setCurrentRange (127.0 - canvas->topPitch, std::min (128.0f, canvas->visibleRows()), juce::dontSendNotification);
+    }
+
+    void PianoRoll::blip (int pitch, int velocity)
+    {
+        studio.playTrackNote (track, pitch, velocity);
+        juce::Timer::callAfterDelay (220, [safe = juce::Component::SafePointer<PianoRoll> (this), pitch, id = studio.getTrack (track).id]
+        {
+            // Aunque se haya cerrado, el estudio la apaga al parar; si la pista ya es otra, no se toca
+            if (safe != nullptr && juce::isPositiveAndBelow (safe->track, safe->studio.getNumTracks()) && safe->studio.getTrack (safe->track).id == id)
+                safe->studio.playTrackNote (safe->track, pitch, 0);
+        });
+    }
+
     PianoRoll::PianoRoll (studio::StudioEngine& s, int trackIndex, int clipIdx)
         : studio (s), track (trackIndex), clipIndex (clipIdx)
     {
@@ -1337,14 +1490,23 @@ namespace amt::modules
             return;
         }
         clipId = studio.getTrack (track).clips[static_cast<size_t> (clipIndex)].clipId;
+        clipUid = studio.getTrack (track).clips[static_cast<size_t> (clipIndex)].uid;
         if (! resync (false))
         {
             error = u ("No es una toma MIDI.");
             return;
         }
 
+        lane = habits.lane;
         canvas = std::make_unique<Canvas> (*this);
         addAndMakeVisible (*canvas);
+        bars = std::make_unique<Bars> (*this);
+        for (auto* b : { &horizontalBar, &verticalBar })
+        {
+            b->setAutoHide (false);
+            b->addListener (bars.get());
+            addAndMakeVisible (*b);
+        }
 
         title.setFont (ui::makeFont (17.0f, true));
         title.setColour (juce::Label::textColourId, ui::Colours::brassLight);
@@ -1352,7 +1514,7 @@ namespace amt::modules
         hint.setColour (juce::Label::textColourId, ui::Colours::textDim);
         keyTexts.watch ([this]
         {
-            hint.setText (keys::shortcuts().fill ("pianoroll", u ("Doble clic: añadir o borrar nota · arrastrar: mover (Mayús: sin rejilla) · borde derecho: alargar · abajo: fuerza o curvas · "
+            hint.setText (keys::shortcuts().fill ("pianoroll", u ("Doble clic: añadir o borrar nota · arrastrar: mover (Ctrl: copiar · Mayús: sin rejilla) · borde derecho: alargar · abajo: fuerza o curvas · "
                                                                  "{pencil}: lápiz · {quantize}: cuantizar · {up} {down}: semitono · {octave.up} {octave.down}: octava · "
                                                                  "Ctrl+rueda: zoom · Alt+rueda: alto · {zoom.fit}: toda la toma")), juce::dontSendNotification);
         });
@@ -1363,15 +1525,16 @@ namespace amt::modules
 
         for (int i = 0; i < static_cast<int> (std::size (gridChoices)); ++i)
             gridBox.addItem (u (gridChoices[i].name), i + 1);
-        gridBox.setSelectedId (defaultGrid + 1, juce::dontSendNotification);
-        gridBox.onChange = [this] { canvas->repaint(); };
+        gridBox.setSelectedId (habits.grid, juce::dontSendNotification);
+        gridBox.onChange = [this] { habits.grid = gridBox.getSelectedId(); canvas->repaint(); };
         gridBox.setTooltip (u ("Rejilla para colocar, mover y cuantizar las notas (Mayús al arrastrar: sin rejilla)"));
         addAndMakeVisible (gridBox);
 
         pencil.setButtonText (u ("Lápiz"));
         pencil.setTooltip (u ("Con el lápiz, un clic en un hueco pone una nota y arrastrando se alarga"));
         pencil.setWantsKeyboardFocus (false);
-        pencil.onClick = [this] { canvas->repaint(); };
+        pencil.setToggleState (habits.pencil, juce::dontSendNotification);
+        pencil.onClick = [this] { habits.pencil = pencil.getToggleState(); canvas->repaint(); };
         addAndMakeVisible (pencil);
 
         struct Tool { juce::Button* b; const char* text; const char* tip; std::function<void()> action; };
@@ -1403,7 +1566,7 @@ namespace amt::modules
         ui::setPrimary (playButton);
 
         velocitySlider.setRange (1.0, 127.0, 1.0);
-        velocitySlider.setValue (100.0, juce::dontSendNotification);
+        velocitySlider.setValue (habits.velocity, juce::dontSendNotification);
         velocitySlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 40, 22);
         velocitySlider.setTooltip (u ("Fuerza (velocidad MIDI) de las notas seleccionadas y de las nuevas"));
         velocitySlider.onDragEnd = [this] { setVelocitySelected (static_cast<int> (velocitySlider.getValue())); };
@@ -1431,7 +1594,7 @@ namespace amt::modules
         fillLaneBox();
 
         ui::setHelp (*canvas, u ("Piano roll\nCada fila es una nota (a la izquierda, el teclado: haz clic para oírla). La nota que señalas, pones o mueves se marca en el teclado con su nombre. Doble clic en un hueco pone una nota; "
-                                 "doble clic en una nota la borra. Arrastra una nota para moverla y su borde derecho para alargarla. "
+                                 "doble clic en una nota la borra. Arrastra una nota para moverla (con Ctrl, se copia) y su borde derecho para alargarla. Si pones una nota fuera de la toma, la toma se alarga. "
                                  "Abajo, la fuerza de cada nota: arrástrala arriba o abajo. Lo sombreado queda fuera del trozo que suena.\n"
                                  "Con «Debajo» se cambia la fuerza por la inflexión o un controlador: clic para poner un punto, arrastrar para moverlo, "
                                  "doble clic para quitarlo y, con el lápiz, dibujar a mano alzada (Alt al arrastrar un punto: valor sin redondear). El borde de arriba del carril se arrastra."));
@@ -1446,6 +1609,9 @@ namespace amt::modules
     {
         stopTimer();
         studio.removeChangeListener (this);
+        habits.lane = lane;
+        horizontalBar.removeListener (bars.get());
+        verticalBar.removeListener (bars.get());
     }
 
     // =====================================================================================
@@ -1475,7 +1641,7 @@ namespace amt::modules
         // La misma toma (aunque haya cambiado de sitio en la lista) o, si ya no está (deshacer), la de la misma posición
         int found = -1;
         for (int k = 0; k < static_cast<int> (clips.size()); ++k)
-            if (clips[static_cast<size_t> (k)].clipId == clipId)
+            if (clipUid != 0 ? clips[static_cast<size_t> (k)].uid == clipUid : clips[static_cast<size_t> (k)].clipId == clipId)
                 found = k;
         if (found < 0)
             found = juce::isPositiveAndBelow (clipIndex, static_cast<int> (clips.size())) ? clipIndex : -1;
@@ -1493,6 +1659,7 @@ namespace amt::modules
 
         clipIndex = found;
         clipId = clips[static_cast<size_t> (found)].clipId;
+        clipUid = clips[static_cast<size_t> (found)].uid;
         sampleRate = data->sampleRate > 0.0 ? data->sampleRate : 48000.0;
         sourceLength = data->midi->length;
         controls = data->midi->controls;
@@ -1511,8 +1678,33 @@ namespace amt::modules
             seq.notes.push_back (n.note);
         seq.normalise();
         int newId = clipId;
+
+        // Lo que se pone fuera de lo que suena de la toma la alarga, en compases enteros: si no, no se oiría
+        std::optional<juce::Range<double>> show;
+        if (const auto* tc = placement(); tc != nullptr)
+            if (const auto before = studio.getClip (clipId); before != nullptr && before->isMidi())
+            {
+                const auto& map = studio.getTempoMap();
+                const auto barAt = [&] (double t, bool up)
+                {
+                    const double beat = map.floorBeat (map.beatAtSeconds (std::max (0.0, projectSeconds (t))), 0.0);
+                    const double line = map.secondsAtBeat (beat);
+                    return sourceSeconds (up && projectSeconds (t) - line > 1.0e-4 ? line + map.gridSecondsAt (line + 1.0e-6, 0.0) : line);
+                };
+                const double from = static_cast<double> (tc->offset) / sampleRate, to = static_cast<double> (tc->offset + tc->length) / sampleRate;
+                for (const auto& n : seq.notes)
+                {
+                    const bool wasThere = std::any_of (before->midi->notes.begin(), before->midi->notes.end(), [&n] (const auto& b) { return std::abs (b.start - n.start) < 1.0e-6; });
+                    if (wasThere || (n.start >= from - 1.0e-6 && n.start < to - 1.0e-6))
+                        continue;
+                    const juce::Range<double> bar (std::max (0.0, std::min (from, barAt (n.start + 1.0e-6, false))), std::max (to, barAt (n.start + n.length, true)));
+                    show = show ? show->getUnionWith (bar) : bar;
+                }
+                if (show)
+                    seq.length = std::max (seq.length, show->getEnd());
+            }
         committing = true;
-        const auto result = studio.replaceClipMidi (track, clipId, seq, description, &newId);
+        const auto result = studio.replaceClipMidi (track, clipId, seq, description, &newId, show, clipUid);
         committing = false;
         if (result.isNotEmpty())
         {
@@ -1537,7 +1729,7 @@ namespace amt::modules
         if (canvas->isDragging())
             return;          // al soltar se guarda y se vuelve a leer
         const auto* tc = placement();
-        const bool same = tc != nullptr && tc->clipId == clipId;
+        const bool same = tc != nullptr && tc->uid == clipUid;
         if (! resync (same))
         {
             if (onClose)
@@ -1550,13 +1742,16 @@ namespace amt::modules
 
     void PianoRoll::timerCallback()
     {
-        if (canvas != nullptr && (studio.isPlaying() || studio.isRecording()))
+        if (canvas != nullptr)
+            canvas->scrollWhileDragging();
+        if (canvas != nullptr && ! canvas->isDragging() && (studio.isPlaying() || studio.isRecording()))
         {
             // La vista sigue a la reproducción
             const double t = static_cast<double> (studio.getPosition()) / sampleRate;
             const double width = (canvas->getWidth() - canvas->keysWidth()) / canvas->pxPerSecond;
             if (t > canvas->viewStart + width * 0.95 || t < canvas->viewStart)
                 canvas->viewStart = t - width * 0.05;
+            syncBars();
             canvas->repaint();
         }
         const bool playing = studio.isPlaying();
@@ -1993,6 +2188,7 @@ namespace amt::modules
         if (count > 0 && ! velocitySlider.isMouseButtonDown())
             velocitySlider.setValue (std::round (static_cast<double> (sum) / count), juce::dontSendNotification);
         fillLaneBox();
+        syncBars();
         undoButton.setEnabled (studio.canUndo());
         redoButton.setEnabled (studio.canRedo());
         undoButton.setTooltip (studio.canUndo() ? u ("Deshacer: ") + studio.getUndoDescription() + " (" + keys::shortcuts().text ("pianoroll", "undo") + ")" : u ("Deshacer"));
@@ -2018,10 +2214,13 @@ namespace amt::modules
         if (command == "duplicate")   { duplicateSelected(); return true; }
         if (command == "delete")      { deleteSelected(); return true; }
         if (command == "play")        { playButton.triggerClick(); return true; }
-        if (command == "up")          { moveSelected (0.0, 1); return true; }
-        if (command == "down")        { moveSelected (0.0, -1); return true; }
-        if (command == "octave.up")   { moveSelected (0.0, 12); return true; }
-        if (command == "octave.down") { moveSelected (0.0, -12); return true; }
+        if (const int steps = command == "up" ? 1 : command == "down" ? -1 : command == "octave.up" ? 12 : command == "octave.down" ? -12 : 0; steps != 0)
+        {
+            if (moveSelected (0.0, steps))
+                if (const auto chosen = selectedIndices(); chosen.size() == 1)
+                    blip (notes[chosen.front()].note.pitch, notes[chosen.front()].note.velocity);
+            return true;
+        }
         if (command == "left" || command == "right")
         {
             double at = 0.0;
@@ -2089,6 +2288,10 @@ namespace amt::modules
 
         hint.setBounds (r.removeFromBottom (20));
         r.removeFromBottom (4);
+        horizontalBar.setBounds (r.removeFromBottom (12).withTrimmedLeft (canvas->keysWidth()).withTrimmedRight (12));
+        r.removeFromBottom (2);
+        verticalBar.setBounds (r.removeFromRight (12).withTrimmedTop (rulerHeight).withTrimmedBottom (canvas->velocityLane()));
+        r.removeFromRight (2);
         canvas->setBounds (r);
         if (! canvas->moved)
             canvas->fitToClip();
