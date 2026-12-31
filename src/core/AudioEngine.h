@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/SystemAudio.h"
 #include "core/InputTap.h"
 #include "core/SequencePlayer.h"
 #include "dj/DjEngine.h"
@@ -115,6 +116,11 @@ namespace amt
         /** Bloques en los que la salida pasó de 0 dBFS y se recortó (desde la última lectura). */
         int consumeOutputClips() noexcept { return outputClips.exchange (0); }
 
+        /** Lo que suena en el ordenador, sin este programa (fuente «Audio del ordenador» de las pistas). */
+        SystemAudio& getSystemAudio() noexcept { return systemAudio; }
+        /** Lo captura solo mientras alguna pista armada lo necesita. Hilo de interfaz, a menudo. */
+        void updateSystemAudio();
+
         /** Número de canales de entrada activos en el dispositivo actual. */
         int getNumActiveInputs() const noexcept { return activeInputs.load(); }
 
@@ -175,6 +181,9 @@ namespace amt
         std::atomic<int>    activeInputs { 0 };
         std::atomic<int>    outputClips { 0 };
         std::atomic<int>    analysisInput { -1 };
+
+        SystemAudio systemAudio;
+        juce::AudioBuffer<float> systemScratch { 2, studio::StudioEngine::maxChunk };
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioEngine)
     };

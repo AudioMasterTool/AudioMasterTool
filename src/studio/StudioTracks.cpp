@@ -973,14 +973,17 @@ namespace amt::studio
         if (t == nullptr)
             return;
         const auto current = t->clips[static_cast<size_t> (clipIndex)];
+        const bool grows = growsMidi (current, edited);
         auto next = fittedEdit (current, edited);
-        if (ripple == Ripple::off || next.length == current.length)
+        if (ripple == Ripple::off || (next.length == current.length && ! grows))
         {
             setClipEdit (trackIndex, clipIndex, edited, description);
             return;
         }
-        next.start = current.start;
         pushUndo (description);
+        if (grows)
+            next = grownMidi (current, edited, t->name);
+        next.start = current.start;
         t->clips[static_cast<size_t> (clipIndex)] = next;
         rippleAfter (current.end(), next.length - current.length, { trackIndex }, ripple, { current.uid });
         changed();

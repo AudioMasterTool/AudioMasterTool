@@ -47,6 +47,14 @@ namespace amt
         return error;
     }
 
+    void AudioEngine::updateSystemAudio()
+    {
+        if (studio.wantsSystemAudio() && SystemAudio::isSupported() && deviceSampleRate.load() > 0.0)
+            systemAudio.start (deviceSampleRate.load(), deviceBlockSize.load());
+        else
+            systemAudio.stop();
+    }
+
     std::unique_ptr<juce::XmlElement> AudioEngine::createStateXml() const
     {
         return deviceManager.createStateXml();
@@ -199,8 +207,12 @@ namespace amt
                                  { transport.recordsDrums, transport.beats.beat, transport.beatEnd, transport.beats.samplesPerBeat,
                                    transport.beats.changeOffset, transport.beats.changeBeat, transport.beats.samplesPerBeatAfter });
 
+            float* systemChannels[2] = { systemScratch.getWritePointer (0), systemScratch.getWritePointer (1) };
+            systemAudio.read (systemChannels[0], systemChannels[1], n);
+
             const studio::StudioEngine::LiveSources live { instrumentChannels[0], instrumentChannels[1],
                                                           drumChannels[0], drumChannels[1],
+                                                          systemChannels[0], systemChannels[1], systemAudio.getLatency(),
                                                           offset == 0 ? &midiBlock : nullptr };
             const int used = studio.process (inputChunk, usableInputs, live, outputChunk, usableOutputs, n);
 
