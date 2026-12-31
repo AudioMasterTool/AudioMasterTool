@@ -198,6 +198,8 @@ Desde la v0.42 también se compensa el sobremuestreo ×2 de Overdrive, Distorsi�
 
 ## Grabar
 @ayuda Estudio > Grabar
+### Grabar el audio de un vídeo o del navegador
+@ayuda Estudio > Grabar el audio de un vídeo o del navegador
 ### Grabar un tramo o por tomas
 @ayuda Estudio > Grabar un tramo o por tomas
 ### Escucha de los músicos
