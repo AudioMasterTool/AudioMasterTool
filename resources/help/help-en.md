@@ -150,7 +150,7 @@ Multitrack recording: record layer by layer (vocals, guitar, keyboard, drum mach
 - **Arrow** (**1**): move, trim, stretch and select. **Range** (**2**): select a section. **Split** (**3**): cut where you click. **Eraser** (**4**): delete the take you click. **Pencil** (**5**): draw an empty take on a MIDI track.
 - The **magnet** (**N**) snaps what you drag to the grid. **Shift** does the opposite while you hold it.
 - The button next to the magnet is **ripple** (see *Ripple: closing and opening gaps*).
-- **Ctrl+wheel** zooms in and out where the mouse is. **Alt+Z** shows the whole song.
+- **Ctrl+wheel** zooms in and out where the mouse is; over the bar ruler, the **wheel** alone is enough. **Alt+Z** shows the whole song.
 ## Mixer
 - One channel per track plus the master: effects, sends, output, pan, **M**, **S**, arm, volume and meter. Double-click the volume: initial value.
 - The light on each effect turns it off and on; its name opens the pedalboard. **Drag an effect** within its channel to change the order, or to another channel to copy it with its settings.
@@ -367,7 +367,7 @@ Double-click a MIDI take (or **F2** with it selected). It opens below the tracks
 - **Quantize** (**Q** key): moves the notes to the **Grid** (1/4, 1/8, 1/16, triplets…). At 50 % it moves them halfway, so it does not sound robotic.
 - **Transpose**: **↑ / ↓** one semitone, with **Shift** one octave. **← / →** move one grid step.
 - **Ctrl+C / Ctrl+V / Ctrl+D**: copy, paste at the cursor and duplicate after. **Ctrl+Z / Ctrl+Y** undo in the studio. **Space**: listen from the start of the take.
-- **Ctrl+wheel** zooms in and out; **Alt+wheel** changes the row height; **0** shows the whole take. The bars at the bottom and on the right scroll the view too. The shaded part is outside the section that plays; if you put a note there, the take gets longer in whole bars so that it is heard.
+- **Ctrl+wheel** zooms in and out (over the bar ruler, the **wheel** alone); **Alt+wheel** changes the row height; **0** shows the whole take. The bars at the bottom and on the right scroll the view too. The shaded part is outside the section that plays; if you put a note there, the take gets longer in whole bars so that it is heard.
 - Each change is saved into the take when you release the mouse; the .mid file is written when you save the project.
 
 ## Undo

@@ -150,7 +150,7 @@ Grabación multipista: graba capa a capa (voz, guitarra, teclado, caja de ritmos
 - **Flecha** (**1**): mover, recortar, estirar y seleccionar. **Tramo** (**2**): seleccionar un trozo. **Tijera** (**3**): dividir donde pulses. **Goma** (**4**): borrar la toma que pulses. **Lápiz** (**5**): dibujar una toma vacía en una pista MIDI.
 - El **imán** (**N**) ajusta a la rejilla lo que arrastres. **Mayús** hace lo contrario mientras lo mantienes.
 - El botón de al lado del imán es el **ripple** (ver *Ripple: cerrar y abrir hueco*).
-- **Ctrl+rueda** acerca y aleja donde está el ratón. **Alt+Z** enseña la canción entera.
+- **Ctrl+rueda** acerca y aleja donde está el ratón; encima de la regla de compases basta la **rueda**. **Alt+Z** enseña la canción entera.
 ## Mezclador
 - Un canal por pista y el del máster: efectos, envíos, salida, panorama, **M**, **S**, armar, volumen y medidor. Doble clic en el volumen: valor inicial.
 - El piloto de cada efecto lo apaga y lo enciende; su nombre abre la pedalera. **Arrastra un efecto** dentro de su canal para cambiar el orden, o a otro canal para copiarlo con sus ajustes.
@@ -367,7 +367,7 @@ Doble clic en una toma MIDI (o **F2** con ella elegida). Se abre debajo de las p
 - **Cuantizar** (tecla **Q**): lleva las notas a la **Rejilla** (1/4, 1/8, 1/16, tresillos…). Al 50 % las acerca a medias, para que no suene robótico.
 - **Transponer**: **↑ / ↓** un semitono, con **Mayús** una octava. **← / →** mueven una casilla de la rejilla.
 - **Ctrl+C / Ctrl+V / Ctrl+D**: copiar, pegar en el cursor y duplicar detrás. **Ctrl+Z / Ctrl+Y** deshacen en el estudio. **Espacio**: escuchar desde el principio de la toma.
-- **Ctrl+rueda** acerca y aleja; **Alt+rueda** cambia el alto de las filas; **0** muestra toda la toma. Las barras de abajo y de la derecha también desplazan la vista. Lo sombreado queda fuera del trozo que suena; si pones ahí una nota, la toma se alarga en compases enteros para que se oiga.
+- **Ctrl+rueda** acerca y aleja (encima de la regla de compases, la **rueda** sola); **Alt+rueda** cambia el alto de las filas; **0** muestra toda la toma. Las barras de abajo y de la derecha también desplazan la vista. Lo sombreado queda fuera del trozo que suena; si pones ahí una nota, la toma se alarga en compases enteros para que se oiga.
 - Cada cambio se guarda en la toma al soltar el ratón; el archivo .mid se escribe al guardar el proyecto.
 
 ## Deshacer

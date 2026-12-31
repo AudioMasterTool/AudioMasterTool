@@ -2421,7 +2421,8 @@ namespace amt::modules
 
         void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
         {
-            if (e.mods.isCommandDown())
+            // Aquí la rueda sola acerca y aleja, como con Ctrl; con Mayús, a los lados
+            if (e.mods.isCommandDown() || ! (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY)))
             {
                 owner.zoomAround (owner.xToSeconds (std::max (headerWidth, e.x) - headerWidth), owner.pxPerSecond * std::pow (2.0, w.deltaY * 1.6));
                 return;

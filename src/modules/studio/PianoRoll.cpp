@@ -1293,18 +1293,20 @@ namespace amt::modules
         {
             moved = true;
             const float delta = std::abs (w.deltaX) > std::abs (w.deltaY) ? w.deltaX : w.deltaY;
-            if (e.mods.isCommandDown())
+            const bool sideways = e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY);
+            // Encima de la regla de compases, la rueda sola también acerca y aleja
+            if (e.mods.isCommandDown() || (e.position.y < static_cast<float> (rulerHeight) && ! e.mods.isAltDown() && ! sideways))
             {
-                const double anchorTime = secondsAt (e.position.x);
-                pxPerSecond *= delta > 0.0f ? 1.25 : 0.8;
+                const double anchorTime = secondsAt (std::max (e.position.x, static_cast<float> (keysWidth())));
+                pxPerSecond *= std::pow (2.0, static_cast<double> (delta) * 1.6);
                 clampView();
-                viewStart = anchorTime - (e.position.x - static_cast<float> (keysWidth())) / pxPerSecond;
+                viewStart = anchorTime - std::max (0.0f, e.position.x - static_cast<float> (keysWidth())) / pxPerSecond;
             }
             else if (e.mods.isAltDown())
             {
                 rowHeight = juce::jlimit (6.0f, 28.0f, rowHeight + (delta > 0.0f ? 1.0f : -1.0f));
             }
-            else if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY))
+            else if (sideways)
             {
                 viewStart -= static_cast<double> (delta) * (getWidth() - keysWidth()) / pxPerSecond * 0.3;
             }
