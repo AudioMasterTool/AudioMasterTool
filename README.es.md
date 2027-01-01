@@ -50,7 +50,7 @@ descomprímelo en una carpeta tuya (no en *Archivos de programa*) y abre `AudioM
 **Actualizaciones**: el programa las busca una vez al día, comprueba su huella y las instala al cerrarse. Tus canciones y
 ajustes no se tocan. Las novedades de cada versión están en [Releases](https://github.com/AudioMasterTool/AudioMasterTool/releases).
 
-> Esta página describe la versión 0.51.0. Si la publicada en *Releases* es anterior, lo más nuevo llegará con la próxima.
+> Esta página describe la versión 0.52.0. Si la publicada en *Releases* es anterior, lo más nuevo llegará con la próxima.
 
 ## Primeros pasos
 
@@ -84,7 +84,8 @@ Live, Logic Pro, FL Studio o REAPER.
 ### Mezclar y masterizar
 
 - **32 efectos** y 56 presets en pedaleras por pista, por toma y en el máster, más tus plugins VST3.
-- **Buses, envíos, sidechain y automatización** de cualquier mando, con los retardos compensados.
+- **Buses, envíos, sidechain (también en plugins VST3) y automatización** de cualquier mando, con los retardos compensados.
+- **Teclado, equipo MIDI externo y salidas separadas** por pista, reloj MIDI y **Ableton Link** para tocar con otros programas.
 - **Voz**: afinación automática o nota a nota, armonizador, de-esser y el asistente «Voz fácil».
 - **Masterizar** a la sonoridad que pide cada plataforma, igualando a una canción de referencia y comparando a igual volumen.
 - **Va y viene de otros programas**: DAWproject (Bitwig, Studio One, Cubase) y AAF (Pro Tools, Premiere, Resolve).

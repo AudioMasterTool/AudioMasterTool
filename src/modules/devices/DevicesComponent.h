@@ -52,6 +52,20 @@ namespace amt::modules
             juce::String lastMessage;
         };
 
+        /** Fila de una salida MIDI: si por ella va el reloj de la canción. */
+        class OutputRow final : public juce::Component
+        {
+        public:
+            OutputRow (DeviceHub& hub, const juce::MidiDeviceInfo& device, bool failed);
+            void paint (juce::Graphics&) override;
+            void resized() override;
+
+        private:
+            juce::MidiDeviceInfo device;
+            bool failed;
+            juce::ToggleButton clockToggle { juce::String::fromUTF8 (amt::i18n::tr ("Reloj MIDI")) };
+        };
+
         /** Fila de una entrada de audio. */
         class InputRow final : public juce::Component
         {
@@ -81,8 +95,12 @@ namespace amt::modules
         juce::ToggleButton autoEnableToggle;
         ui::IconTextButton audioSettingsButton;
 
-        juce::Component midiRowsHolder, inputRowsHolder;
-        juce::Viewport midiViewport, inputViewport;
+        juce::Component midiRowsHolder, inputRowsHolder, outputRowsHolder;
+        juce::Viewport midiViewport, inputViewport, outputViewport;
+        juce::Slider offsetSlider { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
+        juce::Label offsetLabel;
+        std::vector<std::unique_ptr<OutputRow>> outputRows;
+        juce::StringArray shownProblems;
         std::vector<std::unique_ptr<MidiRow>> midiRows;
         std::vector<std::unique_ptr<InputRow>> inputRows;
 

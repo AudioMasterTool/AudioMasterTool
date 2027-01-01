@@ -2,6 +2,7 @@
 
 #include <juce_core/juce_core.h>
 
+#include <array>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -41,16 +42,17 @@ namespace amt::dj
     /** Mando y plato de una orden de los atajos de teclado: «a.play», «d.hotCue1», «record»... */
     bool controlFromCommand (std::string_view command, Control& control, int& deck);
 
-    /** Una asignación: un mensaje MIDI (nota o CC, canal y número) → un mando. */
+    /** Una asignación: un mensaje MIDI (nota, CC o rueda de tono, canal y número) → un mando. */
     struct Binding
     {
         Control control = Control::play;
         int deck = 0;            // 0 = A ... 3 = D (los generales usan 0)
-        int type = 0xB0;         // 0x90 nota, 0xB0 control (CC)
+        int type = 0xB0;         // 0x90 nota, 0xB0 control (CC), 0xE0 rueda de tono (algunos faders)
         int channel = 0;         // 0..15
         int number = 0;          // nota o número de CC
         bool invert = false;
         bool relative = false;   // codificador sin fin (64 ± pasos), p. ej. para recorrer la lista
+        bool fine = false;       // 14 bits: el CC 'number' (0..31) trae la parte gruesa y el CC number + 32, la fina
 
         bool matches (int status, int data1) const noexcept;
         juce::String describe() const;     // «CC 7 canal 1», «Nota 36 canal 2»
@@ -76,7 +78,10 @@ namespace amt::dj
         void remove (Control c, int deck);
         void clear() { list.clear(); }
         const Binding* find (Control c, int deck) const;
-        /** Lo que hay que hacer con un mensaje de 2 o 3 bytes (nada si no está asignado). */
+        /**
+            Lo que hay que hacer con un mensaje de 2 o 3 bytes (nada si no está asignado). Los mandos de 14 bits se
+            reconocen solos: si detrás de su CC llega siempre el de 32 más arriba, los dos forman un valor de 0 a 16383.
+        */
         std::optional<Action> translate (const juce::uint8* data, int size) const;
 
         juce::String deviceName;
@@ -92,7 +97,16 @@ namespace amt::dj
         static MidiMap fromMixxx (const juce::XmlElement& xml, int* imported = nullptr, int* skipped = nullptr, juce::String* name = nullptr);
 
     private:
+        /** Lo último que ha dicho un mando de 14 bits (o que puede serlo). */
+        struct Pair { juce::uint8 high = 0, low = 0, streak = 0; };
+        static constexpr int sureAfter = 3;         // veces seguidas que llegan los dos para darlo por bueno
+
+        const Binding* findFor (int status, int data1) const noexcept;
+        static float valueOf (const Binding& b, int high, int low) noexcept;
+
         std::vector<Binding> list;
+        mutable std::array<Pair, 16 * 32> pairs {};
+        mutable int lastControl = -1;               // canal y número del último CC
     };
 
     /** Asignación de un mensaje recibido mientras se «aprende» un mando. */

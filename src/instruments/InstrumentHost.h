@@ -41,11 +41,19 @@ namespace amt::instruments
         double getSampleRate() const noexcept   { return sampleRate.load(); }
         int    getMaxBlockSize() const noexcept { return blockSize.load(); }
 
-        /** Hilo de audio: suma el instrumento a las salidas. */
-        void process (float* const* outputs, int numOutputs, int numSamples, const juce::MidiBuffer& midi) noexcept;
+        /** Adónde va una salida de más del instrumento (Instrument::extraOutputs). */
+        struct ExtraOutput
+        {
+            int index = 0;
+            float *left = nullptr, *right = nullptr;
+        };
 
-        /** Hilo de audio, antes de process(): tempo y pulso de la canción (negativo: parada). */
-        void setTransport (double bpm, double beat) noexcept { transportBpm = bpm; transportBeat = beat; }
+        /** Hilo de audio: suma el instrumento a las salidas (y sus salidas de más, a donde se diga). */
+        void process (float* const* outputs, int numOutputs, int numSamples, const juce::MidiBuffer& midi,
+                      const ExtraOutput* extra = nullptr, int numExtra = 0) noexcept;
+
+        /** Hilo de audio, antes de process(), y solo para ese: dónde va la canción (Instrument::setTransport). */
+        void setTransport (const studio::SongPlace& place, int ahead = 0) noexcept { song = place; songAhead = ahead; }
         /** Hilo de audio: mueve un mando del instrumento (automatización). */
         void setParameter (int index, float value) noexcept;
 
@@ -77,7 +85,7 @@ namespace amt::instruments
         bool prepared = false;
 
         juce::AudioBuffer<float> scratch;               // reservado en prepare()
-        juce::MidiBuffer emptyMidi;
+        juce::AudioBuffer<float> extraScratch;
 
         std::atomic<float> gain { 0.8f };
         std::atomic<bool>  panicRequested { false };
@@ -86,11 +94,12 @@ namespace amt::instruments
         float smoothedGain = 0.8f;
 
         // Solo hilo de audio
-        juce::MidiBuffer filtered;                      // reservado en el constructor
+        juce::MidiBuffer filtered, chunkMidi;           // reservados en el constructor
         std::array<std::array<bool, 128>, 16> held {};  // [canal][nota] encendidas
         std::array<bool, 16> sustain {};                // pedal pisado por canal
         int heldCount = 0;
         Instrument* lastInstrument = nullptr;
-        double transportBpm = 120.0, transportBeat = -1.0;
+        studio::SongPlace song;
+        int songAhead = 0;
     };
 }

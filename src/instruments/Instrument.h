@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dsp/fx/Effect.h"
+#include "studio/SongPlace.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -79,8 +80,17 @@ namespace amt::instruments
         virtual juce::MemoryBlock saveState() { return {}; }
         virtual void restoreState (const juce::MemoryBlock&) {}
 
-        /** Tempo y pulso de la canción en el que empieza el siguiente process(), para lo que va sincronizado (negativo: parada). */
-        virtual void setTransport (double /*bpm*/, double /*beat*/) noexcept {}
+        /**
+            Dónde va la canción en el siguiente process(), para lo que va sincronizado. 'ahead': lo que retrasa lo que viene
+            detrás; las notas que llegan ahora son de tantas muestras después.
+        */
+        virtual void setTransport (const studio::SongPlace& /*song*/, int /*ahead*/) noexcept {}
+
+        // --- Salidas de más (plugins con varias salidas estéreo) ----------------------------------------
+        /** Sus nombres, sin la principal. */
+        virtual juce::StringArray extraOutputs() const { return {}; }
+        /** Hilo de audio: suma en 'out' (2 canales) lo que ha salido por una de ellas en el último process(). */
+        virtual void addExtraOutput (int /*index*/, juce::AudioBuffer<float>& /*out*/) const noexcept {}
         /** Como si ya llevara sonando estos segundos (exportar solo un tramo). */
         virtual void advance (double /*seconds*/) noexcept {}
 

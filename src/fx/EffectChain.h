@@ -3,6 +3,9 @@
 #include "i18n/I18n.h"
 #include "core/RtPublisher.h"
 #include "dsp/fx/Effect.h"
+#include "plugins/PluginLayout.h"
+#include "plugins/SongPlayHead.h"
+#include "studio/SongPlace.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -47,8 +50,11 @@ namespace amt::fx
 
         /** Retardo que añade el pedal (muestras). */
         virtual int latencySamples() const noexcept { return 0; }
-        /** Hilo lector: tempo y pulso de la canción en el que empieza el siguiente run() (negativo: parada). */
-        virtual void setTransport (double /*bpm*/, double /*beat*/) noexcept {}
+        /**
+            Hilo lector: dónde va la canción en el siguiente run(). 'ahead': lo que retrasan este pedal y los que van
+            detrás; lo que entra ahora en él es de tantas muestras después.
+        */
+        virtual void setTransport (const studio::SongPlace& /*song*/, int /*ahead*/) noexcept {}
         /** Hilo lector: como si ya llevara sonando estos segundos. */
         virtual void advance (double /*seconds*/) noexcept {}
 
@@ -150,7 +156,7 @@ namespace amt::fx
         void process (float* l, float* r, int n) noexcept override { effect->process (l, r, n); }
         std::unique_ptr<juce::XmlElement> saveState() const override;
         int latencySamples() const noexcept override { return effect->latencySamples(); }
-        void setTransport (double bpm, double beat) noexcept override { effect->setTransport (bpm, beat); }
+        void setTransport (const studio::SongPlace& song, int) noexcept override { effect->setTransport (song.bpm, song.beat); }
         void advance (double seconds) noexcept override { effect->advance (seconds); }
         bool acceptsKey() const noexcept override { return effect->hasKeyInput(); }
         void setKeyInput (const float* l, const float* r) noexcept override { effect->setKeyInput (l, r); }
@@ -186,6 +192,10 @@ namespace amt::fx
         void process (float* l, float* r, int n) noexcept override;
         std::unique_ptr<juce::XmlElement> saveState() const override;
         int latencySamples() const noexcept override { return std::max (0, plugin->getLatencySamples()); }
+        void setTransport (const studio::SongPlace& s, int ahead) noexcept override { song = s; songAhead = ahead; }
+        /** Tiene entrada de sidechain. */
+        bool acceptsKey() const noexcept override { return key.count > 0; }
+        void setKeyInput (const float* l, const float* r) noexcept override { keyLeft = l; keyRight = r; }
 
         std::vector<AutomatableParam> getAutomatableParams() const override;
         int automatableIndex (const std::string& id) const override;
@@ -202,6 +212,13 @@ namespace amt::fx
         juce::AudioBuffer<float> buffer;    // reservado en prepare()
         juce::MidiBuffer midi;
         int maxBlock = 0;
+        plugins::KeyChannels key;
+
+        // Hilo lector
+        plugins::SongPlayHead playHead;
+        studio::SongPlace song;
+        int songAhead = 0;
+        const float *keyLeft = nullptr, *keyRight = nullptr;
     };
 
     /**
@@ -220,6 +237,7 @@ namespace amt::fx
         void reset() noexcept override {}
         void process (float*, float*, int) noexcept override {}
         std::unique_ptr<juce::XmlElement> saveState() const override;
+        bool acceptsKey() const noexcept override { return true; }      // que no se olvide a quién seguía
 
         /** Por qué no está (vacío mientras se carga). */
         const juce::String& getError() const noexcept { return error; }
@@ -312,8 +330,8 @@ namespace amt::fx
         // --- Hilo lector --------------------------------------------------------------------
         /** 'keys' da la señal de las otras pistas; sin él (máster, editor) los sidechain siguen su propia entrada. */
         void process (float* left, float* right, int numSamples, const KeySource* keys = nullptr) noexcept;
-        /** Tempo y pulso de la canción para el siguiente process() (vale solo para ese). Sin llamarlo, no hay canción. */
-        void setTransport (double bpm, double beat) noexcept { transportBpm = bpm; transportBeat = beat; }
+        /** Dónde va la canción en el siguiente process() (vale solo para ese). Sin llamarlo, está parada. */
+        void setTransport (const studio::SongPlace& place) noexcept { song = place; }
         /** Fuera del hilo de audio, con la cadena sin cambiar: los pedales terminan lo que calculan aparte. */
         void settle();
         /** Coloca los LFO como si la cadena llevara sonando estos segundos. */
@@ -371,7 +389,7 @@ namespace amt::fx
         int lastUid = 0;                                   // no se repiten aunque el pedal se quite
         RtPublisher<Snapshot> published;
         juce::CriticalSection prepareLock;
-        double transportBpm = 120.0, transportBeat = -1.0;     // hilo lector
+        studio::SongPlace song;                            // hilo lector
         double sampleRate = 0.0;
         int blockSize = 0;
         mutable std::atomic<int> reportedLatency { 0 };

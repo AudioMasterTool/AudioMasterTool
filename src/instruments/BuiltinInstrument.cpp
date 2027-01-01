@@ -182,7 +182,7 @@ namespace amt::instruments
             juce::String name() const override  { return juce::String::fromUTF8 (amt::i18n::tr ("Sintetizador")); }
 
             void prepare (double sampleRate, int) override { synth.prepare (sampleRate); }
-            void setTransport (double bpm, double beat) noexcept override { synth.setTransport (bpm, beat); }
+            void setTransport (const studio::SongPlace& song, int) noexcept override { synth.setTransport (song.bpm, song.beat); }
             void advance (double seconds) noexcept override               { synth.advance (seconds); }
 
             void process (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi) noexcept override

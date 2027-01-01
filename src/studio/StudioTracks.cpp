@@ -1310,8 +1310,7 @@ namespace amt::studio
                 fx.fadeInDone = 1 << 30;
                 continue;                                   // ni entra ni queda nada sonando
             }
-            const auto place = transportAt (tempo, readPos);
-            fx.chain->setTransport (place.bpm, place.beat);
+            fx.chain->setTransport (transportAt (tempo, readPos));
             runClipFx (t, fx, left, right, n, from, canWait);
         }
     }

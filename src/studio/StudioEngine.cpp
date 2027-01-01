@@ -26,15 +26,23 @@ namespace amt::studio
             instrument.host.setGain (0.8f * std::pow (10.0f, ref.gainDb / 20.0f));
         }
 
-        constexpr int projectVersion = 7;     // 2: buses, envíos, automatización, congeladas y cambios de tempo. 3: sintetizador, baterías elegidas
+        constexpr int projectVersion = 8;     // 2: buses, envíos, automatización, congeladas y cambios de tempo. 3: sintetizador, baterías elegidas
                                               // e inflexiones. 4: rutas de instrumentos que valen en cualquier ordenador. 5: efectos MIDI
                                               // e impulsos. 6: más de 32 pistas (las versiones anteriores perderían las de más).
-                                              // 7: carpetas, VCA, grupos, carriles de tomas y pedales de toma
+                                              // 7: carpetas, VCA, grupos, carriles de tomas y pedales de toma. 8: teclado y equipo MIDI
+                                              // por pista, y salidas separadas de un instrumento
         constexpr int presetVersion = 5;
         constexpr size_t tracksBeforeVersion6 = 32;
         static_assert (projectVersion >= library::portable::projectVersionWithPortablePaths);
 
         juce::String u (const char* text) { return juce::String::fromUTF8 (amt::i18n::tr (text)); }
+
+        void writeDevice (juce::XmlElement& xml, const MidiDevice& device)
+        {
+            if (device.identifier.isNotEmpty()) xml.setAttribute ("device", device.identifier);
+            if (device.name.isNotEmpty())       xml.setAttribute ("name", device.name);
+        }
+        MidiDevice readDevice (const juce::XmlElement& xml) { return { xml.getStringAttribute ("device"), xml.getStringAttribute ("name") }; }
 
         const char* sourceKey (TrackSource s) noexcept
         {
@@ -298,7 +306,8 @@ namespace amt::studio
     // =====================================================================================
     StudioEngine::Transport StudioEngine::beginBlock (int numSamples) noexcept
     {
-        switch (static_cast<Command> (command.exchange (static_cast<int> (Command::none))))
+        const bool waits = playHeld && command.load() == static_cast<int> (Command::play);
+        switch (waits ? Command::none : static_cast<Command> (command.exchange (static_cast<int> (Command::none))))
         {
             case Command::play:
                 ++captureSession;
@@ -334,9 +343,20 @@ namespace amt::studio
         {
             transport.beats = map->spanAt (transport.position, numSamples, sr);
             transport.beatEnd = map->beatAt (transport.position + numSamples, sr);
+            transport.beatsPerBar = map->beatsPerBarAtSeconds (static_cast<double> (transport.position) / sr);
         }
         transport.recordsDrums = transport.playing && recordingActive && recordsDrums.load();
         return transport;
+    }
+
+    std::optional<StudioEngine::PendingPlay> StudioEngine::pendingPlay() const noexcept
+    {
+        const double sr = sampleRate.load();
+        const RtPublisher<TempoMap>::Reader map (tempoMapRt);
+        if (command.load() != static_cast<int> (Command::play) || ! map || sr <= 0.0)
+            return {};
+        const double seconds = static_cast<double> (commandPosition.load()) / sr;
+        return PendingPlay { map->beatAtSeconds (seconds), map->bpmAtSeconds (seconds), map->beatsPerBarAtSeconds (seconds) };
     }
 
     int StudioEngine::process (const float* const* inputs, int numInputs, const LiveSources& live,
@@ -378,8 +398,18 @@ namespace amt::studio
                 live.systemLeft != nullptr ? live.systemLeft + offset : nullptr,
                 live.systemRight != nullptr ? live.systemRight + offset : nullptr,
                 live.systemLatency,
-                live.midi, offset, offset + n < numSamples ? offset + n : std::numeric_limits<int>::max()
+                live.midi, offset, offset + n < numSamples ? offset + n : std::numeric_limits<int>::max(),
+                live.midiSources, live.midiDelay, live.blockOffset + offset
             };
+            midiInputDelay.store (live.midiDelay, std::memory_order_relaxed);
+            if (midiSink != nullptr && arr)
+            {
+                // Al dar la vuelta a un bucle de pulsos enteros, los equipos siguen contando sin pararse
+                const double sr = sampleRate.load();
+                const double around = looping ? arr->tempo.beatAt (le, sr) - arr->tempo.beatAt (ls, sr) : 0.5;
+                clockOut.process (arr->tempo, isPlaying, pos, n, sr, std::abs (around - std::round (around)) < 0.002,
+                                  [&] (int at, const std::uint8_t* data, int size) { midiSink->sendClock (chunk.blockOffset + at, data, size); });
+            }
             systemLatency.store (live.systemLatency, std::memory_order_relaxed);
             captureLiveMidi (live, offset, n, pos, isPlaying);
             processChunk (arr.get(), session.get(), inputs, numInputs, offset, chunk,
@@ -628,18 +658,24 @@ namespace amt::studio
 
             if (isPlaying && ! calculated)
             {
-                const auto place = transportAt (arr->tempo, pos + down);
-                t.chain->setTransport (place.bpm, place.beat);
+                const auto place = transportAt (arr->tempo, pos + down, true, ! forExport);
+                t.chain->setTransport (place);
                 if (t.midi != nullptr)
-                    t.midi->host.setTransport (place.bpm, place.beat);
+                    t.midi->host.setTransport (place, t.latency());
             }
-            else if (t.midi != nullptr && ! calculated)
-                t.midi->host.setTransport (arr->tempo.getInitialBpm(), -1.0);
+            else if (! calculated)
+            {
+                const auto place = transportAt (arr->tempo, pos, false);        // parada, pero con su tempo
+                t.chain->setTransport (place);
+                if (t.midi != nullptr)
+                    t.midi->host.setTransport (place);
+            }
             if (t.midi != nullptr && ! calculated)
             {
                 // Pista MIDI: sus notas y lo que se toca pasan por su propio instrumento
                 processMidiTrack (t, recordingThis ? take : nullptr, live, left, right, n, pos, down,
-                                  recordingThis ? session->time : pos, isPlaying && ! replacing, forExport, arr->tempo, isPlaying);
+                                  recordingThis ? session->time : pos, isPlaying && ! replacing, forExport, arr->tempo, isPlaying,
+                                  ! t.isSilenced() && (! anySolo || solo.fromAbove.has (i) || (t.output >= 0 && solo.below.has (static_cast<size_t> (t.output)))));
                 if (! forExport && c.armed.load())
                     used |= usedInstrument;     // el teclado suena por la pista, no directo
             }
@@ -823,14 +859,17 @@ namespace amt::studio
                     continue;               // exportando otra pista: a ese bus no lo escucha nadie
                 auto& s = *send.controls;
                 const float level = passes (send.bus) ? audible * s.level.load() : 0.0f;
-                const bool pre = s.preFader.load();
+                const bool pre = send.output > 0 || s.preFader.load();
+                const float* fromLeft = send.output > 0 ? s.tap->getReadPointer (0) : left;
+                const float* fromRight = send.output > 0 ? s.tap->getReadPointer (1) : right;
                 float* sl = sendBuffer.getWritePointer (0);
                 float* sr = sendBuffer.getWritePointer (1);
-                juce::FloatVectorOperations::copy (sl, left, n);
-                juce::FloatVectorOperations::copy (sr, right, n);
+                juce::FloatVectorOperations::copy (sl, fromLeft, n);
+                juce::FloatVectorOperations::copy (sr, fromRight, n);
                 applyRamp (sl, s.gainLeft, pre ? level : level * fader.first);
                 applyRamp (sr, s.gainRight, pre ? level : level * fader.second);
-                s.delay.process (sl, sr, n, delayFor (send.bus));
+                // Una salida del instrumento no pasa por los pedales de la pista: espera lo que ellos retrasan
+                s.delay.process (sl, sr, n, delayFor (send.bus) + (send.output > 0 ? t.latency() : 0));
                 addToBus (send.bus, sl, sr);
             }
 
@@ -1145,11 +1184,17 @@ namespace amt::studio
 
     void StudioEngine::processMidiTrack (const RtTrack& t, Take* take, const LiveSources& live, float* left, float* right, int n,
                                          std::int64_t pos, int ahead, std::int64_t recordTime, bool playClips, bool forExport,
-                                         const TempoMap& tempo, bool songRuns) noexcept
+                                         const TempoMap& tempo, bool songRuns, bool heard) noexcept
     {
         auto& mi = *t.midi;
         auto& buffer = mi.buffer;
         buffer.clear();
+        const bool outside = t.external && ! forExport && midiSink != nullptr && t.outputPort > 0;
+        const bool withEffects = t.midiEffects.active() || mi.effects.busy();
+        const int lead = t.latency() + ahead;               // lo que se adelantan las notas de las tomas a lo que se oye
+        if (outside && ! heard && mi.wasHeard)
+            midiSink->silence (t.outputPort, t.outputChannel);
+        mi.wasHeard = heard;
         const int channel = mi.drumChannel.load() ? 9 : 0;
         auto addMessage = [&buffer, channel] (std::uint8_t status, std::uint8_t d1, std::uint8_t d2, int sample)
         {
@@ -1188,17 +1233,31 @@ namespace amt::studio
         {
             mi.expectedPosition = -1;
         }
+        if (outside && ! withEffects)
+            sendOutside (t, buffer, live.blockOffset, lead, heard);
 
         if (! forExport)
         {
+            // Lo que se toca va al equipo de fuera sin esperar a nada (con efectos MIDI, sale con lo demás)
+            const auto playNow = [&] (std::uint8_t status, std::uint8_t d1, std::uint8_t d2)
+            {
+                const auto type = static_cast<std::uint8_t> (status & 0xf0);
+                if (! outside || withEffects || type < 0x80 || type == 0xf0 || (! heard && type == 0x90 && d2 > 0))
+                    return;
+                const std::uint8_t bytes[3] = { static_cast<std::uint8_t> (type | t.outputChannel), d1, d2 };
+                midiSink->sendNow (t.outputPort, bytes, type == 0xc0 || type == 0xd0 ? 2 : 3);
+            };
             // Teclados (armada): suena si se escucha la entrada y se graba si toca. Lo que ya
             // sonaba se puede soltar siempre: si la pista se desarma, deja de escuchar o termina
             // de grabar con una tecla o el pedal pisados, su apagado llega igual al instrumento.
             const bool armed = t.controls->armed.load();
             const bool audible = armed && (t.controls->monitor.load() || take != nullptr);
             if (live.midi != nullptr && (armed || mi.liveHeldCount > 0 || mi.liveSustain))
+            {
+                int number = -1;
                 for (const auto meta : *live.midi)
                 {
+                    ++number;
                     const auto* d = meta.data;
                     if (meta.numBytes < 1 || meta.samplePosition < live.midiFrom || meta.samplePosition >= live.midiTo)
                         continue;
@@ -1210,14 +1269,24 @@ namespace amt::studio
                     const bool pedal = type == 0xb0 && d1 == 64;
                     const bool everythingOff = type == 0xb0 && (d1 == 120 || d1 == 123);
                     auto& held = mi.liveHeld[static_cast<size_t> (d1 & 0x7f)];
+                    auto& heldBy = mi.liveHeldBy[static_cast<size_t> (d1 & 0x7f)];
+                    // El teclado en pantalla (0) toca siempre; los demás, si son los de esta pista
+                    const std::uint16_t from = live.midiSources != nullptr ? live.midiSources[number] : std::uint16_t { 0 };
+                    const bool mine = (t.inputPort == 0 || from == 0 || static_cast<int> (from) == t.inputPort)
+                                      && (t.midiChannel == 0 || from == 0 || (d[0] & 0x0f) + 1 == t.midiChannel);
+                    if (! mine && ! (noteOff && held && heldBy == from) && ! everythingOff && ! pedal)
+                        continue;
 
-                    bool pass = audible;
+                    bool pass = audible && mine;
                     if (! pass)
-                        pass = (noteOff && held) || (pedal && d2 < 64 && mi.liveSustain) || everythingOff;
+                        pass = (noteOff && held && heldBy == from) || (pedal && d2 < 64 && mi.liveSustain) || everythingOff;
 
                     if (pass)
                     {
                         addMessage (d[0], d1, d2, sample);
+                        playNow (d[0], d1, d2);
+                        if (noteOn)
+                            heldBy = from;
                         if (noteOn && ! held)
                         {
                             held = true;
@@ -1238,7 +1307,7 @@ namespace amt::studio
                             mi.liveHeldCount = 0;
                         }
                     }
-                    if (take != nullptr && armed)
+                    if (take != nullptr && armed && mine)
                     {
                         const auto index = take->midiCount.load (std::memory_order_relaxed);
                         if (index < take->midiMessages.size())
@@ -1252,18 +1321,112 @@ namespace amt::studio
                         }
                     }
                 }
+            }
             // Notas de la interfaz
             mi.notes.popAll ([&] (const midi::MidiEvent& e)
             {
-                if (e.size >= 1)
-                    addMessage (e.data[0], e.size > 1 ? e.data[1] : 0, e.size > 2 ? e.data[2] : 0, 0);
+                if (e.size < 1)
+                    return;
+                addMessage (e.data[0], e.size > 1 ? e.data[1] : 0, e.size > 2 ? e.data[2] : 0, 0);
+                playNow (e.data[0], e.size > 1 ? e.data[1] : 0, e.size > 2 ? e.data[2] : 0);
             });
         }
         if (take != nullptr)
             take->lastPosition.store (recordTime + n);
 
+        std::array<instruments::InstrumentHost::ExtraOutput, maxInstrumentOutputs> extra {};
+        int numExtra = 0;
+        for (const auto& send : t.sends)
+            if (send.output > 0 && numExtra < maxInstrumentOutputs)
+            {
+                auto& tap = *send.controls->tap;
+                tap.clear (0, n);
+                extra[static_cast<size_t> (numExtra++)] = { send.output - 1, tap.getWritePointer (0), tap.getWritePointer (1) };
+            }
         float* channels[2] = { left, right };
-        mi.host.process (channels, 2, n, applyMidiEffects (t, n, pos + t.latency() + ahead, tempo, songRuns));
+        auto& result = applyMidiEffects (t, n, pos + lead, tempo, songRuns);
+        if (outside && withEffects)
+            sendOutside (t, result, live.blockOffset, lead, heard);
+        if (t.external && ! t.instrumentToo)
+            result.clear();                     // las notas ya están fuera: el instrumento de la pista calla
+        mi.host.process (channels, 2, n, result, extra.data(), numExtra);
+    }
+
+    void StudioEngine::sendOutside (const RtTrack& t, const juce::MidiBuffer& buffer, int blockOffset, int delay, bool heard) noexcept
+    {
+        for (const auto m : buffer)
+        {
+            const int at = blockOffset + m.samplePosition + delay;
+            if (int note = 0, cents = 0; instruments::readNoteBend (m.data, m.numBytes, note, cents))
+            {
+                // Como con un VST3: la inflexión de una nota va a la rueda, que casi siempre recorre ±2 semitonos
+                const int wheel = juce::jlimit (0, 16383, 8192 + juce::roundToInt (cents * 8191.0 / 200.0));
+                const std::uint8_t bytes[3] = { static_cast<std::uint8_t> (0xe0 | t.outputChannel), static_cast<std::uint8_t> (wheel & 0x7f), static_cast<std::uint8_t> (wheel >> 7) };
+                midiSink->send (t.outputPort, at, bytes, 3);
+                continue;
+            }
+            const int type = m.numBytes > 0 ? m.data[0] & 0xf0 : 0;
+            if (type < 0x80 || type == 0xf0 || m.numBytes > 3 || (! heard && type == 0x90 && m.numBytes > 2 && m.data[2] > 0))
+                continue;
+            std::uint8_t bytes[3] = { static_cast<std::uint8_t> (type | t.outputChannel), 0, 0 };
+            std::copy (m.data + 1, m.data + m.numBytes, bytes + 1);
+            midiSink->send (t.outputPort, at, bytes, m.numBytes);
+        }
+    }
+
+    // =====================================================================================
+    // Teclados y equipos MIDI
+    // =====================================================================================
+    void StudioEngine::setMidiPortFinder (MidiPortFinder finder)
+    {
+        midiPortFinder = std::move (finder);
+        midiPortsChanged();
+    }
+
+    void StudioEngine::updateMidiPorts()
+    {
+        if (! midiPortsStale || structureLocked())
+            return;
+        midiPortsStale = false;
+        rebuildArrangement();
+    }
+
+    void StudioEngine::setTrackMidiInput (int index, const MidiInputChoice& wanted)
+    {
+        if (! juce::isPositiveAndBelow (index, getNumTracks()) || structureLocked() || ! tracks[static_cast<size_t> (index)].isMidi())
+            return;
+        auto choice = wanted;
+        choice.channel = juce::jlimit (0, 16, choice.channel);
+        if (tracks[static_cast<size_t> (index)].midiInput == choice)
+            return;
+        pushUndo (u ("Cambiar la entrada MIDI"));
+        tracks[static_cast<size_t> (index)].midiInput = choice;
+        changed();
+    }
+
+    void StudioEngine::setTrackMidiOutput (int index, const MidiOutputChoice& wanted)
+    {
+        if (! juce::isPositiveAndBelow (index, getNumTracks()) || structureLocked() || ! tracks[static_cast<size_t> (index)].isMidi())
+            return;
+        auto choice = wanted;
+        choice.channel = juce::jlimit (1, 16, choice.channel);
+        auto& t = tracks[static_cast<size_t> (index)];
+        if (t.midiOutput == choice)
+            return;
+        pushUndo (u ("Cambiar la salida MIDI"));
+        t.midiOutput = choice;
+        if (t.instrument != nullptr)
+            t.instrument->host.panic();         // deja de recibir notas: que no se quede ninguna sonando
+        changed();
+    }
+
+    juce::StringArray StudioEngine::getExternalOnlyTracks() const
+    {
+        juce::StringArray names;
+        for (const auto& t : tracks)
+            if (t.isMidi() && ! t.isFrozen() && t.midiOutput.device.isSet() && ! t.midiOutput.instrumentToo && ! t.clips.empty() && ! t.controls->mute.load())
+                names.add (t.name);
+        return names;
     }
 
     juce::MidiBuffer& StudioEngine::applyMidiEffects (const RtTrack& t, int n, std::int64_t readPos, const TempoMap& tempo, bool songRuns) noexcept
@@ -1421,6 +1584,7 @@ namespace amt::studio
         if (const double rate = clipsSampleRate > 0.0 ? clipsSampleRate : sampleRate.load(); rate > 0.0)
             clipsSampleRateRt.store (rate);
         a->tracks.reserve (tracks.size());
+        std::vector<std::pair<int, int>> outside;           // salidas MIDI y canales que se usan ahora
 
         for (const auto& t : tracks)
         {
@@ -1442,7 +1606,9 @@ namespace amt::studio
             for (const auto& send : t.sends)
                 if (const int bus = trackIndexForId (send.busId); bus >= 0 && tracks[static_cast<size_t> (bus)].isBus())
                 {
-                    rt.sends.push_back ({ bus, send.controls.get() });
+                    if (send.output > 0 && (! t.isMidi() || t.isFrozen() || send.controls->tap == nullptr))
+                        continue;
+                    rt.sends.push_back ({ bus, send.controls.get(), send.output });
                     a->sends.push_back (send.controls);
                 }
             const bool midiTrack = t.isMidi() && t.instrument != nullptr && ! rt.frozen;
@@ -1450,6 +1616,20 @@ namespace amt::studio
             {
                 rt.midi = t.instrument.get();
                 rt.midiEffects = t.midiEffects;
+                const auto portOf = [this] (const MidiDevice& device, bool output) { return midiPortFinder != nullptr ? midiPortFinder (device, output) : 0; };
+                if (t.midiInput.device.isSet())
+                    if (rt.inputPort = portOf (t.midiInput.device, false); rt.inputPort <= 0)
+                        rt.inputPort = -1;
+                rt.midiChannel = t.midiInput.channel;
+                if (t.midiOutput.device.isSet())
+                {
+                    rt.external = true;
+                    rt.outputPort = std::max (0, portOf (t.midiOutput.device, true));
+                    rt.outputChannel = t.midiOutput.channel - 1;
+                    rt.instrumentToo = t.midiOutput.instrumentToo;
+                    if (rt.outputPort > 0)
+                        outside.emplace_back (rt.outputPort, rt.outputChannel);
+                }
             }
 
             // Solo las tomas cuyo audio está cargado y cuyo tramo cabe en él
@@ -1517,6 +1697,18 @@ namespace amt::studio
                     t.controls->outputDelay = std::make_unique<dsp::DelayLine> (maxPathDelay);
 
         arrangement.publish (std::move (a));
+        if (midiSink != nullptr && outside != outsideChannels)
+        {
+            // Lo que sonaba en un sitio que ya no se usa no tendría quien lo apagara
+            const bool dropped = std::any_of (outsideChannels.begin(), outsideChannels.end(), [&outside] (const auto& o) { return std::find (outside.begin(), outside.end(), o) == outside.end(); });
+            outsideChannels = outside;
+            if (dropped)
+                midiSink->silenceAll();
+            std::vector<int> ports;
+            for (const auto& [port, channel] : outside)
+                ports.push_back (port);
+            midiSink->usePorts (ports);
+        }
         updateDiskSpans();
         startLoads (std::exchange (clonedPlugins, {}));
     }
@@ -1612,7 +1804,12 @@ namespace amt::studio
         if (source == TrackSource::midi && t.instrument == nullptr)
             t.instrument = createMidiInstrument();
         else if (source != TrackSource::midi)
+        {
             t.instrument.reset();
+            std::erase_if (t.sends, [] (const Send& s) { return s.output != 0; });
+            t.midiInput = {};
+            t.midiOutput = {};
+        }
         t.source = source;
         t.inputChannel = std::max (0, inputChannel);
         t.stereoInput = stereo;
@@ -1658,6 +1855,13 @@ namespace amt::studio
             const auto busName = [this] (int id) { const int bus = trackIndexForId (id); return bus >= 0 ? tracks[static_cast<size_t> (bus)].name : juce::String(); };
             if (t.outputBus != 0)
                 xml->setAttribute ("outputName", busName (t.outputBus));
+            for (auto* sx = xml->getChildByName ("SEND"); sx != nullptr;)     // los buses de las salidas del instrumento son de esta canción
+            {
+                auto* next = sx->getNextElementWithTagName ("SEND");
+                if (sx->hasAttribute ("instrumentOutput"))
+                    xml->removeChildElement (sx, true);
+                sx = next;
+            }
             for (auto* sx : xml->getChildWithTagNameIterator ("SEND"))
             {
                 sx->setAttribute ("busName", busName (sx->getIntAttribute ("bus")));
@@ -2840,7 +3044,7 @@ namespace amt::studio
                     // MIDI: los mensajes se guardan en memoria (el audio no reserva) y se pasan a notas al parar.
                     // Quien toca reacciona a lo que oye: se resta la latencia de salida.
                     take->midiMessages.resize (1u << 17);
-                    take->latency = outputLatency.load();
+                    take->latency = outputLatency.load() + midiInputDelay.load();
                     take->lastPosition.store (start);
                     ++armedCount;
                     session->takes.push_back (std::move (take));
@@ -3384,6 +3588,12 @@ namespace amt::studio
             disk.setSpans ({}, 0.0);
             tracks.clear();
         }
+        if (midiSink != nullptr && ! outsideChannels.empty())
+        {
+            midiSink->silenceAll();
+            midiSink->usePorts ({});
+            outsideChannels.clear();
+        }
         masterChain->clear();
         dropLooseAudio();
         clips.clear();
@@ -3590,7 +3800,9 @@ namespace amt::studio
         const bool needsFolders = ! usedFx.empty() || ! trackGroups.empty() || std::any_of (tracks.begin(), tracks.end(), [] (const Track& t)
             { return t.isControl() || t.folder != 0 || t.vca != 0 || ! t.lanes.empty()
                      || std::any_of (t.clips.begin(), t.clips.end(), [] (const TrackClip& c) { return c.group != 0; }); });
-        xml->setAttribute ("version", needsFolders ? 7 : tracks.size() > tracksBeforeVersion6 ? 6 : needsImpulses || needsMidiEffects ? 5 : needsPortable ? library::portable::projectVersionWithPortablePaths : needsSynth ? 3 : needsNew ? 2 : 1);
+        const bool needsConnections = std::any_of (tracks.begin(), tracks.end(), [] (const Track& t)
+            { return ! (t.midiInput == MidiInputChoice {}) || ! (t.midiOutput == MidiOutputChoice {}) || std::any_of (t.sends.begin(), t.sends.end(), [] (const Send& s) { return s.output != 0; }); });
+        xml->setAttribute ("version", needsConnections ? 8 : needsFolders ? 7 : tracks.size() > tracksBeforeVersion6 ? 6 : needsImpulses || needsMidiEffects ? 5 : needsPortable ? library::portable::projectVersionWithPortablePaths : needsSynth ? 3 : needsNew ? 2 : 1);
 
         auto writeAutomationTo = [sr] (juce::XmlElement& parent, const std::vector<AutomationLane>& lanes)
         {
@@ -3684,12 +3896,30 @@ namespace amt::studio
             {
                 auto* sx = tx->createNewChildElement ("SEND");
                 sx->setAttribute ("bus", send.busId);
+                if (send.output != 0)
+                {
+                    sx->setAttribute ("instrumentOutput", send.output);
+                    continue;
+                }
                 sx->setAttribute ("level", static_cast<double> (send.controls->level.load()));
                 sx->setAttribute ("pre", send.controls->preFader.load());
             }
             writeAutomationTo (*tx, t.automation);
             if (! (t.midiEffects == MidiEffectSettings {}))
                 writeMidiEffectsTo (*tx->createNewChildElement ("MIDIFX"), t.midiEffects);
+            if (! (t.midiInput == MidiInputChoice {}))
+            {
+                auto* mx = tx->createNewChildElement ("MIDIIN");
+                writeDevice (*mx, t.midiInput.device);
+                mx->setAttribute ("channel", t.midiInput.channel);
+            }
+            if (t.midiOutput.device.isSet())
+            {
+                auto* mx = tx->createNewChildElement ("MIDIOUT");
+                writeDevice (*mx, t.midiOutput.device);
+                mx->setAttribute ("channel", t.midiOutput.channel);
+                mx->setAttribute ("instrument", t.midiOutput.instrumentToo);
+            }
             if (t.instrument != nullptr)
             {
                 auto* ix = tx->createNewChildElement ("INSTRUMENT");
@@ -4005,6 +4235,10 @@ namespace amt::studio
             t.instrument = createMidiInstrument();
             if (const auto* fx = tx.getChildByName ("MIDIFX"))
                 t.midiEffects = readMidiEffects (*fx);
+            if (const auto* mx = tx.getChildByName ("MIDIIN"))
+                t.midiInput = { readDevice (*mx), juce::jlimit (0, 16, mx->getIntAttribute ("channel", 0)) };
+            if (const auto* mx = tx.getChildByName ("MIDIOUT"))
+                t.midiOutput = { readDevice (*mx), juce::jlimit (1, 16, mx->getIntAttribute ("channel", 1)), mx->getBoolAttribute ("instrument", false) };
             if (auto* ix = tx.getChildByName ("INSTRUMENT"))
             {
                 InstrumentRef ref;
@@ -4163,7 +4397,13 @@ namespace amt::studio
             t.vca = tx->getIntAttribute ("vca", 0);
             t.group = findGroup (tx->getIntAttribute ("group", 0)) != nullptr ? tx->getIntAttribute ("group", 0) : 0;
             for (auto* sx : tx->getChildWithTagNameIterator ("SEND"))
-                if (static_cast<int> (t.sends.size()) < maxSends)
+                if (const int output = sx->getIntAttribute ("instrumentOutput", 0); output != 0)
+                {
+                    if (output > 0 && output <= maxInstrumentOutputs && t.isMidi()
+                        && std::none_of (t.sends.begin(), t.sends.end(), [output] (const Send& s) { return s.output == output; }))
+                        t.sends.push_back (makeOutputSend (sx->getIntAttribute ("bus", 0), output));
+                }
+                else if (std::count_if (t.sends.begin(), t.sends.end(), [] (const Send& s) { return s.output == 0; }) < maxSends)
                 {
                     Send send;
                     send.busId = sx->getIntAttribute ("bus", 0);
@@ -4301,7 +4541,7 @@ namespace amt::studio
             if (isValid (wantedOutput) && ! routeWouldLoop (i, wantedOutput))
                 t.outputBus = wantedOutput;
             for (const auto& send : wantedSends)
-                if (isValid (send.busId) && findSend (i, send.busId) == nullptr && ! routeWouldLoop (i, send.busId))
+                if (isValid (send.busId) && (send.output > 0 || findSend (i, send.busId) == nullptr) && ! routeWouldLoop (i, send.busId))
                     t.sends.push_back (send);
         }
         rebuildArrangement();
@@ -5349,7 +5589,7 @@ namespace amt::studio
             clipsSampleRate = sr;
 
         // Quien toca con la canción reacciona a lo que oye: como al grabar, se resta la latencia de salida
-        const auto latency = static_cast<std::int64_t> (outputLatency.load());
+        const auto latency = static_cast<std::int64_t> (outputLatency.load() + midiInputDelay.load());
         for (const auto& phrase : phrases)
         {
             std::int64_t start = std::max<std::int64_t> (0, position.load()), end = 0, shift = 0;

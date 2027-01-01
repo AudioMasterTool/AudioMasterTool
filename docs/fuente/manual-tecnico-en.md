@@ -180,6 +180,7 @@ Since v0.42 the ×2 oversampling of Overdrive, Distortion, Fuzz and Amplifier is
 ### Track menu (gear)
 - **Import audio** or, on a MIDI track, **Import MIDI**.
 - **Sound**, **Open the plugin window**, **Play on channel 10** and **New empty MIDI take** (MIDI tracks only).
+- **MIDI input**, **MIDI output** and **Instrument outputs** (MIDI tracks only).
 - **Freeze** and **Unfreeze**, **Output and sends**, **Automation**.
 - **Track preset**: save this track as a preset, or put one on it.
 - **Move up**, **Move down**, **Colour** and **Delete track**.
@@ -225,6 +226,12 @@ Since v0.42 the ×2 oversampling of Overdrive, Distortion, Fuzz and Amplifier is
 
 ## MIDI tracks and piano roll
 @ayuda Studio > MIDI tracks and piano roll
+### Several keyboards, external gear and separate outputs
+@ayuda Studio > Several keyboards, external gear and separate outputs
+!> Each MIDI message keeps the time it arrived and falls on its own sample, one audio block later. Recorded takes subtract that delay. Notes for external gear and the MIDI clock (24 per quarter note, with start, stop, continue and song position) go out when the song is heard, with an error of about one millisecond. The extra outputs leave the plugin before the track's pedals and volume, and wait for whatever those pedals delay.
+### Playing together with other programs (Ableton Link)
+@ayuda Studio > Playing together with other programs (Ableton Link)
+!> While playing, the song goes at the sound card's pace and audio is never stretched: it is the session that is corrected, by less than 0.02 %.
 ### Arpeggiator, chords and scale
 @captura tec-arpegio | A track's MIDI effects: chords from the scale and a sixteenth-note arpeggio
 @ayuda Studio > Arpeggiator, chords and scale
@@ -359,7 +366,7 @@ Since v0.42 the ×2 oversampling of Overdrive, Distortion, Fuzz and Amplifier is
 ## Sidechain
 @ayuda Pedalboard and effects > Sidechain: making one track leave room for another
 @pedal sidechain
-!> Peak detector with a 10 ms decay, 6 dB soft knee and 12 dB per octave key filters. The key is taken after the pedals and before the volume and mute of the trigger track. VST3 plugins do not receive an external key.
+!> Peak detector with a 10 ms decay, 6 dB soft knee and 12 dB per octave key filters. The key is taken after the pedals and before the volume and mute of the trigger track. VST3 plugins with a sidechain input receive the same key, through their first auxiliary input.
 ### Starting points
 | Use | Ratio | Attack | Hold | Release | Max. reduction |
 |---|---|---|---|---|---|

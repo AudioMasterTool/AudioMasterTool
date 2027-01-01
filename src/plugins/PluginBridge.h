@@ -18,14 +18,18 @@ namespace amt::plugins
 
     struct SharedData
     {
-        static constexpr std::uint32_t signature = 0x32504D41;      // "AMP2"
+        static constexpr std::uint32_t signature = 0x33504D41;      // "AMP3"
         std::uint32_t magic = signature, bytes = 0;
 
         // El programa pide un bloque sumando 1 a 'asked'; el plugin responde igualando 'answered'
         std::atomic<std::uint32_t> asked { 0 }, answered { 0 };
         std::int32_t samples = 0, midiBytes = 0, midiOutBytes = 0;
-        double bpm = 0.0, beat = 0.0;
-        std::int32_t playing = 0, offline = 0;
+        std::int32_t offline = 0;
+
+        // Dónde va la canción (hasSong = 0: no se sabe)
+        std::int32_t hasSong = 0, playing = 0, recording = 0, looping = 0, beatsPerBar = 4;
+        std::int64_t songSample = 0;
+        double bpm = 0.0, beat = 0.0, barBeat = 0.0, songSeconds = 0.0, loopFrom = 0.0, loopTo = 0.0;
 
         struct Parameter
         {

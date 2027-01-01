@@ -1,5 +1,8 @@
 #include "instruments/Instrument.h"
 #include "i18n/I18n.h"
+#include "plugins/PluginBridge.h"
+#include "plugins/PluginLayout.h"
+#include "plugins/SongPlayHead.h"
 #include "plugins/Vst3Preset.h"
 
 #include <atomic>
@@ -15,11 +18,39 @@ namespace amt::instruments
                 : plugin (std::move (p))
             {
                 setSource (id);
+                // Uno de otro proceso ya llega con la disposición elegida (PluginWorker): aquí no cambia
+                plugins::chooseLayout (*plugin, true, plugins::maxChannels);
+                for (int i = 1; i < plugin->getBusCount (false); ++i)
+                    if (const auto* bus = plugin->getBus (false, i); bus != nullptr && bus->isEnabled() && bus->getNumberOfChannels() > 0)
+                        extras.push_back ({ bus->getName(), plugin->getChannelIndexInProcessBlockBuffer (false, i, 0), bus->getNumberOfChannels() });
+                plugin->setPlayHead (&playHead);
             }
 
             ~PluginInstrument() override
             {
                 plugin->releaseResources();
+                plugin->setPlayHead (nullptr);
+            }
+
+            void setTransport (const studio::SongPlace& s, int ahead) noexcept override { song = s; songAhead = ahead; }
+
+            juce::StringArray extraOutputs() const override
+            {
+                juce::StringArray names;
+                for (const auto& e : extras)
+                    names.add (e.name.isNotEmpty() ? e.name : juce::String::fromUTF8 (amt::i18n::tr ("Salida ")) + juce::String (names.size() + 2));
+                return names;
+            }
+
+            void addExtraOutput (int index, juce::AudioBuffer<float>& out) const noexcept override
+            {
+                if (! juce::isPositiveAndBelow (index, static_cast<int> (extras.size())) || silent)
+                    return;
+                const auto& e = extras[static_cast<std::size_t> (index)];
+                if (e.first + e.channels > buffer.getNumChannels())
+                    return;
+                out.addFrom (0, 0, buffer, e.first, 0, out.getNumSamples());
+                out.addFrom (1, 0, buffer, e.first + (e.channels > 1 ? 1 : 0), 0, out.getNumSamples());
             }
 
             Kind kind() const noexcept override { return Kind::plugin; }
@@ -48,6 +79,9 @@ namespace amt::instruments
                 const int numSamples = out.getNumSamples();
                 juce::AudioBuffer<float> block (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), numSamples);
                 block.clear();
+                silent = false;
+                playHead.set (song, songAhead);
+                songAhead += numSamples;            // un bloque largo llega en varios trozos seguidos
 
                 // processBlock puede modificar el MIDI (por ejemplo, arpegiadores): se le da una copia ya reservada.
                 midiCopy.clear();
@@ -87,12 +121,13 @@ namespace amt::instruments
                         for (const auto m : midiCopy)
                             heldMidi.addEvent (m.data, m.numBytes, 0);
                         out.clear();
+                        silent = true;
                         return;
                     }
                     plugin->processBlock (block, midiCopy);
                 }
 
-                const int outputs = plugin->getTotalNumOutputChannels();
+                const int outputs = plugin->getMainBusNumOutputChannels();
                 if (outputs <= 0)
                 {
                     out.clear();
@@ -151,7 +186,14 @@ namespace amt::instruments
             }
 
         private:
+            struct Extra { juce::String name; int first = 0, channels = 0; };
+
             std::unique_ptr<juce::AudioPluginInstance> plugin;
+            std::vector<Extra> extras;
+            plugins::SongPlayHead playHead;     // esto y lo de abajo, hilo de audio
+            studio::SongPlace song;
+            int songAhead = 0;
+            bool silent = false;               // el último bloque no se ha podido calcular
             juce::String classId;               // se pregunta una vez
             juce::AudioBuffer<float> buffer;
             juce::MidiBuffer heldMidi;          // MIDI pendiente de un bloque que no se pudo procesar (hilo de audio)

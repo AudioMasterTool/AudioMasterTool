@@ -1947,7 +1947,7 @@ namespace amt::ai
                 }
                 std::vector<int> old;
                 for (const auto& send : p.engine.getTrack (index).sends)
-                    if (std::none_of (wanted.begin(), wanted.end(), [&send] (const Wanted& w) { return w.bus == send.busId; }))
+                    if (send.output == 0 && std::none_of (wanted.begin(), wanted.end(), [&send] (const Wanted& w) { return w.bus == send.busId; }))
                         old.push_back (send.busId);
                 for (const int bus : old)
                     p.engine.removeSend (index, bus);
@@ -2048,7 +2048,7 @@ namespace amt::ai
                 o->setProperty ("output", p.engine.getTrack (bus).name);
             juce::Array<juce::var> sends;
             for (const auto& send : t.sends)
-                if (const int bus = p.engine.trackIndexForId (send.busId); bus >= 0)
+                if (const int bus = p.engine.trackIndexForId (send.busId); bus >= 0 && send.output == 0)
                 {
                     auto item = obj();
                     item->setProperty ("bus", p.engine.getTrack (bus).name);

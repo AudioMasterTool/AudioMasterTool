@@ -1,4 +1,5 @@
 #include "fx/EffectChain.h"
+#include "plugins/PluginBridge.h"
 
 #include "core/Paths.h"
 #include "dsp/fx/ImpulseEffect.h"
@@ -92,24 +93,23 @@ namespace amt::fx
         : plugin (std::move (instance)), identifier (std::move (id))
     {
         jassert (plugin != nullptr);
+        // Un plugin de otro proceso ya llega con la disposición elegida (PluginWorker): aquí no cambia
+        plugins::chooseLayout (*plugin, false, plugins::maxChannels);
+        key = plugins::keyChannelsOf (*plugin);
+        plugin->setPlayHead (&playHead);
     }
 
     PluginSlot::~PluginSlot()
     {
         if (plugin != nullptr)
+        {
             plugin->releaseResources();
+            plugin->setPlayHead (nullptr);
+        }
     }
 
     void PluginSlot::prepare (double sr, int bs)
     {
-        // Se pide estéreo; si el plugin no lo acepta, se queda con su disposición por defecto.
-        const auto stereo = juce::AudioChannelSet::stereo();
-        juce::AudioProcessor::BusesLayout layout;
-        layout.inputBuses.add (stereo);
-        layout.outputBuses.add (stereo);
-        if (plugin->checkBusesLayoutSupported (layout))
-            plugin->setBusesLayout (layout);
-
         maxBlock = std::max (bs, 32);
         plugin->setRateAndBufferSizeDetails (sr, maxBlock);
         plugin->prepareToPlay (sr, maxBlock);
@@ -171,13 +171,28 @@ namespace amt::fx
             return;
 
         const bool mono = l == r;
-        const int inputs = plugin->getTotalNumInputChannels();
-        const int outputs = plugin->getTotalNumOutputChannels();
+        const int inputs = plugin->getMainBusNumInputChannels();
+        const int outputs = plugin->getMainBusNumOutputChannels();
 
         for (int offset = 0; offset < n; offset += maxBlock)
         {
             const int chunk = std::min (maxBlock, n - offset);
             buffer.clear (0, chunk);
+            if (key.count > 0)
+            {
+                // Sin otra pista elegida como clave, la suya propia
+                const float* kl = (keyLeft != nullptr ? keyLeft : l) + offset;
+                const float* kr = (keyLeft != nullptr ? (keyRight != nullptr ? keyRight : keyLeft) : r) + offset;
+                buffer.copyFrom (key.first, 0, kl, chunk);
+                if (key.count > 1)
+                    buffer.copyFrom (key.first + 1, 0, kr, chunk);
+                else
+                {
+                    buffer.addFrom (key.first, 0, kr, chunk);
+                    buffer.applyGain (key.first, 0, chunk, 0.5f);
+                }
+            }
+            playHead.set (song, songAhead + offset);
             buffer.copyFrom (0, 0, l + offset, chunk);
             if (inputs > 1)
                 buffer.copyFrom (1, 0, r + offset, chunk);
@@ -228,6 +243,7 @@ namespace amt::fx
                 juce::FloatVectorOperations::copy (r + offset, buffer.getReadPointer (outputs > 1 ? 1 : 0), chunk);
             }
         }
+        songAhead += n;         // un run() largo llega en varios trozos seguidos
     }
 
     // =====================================================================================
@@ -244,6 +260,7 @@ namespace amt::fx
         : state (savedState), token (nextMissingToken())
     {
         setBypassed (savedState.getBoolAttribute ("bypass", false));
+        setKeyTrack (savedState.getIntAttribute ("keyTrack", noKeyTrack));
     }
 
     juce::String MissingPluginSlot::getName() const
@@ -255,6 +272,10 @@ namespace amt::fx
     {
         auto xml = std::make_unique<juce::XmlElement> (state);
         xml->setAttribute ("bypass", isBypassed());
+        if (getKeyTrack() != noKeyTrack)
+            xml->setAttribute ("keyTrack", getKeyTrack());
+        else
+            xml->removeAttribute ("keyTrack");
         return xml;
     }
 
@@ -264,6 +285,8 @@ namespace amt::fx
         xml->setAttribute ("id", identifier);
         xml->setAttribute ("name", plugin->getName());
         xml->setAttribute ("bypass", isBypassed());
+        if (getKeyTrack() != noKeyTrack)
+            xml->setAttribute ("keyTrack", getKeyTrack());
         juce::MemoryBlock state;
         plugin->getStateInformation (state);
         xml->setAttribute ("state", state.toBase64Encoding());
@@ -283,6 +306,7 @@ namespace amt::fx
             plugin->setStateInformation (state.getData(), static_cast<int> (state.getSize()));
         }
         setBypassed (xml.getBoolAttribute ("bypass", false));
+        setKeyTrack (xml.getIntAttribute ("keyTrack", noKeyTrack));
     }
 
     // =====================================================================================
@@ -556,7 +580,7 @@ namespace amt::fx
     std::unique_ptr<juce::XmlElement> EffectChain::savePreset() const
     {
         auto xml = saveState();
-        for (auto* pedal : xml->getChildWithTagNameIterator ("PEDAL"))
+        for (auto* pedal : xml->getChildIterator())
             if (pedal->getIntAttribute ("keyTrack") > 0)
                 pedal->removeAttribute ("keyTrack");
         for (auto* pedal : xml->getChildIterator())
@@ -643,6 +667,9 @@ namespace amt::fx
         const typename RtPublisher<Snapshot>::Reader reader (published);
         if (! reader)
             return;
+        int ahead = 0;
+        for (const auto* slot : reader->slots)
+            ahead += slot->latencySamples();
         for (auto* slot : reader->slots)
         {
             const float* keyLeft = nullptr;
@@ -650,10 +677,12 @@ namespace amt::fx
             if (keys != nullptr && slot->acceptsKey())
                 if (const int id = slot->getKeyTrack(); id != ChainSlot::ownKeyTrack)
                     keys->getKey (id, numSamples, keyLeft, keyRight);
-            slot->setTransport (transportBpm, transportBeat);
+            const int own = slot->latencySamples();
+            slot->setTransport (song, ahead);
             slot->run (left, right, numSamples, keyLeft, keyRight);
+            ahead -= own;
         }
-        transportBeat = -1.0;
+        song.finish();
     }
 
     void EffectChain::settle()

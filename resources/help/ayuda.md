@@ -82,6 +82,7 @@ El programa sigue con la tarjeta de Windows y, al volver a conectarla, la recupe
 # Dispositivos
 Muestra todo lo que tienes conectado.
 - **Teclados y controladores MIDI**: se detectan al enchufarlos (USB o Bluetooth) y se activan solos; puedes desactivar los que no quieras usar. Lo que toques suena en el instrumento elegido en **Instrumentos**, estés en la página que estés.
+- **Salidas MIDI**: marca **Reloj MIDI** en las que lleven una caja de ritmos o un secuenciador, y seguirán el tempo del Estudio y arrancarán y pararán con él. En el equipo, elige reloj externo. Si suena tarde, muévelo con **Adelantar o retrasar lo que sale**.
 - **Entradas de audio**: cada entrada activa tiene su medidor. Toca o canta y mira cuál se mueve: esa es la de tu instrumento o micrófono.
 - Al conectar o desconectar algo aparece un aviso.
 
@@ -343,6 +344,20 @@ Una pista **MIDI** graba las **notas** que tocas en el teclado MIDI, no el sonid
 - **Tocar por el canal 10**: para baterías General MIDI (SoundFont con kit de batería).
 - **Batería del SoundFont**: en una pista por el canal 10, el menú *Sonido* deja elegir el kit (por ejemplo TR-808), si el SoundFont trae varios.
 - Los SFZ y los SoundFont que pones desde *Sonido* se igualan de nivel solos, para que ninguno quede enterrado.
+## Varios teclados, equipos de fuera y salidas separadas
+Todo está en el engranaje de la pista MIDI.
+- **Entrada MIDI**: qué teclado toca en esa pista y por qué canal. Así dos personas graban a la vez, cada una en la suya. El teclado de la pantalla toca siempre.
+- **Salida MIDI**: la pista toca un sintetizador o una caja de ritmos de verdad, por el canal que elijas. Su instrumento calla, salvo que marques *Que suene también su instrumento*.
+- Para oír ese equipo, conéctalo a una entrada de tu interfaz. **Grábalo en una pista de audio antes de exportar**: si no, no irá en el archivo.
+- **Salidas del instrumento**: sale con los plugins que tienen varias, como las baterías. Lleva el bombo, la caja o cada sonido a su propio bus, con sus pedales y su volumen. En el plugin, asigna cada sonido a su salida.
+- Lo que no esté conectado se guarda en la canción y vuelve solo al enchufarlo.
+## Tocar a la vez que otros programas (Ableton Link)
+Botón **LINK** de la barra de transporte, o **Transporte → Tocar con otros programas**. Une programas y aparatos de la misma red local que tengan Link: mismo tempo y mismo compás.
+- Actívalo en todos. El número del botón dice cuántos más hay.
+- Al reproducir, la canción **espera al principio del compás** de los demás. El botón de reproducir parpadea mientras tanto.
+- Si alguien cambia el tempo, la canción lo sigue sola si está parada y no tiene audio ni cambios de tempo. Si no, el botón se pone rojo y en su menú eliges quién manda.
+- **Arrancar y parar con los demás**: reproduce y para cuando lo haga cualquiera. También tiene que estar activado en el otro programa.
+- Si no se ven, comprueba que están en la misma red y que el cortafuegos de Windows deja pasar a AudioMasterTool.
 ## Arpegiador, acordes y escala
 Engranaje de la pista MIDI → **Arpegiador, acordes y escala** (también en su menú *Sonido*). Actúan entre las notas y el instrumento, en lo grabado y en lo que tocas. Las notas de las tomas no cambian.
 - **Escala**: lleva cada nota a la más cercana de la escala, para no dar notas falsas.
@@ -397,7 +412,7 @@ Cada pista del estudio tiene su pedalera: una fila de pedales por los que pasa e
 - El **conmutador** de abajo de cada pedal lo enciende o apaga (el piloto rojo indica que está encendido). Se puede hacer con la canción sonando: cambia con un fundido corto y, si el pedal retrasa el sonido (limitador, afinador automático, algunos plugins), apagado sigue retrasándolo lo mismo para que nada se descoloque.
 - Las flechas mueven el pedal a la izquierda o a la derecha; la X lo quita.
 - **Doble clic** en un mando lo devuelve a su valor inicial. Arrastra con **Ctrl** pulsado para moverlo muy despacio. Los desplegables (tonalidad, escala…) se eligen de la lista. **Botón derecho**: escribir el valor exacto (por ejemplo «-3,5» o «2.5k») o ver su automatización. Un mando con su nombre en ámbar lo mueve una curva.
-- También se pueden poner plugins VST3 de efecto de la biblioteca; **Interfaz** abre su ventana.
+- También se pueden poner plugins VST3 de efecto de la biblioteca; **Interfaz** abre su ventana. Si el plugin tiene entrada de sidechain, el pedal trae **Pista que manda**.
 ## Los efectos incluidos
 - **Puerta de ruido**: silencia lo que está por debajo del umbral (ruido de fondo entre frase y frase).
 - **Compresor**: iguala el volumen bajando los picos. Umbral (desde dónde actúa), ratio (cuánto baja), ataque, suelta y ganancia de compensación. **Codo** lo hace entrar poco a poco, **Escuchar desde** evita que el bombo mande y **Mezcla** suma el sonido sin comprimir (en paralelo).
@@ -433,6 +448,7 @@ Cada pista del estudio tiene su pedalera: una fila de pedales por los que pasa e
 3. Reproduce y baja el **Umbral** hasta que el medidor de **Reducción** se mueva con cada golpe. **Ratio** y **Máx. reducción** deciden cuánto baja; **Suelta**, lo que tarda en volver.
 - Si el bombo está en la misma pista que el resto de la batería, pon **Clave: hasta** en unos 150 Hz: el pedal solo hará caso al bombo. **Oír clave** te deja escuchar lo que él escucha.
 - La pista que manda se toma después de sus pedales y antes de su volumen: si la silencias, sigue mandando. Así puedes usar un bombo que no se oye solo para marcar el bombeo.
+- **En un plugin VST3** (un compresor, una puerta, un vocoder): elige la pista en **Pista que manda** de su pedal. En la ventana del plugin, activa su sidechain externo si tiene esa opción.
 - Dos pistas no pueden mandar la una en la otra. En el máster y en el editor de audio el pedal sigue su propia señal.
 
 # Voz: afinación y efectos

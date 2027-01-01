@@ -157,11 +157,9 @@ namespace amt::studio
                         slot.setAutomatable (lane.param, automationValueAt (lane.points, lane.shape, isPlaying ? out + remaining : pos));
             });
         }
-        if (arr != nullptr && isPlaying)
-        {
-            const auto place = transportAt (arr->tempo, pos);
-            masterChain->setTransport (place.bpm, place.beat);
-        }
+        // Los pedales del máster no se compensan: lo que entra ahora en cada uno ya ha pasado por los de delante
+        if (arr != nullptr)
+            masterChain->setTransport (transportAt (arr->tempo, pos - (isPlaying ? masterChain->latencySamples() : 0), isPlaying, ! exporting.load()));
         masterChain->process (left, right, n);
 
         const float target = masterVolume.load();
@@ -182,6 +180,8 @@ namespace amt::studio
         suspended.store (true, std::memory_order_seq_cst);
         while (processing.load (std::memory_order_seq_cst))
             juce::Thread::yield();
+        if (midiSink != nullptr)
+            midiSink->silenceAll();
 
         takeDiskFailures();         // solo cuentan los de ahora
 
@@ -218,11 +218,21 @@ namespace amt::studio
         return true;
     }
 
-    StudioEngine::SongPlace StudioEngine::transportAt (const TempoMap& map, std::int64_t pos) const noexcept
+    SongPlace StudioEngine::transportAt (const TempoMap& map, std::int64_t pos, bool moving, bool live) const noexcept
     {
-        const double sr = clipsSampleRateRt.load();
-        const double seconds = static_cast<double> (pos) / sr;
-        return { map.bpmAtSeconds (seconds), std::max (0.0, map.beatAtSeconds (seconds)) };
+        SongPlace place;
+        place.sampleRate = clipsSampleRateRt.load();
+        const double seconds = static_cast<double> (pos) / place.sampleRate;
+        place.bpm = map.bpmAtSeconds (seconds);
+        place.beat = moving ? std::max (0.0, map.beatAtSeconds (seconds)) : -1.0;
+        place.map = &map;
+        place.position = pos;
+        place.playing = moving;
+        place.recording = moving && live && recordingActive;
+        place.loopStart = loopStart.load();
+        place.loopEnd = loopEnd.load();
+        place.looping = live && loopsNow() && place.loopEnd - place.loopStart >= minClipLength;
+        return place;
     }
 
     void StudioEngine::renderTrackSource (const RtTrack& t, const TempoMap& tempoMapOf, const fx::KeySource& keys, float* left, float* right, int n,
@@ -234,9 +244,9 @@ namespace amt::studio
         if (! t.lanes.empty())
             applyAutomation (t, pos + ahead, n);
         const auto place = transportAt (tempoMapOf, pos + ahead);
-        t.chain->setTransport (place.bpm, place.beat);
+        t.chain->setTransport (place);
         if (t.midi != nullptr)
-            t.midi->host.setTransport (place.bpm, place.beat);
+            t.midi->host.setTransport (place, t.latency());
         if (t.midi != nullptr)
             processMidiTrack (t, nullptr, {}, left, right, n, pos, ahead, pos, true, true, tempoMapOf, true);
         else
@@ -466,7 +476,7 @@ namespace amt::studio
     {
         if (juce::isPositiveAndBelow (trackIndex, getNumTracks()))
             for (const auto& send : tracks[static_cast<size_t> (trackIndex)].sends)
-                if (send.busId == busId)
+                if (send.busId == busId && send.output == 0)
                     return &send;
         return nullptr;
     }
@@ -476,11 +486,17 @@ namespace amt::studio
         if (! juce::isPositiveAndBelow (trackIndex, getNumTracks()) || structureLocked())
             return -1;
         auto& sends = tracks[static_cast<size_t> (trackIndex)].sends;
+        int own = 0;
         for (size_t i = 0; i < sends.size(); ++i)
+        {
+            if (sends[i].output != 0)
+                continue;
             if (sends[i].busId == busId)
                 return static_cast<int> (i);
+            ++own;
+        }
         const int bus = trackIndexForId (busId);
-        if (tracks[static_cast<size_t> (trackIndex)].isControl() || bus < 0 || ! tracks[static_cast<size_t> (bus)].isBus() || static_cast<int> (sends.size()) >= maxSends || routeWouldLoop (trackIndex, busId))
+        if (tracks[static_cast<size_t> (trackIndex)].isControl() || bus < 0 || ! tracks[static_cast<size_t> (bus)].isBus() || own >= maxSends || routeWouldLoop (trackIndex, busId))
             return -1;
         pushUndo (u ("Añadir envío"));
         Send send;
@@ -498,7 +514,7 @@ namespace amt::studio
             return;
         pushUndo (u ("Quitar envío"));
         auto& t = tracks[static_cast<size_t> (trackIndex)];
-        std::erase_if (t.sends, [busId] (const Send& s) { return s.busId == busId; });
+        std::erase_if (t.sends, [busId] (const Send& s) { return s.busId == busId && s.output == 0; });
         std::erase_if (t.automation, [busId] (const AutomationLane& l) { return l.id.target == AutomationTarget::send && l.id.item == busId; });
         rebuildArrangement();
         dirty = true;
@@ -514,6 +530,92 @@ namespace amt::studio
         send->controls->preFader.store (preFader);
         dirty = true;
         sendChangeMessage();
+    }
+
+    // =====================================================================================
+    // Salidas separadas de un instrumento: envíos que cogen la señal del plugin en vez de la de la pista
+    // =====================================================================================
+    Send StudioEngine::makeOutputSend (int busId, int output)
+    {
+        Send send;
+        send.busId = busId;
+        send.output = output;
+        send.controls->level.store (1.0f);
+        send.controls->preFader.store (true);
+        send.controls->tap = std::make_unique<juce::AudioBuffer<float>> (2, maxChunk);
+        send.controls->tap->clear();
+        return send;
+    }
+
+    juce::StringArray StudioEngine::getInstrumentOutputs (int trackIndex) const
+    {
+        const auto* instrument = getTrackInstrument (trackIndex);
+        auto names = instrument != nullptr ? instrument->extraOutputs() : juce::StringArray();
+        while (names.size() > maxInstrumentOutputs)
+            names.remove (names.size() - 1);
+        return names;
+    }
+
+    int StudioEngine::getInstrumentOutputBus (int trackIndex, int output) const
+    {
+        if (juce::isPositiveAndBelow (trackIndex, getNumTracks()))
+            for (const auto& send : tracks[static_cast<size_t> (trackIndex)].sends)
+                if (send.output == output && output > 0)
+                    return send.busId;
+        return 0;
+    }
+
+    bool StudioEngine::usesInstrumentOutputs (int trackIndex) const
+    {
+        if (! juce::isPositiveAndBelow (trackIndex, getNumTracks()))
+            return false;
+        const auto& sends = tracks[static_cast<size_t> (trackIndex)].sends;
+        return std::any_of (sends.begin(), sends.end(), [] (const Send& s) { return s.output != 0; });
+    }
+
+    juce::String StudioEngine::separateInstrumentOutputs (int trackIndex, const std::vector<int>& outputs)
+    {
+        if (! juce::isPositiveAndBelow (trackIndex, getNumTracks()) || ! tracks[static_cast<size_t> (trackIndex)].isMidi())
+            return u ("Elige una pista MIDI.");
+        if (structureLocked())
+            return u ("No se puede cambiar mientras se graba o se exporta.");
+        if (tracks[static_cast<size_t> (trackIndex)].isFrozen())
+            return u ("La pista está congelada: descongélala antes.");
+        const auto names = getInstrumentOutputs (trackIndex);
+        std::vector<int> wanted;
+        for (const int output : outputs)
+            if (output >= 1 && output <= names.size() && getInstrumentOutputBus (trackIndex, output) == 0
+                && std::find (wanted.begin(), wanted.end(), output) == wanted.end())
+                wanted.push_back (output);
+        if (wanted.empty())
+            return {};
+        if (getNumTracks() + static_cast<int> (wanted.size()) > maxTracks)
+            return u ("El proyecto ya tiene el máximo de pistas.");
+
+        const int trackId = tracks[static_cast<size_t> (trackIndex)].id;
+        asOneUndo ([&]
+        {
+            int after = trackIndex;
+            for (const int output : wanted)
+            {
+                const int bus = addBus (names[output - 1].substring (0, 60));
+                if (bus < 0)
+                    return;
+                const int busId = tracks[static_cast<size_t> (bus)].id;
+                placeTrack (bus, after, true);
+                after = trackIndexForId (busId);
+                auto& source = tracks[static_cast<size_t> (trackIndexForId (trackId))];
+                auto& made = tracks[static_cast<size_t> (after)];
+                // Con el color, el volumen y el destino de la pista
+                made.colour = source.colour;
+                made.outputBus = source.outputBus;
+                made.controls->volume.store (source.controls->volume.load());
+                source.sends.push_back (makeOutputSend (busId, output));
+            }
+        });
+        undoStack.back().description = u ("Separar las salidas del instrumento");
+        changed();
+        return {};
     }
 
     void StudioEngine::dropBusReferences (int busId)
@@ -636,7 +738,7 @@ namespace amt::studio
                     list.push_back (std::move (info));
                 }
             for (const auto& send : t.sends)
-                if (const int bus = trackIndexForId (send.busId); bus >= 0)
+                if (const int bus = trackIndexForId (send.busId); bus >= 0 && send.output == 0)
                     list.push_back ({ { AutomationTarget::send, send.busId, {} }, u ("Envío a ") + tracks[static_cast<size_t> (bus)].name, 0.0f, 1.5f, linear, "gain", {} });
         }
         return list;
@@ -1479,6 +1581,8 @@ namespace amt::studio
             return u ("No se puede cambiar mientras se graba o se exporta.");
         if (tracks[static_cast<size_t> (trackIndex)].clips.empty())
             return u ("La pista no tiene ninguna toma que congelar.");
+        if (usesInstrumentOutputs (trackIndex))
+            return u ("El instrumento de esta pista tiene salidas en otros buses: congelada, esos buses se quedarían en silencio. Quita antes esos buses.");
         return {};
     }
 

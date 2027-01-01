@@ -5,7 +5,7 @@
 Lo que AudioMasterTool todavía no hace, lo que hace con límites y los fallos que se conocen. Se actualiza en cada
 versión. Si encuentras algo que no está aquí, abre una *issue* en GitHub con los pasos para repetirlo.
 
-Última revisión: 31-12-2026 (v0.51.0).
+Última revisión: 31-12-2026 (v0.52.0).
 
 ## Sin probar en un equipo real
 
@@ -14,7 +14,9 @@ GitHub Actions, pero estas partes **no se han probado todavía con el hardware o
 
 - Interfaces de audio ASIO reales, y la mesa de DJ con auriculares por las salidas 3-4, cabina por las 5-6 y micrófono.
 - Controladores MIDI físicos (DJ y teclados), incluidos los mapeos importados de Mixxx y las luces de los botones.
-- Plugins VST3 de terceros (instrumentos y efectos).
+- Plugins VST3 de terceros (instrumentos y efectos), incluidos el tempo, el sidechain y las salidas separadas: se han probado con plugins propios de prueba.
+- La salida MIDI y el reloj con sintetizadores o cajas de ritmos de verdad (se han probado con salidas simuladas), y Ableton Link con Ableton Live u otros
+  programas (se ha probado entre dos copias del mismo código en un ordenador).
 - El separador de pistas con los modelos reales (los tres que se pueden elegir) y la aceleración por tarjeta gráfica
   (DirectML). El modelo afinado abre cuatro modelos a la vez y gasta más memoria; no se ha medido cuánta.
 - La medida automática de la latencia del estudio con interfaces reales (se ha probado con señales simuladas).
@@ -113,8 +115,16 @@ de grabaciones reales anotadas. En música real los porcentajes serán más bajo
 - Las teclas de la **mesa de DJ** no distinguen el plato activo: cada plato tiene las suyas.
 - Una toma de una grabación cortada se recupera con lo grabado hasta un segundo antes del cierre.
 - Los **cambios de tempo** son a principio de compás y de golpe (sin rampas). El audio se estira para seguirlos, siempre desde la toma original. Con un cambio de tempo dentro de una toma, esta se estira entera en la misma proporción y por dentro puede no casar con cada compás: divídela antes en el punto del cambio. Más allá de un 20 % se nota, sobre todo en batería y voz. La duración que se cuenta por compás es la negra.
-- El **sidechain** es solo para los pedales incluidos: los VST3 no reciben la señal de otra pista. Si después de él hay
-  pedales que retrasan el sonido (el afinador automático, unos 38 ms), actúa tarde esa misma cantidad: ponlo al final.
+- El **sidechain**: si detrás de él hay pedales que retrasan el sonido (el autotune, unos 38 ms), actúa tarde en esa misma medida: ponlo al final. En un plugin VST3
+  solo se usa su primera entrada de sidechain y no hay medidor de reducción: mira el del propio plugin.
+- **Salidas separadas de un instrumento**: hasta 64 salidas de más y 128 canales. Mientras vayan a otros buses, la pista no se puede congelar, y DAWproject y AAF no llevan el reparto.
+- **Equipos de fuera**: una pista que suena en un equipo externo no va en el archivo exportado si no grabas antes su sonido. No se manda la automatización de los mandos del
+  instrumento ni los cambios de programa, solo las notas y los controladores de las tomas. Lo que tarda el equipo en sonar no se mide: se ajusta a mano en Dispositivos.
+- **Teclados MIDI**: cada nota cae en su momento exacto a cambio de sonar siempre un bloque de audio después (unos 10 ms con 480 muestras). Capturar guarda lo tocado en todos los teclados, no solo en el de la pista.
+- **Reloj MIDI**: solo se manda, no se recibe, y no hay MTC. Un bucle que no dure un número entero de pulsos para y arranca los equipos en cada vuelta. La Mesa de DJ y la página de la caja de ritmos no lo mandan.
+- **Ableton Link**: solo en el Estudio. La canción sigue sola el tempo de la sesión si está parada, tiene un solo tempo y no tiene tomas de audio; si no, lo decides tú. Si saltas a otro sitio
+  mientras tocas con otros, no se vuelve a cuadrar hasta que pares y reproduzcas. Al grabar, espera al compás antes de la cuenta previa.
+- Un proyecto con salidas separadas, o con un teclado o un equipo elegido en una pista, necesita la 0.52.0.
 - Deshacer no cubre lo que se cambia en la ventana de un plugin VST3.
 - **Plugins en un proceso aparte**: probado con un plugin de prueba propio (cerrarse, colgarse, ir lento) en Linux y en la compilación automática de Windows, no con plugins comerciales ni a mano. Si uno se cierra mientras se exporta, ese trozo sale sin él: hay que exportar otra vez. Lo cambiado en los últimos dos segundos puede perderse. Se añade un plugin por proceso: con muchos sube el uso de memoria.
 - **DAWproject**: la escritura cumple el esquema oficial, pero no se ha abierto en Bitwig, Studio One ni Cubase. Los pedales propios (salvo EQ paramétrico, compresor, puerta y limitador), los instrumentos SFZ, SoundFont y sintetizador, los pedales de una toma y los carriles de tomas no van. Al importar, no se traen plugins VST2, CLAP ni AU, los efectos del otro programa, los VCA, las escenas ni las rampas de tempo (van por compases).

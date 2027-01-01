@@ -246,7 +246,10 @@ namespace amt::exchange
             t.kind = source == "bus" ? Track::Kind::bus : source == "folder" ? Track::Kind::folder
                    : source == "midi" && ! frozen ? Track::Kind::midi : Track::Kind::audio;
             for (const auto* sx : tx->getChildWithTagNameIterator ("SEND"))
-                t.sends.push_back ({ sx->getIntAttribute ("bus"), sx->getDoubleAttribute ("level", 0.5), sx->getBoolAttribute ("pre"), {} });
+                if (sx->getIntAttribute ("instrumentOutput") > 0)
+                    report.note (u ("Las salidas separadas de un instrumento no se llevan (en el otro programa habrá que volver a separarlas): ") + t.name);
+                else
+                    t.sends.push_back ({ sx->getIntAttribute ("bus"), sx->getDoubleAttribute ("level", 0.5), sx->getBoolAttribute ("pre"), {} });
             if (const auto v = vcas.find (tx->getIntAttribute ("vca")); v != vcas.end())
                 t.volume *= v->second;
 

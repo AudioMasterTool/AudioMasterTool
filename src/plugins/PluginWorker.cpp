@@ -1,4 +1,5 @@
 #include "plugins/PluginWorker.h"
+#include "plugins/PluginLayout.h"
 #include "plugins/PluginBridge.h"
 #include "plugins/Vst3Preset.h"
 #include "i18n/I18n.h"
@@ -193,12 +194,7 @@ namespace amt::plugins
                         r.setAttribute ("error", error.isNotEmpty() ? error : u ("No se pudo abrir el plugin."));
                     else
                     {
-                        // Como con los plugins de dentro: los efectos, en estéreo si lo admiten
-                        juce::AudioProcessor::BusesLayout stereo;
-                        stereo.inputBuses.add (juce::AudioChannelSet::stereo());
-                        stereo.outputBuses.add (juce::AudioChannelSet::stereo());
-                        if (! instrument && made->checkBusesLayoutSupported (stereo))
-                            made->setBusesLayout (stereo);
+                        chooseLayout (*made, instrument, maxChannels);      // como con los plugins de dentro
                         if (std::max (made->getTotalNumInputChannels(), made->getTotalNumOutputChannels()) > maxChannels)
                         {
                             r.setAttribute ("error", u ("El plugin usa más de 128 canales. Para abrirlo, quita «En un proceso aparte» en Ajustes."));
@@ -436,12 +432,20 @@ namespace amt::plugins
             juce::Optional<PositionInfo> getPosition() const override
             {
                 const auto& shared = bridge->data();
-                if (shared.bpm <= 0.0)
+                if (shared.hasSong == 0)
                     return {};
                 PositionInfo info;
                 info.setBpm (shared.bpm);
+                info.setTimeSignature (TimeSignature { shared.beatsPerBar, 4 });
                 info.setPpqPosition (shared.beat);
+                info.setPpqPositionOfLastBarStart (shared.barBeat);
+                info.setTimeInSamples (shared.songSample);
+                info.setTimeInSeconds (shared.songSeconds);
                 info.setIsPlaying (shared.playing != 0);
+                info.setIsRecording (shared.recording != 0);
+                info.setIsLooping (shared.looping != 0);
+                if (shared.looping != 0)
+                    info.setLoopPoints (LoopPoints { shared.loopFrom, shared.loopTo });
                 return info;
             }
 

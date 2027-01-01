@@ -306,7 +306,7 @@ namespace amt::modules
                 instrument.setInstrument (u ("Elegir..."), u ("Esta pista graba como audio lo que suena en Instrumentos. Pulsa para ponerle un instrumento propio"));
             instrument.setEnabled (! frozen && ! owner.studio.isRecording());
             automation.setToggleState (std::any_of (track.automation.begin(), track.automation.end(), [] (const auto& l) { return l.active(); }), juce::dontSendNotification);
-            route.setToggleState (track.outputBus != 0 || ! track.sends.empty(), juce::dontSendNotification);
+            route.setToggleState (track.outputBus != 0 || std::any_of (track.sends.begin(), track.sends.end(), [] (const auto& s) { return s.output == 0; }), juce::dontSendNotification);
             syncMixer();
             fx.setToggleState (owner.studio.getChain (index).size() > 0, juce::dontSendNotification);
             repaint();
@@ -2708,7 +2708,7 @@ namespace amt::modules
 
     // =====================================================================================
     StudioComponent::StudioComponent (AudioEngine& e, library::LibraryManager& lib, juce::PropertiesFile& s, bool reopenLastSong)
-        : engine (e), studio (e.getStudio()), libraryManager (lib), settings (s),
+        : engine (e), studio (e.getStudio()), libraryManager (lib), settings (s), link (e.getLink(), e.getStudio(), s),
           pedalboard (e.getStudio(), lib), previewPlayer (e.getPreviewPlayer())
     {
         setWantsKeyboardFocus (true);
@@ -2752,6 +2752,13 @@ namespace amt::modules
         tapButton.setTriggeredOnMouseDown (true);       // cuenta el momento de pulsar, no el de soltar
         ui::setHelp (tapButton, u ("Tempo a golpes\nPulsa al ritmo de la canción, cuatro veces o más. El tempo se pone al dejar de pulsar."));
         saveButton.onClick = [this] { saveProject(); };
+        linkButton.setClickingTogglesState (false);
+        linkButton.setColour (juce::TextButton::buttonOnColourId, ui::Colours::amberDeep);
+        linkButton.onClick = [this] { linkMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&linkButton)); };
+        ui::setHelp (linkButton, u ("Ableton Link\nToca a la vez que otros programas y aparatos de tu red local que tengan Link: mismo tempo y mismo compás. Al reproducir, "
+                                    "la canción espera a que empiece el compás de los demás."));
+        link.addChangeListener (this);
+        refreshLink();
 
         // --- Transporte
         stopButton.setTooltip (u ("Parar y volver al punto de inicio"));
@@ -2818,7 +2825,7 @@ namespace amt::modules
         ui::setHelp (gridBox, u ("Rejilla\nAl mover tomas o seleccionar tramos se ajustan a compases, tiempos o fracciones. Mantén Mayús para moverlos libremente."));
 
         for (auto* b : std::initializer_list<juce::Button*> { &saveButton, &rewindButton, &playButton, &stopButton, &recordButton,
-                         &captureButton, &metersButton, &tapButton, &addTrackButton, &undoButton, &redoButton, &loopButton })
+                         &captureButton, &metersButton, &tapButton, &linkButton, &addTrackButton, &undoButton, &redoButton, &loopButton })
         {
             b->setWantsKeyboardFocus (false);
             addAndMakeVisible (*b);
@@ -2961,6 +2968,7 @@ namespace amt::modules
         hScroll.removeListener (this);
         stopTimer();
         studio.removeChangeListener (this);
+        link.removeChangeListener (this);
         studio.setPluginLoader (nullptr);
         studio.setInstrumentLoader (nullptr);
         pluginWindow.reset();
@@ -3267,8 +3275,13 @@ namespace amt::modules
         }
     }
 
-    void StudioComponent::changeListenerCallback (juce::ChangeBroadcaster*)
+    void StudioComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
     {
+        if (source == &link)
+        {
+            refreshLink();
+            return;
+        }
         // La ventana del plugin se cierra si su instrumento ya no está en esa pista
         if (pluginWindow != nullptr
             && (! juce::isPositiveAndBelow (pluginWindowTrack, studio.getNumTracks()) || studio.getTrackInstrument (pluginWindowTrack) != pluginWindowInstrument))
@@ -3602,7 +3615,9 @@ namespace amt::modules
             }
         }
 
-        ui::setPrimary (playButton, studio.isPlaying());        // encendido mientras suena, como en cualquier DAW
+        studio.updateMidiPorts();       // si se enchufó algo mientras no se podía cambiar
+        // Encendido mientras suena, como en cualquier DAW; esperando al compás de los demás (Link), parpadea
+        ui::setPrimary (playButton, studio.isPlaying() || (studio.isWaitingToPlay() && juce::Time::getMillisecondCounter() / 250 % 2 == 0));
         recordButton.setToggleState (studio.isRecording(), juce::dontSendNotification);
         // Parado y en silencio nada se mueve: basta con repasar los textos unas veces por segundo
         const auto position = studio.getPosition();
@@ -4495,8 +4510,13 @@ namespace amt::modules
             captioned (line.removeFromRight (74), &meterCaption, meterBox);
             line.removeFromRight (4);
             tapButton.setVisible (width >= 860);
+            linkButton.setVisible (width >= 860 && studio.hasProject());
             if (tapButton.isVisible())
-                tapButton.setBounds (line.removeFromRight (44).withTrimmedTop (14).reduced (1, 0));
+            {
+                auto m = line.removeFromRight (52);
+                tapButton.setBounds (m.removeFromTop (m.getHeight() / 2).reduced (1));
+                linkButton.setBounds (m.reduced (1));
+            }
             captioned (line.removeFromRight (74), &tempoCaption, tempoBox);
             line.removeFromRight (8);
             displayBounds = line;
@@ -4559,7 +4579,7 @@ namespace amt::modules
     {
         if (! studio.hasProject())
             return;
-        if (studio.isPlaying() || studio.isRecording())
+        if (studio.isPlaying() || studio.isRecording() || studio.isWaitingToPlay())
             studio.stop();
         else
         {
@@ -4955,6 +4975,17 @@ namespace amt::modules
         });
     }
 
+    void StudioComponent::separateOutputs (int trackId, const std::vector<int>& outputs)
+    {
+        pedalboard.detach();
+        trackList->clear();
+        const auto error = studio.separateInstrumentOutputs (studio.trackIndexForId (trackId), outputs);
+        rebuildRows();
+        updateControls();
+        if (error.isNotEmpty())
+            showWarnings ({ error });
+    }
+
     void StudioComponent::showTrackMenu (int index)
     {
         if (! juce::isPositiveAndBelow (index, studio.getNumTracks()))
@@ -4988,6 +5019,8 @@ namespace amt::modules
             m.addItem (12, u ("Tocar por el canal 10 (batería General MIDI)"), ! busy && ! frozen, studio.isDrumTrack (index));
             m.addItem (13, u ("Nueva toma MIDI vacía en el cursor (4 compases)"), ! busy && ! frozen);
             m.addItem (1, u ("Importar MIDI (.mid)..."), ! busy && ! frozen);
+            m.addSeparator();
+            addConnectionItems (m, index);
         }
         else
         {
@@ -5817,6 +5850,11 @@ namespace amt::modules
         const double projectRate = sampleRate();
 
         juce::PopupMenu m;
+        if (const auto outside = studio.getExternalOnlyTracks(); ! outside.isEmpty())
+        {
+            m.addSectionHeader (u ("No irán en el archivo (suenan en un equipo de fuera): ") + outside.joinIntoString (", "));
+            m.addSectionHeader (u ("Para que vayan, graba antes su sonido en una pista de audio"));
+        }
         m.addSectionHeader (u ("Formato"));
         m.addItem (1, bits == 16 ? u ("WAV 16 bits (CD, con tramado)") : bits == 32 ? u ("WAV 32 bits coma flotante (para seguir trabajando)")
                                  : u ("WAV 24 bits (sin pérdida)"));

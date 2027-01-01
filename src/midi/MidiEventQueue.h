@@ -13,6 +13,7 @@ namespace amt::midi
         std::uint8_t  data[3] {};
         std::uint8_t  size = 0;      // 1..3
         std::uint16_t source = 0;    // identificador del dispositivo de origen (0 = teclado en pantalla)
+        double        time = 0.0;    // cuándo llegó (reloj de milisegundos del sistema; 0 = sin hora: lo antes posible)
     };
 
     /**
@@ -47,6 +48,34 @@ namespace amt::midi
                 ++count;
             }
 
+            tail.store (read, std::memory_order_release);
+            return count;
+        }
+
+        /**
+            Consumidor: los eventos que caen en un bloque de n muestras, con su muestra: fn (evento, muestra), en orden. El
+            bloque recoge lo llegado en la duración del bloque anterior a 'now' (la hora a la que empieza): todo suena un
+            bloque después de tocarlo, siempre lo mismo. Lo que aún no toca se queda para el siguiente.
+        */
+        template <typename Fn>
+        std::size_t popBlock (double now, int n, double sampleRate, Fn&& fn) noexcept
+        {
+            const auto write = head.load (std::memory_order_acquire);
+            auto read = tail.load (std::memory_order_relaxed);
+            std::size_t count = 0;
+            int last = 0;
+            for (; read != write; ++read, ++count)
+            {
+                const auto& e = buffer[read & mask];
+                if (e.time > 0.0)
+                {
+                    const double at = n + (e.time - now) * 0.001 * sampleRate;
+                    if (at >= n && at < 3.0 * n)
+                        break;
+                    last = at >= n ? n - 1 : at > last ? static_cast<int> (at) : last;
+                }
+                fn (e, last);
+            }
             tail.store (read, std::memory_order_release);
             return count;
         }

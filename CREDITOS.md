@@ -19,6 +19,8 @@ AudioMasterTool existe gracias a mucha gente que ha publicado su trabajo para qu
 | SDK de ASIO (incluido en JUCE) | Dispositivos ASIO de baja latencia en Windows | Steinberg Media Technologies GmbH | GPLv3 (compatible con la AGPLv3) |
 | [sfizz](https://sfz.tools/sfizz) 1.2.3 | Instrumentos SFZ | Paul Ferrand, Andrea Zanellato, Jean-Pierre Cimalando y el resto de colaboradores de sfizz (ver su AUTHORS.md) | BSD-2-Clause |
 | ↳ Abseil, ghc::filesystem, SIMDe, atomic_queue, cephes, jsl, st_audiofile, dr_libs, stb_vorbis, WavPack, libaiff | Dependencias internas de sfizz | Sus respectivos autores (avisos de copyright completos en `LICENCIAS-TERCEROS.txt`) | Apache-2.0, MIT, BSD, dominio público y otras (ver `LICENCIAS-TERCEROS.txt`) |
+| [Ableton Link](https://github.com/Ableton/link) 4.1.1 | Tocar a la vez que otros programas y aparatos de la red | Ableton AG | GPLv2 o posterior (compatible con la AGPLv3) |
+| ↳ [Asio](https://think-async.com/Asio) (la biblioteca de red, no los controladores ASIO) | Dependencia de Ableton Link | Christopher M. Kohlhoff | Boost Software License 1.0 |
 | [TinySoundFont](https://github.com/schellingb/TinySoundFont) | Instrumentos SoundFont (SF2) | Bernhard Schelling (basado en SFZero de Steve Folta) | MIT |
 | [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) 1.4.0 y [Linear](https://github.com/Signalsmith-Audio/linear) 0.6.6 | Cambiar tempo y tono sin perder calidad (Práctica, Analizar, Editor, Mesa de DJ) | Geraint Luff / Signalsmith Audio Ltd. | MIT |
 | [ONNX Runtime](https://onnxruntime.ai) 1.22.0 | Ejecutar los modelos de IA en tu equipo | Microsoft Corporation y colaboradores | MIT |

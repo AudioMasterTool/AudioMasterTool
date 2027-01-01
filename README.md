@@ -51,7 +51,7 @@ unzip it into a folder of yours (not *Program Files*) and open `AudioMasterTool.
 **Updates**: the program looks for them once a day, checks their fingerprint and installs them when it closes. Your songs
 and settings are not touched. What is new in each version is in [Releases](https://github.com/AudioMasterTool/AudioMasterTool/releases).
 
-> This page describes version 0.51.0. If the one published in *Releases* is older, the newest features will arrive with the next one.
+> This page describes version 0.52.0. If the one published in *Releases* is older, the newest features will arrive with the next one.
 
 ## First steps
 
@@ -85,7 +85,8 @@ Live, Logic Pro, FL Studio or REAPER.
 ### Mix and master
 
 - **32 effects** and 56 presets in pedalboards per track, per take and on the master, plus your VST3 plugins.
-- **Buses, sends, sidechain and automation** of any control, with delays compensated.
+- **Buses, sends, sidechain (VST3 plugins too) and automation** of any control, with delays compensated.
+- **Keyboard, external MIDI gear and separate outputs** per track, MIDI clock and **Ableton Link** to play with other programs.
 - **Vocals**: automatic or note-by-note tuning, harmonizer, de-esser and the "Easy voice" assistant.
 - **Mastering** to the loudness each platform asks for, matching a reference song and comparing at equal volume.
 - **To and from other programs**: DAWproject (Bitwig, Studio One, Cubase) and AAF (Pro Tools, Premiere, Resolve).

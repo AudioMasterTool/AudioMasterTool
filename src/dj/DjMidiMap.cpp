@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <map>
+#include <utility>
 
 namespace amt::dj
 {
@@ -138,14 +139,16 @@ namespace amt::dj
         int t = status & 0xF0;
         if (t == 0x80)
             t = 0x90;     // nota soltada = la misma tecla
-        return t == type && (status & 0x0F) == channel && data1 == number;
+        return t == type && (status & 0x0F) == channel && (t == 0xE0 || data1 == number);
     }
 
     juce::String Binding::describe() const
     {
-        return (type == 0x90 ? juce::String::fromUTF8 (amt::i18n::tr ("Nota ")) : juce::String ("CC ")) + juce::String (number)
-               + juce::String::fromUTF8 (amt::i18n::tr (" · canal ")) + juce::String (channel + 1)
+        const auto message = type == 0xE0 ? juce::String::fromUTF8 (amt::i18n::tr ("Rueda de tono"))
+                           : (type == 0x90 ? juce::String::fromUTF8 (amt::i18n::tr ("Nota ")) : juce::String ("CC ")) + juce::String (number);
+        return message + juce::String::fromUTF8 (amt::i18n::tr (" · canal ")) + juce::String (channel + 1)
                + (relative ? juce::String::fromUTF8 (amt::i18n::tr (" · relativo")) : juce::String())
+               + (fine ? juce::String::fromUTF8 (amt::i18n::tr (" · 14 bits")) : juce::String())
                + (invert ? juce::String::fromUTF8 (amt::i18n::tr (" · invertido")) : juce::String());
     }
 
@@ -174,18 +177,47 @@ namespace amt::dj
         return nullptr;
     }
 
+    const Binding* MidiMap::findFor (int status, int data1) const noexcept
+    {
+        for (const auto& b : list)
+            if (b.matches (status, data1))
+                return &b;
+        return nullptr;
+    }
+
+    float MidiMap::valueOf (const Binding& b, int high, int low) noexcept
+    {
+        const float v = static_cast<float> (high << 7 | low) / 16383.0f;
+        return b.invert ? 1.0f - v : v;
+    }
+
     std::optional<Action> MidiMap::translate (const juce::uint8* data, int size) const
     {
         if (data == nullptr || size < 2)
             return std::nullopt;
         const int status = data[0], d1 = data[1] & 0x7F, d2 = size > 2 ? data[2] & 0x7F : 0;
         const int type = status & 0xF0;
-        if (type != 0x80 && type != 0x90 && type != 0xB0)
+        if (type != 0x80 && type != 0x90 && type != 0xB0 && type != 0xE0)
             return std::nullopt;
-        for (const auto& b : list)
+        const int channel = status & 0x0F;
+        const int before = type == 0xB0 ? std::exchange (lastControl, channel * 128 + d1) : lastControl;
+        const auto absolute = [] (const Binding* b) { return b != nullptr && isContinuous (b->control) && ! b->relative; };
+        if (type == 0xB0 && d1 >= 32 && d1 < 64 && findFor (status, d1) == nullptr)
         {
-            if (! b.matches (status, d1))
-                continue;
+            // La parte fina de un mando de 14 bits
+            const auto* b = findFor (status, d1 - 32);
+            if (! absolute (b))
+                return std::nullopt;
+            auto& pair = pairs[static_cast<std::size_t> (channel * 32 + d1 - 32)];
+            pair.streak = static_cast<juce::uint8> (before == channel * 128 + d1 - 32 ? std::min (pair.streak + 1, sureAfter) : 0);
+            pair.low = static_cast<juce::uint8> (d2);
+            if (! b->fine && pair.streak < sureAfter)
+                return std::nullopt;
+            return Action { b->control, b->deck, valueOf (*b, pair.high, pair.low), false, false };
+        }
+        if (const auto* found = findFor (status, d1))
+        {
+            const auto& b = *found;
             Action a;
             a.control = b.control;
             a.deck = b.deck;
@@ -197,8 +229,28 @@ namespace amt::dj
                 a.value = static_cast<float> (d2 < 64 ? d2 : d2 - 128);
                 return a;
             }
+            if (type == 0xE0)
+            {
+                if (! isContinuous (b.control))
+                    return std::nullopt;
+                a.value = valueOf (b, d2, d1);
+                return a;
+            }
             if (isContinuous (b.control) && type == 0xB0)
             {
+                if (d1 < 32)
+                {
+                    auto& pair = pairs[static_cast<std::size_t> (channel * 32 + d1)];
+                    const int previous = std::exchange (pair.high, static_cast<juce::uint8> (d2));
+                    if (b.fine || pair.streak >= sureAfter)
+                    {
+                        // La fina viene detrás: mientras, lo más cerca de donde estaba, para que no dé un salto
+                        if (d2 != previous)
+                            pair.low = d2 > previous ? 0 : 127;
+                        a.value = valueOf (b, d2, pair.low);
+                        return a;
+                    }
+                }
                 float v = static_cast<float> (d2) / 127.0f;
                 a.value = b.invert ? 1.0f - v : v;
                 return a;
@@ -224,6 +276,8 @@ namespace amt::dj
             e->setAttribute ("number", b.number);
             e->setAttribute ("invert", b.invert);
             e->setAttribute ("relative", b.relative);
+            if (b.fine)
+                e->setAttribute ("fine", true);
         }
         return xml;
     }
@@ -241,11 +295,14 @@ namespace amt::dj
                     Binding b;
                     b.control = i.control;
                     b.deck = juce::jlimit (0, 3, e->getIntAttribute ("deck"));
-                    b.type = e->getIntAttribute ("type") == 0x90 ? 0x90 : 0xB0;
+                    b.type = e->getIntAttribute ("type");
+                    if (b.type != 0x90 && b.type != 0xE0)
+                        b.type = 0xB0;
                     b.channel = juce::jlimit (0, 15, e->getIntAttribute ("channel"));
                     b.number = juce::jlimit (0, 127, e->getIntAttribute ("number"));
                     b.invert = e->getBoolAttribute ("invert");
                     b.relative = e->getBoolAttribute ("relative");
+                    b.fine = b.type == 0xB0 && b.number < 32 && e->getBoolAttribute ("fine");
                     m.add (b);
                 }
         }
@@ -348,7 +405,7 @@ namespace amt::dj
                         control = Control::browse;
                     }
                 }
-                if (! control.has_value() || (type != 0x90 && type != 0xB0) || number < 0 || number > 127)
+                if (! control.has_value() || (type != 0x90 && type != 0xB0 && type != 0xE0) || number < 0 || number > 127)
                 {
                     ++skip;
                     continue;
@@ -369,6 +426,19 @@ namespace amt::dj
                 b.relative = options != nullptr && (options->getChildByName ("selectknob") != nullptr || options->getChildByName ("relative") != nullptr);
                 if (*control == Control::browse || *control == Control::jog)
                     b.relative = true;
+                if (type == 0xE0)
+                    b.number = 0;
+                if (type == 0xB0 && ! b.relative && options != nullptr)
+                {
+                    // Los dos mensajes de un mando de 14 bits son una sola asignación, la del CC de abajo
+                    if (options->getChildByName ("fourteen-bit-lsb") != nullptr && number >= 32 && number < 64)
+                    {
+                        b.number = number - 32;
+                        b.fine = true;
+                    }
+                    else if (options->getChildByName ("fourteen-bit-msb") != nullptr && number < 32)
+                        b.fine = true;
+                }
                 m.add (b);
                 ++ok;
             }
@@ -384,14 +454,14 @@ namespace amt::dj
             return std::nullopt;
         const int type = data[0] & 0xF0;
         // Para aprender vale una nota pulsada o un CC (no una nota soltada)
-        if (! ((type == 0x90 && size > 2 && data[2] > 0) || type == 0xB0))
+        if (! ((type == 0x90 && size > 2 && data[2] > 0) || type == 0xB0 || (type == 0xE0 && isContinuous (c))))
             return std::nullopt;
         Binding b;
         b.control = c;
         b.deck = isDeckControl (c) ? juce::jlimit (0, 3, deck) : 0;
         b.type = type;
         b.channel = data[0] & 0x0F;
-        b.number = data[1] & 0x7F;
+        b.number = type == 0xE0 ? 0 : data[1] & 0x7F;
         b.relative = c == Control::browse || c == Control::jog;
         return b;
     }
